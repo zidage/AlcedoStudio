@@ -8,12 +8,15 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonObject>
+#include <QLockFile>
+#include <QSignalSpy>
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <thread>
 #include <vector>
 
+#include "app/project_package_backend.hpp"
 #include "automation/automation_protocol.hpp"
 #include "automation_in_process_session.hpp"
 #include "ui/album_backend_test_fixture.hpp"
@@ -147,6 +150,36 @@ TEST_F(AutomationProjectCommandsTest, SaveAndCloseReportProjectStateErrors) {
       session.CallResult(QStringLiteral("state.get")).value("project").toObject();
   EXPECT_EQ(project.value("loaded"), QJsonValue(false));
   EXPECT_EQ(project.value("path").toString(), QString());
+}
+
+TEST_F(AutomationProjectCommandsTest, SaveAndShutdownReportPublicationFailureAndKeepProject) {
+  InProcessAutomationSession session;
+  auto& host = session.host();
+  const QString path = session
+      .CallResult(QStringLiteral("project.create"),
+                  QJsonObject{{"folder", Folder()}, {"name", "locked_project"}})
+      .value("path").toString();
+  ASSERT_FALSE(path.isEmpty());
+  EXPECT_FALSE(QFileInfo(path).isFile());
+  QString error;
+  auto lock = project_pack::LockPackedProjectWrite(host.project()->handler().package_path(), &error);
+  ASSERT_TRUE(lock) << error.toStdString();
+
+  for (const auto& method : {QStringLiteral("project.save"), QStringLiteral("session.shutdown")}) {
+    const auto reply = session.Call(method);
+    ASSERT_TRUE(reply && reply->error);
+    EXPECT_EQ(reply->error->code, AutomationErrorCode::Failed) << method.toStdString();
+    EXPECT_TRUE(host.project()->ProjectEntered());
+    EXPECT_FALSE(QFileInfo(path).isFile());
+  }
+
+  lock.reset();
+  QSignalSpy window_close(host.application_close(),
+                          &ui::ApplicationCloseCoordinator::ApplicationCloseFinished);
+  EXPECT_EQ(session.CallResult(QStringLiteral("session.shutdown")).value("shut_down"),
+            QJsonValue(true));
+  EXPECT_TRUE(QFileInfo(path).isFile());
+  EXPECT_EQ(window_close.count(), 0);
 }
 
 TEST_F(AutomationProjectCommandsTest, LoadedProjectThatIsNotEnteredNamesProjectOpenWithItsPath) {

@@ -29,15 +29,16 @@ class ProjectMaintenancePackage {
   explicit ProjectMaintenancePackage(StageObserver observer = {}, ProgressObserver progress = {})
       : observer_(std::move(observer)), progress_(std::move(progress)) {}
   ~ProjectMaintenancePackage();
-  /// Caller holds the project package write lock and has settled editor and other writers.
+  /// Caller has settled the editor and other project mutations. The package service serializes
+  /// this operation with in-process publishers of the same package.
   /// Save without history cleanup, back up, revalidate, mutate only staging, verify, and publish.
   /// Throws with the real stage error. Installed() distinguishes errors that need restoration.
   void Apply(const std::shared_ptr<ProjectService>& project, const std::filesystem::path& package,
              std::span<const MaintenanceRemoval> removals,
              const std::filesystem::path&        journal_directory,
              const std::filesystem::path&        backup_directory = {});
-  /// Restore only when the original still has this operation's installed SHA-256. Caller
-  /// holds package write exclusion. Throws and retains evidence if ownership is uncertain.
+  /// Restore under package publication exclusion if the installed SHA-256 still matches.
+  /// Throws and retains evidence if ownership is uncertain.
   void Restore();
   /// After activation, require the captured project identity and the exact installed (or
   /// restored) package digest before publishing a terminal result. Throws on external change.

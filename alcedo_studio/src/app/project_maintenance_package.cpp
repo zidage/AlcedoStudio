@@ -98,14 +98,15 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
                                       const std::filesystem::path&           backup_directory) {
   if (!project || removals.empty() || !original_.empty())
     throw std::invalid_argument("Invalid maintenance package request");
-  original_ = package;
-  QString    error;
   const auto project_packages = project->GetProjectPackageService();
   if (!project_packages) {
     throw std::runtime_error("Project package service is unavailable");
   }
+  const auto publication = project_packages->BeginPublication(package);
+  original_              = package;
+  QString    error;
   const auto original_digest = [&] {
-    const auto lock = project_packages->LockCurrentProjectPackage(original_, &error);
+    const auto lock = publication.LockCurrentPackage(&error);
     Require(static_cast<bool>(lock), error);
     return ExistingPackageDigest(original_);
   }();
@@ -205,11 +206,11 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
     }
   }
   installed_digest_ = Digest(result_);
-  const auto publication =
+  const auto replacement =
       original_.parent_path() /
       (original_.filename().wstring() + L".maintenance-" + workspace_.filename().wstring());
-  std::filesystem::copy_file(result_, publication, std::filesystem::copy_options::none);
-  if (Digest(publication) != installed_digest_)
+  std::filesystem::copy_file(result_, replacement, std::filesystem::copy_options::none);
+  if (Digest(replacement) != installed_digest_)
     throw std::runtime_error("Publication copy digest differs from verified result");
   Stage(MaintenancePackageStage::Publication);
   const auto publication_lock = project_pack::LockPackedProjectWrite(original_, &error);
@@ -218,20 +219,20 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
     throw project_pack::PackedProjectChanged();
   try {
     if (original_digest) {
-      Replace(publication, original_, installed_digest_, *original_digest);
+      Replace(replacement, original_, installed_digest_, *original_digest);
     } else {
 #ifdef _WIN32
-      if (!MoveFileExW(publication.c_str(), original_.c_str(), MOVEFILE_WRITE_THROUGH)) {
+      if (!MoveFileExW(replacement.c_str(), original_.c_str(), MOVEFILE_WRITE_THROUGH)) {
         throw std::system_error(static_cast<int>(GetLastError()), std::system_category(),
                                 "Atomic package creation");
       }
 #elif defined(__APPLE__)
-      if (renameatx_np(AT_FDCWD, publication.c_str(), AT_FDCWD, original_.c_str(), RENAME_EXCL) !=
+      if (renameatx_np(AT_FDCWD, replacement.c_str(), AT_FDCWD, original_.c_str(), RENAME_EXCL) !=
           0) {
         throw std::system_error(errno, std::generic_category(), "Atomic package creation");
       }
 #else
-      std::filesystem::rename(publication, original_);
+      std::filesystem::rename(replacement, original_);
 #endif
     }
   } catch (...) {
@@ -255,6 +256,7 @@ void ProjectMaintenancePackage::Apply(const std::shared_ptr<ProjectService>& pro
 void ProjectMaintenancePackage::Restore() {
   if (!installed_)
     throw std::runtime_error("Maintenance did not install a package; restoration is not permitted");
+  const auto publication = packages_.BeginPublication(original_);
   Stage(MaintenancePackageStage::Restoration);
   QString    error;
   const auto lock = project_pack::LockPackedProjectWrite(original_, &error);

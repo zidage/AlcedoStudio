@@ -13,19 +13,21 @@
 #include "ui/welcome_project_test_support.hpp"
 
 #include <QDate>
+#include <QLockFile>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStringList>
+#include <QtLogging>
 #include <QVariantList>
 #include <QVariantMap>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 
 #include <duckdb.h>
@@ -347,7 +349,7 @@ TEST_F(ProjectTests, LoadProject_CorruptPackedProjectPayload_Fails) {
   {
     ApplicationModuleHost backend;
     ASSERT_TRUE(CreateTestProject(backend, "corrupt_packed_project"));
-    ASSERT_TRUE(backend.project()->SaveProject());
+    ASSERT_TRUE(SaveProjectAndWait(*backend.project()));
   }
 
   const auto packedProjectPath = FindPackedProjectPath(temp_dir_);
@@ -389,7 +391,7 @@ TEST_F(ProjectTests, LoadProject_ValidPackedProject_Succeeds) {
   {
     ApplicationModuleHost backend;
     ASSERT_TRUE(CreateTestProject(backend, "valid_packed_project"));
-    ASSERT_TRUE(backend.project()->SaveProject());
+    ASSERT_TRUE(SaveProjectAndWait(*backend.project()));
   }
 
   const auto packedProjectPath = FindPackedProjectPath(temp_dir_);
@@ -495,8 +497,8 @@ TEST_F(ProjectTests, SaveProject_AfterCreate_Succeeds) {
   ApplicationModuleHost backend;
   ASSERT_TRUE(CreateTestProject(backend));
 
-  const bool ok = backend.project()->SaveProject();
-  EXPECT_TRUE(ok);
+  EXPECT_TRUE(SaveProjectAndWait(*backend.project()));
+  EXPECT_TRUE(std::filesystem::exists(backend.project()->handler().package_path()));
 }
 
 TEST_F(ProjectTests, CreateProjectWhileProjectOpen_CompletesSwitch) {
@@ -515,15 +517,27 @@ TEST_F(ProjectTests, CreateProjectWhileProjectOpen_CompletesSwitch) {
 
 // ── Stderr capture for warning verification ─────────────────────────────────
 
-class ScopedStderrCapture {
+/// Capture the actual Qt warning regardless of the Windows log destination or format.
+class ScopedProjectSummaryWarnings {
  public:
-  ScopedStderrCapture() : old_(std::cerr.rdbuf(ss_.rdbuf())) {}
-  ~ScopedStderrCapture() { std::cerr.rdbuf(old_); }
-  auto str() const -> std::string { return ss_.str(); }
+  ScopedProjectSummaryWarnings() {
+    count_ = 0;
+    previous_ = qInstallMessageHandler(Capture);
+  }
+  ~ScopedProjectSummaryWarnings() { qInstallMessageHandler(previous_); }
+  ScopedProjectSummaryWarnings(const ScopedProjectSummaryWarnings&) = delete;
+  auto operator=(const ScopedProjectSummaryWarnings&) -> ScopedProjectSummaryWarnings& = delete;
+  [[nodiscard]] auto count() const -> int { return count_.load(); }
 
  private:
-  std::stringstream ss_;
-  std::streambuf*   old_;
+  static void Capture(QtMsgType type, const QMessageLogContext&, const QString& message) {
+    if (type == QtWarningMsg &&
+        message.startsWith(QStringLiteral("Project data summary differs from saved metadata."))) {
+      ++count_;
+    }
+  }
+  static inline std::atomic<int> count_ = 0;
+  QtMessageHandler previous_ = nullptr;
 };
 
 // ── Pack/Unpack round-trip ──────────────────────────────────────────────────
@@ -561,13 +575,12 @@ TEST_F(ProjectTests, PackUnpack_RoundTrip_Succeeds) {
                                                       &unpackedMetaPath, nullptr));
 
   {
-    ScopedStderrCapture capture;
+    ScopedProjectSummaryWarnings warnings;
     EXPECT_NO_THROW({
       ProjectService(unpackedDbPath, unpackedMetaPath, ProjectOpenMode::kLoadExisting);
     });
     // No data summary warning expected for a clean round-trip.
-    std::string output = capture.str();
-    EXPECT_TRUE(output.empty()) << "Unexpected stderr: " << output;
+    EXPECT_EQ(warnings.count(), 0);
   }
 
   // Metadata should contain the expected fields.
@@ -703,15 +716,11 @@ TEST_F(ProjectTests, DataSummary_WarnsOnTamperedMetadata) {
 
   // Loading should succeed but emit a data_summary warning.
   {
-    ScopedStderrCapture capture;
+    ScopedProjectSummaryWarnings warnings;
     EXPECT_NO_THROW({
       ProjectService(unpackedDbPath, unpackedMetaPath, ProjectOpenMode::kLoadExisting);
     });
-    std::string output = capture.str();
-    EXPECT_FALSE(output.empty()) << "Expected a data-summary warning on stderr";
-    EXPECT_NE(output.find("[Alcedo] Project data summary differs"),
-              std::string::npos)
-        << "stderr: " << output;
+    EXPECT_EQ(warnings.count(), 1);
   }
 
   workspaceLock.Release();
@@ -744,15 +753,11 @@ TEST_F(ProjectTests, DataSummary_WarnsOnDbChanged) {
 
   // Load — should succeed but warn about mismatched summary.
   {
-    ScopedStderrCapture capture;
+    ScopedProjectSummaryWarnings warnings;
     EXPECT_NO_THROW({
       ProjectService(dbPath, metaPath, ProjectOpenMode::kLoadExisting);
     });
-    std::string output = capture.str();
-    EXPECT_FALSE(output.empty()) << "Expected a data-summary warning on stderr";
-    EXPECT_NE(output.find("[Alcedo] Project data summary differs"),
-              std::string::npos)
-        << "stderr: " << output;
+    EXPECT_EQ(warnings.count(), 1);
   }
 }
 
@@ -899,6 +904,29 @@ TEST_F(WelcomePreviewTests, EnterDuringPreviewLoadEntersOnCompletion) {
   EXPECT_EQ(RecentEntryIndex(*host.project(), older), 0);
 }
 
+TEST_F(WelcomePreviewTests, PreviewCloseLeavesPackageBytesUnchanged) {
+  ScopedRecentProjectSettings settings(temp_dir_);
+  const auto package = BuildPackedProject(temp_dir_, "preview_close");
+  const auto before = CapturePackageFileState(package);
+  ASSERT_FALSE(before.bytes_.empty());
+
+  ApplicationModuleHost host;
+  ASSERT_TRUE(host.project()->PreviewProject(PathToQString(package)));
+  ASSERT_TRUE(WaitForProjectLoadIdle(host));
+  ASSERT_TRUE(host.project()->ServiceReady());
+  ASSERT_FALSE(host.project()->ProjectEntered());
+
+  auto* close = host.application_close();
+  QSignalSpy finished(close, &ApplicationCloseCoordinator::ApplicationCloseFinished);
+  QSignalSpy aborted(close, &ApplicationCloseCoordinator::ApplicationCloseAborted);
+  close->BeginSave();
+  ASSERT_TRUE(WaitForSignal(finished, 15000));
+  EXPECT_EQ(aborted.count(), 0);
+  EXPECT_FALSE(host.project()->ServiceReady());
+  EXPECT_EQ(ReadFileBytes(package), before.bytes_);
+  EXPECT_EQ(std::filesystem::last_write_time(package), before.write_time_);
+}
+
 TEST_F(WelcomePreviewTests, PreviewSwitchLeavesUnenteredPackageBytesUnchanged) {
   ScopedRecentProjectSettings settings(temp_dir_);
   const auto                  project_a = BuildPackedProject(temp_dir_, "project_a");
@@ -979,6 +1007,30 @@ TEST_F(WelcomePreviewTests, ProjectSwitchAfterAnEditorSessionRemovesPreviousWork
   }
   EXPECT_EQ(storage_a.use_count(), 0);
   EXPECT_FALSE(std::filesystem::exists(workspace_a)) << workspace_a.string();
+}
+
+TEST_F(WelcomePreviewTests, FailedDepartingSaveKeepsTheEnteredProject) {
+  ScopedRecentProjectSettings settings(temp_dir_);
+  const auto old_package = BuildPackedProject(temp_dir_, "locked_departing_project");
+  const auto new_package = BuildPackedProject(temp_dir_, "next_project");
+  ApplicationModuleHost host;
+  ASSERT_TRUE(LoadPackedProject(host, old_package));
+  const auto before = CapturePackageFileState(old_package);
+
+  QString error;
+  auto lock = project_pack::LockPackedProjectWrite(old_package, &error);
+  ASSERT_TRUE(lock) << error.toStdString();
+  ASSERT_TRUE(host.project()->LoadProject(PathToQString(new_package)));
+  ASSERT_TRUE(WaitForProjectLoadIdle(host));
+  EXPECT_TRUE(IsLoadedPackage(host, old_package));
+  EXPECT_TRUE(host.project()->ProjectEntered());
+  EXPECT_EQ(ReadFileBytes(old_package), before.bytes_);
+  EXPECT_EQ(std::filesystem::last_write_time(old_package), before.write_time_);
+
+  lock.reset();
+  ASSERT_TRUE(host.project()->LoadProject(PathToQString(new_package)));
+  ASSERT_TRUE(WaitForProjectLoadIdle(host));
+  EXPECT_TRUE(IsLoadedPackage(host, new_package));
 }
 
 TEST_F(WelcomePreviewTests, EnteredProjectSwitchRepacksPreviousPackage) {

@@ -3,9 +3,68 @@
 
 #include "app/project_package_service.hpp"
 
+#include <map>
+#include <utility>
+
+#include <QString>
+
 #include "app/project_package_backend.hpp"
 
 namespace alcedo {
+namespace {
+
+auto PublicationMutexFor(const std::filesystem::path& path) -> std::shared_ptr<std::mutex> {
+  auto key = std::filesystem::weakly_canonical(std::filesystem::absolute(path));
+#ifdef _WIN32
+  key = QString::fromStdWString(key.native()).toCaseFolded().toStdWString();
+#endif
+
+  static std::mutex                                                 registry_mutex;
+  static std::map<std::filesystem::path, std::weak_ptr<std::mutex>> registry;
+  std::lock_guard                                                   lock(registry_mutex);
+  // Keep entries only while a publisher holds or waits for the corresponding lock.
+  std::erase_if(registry, [](const auto& entry) { return entry.second.expired(); });
+  auto& entry = registry[key];
+  auto  mutex = entry.lock();
+  if (!mutex) {
+    mutex = std::make_shared<std::mutex>();
+    entry = mutex;
+  }
+  return mutex;
+}
+
+}  // namespace
+
+ProjectPackageService::Publication::Publication(ProjectPackageService&       service,
+                                                const std::filesystem::path& path,
+                                                std::shared_ptr<std::mutex>  mutex)
+    : service_(service), path_(path), mutex_(std::move(mutex)), lock_(*mutex_) {}
+
+auto ProjectPackageService::BeginPublication(const std::filesystem::path& path) -> Publication {
+  return Publication(*this, path, PublicationMutexFor(path));
+}
+
+auto ProjectPackageService::Publication::Save(const std::filesystem::path& meta_path,
+                                              const std::filesystem::path& db_path,
+                                              bool require_current, QString* error_out) const
+    -> bool {
+  if (require_current) {
+    return project_pack::WritePackedProjectIfCurrent(path_, meta_path, db_path, error_out,
+                                                     service_.saved_package_checksum_);
+  }
+  return project_pack::WritePackedProject(path_, meta_path, db_path, error_out,
+                                          &service_.saved_package_checksum_);
+}
+
+auto ProjectPackageService::Publication::LockCurrentPackage(QString* error_out) const
+    -> std::unique_ptr<QLockFile> {
+  auto lock = project_pack::LockPackedProjectWrite(path_, error_out);
+  if (!lock || !project_pack::CheckPackedProjectChecksum(path_, service_.saved_package_checksum_,
+                                                         error_out)) {
+    return {};
+  }
+  return lock;
+}
 
 auto ProjectPackageService::IsMetadataJsonPath(const std::filesystem::path& path) const -> bool {
   return project_pack::IsMetadataJsonPath(path);
@@ -63,6 +122,8 @@ auto ProjectPackageService::WritePackedProject(const std::filesystem::path& pack
                                                const std::filesystem::path& meta_path,
                                                const std::filesystem::path& db_path,
                                                QString* error_out) const -> bool {
+  const auto      mutex = PublicationMutexFor(packed_path);
+  std::lock_guard lock(*mutex);
   return project_pack::WritePackedProject(packed_path, meta_path, db_path, error_out);
 }
 
@@ -74,27 +135,14 @@ auto ProjectPackageService::SaveProjectPackage(const std::filesystem::path& pack
                                                const std::filesystem::path& meta_path,
                                                const std::filesystem::path& db_path,
                                                QString*                     error_out) -> bool {
-  return project_pack::WritePackedProject(packed_path, meta_path, db_path, error_out,
-                                          &saved_package_checksum_);
+  return BeginPublication(packed_path).Save(meta_path, db_path, false, error_out);
 }
 
 auto ProjectPackageService::SaveMaintenanceMarks(const std::filesystem::path& packed_path,
                                                  const std::filesystem::path& meta_path,
                                                  const std::filesystem::path& db_path,
                                                  QString*                     error_out) -> bool {
-  return project_pack::WritePackedProjectIfCurrent(packed_path, meta_path, db_path, error_out,
-                                                   saved_package_checksum_);
-}
-
-auto ProjectPackageService::LockCurrentProjectPackage(const std::filesystem::path& packed_path,
-                                                      QString*                     error_out) const
-    -> std::unique_ptr<QLockFile> {
-  auto lock = project_pack::LockPackedProjectWrite(packed_path, error_out);
-  if (!lock ||
-      !project_pack::CheckPackedProjectChecksum(packed_path, saved_package_checksum_, error_out)) {
-    return {};
-  }
-  return lock;
+  return BeginPublication(packed_path).Save(meta_path, db_path, true, error_out);
 }
 
 auto ProjectPackageService::UnpackProjectToWorkspace(const std::filesystem::path& packed_path,

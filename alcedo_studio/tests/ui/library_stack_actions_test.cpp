@@ -208,7 +208,7 @@ TEST_F(LibraryStackActionsTest, FilteredDeleteLeavesNonMatchingStackMembersAndRe
   ASSERT_TRUE(DeleteAndWait(*host, {{files[0], image}}));
   EXPECT_EQ(host->project()->handler().project()->GetPhotoStackService()->ReadMemberIds(stack),
             (std::vector{files[1], files[2]}));
-  ASSERT_TRUE(host->project()->CloseProject(false));
+  ASSERT_TRUE(host->project()->CloseProjectWithoutSaving());
   ASSERT_TRUE(LoadPackedProject(*host, package));
   host->library()->SetStackDisplayEnabled(true);
   ASSERT_TRUE(WaitForLibraryQuery(*host));

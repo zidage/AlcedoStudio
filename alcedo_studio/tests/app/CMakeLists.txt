@@ -1070,6 +1070,13 @@ gtest_discover_tests(ProjectPackageBackendTest TEST_PREFIX "ProjectPackageBacken
   PROPERTIES LABELS "ci_core_flow")
 alcedo_register_test_target(ProjectPackageBackendTest app ci_core)
 
+add_executable(ProjectPackageWriterTest ${ALCEDO_TEST_ROOT}/app/project_package_writer_test.cpp)
+target_include_directories(ProjectPackageWriterTest PRIVATE ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
+target_link_libraries(ProjectPackageWriterTest PRIVATE ProjectService GTest::gtest_main)
+gtest_discover_tests(ProjectPackageWriterTest TEST_PREFIX "ProjectPackageWriterTest."
+  PROPERTIES LABELS "ci_core_flow")
+alcedo_register_test_target(ProjectPackageWriterTest app ci_core)
+
 add_executable(AiSidecarFakeRuntime ${ALCEDO_TEST_ROOT}/app/ai_sidecar_fake_runtime_main.cpp)
 alcedo_register_test_target(AiSidecarFakeRuntime app)
 

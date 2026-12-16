@@ -542,7 +542,7 @@ TEST_F(DeleteTests, AddToAlbumSurvivesReload) {
     ASSERT_TRUE(
         backend.images()->AddImagesToFolder(targets, album_ui_id).value("success").toBool());
 
-    ASSERT_TRUE(backend.project()->SaveProject());
+    ASSERT_TRUE(SaveProjectAndWait(*backend.project()));
     ProcessEvents(500);
 
     // After SaveProject, find the repacked .alcd for reload.

@@ -1211,6 +1211,14 @@
     <message><source>A photo stack command is running.</source><translation>正在执行照片堆叠操作。</translation></message>
     <message><source>Save pending photo stack changes or explicitly close the project with Discard before replacing it.</source><translation>替换项目前，请保存待保存的照片堆叠更改，或明确选择放弃更改并关闭项目。</translation></message>
     <message>
+        <source>A project save is already in progress.</source>
+        <translation>项目正在保存。</translation>
+    </message>
+    <message>
+        <source>Saving project...</source>
+        <translation>正在保存项目...</translation>
+    </message>
+    <message>
         <source>The project package changed on disk.</source>
         <translation>磁盘上的项目包已更改。</translation>
     </message>
@@ -3563,6 +3571,26 @@ Original source files on disk will be kept.</source>
     <message><source>Unsaved Project Changes</source><translation>项目有未保存的更改</translation></message>
     <message><source>Save the project before quitting, or discard all changes since the last project save.</source><translation>退出前保存项目，或放弃自上次保存以来的全部项目更改。</translation></message>
     <message><source>Retry Save</source><translation>重试保存</translation></message>
+    <message>
+        <source>Could not save edits. Resolve the save error, then quit again.</source>
+        <translation>无法保存编辑。请先解决保存错误，然后再退出。</translation>
+    </message>
+    <message>
+        <source>Save Failed</source>
+        <translation>保存失败</translation>
+    </message>
+    <message>
+        <source>Saving Project</source>
+        <translation>正在保存项目</translation>
+    </message>
+    <message>
+        <source>Keep Project Open</source>
+        <translation>保持项目打开</translation>
+    </message>
+    <message>
+        <source>Retry</source>
+        <translation>重试</translation>
+    </message>
     <message>
         <location filename="../qml/EditorCloseConfirmDialog.qml" line="+86"/>
         <source>Unsaved Edits</source>
@@ -10365,6 +10393,10 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
 </context>
 <context>
     <name>alcedo::ui::ApplicationCloseCoordinator</name>
+    <message>
+        <source>Application close was canceled.</source>
+        <translation>已取消退出应用。</translation>
+    </message>
     <message>
         <source>A photo stack command is running.</source>
         <translation>照片堆叠操作正在进行。</translation>

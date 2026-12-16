@@ -201,6 +201,12 @@ auto ReadRequiredText(duckdb_connection& conn, std::string_view sql, std::string
 
 StorageMaintenance::StorageMaintenance(Database& database) : database_(database) {}
 
+auto StorageMaintenance::ReadSnapshotDataSummary(const std::filesystem::path& snapshot_path)
+    -> std::vector<StorageTableSummary> {
+  Database snapshot(snapshot_path, Database::Access::kReadOnly);
+  return StorageMaintenance(snapshot).ReadDataSummary();
+}
+
 auto StorageMaintenance::ReadDataSummary() -> std::vector<StorageTableSummary> {
   auto                             guard = database_.GetConnectionGuard();
   auto                             lock  = guard.Lock();

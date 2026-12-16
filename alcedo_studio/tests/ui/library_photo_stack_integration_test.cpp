@@ -97,7 +97,7 @@ TEST_F(LibraryPhotoStackIntegrationTest,
   EXPECT_EQ(Members(), (std::vector{files[0], files[1], files[2]}));
   const auto package = host->project()->handler().package_path();
   ASSERT_TRUE(host->project()->SaveProject());
-  ASSERT_TRUE(host->project()->CloseProject(false));
+  ASSERT_TRUE(host->project()->CloseProjectWithoutSaving());
   ASSERT_TRUE(LoadPackedProject(*host, package));
   EXPECT_EQ(Cover(), files[0]);
   EXPECT_EQ(Members(), (std::vector{files[0], files[1], files[2]}));
@@ -322,7 +322,7 @@ TEST_F(LibraryPhotoStackIntegrationTest,
   std::filesystem::remove(blocked);
   ASSERT_TRUE(host->project()->RetryStackSave());
   const auto package = host->project()->handler().package_path();
-  ASSERT_TRUE(host->project()->CloseProject(false));
+  ASSERT_TRUE(host->project()->CloseProjectWithoutSaving());
   ASSERT_TRUE(LoadPackedProject(*host, package));
   EXPECT_EQ(Members(), expected);
 }
@@ -455,13 +455,13 @@ TEST_F(ApplicationModuleHostTestFixture, ImportedRawPhotosCanBeGroupedSavedAndRe
     std::filesystem::copy_file(package, destination / "library_photo_stacks_review.alcd",
                                std::filesystem::copy_options::overwrite_existing);
   }
-  ASSERT_TRUE(backend.project()->CloseProject(false));
+  ASSERT_TRUE(backend.project()->CloseProjectWithoutSaving());
   ASSERT_TRUE(LoadPackedProject(backend, package));
   EXPECT_EQ(
       backend.project()->handler().project()->GetPhotoStackService()->ReadMemberIds(saved_stack),
       members);
   EXPECT_EQ(backend.library_display()->DisplayCount(), 1);
-  ASSERT_TRUE(backend.project()->CloseProject(false));
+  ASSERT_TRUE(backend.project()->CloseProjectWithoutSaving());
   ExpectSavedProjectInvariants(temp_dir_);
 }
 }  // namespace

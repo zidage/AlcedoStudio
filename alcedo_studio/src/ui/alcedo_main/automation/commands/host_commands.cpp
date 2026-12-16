@@ -4,9 +4,11 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMetaObject>
 #include <utility>
 
 #include "app/editor_session_types.hpp"
+#include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_control_commands.hpp"
 #include "ui/alcedo_main/automation/automation_host_commands.hpp"
 
@@ -142,10 +144,23 @@ auto RegisterAutomationHostCommands(AutomationCommandRegistry&   registry,
       QJsonObject{{"shut_down", QJsonObject{{"type", "boolean"}}}}, QJsonArray{"shut_down"});
   shutdown.handler = [host = context.host, after_shutdown = std::move(context.after_shutdown)](
                          const QJsonObject&, AutomationReply reply) {
-    host->Shutdown();
-    reply.SendResult(QJsonObject{{"shut_down", true}});
-    if (after_shutdown) {
-      after_shutdown();
+    auto* wait = new AutomationCommandWait(std::move(reply), host);
+    if (!host->application_close()->RequestSessionShutdown(
+            [host, wait, after_shutdown](bool saved, const QString& message) {
+              if (!saved) {
+                wait->SendOwnerError(AutomationErrorCode::Failed, message);
+                return;
+              }
+              QMetaObject::invokeMethod(wait, [host, wait, after_shutdown] {
+                host->Shutdown();
+                wait->SendResult(QJsonObject{{"shut_down", true}});
+                if (after_shutdown) {
+                  after_shutdown();
+                }
+              }, Qt::QueuedConnection);
+            })) {
+      wait->SendOwnerError(AutomationErrorCode::Busy,
+                           QStringLiteral("Another close is in progress."));
     }
   };
   return registry.Register(std::move(shutdown), error);

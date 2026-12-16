@@ -1,7 +1,7 @@
 //  Copyright 2026 Yurun Zi
 //  SPDX-License-Identifier: Apache-2.0
 
-// ProjectModule::CloseProject tests: a closed project persists (or discards) its changes, and a
+// Project lifecycle tests: a closed project persists (or discards) its changes, and a
 // reopened project lists the same library items.
 
 #include <gtest/gtest.h>
@@ -72,6 +72,13 @@ auto ReopenProject(ApplicationModuleHost& host, const std::filesystem::path& pac
   return host.project()->ServiceReady() && host.project()->ProjectEntered();
 }
 
+auto CloseProjectAndWait(ApplicationModuleHost& host, bool persist) -> bool {
+  auto* close = host.application_close();
+  QSignalSpy finished(close, &ApplicationCloseCoordinator::ProjectCloseFinished);
+  return close->BeginProjectClose(persist).isEmpty() && WaitForSignal(finished, 15000) &&
+         finished.first().first().toBool();
+}
+
 TEST_F(ProjectModuleTest, CloseProjectPersistsAndReopenShowsSameItems) {
   const auto raw_files = CollectCiRawFiles(2);
   ASSERT_FALSE(raw_files.empty()) << "the CI RAW files are missing under " << TEST_IMG_PATH;
@@ -84,14 +91,14 @@ TEST_F(ProjectModuleTest, CloseProjectPersistsAndReopenShowsSameItems) {
   const auto package = host.project()->handler().package_path();
 
   QSignalSpy changed(host.project(), &ProjectModule::ProjectChanged);
-  ASSERT_TRUE(host.project()->CloseProject(/*persist=*/true))
+  ASSERT_TRUE(CloseProjectAndWait(host, true))
       << host.project()->ServiceMessage().toStdString();
   EXPECT_EQ(changed.count(), 1);
   EXPECT_FALSE(host.project()->ServiceReady());
   EXPECT_FALSE(host.project()->ProjectEntered());
   EXPECT_FALSE(host.project()->handler().project());
   EXPECT_TRUE(LibraryElementIds(host).empty());
-  EXPECT_FALSE(host.project()->CloseProject(true));
+  EXPECT_FALSE(host.application_close()->BeginProjectClose(true).isEmpty());
 
   ASSERT_TRUE(ReopenProject(host, package)) << host.project()->ServiceMessage().toStdString();
   EXPECT_EQ(LibraryElementIds(host), imported_ids);
@@ -105,7 +112,7 @@ TEST_F(ProjectModuleTest, CloseProjectWithoutPersistWritesNoPackage) {
   ASSERT_FALSE(package.empty());
   ASSERT_FALSE(std::filesystem::exists(package));
 
-  ASSERT_TRUE(host.project()->CloseProject(/*persist=*/false));
+  ASSERT_TRUE(CloseProjectAndWait(host, false));
   EXPECT_FALSE(host.project()->ServiceReady());
   EXPECT_FALSE(std::filesystem::exists(package));
 }
@@ -116,7 +123,7 @@ TEST_F(ProjectModuleTest, CloseProjectWithPersistWritesPackage) {
   const auto package = host.project()->handler().package_path();
   ASSERT_FALSE(std::filesystem::exists(package));
 
-  ASSERT_TRUE(host.project()->CloseProject(/*persist=*/true));
+  ASSERT_TRUE(CloseProjectAndWait(host, true));
   EXPECT_TRUE(std::filesystem::exists(package));
 }
 
@@ -129,7 +136,7 @@ TEST_F(ProjectModuleTest, CloseProjectIsRejectedWhileImportRuns) {
   ASSERT_TRUE(host.import_export()->ImportRunning());
 
   EXPECT_FALSE(host.project()->ProjectCloseBlockReason().isEmpty());
-  EXPECT_FALSE(host.project()->CloseProject(true));
+  EXPECT_FALSE(host.application_close()->BeginProjectClose(true).isEmpty());
   EXPECT_TRUE(host.project()->ServiceReady());
   ASSERT_TRUE(WaitUntil([&] { return host.IsIdle(); }, std::chrono::minutes(2)));
 }

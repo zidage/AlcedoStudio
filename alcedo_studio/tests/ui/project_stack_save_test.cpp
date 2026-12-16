@@ -50,7 +50,7 @@ TEST_F(ProjectStackSaveTest, RetryStackSavePersistsWithoutRepeatingCommittedMuta
   EXPECT_FALSE(host->project()->HasUnsavedStackChanges());
   EXPECT_NE(Bytes(), before);
   const auto package = host->project()->handler().package_path();
-  ASSERT_TRUE(host->project()->CloseProject(false));
+  ASSERT_TRUE(host->project()->CloseProjectWithoutSaving());
   ASSERT_TRUE(LoadPackedProject(*host, package));
   EXPECT_EQ(host->project()->handler().project()->GetPhotoStackService()->ReadMemberIds(stack),
             expected);

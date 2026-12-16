@@ -320,7 +320,7 @@ TEST_F(PhotoStackControllerTest, FilteredSplitIncludesUnmatchedMembersAndRetrySa
   ASSERT_TRUE(host->project()->RetryStackSave());
   EXPECT_FALSE(host->project()->HasUnsavedStackChanges());
   const auto package = host->project()->handler().package_path();
-  ASSERT_TRUE(host->project()->CloseProject(false));
+  ASSERT_TRUE(host->project()->CloseProjectWithoutSaving());
   ASSERT_TRUE(LoadPackedProject(*host, package));
   EXPECT_EQ(host->project()->handler().project()->GetPhotoStackService()->ReadMemberIds(original),
             (std::vector{files[0], files[1]}));

@@ -129,9 +129,16 @@ Item {
         if (root.host) root.host.showSnackbar(messageText)
     }
 
+    Connections {
+        target: appModules.project
+
+        function onProjectSaveFinished(saved, message) {
+            root.showSnackbar(message)
+        }
+    }
+
     function requestSaveProject() {
-        const ok = appModules.project.SaveProject()
-        if (ok) {
+        if (!appModules.project.SaveProject()) {
             root.showSnackbar(appModules.project.serviceMessage)
         }
     }

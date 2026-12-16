@@ -34,8 +34,30 @@ void RunDdl(duckdb_connection conn, const char* query) {
  *
  * @param db_path
  */
-Database::Database(file_path_t& db_path)
-    : db_lock_(std::make_shared<std::recursive_mutex>()), db_path_(db_path), initialized_(false) {
+Database::Database(const file_path_t& db_path, Access access)
+    : db_(nullptr),
+      db_lock_(std::make_shared<std::recursive_mutex>()),
+      db_path_(db_path),
+      initialized_(false) {
+  if (access == Access::kReadOnly) {
+    duckdb_config config = nullptr;
+    if (duckdb_create_config(&config) != DuckDBSuccess) {
+      duckdb_destroy_config(&config);
+      throw std::runtime_error("Cannot allocate read-only DuckDB configuration");
+    }
+    const auto path = conv::ToBytes(db_path_.wstring());
+    char* error = nullptr;
+    const auto opened = duckdb_set_config(config, "access_mode", "read_only") == DuckDBSuccess &&
+                        duckdb_open_ext(path.c_str(), &db_, config, &error) == DuckDBSuccess;
+    duckdb_destroy_config(&config);
+    if (!opened) {
+      const std::string message = error ? error : "Cannot open read-only DuckDB snapshot";
+      duckdb_free(error);
+      duckdb_close(&db_);
+      throw std::runtime_error(message);
+    }
+    return;
+  }
   if (std::filesystem::exists(db_path)) {
     initialized_ = true;
   }

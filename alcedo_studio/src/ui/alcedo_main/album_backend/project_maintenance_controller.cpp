@@ -434,7 +434,7 @@ void ProjectMaintenanceController::OpenPublishedProject() {
   state_                = restoring_ ? QStringLiteral("restoring") : QStringLiteral("reopening");
   message_              = tr("Reopening the verified project");
   lifecycle_change_     = true;
-  const bool closed     = !project_.handler().project() || project_.CloseProject(false);
+  const bool closed     = !project_.handler().project() || project_.CloseProjectWithoutSaving();
   if (!closed) {
     Restore(project_.ServiceMessage());
     return;

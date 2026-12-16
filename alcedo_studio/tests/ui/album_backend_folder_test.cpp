@@ -424,7 +424,7 @@ TEST_F(FolderTests, RenameAndMove_PersistAfterProjectReopen) {
     ASSERT_TRUE(backend.folders()->MoveFolder(FolderRow(folders, "Inner").value("folderId").toUInt(),
                                               FolderRow(folders, "Beta").value("folderId").toUInt()));
     ProcessEvents(300);
-    ASSERT_TRUE(backend.project()->SaveProject());
+    ASSERT_TRUE(SaveProjectAndWait(*backend.project()));
   }
 
   const auto packed_project_path = FindPackedProjectPath(temp_dir_);
