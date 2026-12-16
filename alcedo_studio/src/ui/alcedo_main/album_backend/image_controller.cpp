@@ -1406,7 +1406,7 @@ auto ImageController::SetImageRating(uint elementId, uint imageId, int rating) -
       return result;
     }
 
-    library_->model().updateRating(target.element_id_, target.image_id_, rating);
+    library_->UpdateItemRating(target.element_id_, target.image_id_, rating);
     library_->NoteRatingsChanged();
 
     bool save_ok = true;
@@ -1531,22 +1531,24 @@ auto ImageController::SetViewRatings(const std::vector<RatingTarget>& targets,
     }
   }
 
-  // Read previous values through the photo owner, then apply its focused updates.
-  for (const auto& item : library_->model().items()) {
-    auto index_it = index_by_element.find(item.element_id);
-    if (index_it == index_by_element.end()) {
-      index_it = index_by_image.find(item.image_id);
-      if (index_it == index_by_image.end()) {
-        continue;
+  // Read previous values through the photo owners, then apply their focused updates.
+  for (const auto* rows : library_->photo_models()) {
+    for (const auto& item : rows->items()) {
+      auto index_it = index_by_element.find(item.element_id);
+      if (index_it == index_by_element.end()) {
+        index_it = index_by_image.find(item.image_id);
+        if (index_it == index_by_image.end()) {
+          continue;
+        }
       }
-    }
-    const size_t index = index_it->second;
-    if (previous[index] < 0) {
-      previous[index] = item.rating;
+      const size_t index = index_it->second;
+      if (previous[index] < 0) {
+        previous[index] = item.rating;
+      }
     }
   }
   for (size_t i = 0; i < targets.size(); ++i) {
-    library_->model().updateRating(targets[i].element_id_, targets[i].image_id_, ratings[i]);
+    library_->UpdateItemRating(targets[i].element_id_, targets[i].image_id_, ratings[i]);
   }
   return previous;
 }
@@ -1832,19 +1834,22 @@ auto ImageController::ApplyViewMarkChange(const std::vector<RatingTarget>& targe
     }
   }
 
-  // Read previous values through the photo owner, then apply its focused updates.
-  for (const auto& item : library_->model().items()) {
-    auto index_it = index_by_element.find(item.element_id);
-    if (index_it == index_by_element.end()) {
-      index_it = index_by_image.find(item.image_id);
-      if (index_it == index_by_image.end()) {
-        continue;
+  // Read previous values through the photo owners, then apply their focused updates.
+  for (const auto* rows : library_->photo_models()) {
+    for (const auto& item : rows->items()) {
+      auto index_it = index_by_element.find(item.element_id);
+      if (index_it == index_by_element.end()) {
+        index_it = index_by_image.find(item.image_id);
+        if (index_it == index_by_image.end()) {
+          continue;
+        }
       }
-    }
-    const size_t index = index_it->second;
-    const ViewMarks current{.color_labels_ = item.color_labels, .delete_mark_ = item.delete_mark};
-    if (!previous[index].has_value()) {
-      previous[index] = current;
+      const size_t    index = index_it->second;
+      const ViewMarks current{.color_labels_ = item.color_labels,
+                              .delete_mark_  = item.delete_mark};
+      if (!previous[index].has_value()) {
+        previous[index] = current;
+      }
     }
   }
   for (size_t i = 0; i < targets.size(); ++i) {
@@ -1852,7 +1857,7 @@ auto ImageController::ApplyViewMarkChange(const std::vector<RatingTarget>& targe
       continue;
     }
     const ViewMarks next = ApplyMarkChange(*previous[i], change);
-    library_->model().updateMarks(targets[i].element_id_, targets[i].image_id_,
+    library_->UpdateItemMarks(targets[i].element_id_, targets[i].image_id_,
                                   next.color_labels_, next.delete_mark_);
   }
   // The marks control of the selection shows the change with the rows.
@@ -1868,7 +1873,7 @@ auto ImageController::ApplyViewMarkChange(const std::vector<RatingTarget>& targe
 void ImageController::SetViewMarks(const std::vector<RatingTarget>& targets,
                                    const std::vector<ViewMarks>&    marks) {
   for (size_t i = 0; i < targets.size(); ++i) {
-    library_->model().updateMarks(targets[i].element_id_, targets[i].image_id_,
+    library_->UpdateItemMarks(targets[i].element_id_, targets[i].image_id_,
                                   marks[i].color_labels_, marks[i].delete_mark_);
   }
 }
@@ -2337,7 +2342,7 @@ void ImageController::ApplyStarRatingLight(uint elementId, uint imageId, int rat
       metadata.rating_ = ExifDisplayMetaData::NormalizeRating(rating);
       image->SetExifDisplayMetaData(std::move(metadata));
     });
-    library_->model().updateRating(target.element_id_, target.image_id_, rating);
+    library_->UpdateItemRating(target.element_id_, target.image_id_, rating);
   } catch (...) {
     // Best-effort light write: a transient pool failure leaves the prior rating; the
     // batch flush at job end is the durability point. Match `PersistImageHdrFlag`'s

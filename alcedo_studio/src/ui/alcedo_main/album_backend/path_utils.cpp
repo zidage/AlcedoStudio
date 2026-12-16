@@ -161,14 +161,6 @@ auto DateFromExifString(const std::string& value) -> QDate {
   return date.isValid() ? date : QDate();
 }
 
-auto ExtensionUpper(const std::filesystem::path& path) -> QString {
-  const QString ext = PathToQString(path.extension());
-  if (ext.isEmpty()) {
-    return QString();
-  }
-  return ext.startsWith('.') ? ext.mid(1).toUpper() : ext.toUpper();
-}
-
 auto ExtensionFromFileName(const QString& name) -> QString {
   const int dot = name.lastIndexOf('.');
   if (dot < 0 || dot + 1 >= name.size()) {

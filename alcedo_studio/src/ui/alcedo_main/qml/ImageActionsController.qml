@@ -262,16 +262,32 @@ Item {
         }
     }
 
-    // Row of the photo among the loaded rows of the current Library list, or -1. A photo
-    // outside the loaded pages needs the position read (RequestEditorListPosition).
+    // The photo list of the Editor (LibraryModule.editorPhotos, #1546): the rows of the
+    // filmstrip, every photo of the Library query, also the members of a collapsed stack.
+    function editorPhotoList() {
+        return appModules && appModules.library ? appModules.library.editorPhotos : null
+    }
+
+    // Row of the photo among the loaded rows of the Editor list, or -1. A photo outside the
+    // loaded pages needs the position read (EditorPhotoList.RequestEditorListPosition).
     function loadedLibraryRow(elementId) {
         const target = Number(elementId || 0)
-        if (target <= 0 || !appModules || !appModules.library
-                || !appModules.library.thumbnailModel) {
+        const list = root.editorPhotoList()
+        if (target <= 0 || !list || !list.thumbnailModel) {
             return -1
         }
-        const model = appModules.library.thumbnailModel
+        const model = list.thumbnailModel
         return model.rowByElementId ? Number(model.rowByElementId(target)) : -1
+    }
+
+    // True when a loaded row of the Library grid or of the Editor list shows the photo: the
+    // current Library list holds it.
+    function loadedInLibraryList(elementId) {
+        const target = Number(elementId || 0)
+        const grid = appModules && appModules.library ? appModules.library.thumbnailModel : null
+        return root.loadedLibraryRow(target) >= 0
+                || (target > 0 && grid && grid.rowByElementId
+                    && Number(grid.rowByElementId(target)) >= 0)
     }
 
     // Return to the editor from the toolbar with the last edited photo. The editor list check
@@ -294,7 +310,7 @@ Item {
                 && Number(session.elementId || 0) === lastElementId
                 && Number(session.imageId || 0) === lastImageId
         root._pendingEditorReentry = null
-        if (sessionHoldsImage || root.loadedLibraryRow(lastElementId) >= 0) {
+        if (sessionHoldsImage || root.loadedInLibraryList(lastElementId)) {
             router.openEditor(lastElementId, lastImageId)
             return
         }
@@ -323,8 +339,9 @@ Item {
         if (host.requestFilmstripScrollToElement) {
             host.requestFilmstripScrollToElement(elementId, index)
         }
+        // The index is a row of the Editor list; the Library grid finds the photo by its id.
         if (host.requestLibraryScrollToElement) {
-            host.requestLibraryScrollToElement(elementId, index)
+            host.requestLibraryScrollToElement(elementId, -1)
         }
     }
 
@@ -355,7 +372,7 @@ Item {
 
     // The editor list check. It runs no database read on the GUI thread: a photo outside the
     // loaded rows is found with a position read on the query worker
-    // (LibraryModule::RequestEditorListPosition), and the check continues when the answer
+    // (EditorPhotoList::RequestEditorListPosition), and the check continues when the answer
     // arrives (onEditorListPositionReady).
     function flushEditorLibraryListSync() {
         if (!root._pendingEditorLibraryListSync) {
@@ -367,11 +384,13 @@ Item {
             root._pendingEditorReentry = null
             return
         }
-        // Compare against the accepted result only: wait while a library query
-        // or a page read runs.
+        // Compare against the accepted result only: wait while a library query, a read of the
+        // Editor list, or a page read runs.
         const library = appModules.library
-        const model = library ? library.thumbnailModel : null
-        if ((library && library.queryUpdating) || (model && model.loading)) {
+        const list = root.editorPhotoList()
+        const model = list ? list.thumbnailModel : null
+        if ((library && library.queryUpdating) || (list && list.updating)
+                || (model && model.loading)) {
             return
         }
         const session = appModules.editorSession
@@ -408,8 +427,8 @@ Item {
                         && root._editorListRequestElementId === checkElementId) {
                     return
                 }
-                const requestId = library && library.RequestEditorListPosition
-                        ? Number(library.RequestEditorListPosition(
+                const requestId = list && list.RequestEditorListPosition
+                        ? Number(list.RequestEditorListPosition(
                                      checkElementId, root._pendingEditorLibraryListReveal))
                         : 0
                 if (requestId <= 0) {
@@ -443,7 +462,8 @@ Item {
         if (row >= 0) {
             root.editorOutsideListImage = null
             if (revealOpenImage) {
-                const model = appModules.library ? appModules.library.thumbnailModel : null
+                const list = root.editorPhotoList()
+                const model = list ? list.thumbnailModel : null
                 const item = model && model.getItemAt ? model.getItemAt(row) : null
                 root.revealLibraryListImage(elementId, row)
                 if (item && Number(item.elementId || 0) === elementId) {
@@ -494,14 +514,21 @@ Item {
         function onElementIdChanged() { root.releaseOutsideListImageIfReplaced() }
     }
 
-    // Every accepted library result (filter, search, collection, or sort
-    // change) checks the open image against the new list. The editor keeps
-    // its filmstrip scroll position: no reveal.
     Connections {
         target: appModules.library
         ignoreUnknownSignals: true
-        function onQueryUpdatingChanged() {
-            if (appModules.library && !appModules.library.queryUpdating) {
+        function onQueryUpdatingChanged() { root.flushEditorLibraryListSync() }
+    }
+
+    // Every read of the Editor list after an accepted library result (filter, search,
+    // collection, or sort change) checks the open image against the new list. The editor keeps
+    // its filmstrip scroll position: no reveal.
+    Connections {
+        target: root.editorPhotoList()
+        ignoreUnknownSignals: true
+        function onUpdatingChanged() {
+            const list = root.editorPhotoList()
+            if (list && !list.updating) {
                 root.requestEditorLibraryListSync(false)
             }
             root.flushEditorLibraryListSync()
@@ -517,7 +544,7 @@ Item {
     }
 
     Connections {
-        target: appModules.library.thumbnailModel
+        target: root.editorPhotoList() ? root.editorPhotoList().thumbnailModel : null
         ignoreUnknownSignals: true
         function onLoadingChanged() { root.flushEditorLibraryListSync() }
     }

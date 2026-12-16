@@ -118,12 +118,31 @@ struct SearchResultPageWithStats {
   FolderStatsView  stats_{};
 };
 
-/// One photo occurrence of an album query: the photo's display columns, its edit state, and the
-/// key of the group that holds this occurrence (std::monostate in the flat mode and for the
-/// unknown group).
+/// The values of a photo card that the typed Image columns do not hold: the EXIF values of the
+/// Image metadata and the semantic label of the active model. Read with the photo rows of a page
+/// (album_photo_display::ReadDisplayValues), so a page needs no read for each photo (#1580).
+struct AlbumPhotoDisplayValues {
+  uint32_t    iso_          = 0;      ///< 0 when unknown.
+  float       aperture_     = 0.0F;   ///< 0 when unknown.
+  float       focal_length_ = 0.0F;   ///< Millimetres; 0 when unknown.
+  /// The dimensions of the oriented image (SetDisplayDimensionsFromLibRaw,
+  /// PopulateRasterDimensionsFromHeader); 0 when unknown.
+  uint32_t    width_        = 0;
+  uint32_t    height_       = 0;
+  bool        is_hdr_       = false;
+  /// `SemanticImageLabel.label` and `.top_scores` of the active model; empty when the read names
+  /// no model or the photo has no label of it.
+  std::string label_{};
+  std::string label_top_scores_json_{};
+};
+
+/// One photo occurrence of an album query: the photo's display columns, its card values, its
+/// edit state, and the key of the group that holds this occurrence (std::monostate in the flat
+/// mode and for the unknown group).
 struct AlbumQueryRow {
-  SearchResultRow photo_{};
-  AlbumGroupKey   group_key_{};
+  SearchResultRow         photo_{};
+  AlbumPhotoDisplayValues display_{};
+  AlbumGroupKey           group_key_{};
   /// Creation time (UTC epoch nanoseconds) of the head commit of the active Version, by the
   /// edited rule of album_edit_state_sql; empty when the photo is unedited.
   std::optional<int64_t> edited_at_ns_{};

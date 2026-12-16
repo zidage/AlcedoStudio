@@ -50,7 +50,8 @@
 #include "ui/alcedo_main/album_backend/editor_session_mask_asset_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_task_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_thumbnail_port.hpp"
-#include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/library_grid_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/library_tile_layer.hpp"
 #include "ui/alcedo_main/album_backend/library_preset_preview_source.hpp"
 #include "ui/alcedo_main/album_backend/mask_thumbnail_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
@@ -131,7 +132,8 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   project_pack::RemoveAbandonedProjectTempFiles(project_pack::ProjectTempRoot());
   alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
   alcedo::ui::RegisterEditorAdjustmentQmlTypes();
-  alcedo::ui::RegisterJustifiedLayoutQmlType();
+  alcedo::ui::RegisterLibraryGridLayoutQmlType();
+  alcedo::ui::RegisterLibraryTileLayerQmlType();
   alcedo::ui::RegisterEditorHistoryQmlTypes();
   alcedo::ui::RegisterEditorNodeQmlTypes();
   alcedo::ui::RegisterDisplayProfileReadoutQmlType();
@@ -844,8 +846,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   connect(project_.get(), &ProjectModule::ProjectLoadStateChanged, this,
           [this] { SyncMountScans(); });
 
+  // A switch starts no Library refresh: the Editor reads its own photo list (#1546).
   connect(workspace_router_.get(), &WorkspaceRouter::RouteChanged, library_.get(), [this] {
-    library_->SetEditorPhotoView(workspace_router_->workspace() == QStringLiteral("editor"));
+    library_->editor_photos().SetActive(workspace_router_->workspace() ==
+                                        QStringLiteral("editor"));
   });
 
   library_->BindCollaborators(folders_.get(), search_.get(), stats_.get());

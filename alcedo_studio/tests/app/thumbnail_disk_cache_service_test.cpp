@@ -167,6 +167,43 @@ TEST_F(ThumbnailDiskCacheServiceTest, Rgba8InputKeepsChannelOrder) {
   service.Shutdown();
 }
 
+// #1579: the index stores the output encoding of an entry, and a new session reads it with the
+// pixels. An entry written without an encoding reads without one.
+TEST_F(ThumbnailDiskCacheServiceTest, EntryKeepsItsEncodingAcrossSessions) {
+  ViewerDisplayConfig encoding;
+  encoding.encoding_space = ColorUtils::ColorSpace::P3_D65;
+  encoding.encoding_eotf  = ColorUtils::EOTF::ST2084;
+  encoding.peak_luminance = 1000.0f;
+  const auto with_encoding =
+      MakeTestKey("encoding-project", 1, ThumbnailResolution::k256, "with_encoding");
+  const auto without_encoding =
+      MakeTestKey("encoding-project", 2, ThumbnailResolution::k256, "without_encoding");
+  {
+    ThumbnailDiskCacheService service(temp_dir_);
+    service.Initialize("encoding-project");
+    service.EnqueueWrite(with_encoding, ImageBuffer(CreateTestImage(32, 32, 10, 20, 30)),
+                         ThumbnailCacheFormat::kJpeg, encoding);
+    service.EnqueueWrite(without_encoding, ImageBuffer(CreateTestImage(32, 32, 10, 20, 30)));
+    ASSERT_TRUE(WaitForEntryCount(service, 2, std::chrono::seconds(2)));
+    service.Shutdown();
+  }
+
+  ThumbnailDiskCacheService service(temp_dir_);
+  service.Initialize("encoding-project");
+  const auto stored = service.ReadEntry(with_encoding);
+  ASSERT_TRUE(stored.has_value());
+  ASSERT_NE(stored->pixels, nullptr);
+  EXPECT_EQ(stored->pixels->GetCPUData().size(), cv::Size(32, 32));
+  ASSERT_TRUE(stored->encoding.has_value());
+  EXPECT_EQ(*stored->encoding, encoding);
+
+  const auto bare = service.ReadEntry(without_encoding);
+  ASSERT_TRUE(bare.has_value());
+  ASSERT_NE(bare->pixels, nullptr);
+  EXPECT_FALSE(bare->encoding.has_value());
+  service.Shutdown();
+}
+
 TEST_F(ThumbnailDiskCacheServiceTest, LookupMissReturnsFalse) {
   ThumbnailDiskCacheService service(temp_dir_);
   service.Initialize("test-project-uuid");
@@ -231,9 +268,10 @@ TEST_F(ThumbnailDiskCacheServiceTest, DifferentResolutionsAreSeparateEntries) {
   ThumbnailDiskCacheService service(temp_dir_);
   service.Initialize("test-project-uuid");
 
+  // Tiers without a stored master of their edit version (#1548).
   auto key256  = MakeTestKey("test-project-uuid", 1, ThumbnailResolution::k256,  "hash_v1");
   auto key512  = MakeTestKey("test-project-uuid", 1, ThumbnailResolution::k512,  "hash_v1");
-  auto key1024 = MakeTestKey("test-project-uuid", 1, ThumbnailResolution::k1024, "hash_v1");
+  auto key2048 = MakeTestKey("test-project-uuid", 1, ThumbnailResolution::k2048, "hash_v1");
 
   {
     cv::Mat     mat = CreateTestImage(32, 32, 255, 0, 0);
@@ -242,13 +280,59 @@ TEST_F(ThumbnailDiskCacheServiceTest, DifferentResolutionsAreSeparateEntries) {
     ImageBuffer buf2(mat.clone());
     service.EnqueueWrite(key512, std::move(buf2));
     ImageBuffer buf3(mat.clone());
-    service.EnqueueWrite(key1024, std::move(buf3));
+    service.EnqueueWrite(key2048, std::move(buf3));
   }
 
   ASSERT_TRUE(WaitForEntryCount(service, 3, std::chrono::seconds(2)));
   EXPECT_TRUE(service.Lookup(key256));
   EXPECT_TRUE(service.Lookup(key512));
-  EXPECT_TRUE(service.Lookup(key1024));
+  EXPECT_TRUE(service.Lookup(key2048));
+
+  service.Shutdown();
+}
+
+// Issue #1548: the write of a 1024 master removes the 256 and 512 entries of its edit version,
+// and a later 256 or 512 write of that edit version is not stored. Other edit versions, other
+// photos, and the 2048 tier keep their entries.
+TEST_F(ThumbnailDiskCacheServiceTest, MasterReplacesTheTiersItServesOfItsEditVersion) {
+  ThumbnailDiskCacheService service(temp_dir_);
+  service.Initialize("master-project");
+
+  const auto key = [](sl_element_id_t element, ThumbnailResolution tier, const char* version) {
+    return MakeTestKey("master-project", element, tier, version);
+  };
+  const auto write = [&service](const ThumbnailDiskCacheKey& k) {
+    service.EnqueueWrite(k, ImageBuffer(CreateTestImage(32, 32, 10, 20, 30)));
+  };
+
+  write(key(1, ThumbnailResolution::k256, "v1"));
+  write(key(1, ThumbnailResolution::k512, "v1"));
+  write(key(1, ThumbnailResolution::k2048, "v1"));
+  write(key(1, ThumbnailResolution::k256, "v2"));
+  write(key(2, ThumbnailResolution::k256, "v1"));
+  ASSERT_TRUE(WaitForEntryCount(service, 5, std::chrono::seconds(2)));
+
+  write(key(1, ThumbnailResolution::k1024, "v1"));
+  ASSERT_TRUE(WaitForEntryCount(service, 4, std::chrono::seconds(2)));
+  EXPECT_TRUE(service.Contains(key(1, ThumbnailResolution::k1024, "v1")));
+  EXPECT_FALSE(service.Contains(key(1, ThumbnailResolution::k256, "v1")));
+  EXPECT_FALSE(service.Contains(key(1, ThumbnailResolution::k512, "v1")));
+  EXPECT_TRUE(service.Contains(key(1, ThumbnailResolution::k2048, "v1")));
+  EXPECT_TRUE(service.Contains(key(1, ThumbnailResolution::k256, "v2")));
+  EXPECT_TRUE(service.Contains(key(2, ThumbnailResolution::k256, "v1")));
+
+  // A smaller tier of the stored master's edit version is skipped; the next write of another
+  // photo shows that the writer handled it.
+  write(key(1, ThumbnailResolution::k512, "v1"));
+  write(key(3, ThumbnailResolution::k256, "v1"));
+  ASSERT_TRUE(WaitForEntryCount(service, 5, std::chrono::seconds(2)));
+  EXPECT_FALSE(service.Contains(key(1, ThumbnailResolution::k512, "v1")));
+  EXPECT_TRUE(service.Contains(key(3, ThumbnailResolution::k256, "v1")));
+
+  // Contains changes no hit or miss count.
+  const auto stats = service.GetStats();
+  EXPECT_EQ(stats.hit_count, 0u);
+  EXPECT_EQ(stats.miss_count, 0u);
 
   service.Shutdown();
 }

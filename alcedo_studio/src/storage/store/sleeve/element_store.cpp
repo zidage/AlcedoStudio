@@ -35,6 +35,7 @@
 #include "storage/store/semantic/semantic_embedding_store.hpp"
 #include "storage/store/semantic/semantic_vector_search.hpp"
 #include "storage/store/sleeve/album_edit_state_sql.hpp"
+#include "storage/store/sleeve/album_photo_display.hpp"
 #include "storage/store/sleeve/album_query_rows.hpp"
 #include "storage/store/sleeve/album_query_sql.hpp"
 #include "storage/store/sleeve/album_stack_query.hpp"
@@ -619,6 +620,12 @@ auto ReadAlbumQueryFromMatchSet(duckorm::Connection conn, const AlbumQueryOption
         out.rows_.push_back(std::move(query_row));
       }
     });
+    std::vector<AlbumQueryRow*> page_rows;
+    page_rows.reserve(out.rows_.size());
+    for (auto& row : out.rows_) {
+      page_rows.push_back(&row);
+    }
+    album_photo_display::ReadDisplayValues(conn, active_semantic_model_key, page_rows);
   }
 
   if (read.read_occurrence_file_ids_) {

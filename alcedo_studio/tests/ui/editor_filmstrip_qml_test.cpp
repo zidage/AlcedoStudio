@@ -53,10 +53,12 @@ auto DefaultFilmstripRows() -> std::vector<FilmstripRow> {
 
 // The library side of the filmstrip: the production thumbnail model and the production
 // selection, so the tests read ratings and selection through the same objects as the app.
+// The fake is also the Editor list of the filmstrip (LibraryModule.editorPhotos, #1546).
 class FilmstripLibrary final : public QObject {
   Q_OBJECT
   Q_PROPERTY(QObject* thumbnailModel READ thumbnailModel CONSTANT)
   Q_PROPERTY(LibrarySelection* selection READ selection CONSTANT)
+  Q_PROPERTY(QObject* editorPhotos READ editorPhotos CONSTANT)
 
  public:
   explicit FilmstripLibrary(QObject* parent = nullptr) : QObject(parent) {
@@ -64,6 +66,7 @@ class FilmstripLibrary final : public QObject {
   }
 
   [[nodiscard]] auto thumbnailModel() -> QObject* { return &model_; }
+  [[nodiscard]] auto editorPhotos() -> QObject* { return this; }
   [[nodiscard]] auto model() -> AlbumThumbnailModel& { return model_; }
   [[nodiscard]] auto selection() -> LibrarySelection* { return &selection_; }
 

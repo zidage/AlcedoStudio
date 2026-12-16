@@ -713,6 +713,15 @@ alcedo_register_test_target(LibraryBehaviorPreferencesTest ui)
 def_ui_test(AlbumBackendLibraryQueryTest album_backend_library_query_test.cpp)
 alcedo_register_test_target(AlbumBackendLibraryQueryTest ui)
 
+# Benchmark only (#1580): reads ALCEDO_LIBRARY_PAGE_BENCH_FILE and is not registered with ctest.
+# Run it in the Release build.
+add_executable(LibraryPageReadBenchmark ${ALCEDO_TEST_ROOT}/ui/library_page_read_benchmark.cpp)
+target_include_directories(LibraryPageReadBenchmark
+    PUBLIC ${ALCEDO_INCLUDE_DIR} PRIVATE ${ALCEDO_TEST_DIR})
+target_link_libraries(LibraryPageReadBenchmark
+    PRIVATE AlcedoInProcessTestMain AlbumBackendLib GTest::gtest Qt6::Core)
+alcedo_register_test_target(LibraryPageReadBenchmark ui)
+
 def_ui_test(AlbumBackendI18nTest album_backend_i18n_test.cpp)
 alcedo_register_test_target(AlbumBackendI18nTest ui)
 
@@ -926,6 +935,32 @@ target_compile_definitions(AlbumSectionQmlTest
 )
 alcedo_ui_gtest_discover_tests(AlbumSectionQmlTest TEST_PREFIX "AlbumSectionQmlTest.")
 alcedo_register_test_target(AlbumSectionQmlTest ui)
+
+# Library tile layer (#1550): a frame on a real graphics device shows the rounded corners, the
+# selection outline, and the Delete mark. The test has its own main: the offscreen plugin gives
+# the software scene graph, which draws no custom material. It never shows a window.
+add_executable(LibraryTileLayerRenderTest
+    ${ALCEDO_TEST_ROOT}/ui/library_tile_layer_render_test.cpp
+)
+target_include_directories(LibraryTileLayerRenderTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(LibraryTileLayerRenderTest
+    PRIVATE
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::Test
+        Qt6::Widgets
+)
+alcedo_ui_gtest_discover_tests(LibraryTileLayerRenderTest
+    TEST_PREFIX "LibraryTileLayerRenderTest."
+    PROPERTIES LABELS "workspace_qml;library_grid")
+alcedo_register_test_target(LibraryTileLayerRenderTest ui)
 
 # Library inspector button row QML (#731): Add to Export Queue opens the Export tab.
 add_executable(LibraryInspectorActionsQmlTest
@@ -3541,6 +3576,63 @@ set_tests_properties(EditorLensPickerQuickTest PROPERTIES
     TIMEOUT 300
 )
 alcedo_register_test_target(EditorLensPickerQuickTest ui)
+
+# Qt Quick Test: frame times of the Library on the production Main.qml of the compiled Alcedo.Main
+# module, with a copy of a real project (#1545). A measurement, not a ctest test: it needs a
+# project package and a release build, and scripts/library_frame_time.py runs it. QT_QML_DEBUG
+# lets qmlprofiler attach to the run (scripts/library_frame_time.py --qml-profile).
+add_executable(LibraryFrameTimeQuickTest
+    ${ALCEDO_TEST_ROOT}/ui/library_frame_time_quicktest.cpp
+    ${ALCEDO_SRC_DIR}/ui/alcedo_main/application_module_qml_types.cpp
+    ${ALCEDO_SRC_DIR}/include/ui/alcedo_main/application_module_qml_types.hpp
+)
+target_include_directories(LibraryFrameTimeQuickTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(LibraryFrameTimeQuickTest
+    PRIVATE
+        AlbumBackendLib
+        AlcedoMainQml
+        AlcedoMainQmlplugin
+        UiLocalization
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::QuickControls2
+        Qt6::QuickDialogs2
+        Qt6::QuickEffects
+        Qt6::QuickTest
+        Qt6::Network
+        Qt6::Svg
+        Qt6::Test
+        Qt6::Widgets
+)
+target_compile_definitions(LibraryFrameTimeQuickTest
+    PRIVATE
+        QT_QML_DEBUG
+        QUICK_TEST_SOURCE_DIR="${ALCEDO_TEST_ROOT}/ui/qml_library_frame_time"
+)
+# The harness runs next to alcedo_main: there it finds the runtime DLLs, qt.conf, and the resources
+# that alcedo_main installs beside itself (config/film_print, config/models, lensfun.dll), so the
+# renders of the measurement are the renders of the app. The test runtime folder of this directory
+# is not used (ALCEDO_WINDOWS_TEST_RUNTIME_DLLS_DONE).
+set_target_properties(LibraryFrameTimeQuickTest PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:alcedo_main>"
+    ALCEDO_WINDOWS_TEST_RUNTIME_DLLS_DONE TRUE
+)
+add_dependencies(LibraryFrameTimeQuickTest alcedo_main)
+alcedo_link_quickqanava_qml(LibraryFrameTimeQuickTest)
+if(COMMAND qt_finalize_target)
+    qt_finalize_target(LibraryFrameTimeQuickTest)
+elseif(COMMAND qt_finalize_executable)
+    qt_finalize_executable(LibraryFrameTimeQuickTest)
+endif()
+if(COMMAND qt_import_qml_plugins)
+    qt_import_qml_plugins(LibraryFrameTimeQuickTest)
+endif()
+alcedo_register_test_target(LibraryFrameTimeQuickTest ui)
 
 add_executable(EditorRealRawGpuE2eTest
     ${ALCEDO_TEST_ROOT}/ui/editor_real_raw_gpu_e2e_test.cpp

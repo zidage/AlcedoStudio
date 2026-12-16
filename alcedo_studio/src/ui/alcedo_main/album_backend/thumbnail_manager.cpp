@@ -12,6 +12,7 @@
 #include <QImage>
 #include <QMetaObject>
 #include <QPointer>
+#include <QTimer>
 
 #include <algorithm>
 #include <atomic>
@@ -135,13 +136,21 @@ auto ThumbnailManager::VisibleOccurrenceCount(sl_element_id_t elementId) const -
 }
 
 void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t imageId,
-                                           bool visible, uint32_t maxEdge) {
+                                           bool visible, uint32_t maxEdge,
+                                           ThumbnailConsumer        consumer,
+                                           ThumbnailRequestPriority priority) {
   if (elementId == 0 || imageId == 0) {
     return;
   }
 
   auto thumb_svc = library_.project()->handler().thumbnail_service();
   const auto key = MakeThumbnailKey(elementId, maxEdge);
+  const auto consumer_index = static_cast<size_t>(consumer);
+  const auto first_pin      = [&] {
+    PinnedThumbnailState pin{.ref_count_ = 1, .image_id_ = imageId, .resolution_ = key.resolution};
+    pin.consumer_refs_[consumer_index] = 1;
+    return pin;
+  };
 
   if (visible) {
     if (!thumb_svc) {
@@ -153,6 +162,7 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
       auto& pin = pin_it->second;
       if (pin.image_id_ == imageId) {
         pin.ref_count_++;
+        pin.consumer_refs_[consumer_index]++;
         const auto* item = library_.FindAlbumItem(elementId);
         if (item == nullptr) {
           // No row carries the state of a photo outside the loaded rows: the new consumer gets
@@ -163,12 +173,12 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
             library_.EmitThumbnailUpdated(static_cast<uint>(elementId), url, false, false,
                                           QString{});
           } else if (!thumbnail_active_flags_.contains(key)) {
-            RequestThumbnail(elementId, imageId, maxEdge);
+            RequestThumbnail(elementId, imageId, maxEdge, 0, priority);
           }
           return;
         }
         if (item->thumb_url.isEmpty() && !item->thumb_loading && item->thumb_error_text.isEmpty()) {
-          RequestThumbnail(elementId, imageId, maxEdge);
+          RequestThumbnail(elementId, imageId, maxEdge, 0, priority);
         }
         return;
       }
@@ -180,16 +190,33 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
         thumb_svc->InvalidateThumbnail(elementId);
       } catch (...) {
       }
-      thumbnail_pins_[key] = {.ref_count_ = 1,
-                              .image_id_ = imageId,
-                              .resolution_ = key.resolution};
+      thumbnail_pins_[key] = first_pin();
     } else {
+      if (const auto carried = carried_tiers_.find(key); carried != carried_tiers_.end()) {
+        // A tier that a result replacement kept (#1549): the pin takes the stored image and the
+        // pin of the cache entry that the carry holds, and starts no request.
+        const QString url =
+            carried->second == imageId
+                ? image_store_->CurrentUrl(elementId, static_cast<uint32_t>(key.resolution))
+                : QString{};
+        if (!url.isEmpty()) {
+          carried_tiers_.erase(carried);
+          thumbnail_pins_[key] = first_pin();
+          const auto* item     = library_.FindAlbumItem(elementId);
+          if (item == nullptr) {
+            library_.EmitThumbnailUpdated(static_cast<uint>(elementId), url, false, false,
+                                          QString{});
+          } else if (item->thumb_url != url || item->thumb_loading) {
+            UpdateThumbnailState(elementId, url, false, false);
+          }
+          return;
+        }
+        ReleaseCarriedTier(key);
+      }
       // Pins of other tiers belong to other consumers (the grid and the Editor filmstrip can
       // show the same element at different tiers). A consumer that changes its own tier
       // releases its old tier itself.
-      thumbnail_pins_[key] = {.ref_count_ = 1,
-                              .image_id_ = imageId,
-                              .resolution_ = key.resolution};
+      thumbnail_pins_[key] = first_pin();
     }
 
     // A row with a known missing source checks the file again before it asks for a render. The
@@ -203,15 +230,17 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
         return;
       }
     }
-    RequestThumbnail(elementId, imageId, maxEdge);
+    RequestThumbnail(elementId, imageId, maxEdge, 0, priority);
     return;
   }
 
   const auto it = thumbnail_pins_.find(key);
-  if (it == thumbnail_pins_.end()) {
+  if (it == thumbnail_pins_.end() || it->second.consumer_refs_[consumer_index] == 0) {
+    // A tile whose pin a result replacement of its list already released.
     return;
   }
 
+  it->second.consumer_refs_[consumer_index]--;
   if (it->second.ref_count_ > 1) {
     it->second.ref_count_--;
     return;
@@ -235,6 +264,19 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
       thumb_svc->ReleaseThumbnail(key);
     } catch (...) {
     }
+  }
+}
+
+void ThumbnailManager::SetThumbnailPriority(sl_element_id_t elementId, uint32_t maxEdge,
+                                            ThumbnailRequestPriority priority) {
+  const auto key = MakeThumbnailKey(elementId, maxEdge);
+  const auto pin = thumbnail_pins_.find(key);
+  if (pin == thumbnail_pins_.end() || !thumbnail_active_flags_.contains(key) ||
+      pin->second.consumer_refs_[static_cast<size_t>(ThumbnailConsumer::kEditor)] > 0) {
+    return;
+  }
+  if (auto thumb_svc = library_.project()->handler().thumbnail_service()) {
+    thumb_svc->SetRequestPriority(key, priority);
   }
 }
 
@@ -277,7 +319,8 @@ void ThumbnailManager::FinishThumbnailRequest(const ThumbnailCacheKey&          
 }
 
 void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t imageId,
-                                        uint32_t maxEdge, int retryAttempt) {
+                                        uint32_t maxEdge, int retryAttempt,
+                                        ThumbnailRequestPriority priority) {
   if (stored_missing_sources_.contains(elementId)) {
     // A mounted photo whose file the last scan did not find: the tile shows the missing state,
     // and no render reads a cached thumbnail of a file that is gone.
@@ -290,6 +333,7 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
   }
 
   const auto key = MakeThumbnailKey(elementId, maxEdge);
+  AttachStoreBudget(*thumb_svc);
 
   const auto* item = library_.FindAlbumItem(elementId);
   const QString existing_thumb_url = item != nullptr ? item->thumb_url : QString{};
@@ -458,8 +502,9 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
                                    : errorText)
                             : QString{});
                   } else if (!self->thumbs().IsThumbnailPinned(elementId)) {
-                    self->thumbs().image_store()->RemoveElement(elementId);
-                    self->thumbs().UpdateThumbnailState(elementId, QString(), false, false);
+                    self->thumbs().RemoveUncarriedImages(elementId);
+                    self->thumbs().UpdateThumbnailState(
+                        elementId, self->thumbs().CarriedUrl(elementId), false, false);
                   }
                   if (!pinned) {
                     try {
@@ -474,7 +519,7 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
           }
         }).detach();
         },
-        true, dispatcher, key.resolution);
+        true, dispatcher, key.resolution, priority);
   } catch (...) {
     UpdateThumbnailState(elementId, QString(), false, false,
                          CurrentExceptionText("Unknown thumbnail request error."));
@@ -485,6 +530,10 @@ bool ThumbnailManager::RefreshCurrentThumbnail(sl_element_id_t elementId, image_
   if (elementId == 0 || imageId == 0) {
     return false;
   }
+
+  // A carried tier shows the content before this refresh.
+  ReleaseCarriedTiersIf(
+      [elementId](const ThumbnailCacheKey& key) { return key.element_id == elementId; });
 
   // Every pinned tier is refreshed: the grid and the Editor filmstrip can pin the same element
   // at different tiers, and either tier can become the one the row shows.
@@ -525,26 +574,18 @@ void ThumbnailManager::SetStoredMissingSources(std::unordered_set<sl_element_id_
 void ThumbnailManager::UpdateThumbnailState(sl_element_id_t elementId, const QString& thumbUrl,
                                             bool loading, bool missingSource,
                                             const QString& errorText) {
-  auto* item = library_.FindAlbumItem(elementId);
-  if (!item) {
-    // A pinned photo outside the loaded rows, for example the open editor image that the current
-    // Library list does not hold: its consumer reads the state from ThumbnailUpdated alone.
-    if (IsThumbnailPinned(elementId)) {
-      library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
-                                    errorText);
-    }
+  // Each row that shows the photo gets the state: the Library row and the Editor list row.
+  if (library_.UpdateItemThumbnailState(elementId, thumbUrl, loading, missingSource, errorText)) {
+    library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
+                                  errorText);
     return;
   }
-
-  if (item->thumb_url == thumbUrl && item->thumb_loading == loading &&
-      item->thumb_missing_source == missingSource && item->thumb_error_text == errorText) {
-    return;
+  // A pinned photo outside the loaded rows, for example the open editor image that the Editor
+  // list does not hold: its consumer reads the state from ThumbnailUpdated alone.
+  if (library_.FindAlbumItem(elementId) == nullptr && IsThumbnailPinned(elementId)) {
+    library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
+                                  errorText);
   }
-
-  library_.model().updateThumbnailState(elementId, thumbUrl, loading, missingSource, errorText);
-
-  library_.EmitThumbnailUpdated(static_cast<uint>(elementId), thumbUrl, loading, missingSource,
-                                errorText);
 }
 
 bool ThumbnailManager::IsThumbnailPinned(sl_element_id_t elementId) const {
@@ -562,7 +603,7 @@ bool ThumbnailManager::IsThumbnailPinned(const ThumbnailCacheKey& key) const {
 }
 
 void ThumbnailManager::ReleaseStoreImageIfUnpinned(const ThumbnailCacheKey& key) {
-  if (!IsThumbnailPinned(key)) {
+  if (!IsThumbnailPinned(key) && !carried_tiers_.contains(key)) {
     image_store_->Remove(key.element_id, static_cast<uint32_t>(key.resolution));
   }
 }
@@ -654,6 +695,9 @@ void ThumbnailManager::RemoveThumbnailState(sl_element_id_t elementId, image_id_
   for (const auto& key : flags_to_release) {
     DeactivateThumbnailRequest(key);
   }
+  // InvalidateThumbnail below removes the cache entries, with the pins of the carries.
+  std::erase_if(carried_tiers_,
+                [elementId](const auto& carried) { return carried.first.element_id == elementId; });
 
   image_store_->RemoveElement(elementId);
   UpdateThumbnailState(elementId, QString(), false, false);
@@ -672,38 +716,199 @@ void ThumbnailManager::RemoveThumbnailState(sl_element_id_t elementId, image_id_
 
 void ThumbnailManager::ReleaseUnloadedThumbnailPins() {
   // Minimal operation keys are necessary because release erases both pin and request maps.
+  constexpr auto                 kLibrary = static_cast<size_t>(ThumbnailConsumer::kLibrary);
+  const auto&                    rows     = library_.model();
   std::vector<ThumbnailCacheKey> removed;
   for (const auto& [key, pin] : thumbnail_pins_) {
-    if (!library_.FindAlbumItem(key.element_id)) removed.push_back(key);
+    if (pin.consumer_refs_[kLibrary] > 0 && !rows.itemByFile(key.element_id)) {
+      removed.push_back(key);
+    }
   }
-  std::erase_if(visible_occurrences_, [this](const auto& occurrence) {
-    return !library_.FindAlbumItem(std::get<1>(occurrence));
+  std::erase_if(visible_occurrences_, [&rows](const auto& occurrence) {
+    return !rows.itemByFile(std::get<1>(occurrence));
   });
-  for (const auto& key : removed) ReleasePinnedThumbnailRequest(key);
+  ReleaseConsumerPins(removed, ThumbnailConsumer::kLibrary);
+  ReleaseCarriedTiersIf(
+      [&rows](const ThumbnailCacheKey& key) { return !rows.itemByFile(key.element_id); });
+}
+
+void ThumbnailManager::ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer,
+                                                    const KeptPhotos& kept) {
+  if (consumer == ThumbnailConsumer::kLibrary) {
+    visible_occurrences_.clear();
+    // The tiers that an earlier replacement carried stay only for a photo that this result
+    // keeps too.
+    ReleaseCarriedTiersIf([this, &kept](const ThumbnailCacheKey& key) {
+      const auto photo = kept.find(key.element_id);
+      return photo == kept.end() || photo->second != carried_tiers_.at(key);
+    });
+  }
+  AdvancePinGeneration(consumer);
+  const auto                     index = static_cast<size_t>(consumer);
+  std::vector<ThumbnailCacheKey> keys;
+  for (const auto& [key, pin] : thumbnail_pins_) {
+    if (pin.consumer_refs_[index] > 0) {
+      keys.push_back(key);
+    }
+  }
+  ReleaseConsumerPins(keys, consumer, kept);
+}
+
+void ThumbnailManager::AdvancePinGeneration(ThumbnailConsumer consumer) {
+  ++pin_generations_[static_cast<size_t>(consumer)];
+  if (consumer == ThumbnailConsumer::kLibrary) {
+    // Read by the tile layers of the Library grid (LibraryTileLayer).
+    library_.NotifyThumbnailPinGenerationChanged();
+  }
+}
+
+void ThumbnailManager::ReleaseConsumerPins(const std::vector<ThumbnailCacheKey>& keys,
+                                           ThumbnailConsumer consumer, const KeptPhotos& kept) {
+  const auto                     index = static_cast<size_t>(consumer);
+  std::vector<ThumbnailCacheKey> released;
+  bool                           carried_any = false;
+  for (const auto& key : keys) {
+    const auto it = thumbnail_pins_.find(key);
+    if (it == thumbnail_pins_.end()) {
+      continue;
+    }
+    auto& pin = it->second;
+    pin.ref_count_ -= std::min(pin.ref_count_, pin.consumer_refs_[index]);
+    pin.consumer_refs_[index] = 0;
+    if (pin.ref_count_ != 0) {
+      continue;
+    }
+    // A tier of a kept photo with a stored image and no request in flight is carried: the pin
+    // goes, the stored image and the pin of the cache entry stay (#1549).
+    const auto photo = kept.find(key.element_id);
+    if (photo != kept.end() && photo->second == pin.image_id_ &&
+        !thumbnail_active_flags_.contains(key) &&
+        !image_store_->CurrentUrl(key.element_id, static_cast<uint32_t>(key.resolution))
+             .isEmpty()) {
+      carried_tiers_[key] = pin.image_id_;
+      thumbnail_pins_.erase(it);
+      carried_any = true;
+      continue;
+    }
+    released.push_back(key);
+  }
+  std::set<sl_element_id_t> elements;
+  for (const auto& key : released) {
+    ReleasePinnedThumbnailRequest(key);
+    elements.insert(key.element_id);
+  }
+  // The pixels of a released tier left the store. A row that another consumer still shows gets
+  // its remaining tier, a row of a carried tier keeps it, and the other rows show no thumbnail.
+  // The rows change without ThumbnailUpdated: the tiles of the released consumer are about to go.
+  for (const auto element_id : elements) {
+    if (IsThumbnailPinned(element_id)) {
+      ShowRemainingPinnedTier(element_id);
+    } else if (const auto* item = library_.FindAlbumItem(element_id)) {
+      const bool    missing_source = item->thumb_missing_source;
+      const QString error_text     = item->thumb_error_text;
+      (void)library_.UpdateItemThumbnailState(element_id, CarriedUrl(element_id), false,
+                                              missing_source, error_text);
+    }
+  }
+  if (carried_any) {
+    // A carried tier that no tile of the new result pins in this time goes.
+    const int token = ++carry_token_;
+    QTimer::singleShot(kCarriedTierHoldMs, &library_, [this, token]() {
+      if (token == carry_token_) {
+        ReleaseCarriedTiersIf([](const ThumbnailCacheKey&) { return true; });
+      }
+    });
+  }
+}
+
+template <typename Predicate>
+void ThumbnailManager::ReleaseCarriedTiersIf(Predicate leaves) {
+  std::vector<ThumbnailCacheKey> keys;
+  for (const auto& [key, image_id] : carried_tiers_) {
+    (void)image_id;
+    if (leaves(key)) {
+      keys.push_back(key);
+    }
+  }
+  for (const auto& key : keys) {
+    ReleaseCarriedTier(key);
+  }
+}
+
+void ThumbnailManager::ReleaseCarriedTier(const ThumbnailCacheKey& key) {
+  if (carried_tiers_.erase(key) == 0) {
+    return;
+  }
+  image_store_->Remove(key.element_id, static_cast<uint32_t>(key.resolution));
+  if (IsThumbnailPinned(key.element_id)) {
+    ShowRemainingPinnedTier(key.element_id);
+  } else if (const auto* item = library_.FindAlbumItem(key.element_id)) {
+    const bool    missing_source = item->thumb_missing_source;
+    const QString error_text     = item->thumb_error_text;
+    (void)library_.UpdateItemThumbnailState(key.element_id, CarriedUrl(key.element_id), false,
+                                            missing_source, error_text);
+  }
+  // The cache entry stays in the service without the pin of the carry.
+  if (auto thumb_svc = library_.project()->handler().thumbnail_service()) {
+    try {
+      thumb_svc->ReleaseThumbnail(key);
+    } catch (...) {
+    }
+  }
+}
+
+auto ThumbnailManager::CarriedUrl(sl_element_id_t elementId) const -> QString {
+  const ThumbnailCacheKey* largest = nullptr;
+  for (const auto& [key, image_id] : carried_tiers_) {
+    (void)image_id;
+    if (key.element_id == elementId && (largest == nullptr || key.resolution > largest->resolution)) {
+      largest = &key;
+    }
+  }
+  return largest != nullptr
+             ? image_store_->CurrentUrl(elementId, static_cast<uint32_t>(largest->resolution))
+             : QString{};
+}
+
+void ThumbnailManager::RemoveUncarriedImages(sl_element_id_t elementId) {
+  for (const auto resolution : {ThumbnailResolution::k256, ThumbnailResolution::k512,
+                                ThumbnailResolution::k1024, ThumbnailResolution::k2048}) {
+    const ThumbnailCacheKey key{elementId, resolution};
+    if (!carried_tiers_.contains(key)) {
+      image_store_->Remove(elementId, static_cast<uint32_t>(resolution));
+    }
+  }
+}
+
+void ThumbnailManager::AttachStoreBudget(const ThumbnailService& service) {
+  image_store_->SetMemoryBudget(service.memory_budget());
 }
 
 void ThumbnailManager::ReleaseVisibleThumbnailPins() {
   visible_occurrences_.clear();
-  if (thumbnail_pins_.empty()) {
-    return;
-  }
+  AdvancePinGeneration(ThumbnailConsumer::kLibrary);
+  AdvancePinGeneration(ThumbnailConsumer::kEditor);
+  ++carry_token_;
 
   auto thumb_svc = library_.project()->handler().thumbnail_service();
 
-  const auto pinned_keys = [&]() {
-    std::vector<ThumbnailCacheKey> keys;
-    keys.reserve(thumbnail_pins_.size());
-    for (const auto& [key, pin] : thumbnail_pins_) {
-      (void)pin;
-      keys.push_back(key);
-    }
-    return keys;
-  }();
+  std::vector<ThumbnailCacheKey> keys;
+  keys.reserve(thumbnail_pins_.size() + carried_tiers_.size());
+  for (const auto& [key, pin] : thumbnail_pins_) {
+    (void)pin;
+    keys.push_back(key);
+  }
+  for (const auto& [key, image_id] : carried_tiers_) {
+    (void)image_id;
+    keys.push_back(key);
+  }
 
-  for (const auto& key : pinned_keys) {
+  for (const auto& key : keys) {
     if (const auto* item = library_.FindAlbumItem(key.element_id)) {
-      library_.model().updateThumbnailState(key.element_id, {}, false, item->thumb_missing_source,
-                                            item->thumb_error_text);
+      const bool    missing_source = item->thumb_missing_source;
+      const QString error_text     = item->thumb_error_text;
+      (void)library_.UpdateItemThumbnailState(key.element_id, {}, false, missing_source,
+                                              error_text);
     }
 
     DeactivateThumbnailRequest(key);
@@ -716,8 +921,12 @@ void ThumbnailManager::ReleaseVisibleThumbnailPins() {
     }
   }
   thumbnail_pins_.clear();
+  carried_tiers_.clear();
   thumbnail_active_flags_.clear();
   image_store_->Clear();
+  // The budget of the closed project no longer counts the store; the next request attaches it
+  // to the budget of the open one.
+  image_store_->SetMemoryBudget(nullptr);
 }
 
 }  // namespace alcedo::ui

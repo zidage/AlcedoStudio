@@ -2,31 +2,39 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
 import QtQuick.Layouts
-import QtQuick.Effects
 import Alcedo.Main 1.0
-import "ColorLabelNames.js" as ColorLabelNames
 
-// Flat (ungrouped) Library photo area. Two layouts show the loaded photos of
-// LibraryModule.thumbnailModel; LibraryViewPreferences.gridLayout selects one:
+// Flat (ungrouped) Library photo area. Two layouts show the photos of
+// LibraryModule.displayModel; LibraryViewPreferences.gridLayout selects one:
 //
-// - "classic": a GridView of 3:2 cards with a fixed column count per zoom level.
-// - "justified": rows of one photo height that fill the view width (JustifiedLayoutModel and
-//   JustifiedThumbnailTile). The tile width follows the aspect ratio of the photo.
+// - "classic": 3:2 cards in fixed cells with a column count per zoom level (ClassicThumbnailCard).
+// - "justified": rows of one photo height that fill the view width (JustifiedThumbnailTile). The
+//   tile width follows the aspect ratio of the photo.
+//
+// One LibraryGridLayoutModel lays out both layouts and gives the delegate slots of the rows in
+// the view. One LibraryTileLayer (#1550) draws the photo of every tile and owns the thumbnail
+// pins of the tiles; the delegates hold the captions, the stars, the color label dots, the edit
+// mark, and the stack control. A zoom level without text (14 columns) makes a delegate only for
+// a photo with a QML mark (an edit mark, a stack control, a source-changed mark).
 //
 // Both layouts use one input overlay (selection, rubber band, stars, context menu, wheel), one
 // scroll bar, and the same geometry functions (layoutRect, cardIndexAt, delegateForIndex, ...).
 //
 // Folder section (issue #1009): the child folders of the shown folder (folderSectionRows) stand
 // in a LibraryFolderSection above the first row. Its height is topInset: the view scrolls from
-// originY - topInset, so the section scrolls with the photos, and the layout coordinates of the
-// photos stay as they are.
+// -topInset, so the section scrolls with the photos, and the layout coordinates of the photos
+// stay as they are.
 //
-// Zoom: a new zoom level is applied in one synchronous step (applyZoomTransition). Before the
-// layout changes, each shown card records its drawn rectangle; after the new layout and the new
-// scroll position are set, each card animates from that rectangle to its new one, and the card
-// under the pointer (Ctrl+wheel) or at the view centre keeps its height on the screen. A zoom
-// step during an animation starts from the drawn rectangles of that moment, so the cards do not
-// jump to the end of the running animation.
+// Zoom (#1551): a new zoom level is applied in one synchronous step (applyZoomTransition). The
+// tile under the pointer (Ctrl+wheel) or at the view centre keeps its point at the same height
+// on the screen. The tile layer keeps the drawn tiles of that moment and zooms them about the
+// focus point while they fade out; the tiles of the new layout zoom from the same point into
+// place and fade in (LibraryTileLayer captureZoom and startZoom). One animation of the tile layer
+// drives it. The delegates keep their slots and the look of the level before the step
+// (LibraryGridLayoutModel.holdSlots, captionZoomLevel): they move with the held tiles and fade
+// out, and when the step ends they take the new layout and fade in. A zoom step during an
+// animation starts from what is drawn at that moment. The thumbnails of the new tier are
+// requested when the animation ends.
 Item {
     id: root
     property var sourceChangedEntries: ({})
@@ -46,7 +54,6 @@ Item {
 
     // The library selection (LibrarySelection). A delegate asks it for its own photo.
     readonly property var occurrences: appModules.library.displayModel
-    property int occurrenceRevision: 0
     readonly property var selection: appModules.library.selection
     property var exportQueueById: ({})
 
@@ -55,7 +62,7 @@ Item {
     // of the Collections tree; empty hides the section.
     property var folderSectionRows: []
     // Height of the folder section above the first row: the scroll range starts this much above
-    // originY.
+    // the first row.
     readonly property real topInset: folderSection.visible ? folderSection.height : 0
     property real _appliedTopInset: 0
 
@@ -67,10 +74,11 @@ Item {
     // keeps the first shown photo at the top.
     property bool _layoutJustified: false
     readonly property bool justified: _layoutJustified
-    // The scrolled view of the shown layout: the GridView, or the justified-rows item with the
-    // same contentX, contentY, originY, and contentHeight properties.
-    readonly property Item view: _layoutJustified ? justifiedView : grid
+    // The scrolled view of the photos: contentX, contentY, originY, and contentHeight.
+    readonly property Item view: scroller
     readonly property Item inputOverlay: overlay
+    readonly property alias tileLayer: tileLayer
+    readonly property alias layoutModel: layoutModel
 
     // ── Zoom control ──
     // zoomLevel maps to column counts: 2, 3, 4, 5, 6, 8, 11, 14
@@ -84,41 +92,63 @@ Item {
     property bool zoomAdjusting: false
     property bool _zoomReady: false
     property int committedZoomLevel: Math.max(0, Math.min(zoomLevelCount - 1, zoomLevel))
+    // True during a zoom step: the tile layer changes no pin until the step settles.
     property bool thumbnailBindingSuspended: false
-    property var _deferredThumbnailReleases: ({})
     property real pendingSelectRequest: 0
     property bool pendingSelectAdditive: false
     property int selectionAnchorIndex: -1
-    // Zoom level of the shown layout. applyZoomTransition sets it after the shown cards are
-    // recorded, so every size below changes together with the layout.
+    // Zoom level of the shown layout and of the tile layer. applyZoomTransition sets it after
+    // the drawn tiles are kept, so the layout sizes change together with the layout.
     property int _layoutZoomLevel: 4
+    // Zoom level of the delegates (the captions, the marks, and their look). It follows
+    // _layoutZoomLevel when a zoom step ends, so a step changes no delegate while it animates.
+    property int captionZoomLevel: 4
 
     readonly property int columns: zoomColumns[Math.min(_layoutZoomLevel, zoomLevelCount - 1)]
     readonly property int desiredMaxEdge: zoomResolutionEdges[Math.min(committedZoomLevel, zoomLevelCount - 1)]
-    readonly property bool compactText: columns >= 8
-    readonly property bool hideMetadata: columns >= 8
-    readonly property bool hideAllText: columns >= 14
+    // ── Look of the delegates (captionZoomLevel) ──
+    readonly property int captionColumns: zoomColumns[Math.min(captionZoomLevel,
+                                                               zoomLevelCount - 1)]
+    readonly property bool compactText: captionColumns >= 8
+    readonly property bool hideMetadata: captionColumns >= 8
+    readonly property bool hideAllText: captionColumns >= 14
     // 2 to 6 columns: the card stars are a control. At 8 and 11 columns a star is too small to
     // hit, so the stars are display only and a click on them selects the card.
-    readonly property bool starsInteractive: columns <= 6
-    readonly property int cardInset: cardInsetForColumns(columns)
-    readonly property int delegateGap: delegateGapForColumns(columns)
-    readonly property int textAreaHeight: textAreaHeightForColumns(columns)
-    readonly property int titleFontSize: columns >= 11 ? 9 : (columns >= 8 ? 10 : 12)
-    readonly property int metadataFontSize: columns >= 8 ? 8 : 10
-    // Justified rows: the target photo height, the file name line below the photo, the gap
-    // between tiles and rows, and the hover details (all levels with a file name).
+    readonly property bool starsInteractive: captionColumns <= 6
+    readonly property int cardInset: cardInsetForColumns(captionColumns)
+    readonly property int delegateGap: delegateGapForColumns(captionColumns)
+    readonly property int textAreaHeight: textAreaHeightForColumns(captionColumns)
+    readonly property int titleFontSize: captionColumns >= 11 ? 9 : (captionColumns >= 8 ? 10 : 12)
+    readonly property int metadataFontSize: captionColumns >= 8 ? 8 : 10
+    // File name line below a justified tile.
+    readonly property real tileCaptionHeight: justifiedCaptionHeightForColumns(captionColumns)
+    readonly property bool justifiedDetailsEnabled: !hideAllText
+    // ── Justified layout (_layoutZoomLevel) ──
+    // The target photo height, the file name line below the photo, and the gap between tiles
+    // and rows.
     readonly property real justifiedRowHeight: justifiedRowHeights[Math.min(_layoutZoomLevel,
                                                                             zoomLevelCount - 1)]
-    readonly property real justifiedCaptionHeight: hideAllText ? 0 : (compactText ? 16 : 22)
-    readonly property real justifiedSpacing: cardInset
-    readonly property bool justifiedDetailsEnabled: !hideAllText
+    readonly property real justifiedCaptionHeight: justifiedCaptionHeightForColumns(columns)
+    readonly property real justifiedSpacing: cardInsetForColumns(columns)
     // Pointer targets of the input overlay, read by the delegates.
     readonly property int hoveredCardIndex: overlay.hoveredIndex
     readonly property int hoveredCardStar: overlay.hoveredStar
     readonly property int hoveredEditMarkIndex: overlay.hoveredEditMarkIndex
 
     property bool _zoomLayoutAnimating: false
+    // The pins of the new tier wait for the end of the zoom animation.
+    property bool _resumeAfterZoom: false
+    // Scroll position of the delegates while their slots are held (the position of the first
+    // step of a run).
+    property real _heldContentX: 0
+    property real _heldContentY: 0
+    readonly property bool _captionsHeld: layoutModel.slotsHeld
+    // Opacity of the delegates: the held captions follow the tile layer; after a zoom step the
+    // delegates of the new layout fade in (captionFadeIn).
+    property real _captionFadeIn: 1
+    readonly property real captionOpacity: _captionsHeld ? tileLayer.heldCaptionOpacity
+                                                         : (_zoomLayoutAnimating ? 0 : _captionFadeIn)
+    readonly property int captionFadeInDuration: appTheme.reduceMotion ? 0 : 150
     // Focus point of the next zoom step in viewport coordinates; -1 is the view centre.
     property real _zoomFocusX: -1
     property real _zoomFocusY: -1
@@ -129,17 +159,15 @@ Item {
     readonly property int zoomSettleDelay: 90
     readonly property int thumbnailResumeDelay: 150
     readonly property int delegateReflowDuration: appTheme.reduceMotion ? 0 : 280
-    // In-place change of the shown photos (an import or a delete): the cards before the change,
-    // read on libraryChangeAboutToApply. While a change animates, the cards slide from their old
-    // viewport positions.
+    // In-place change of the shown photos (an import or a delete): the tiles before the change,
+    // recorded on libraryChangeAboutToApply. While a change animates, the tiles slide from their
+    // old viewport positions.
     property var _changeCapture: null
     property bool _changeLayoutAnimating: false
-    // True while the view width follows the collections sidebar fold. The thumbnail cache size
-    // waits for the final size.
+    // True while the view width follows the collections sidebar fold. The relayout waits for the
+    // final size.
     property bool geometryAnimating: false
-    // Calls of LibraryModule::SetThumbnailCacheHint; read by tests.
-    property int cacheHintUpdateCount: 0
-    // When more cards than this appear or disappear in the view, the change is shown without
+    // When more tiles than this appear or disappear in the view, the change is shown without
     // animation; the scroll anchor stays.
     readonly property int changeAnimationLimit: 48
 
@@ -221,11 +249,11 @@ Item {
         _appliedTopInset = topInset
         committedZoomLevel = root.clampedZoomLevel(zoomLevel)
         _layoutZoomLevel = committedZoomLevel
+        captionZoomLevel = committedZoomLevel
         _layoutJustified = layoutMode === "justified"
         _zoomReady = true
-        root.applyJustifiedGeometry()
+        root.applyGeometry()
         root.relayoutAndClamp()
-        root.updateCacheHint()
     }
 
     onZoomLevelChanged: {
@@ -233,11 +261,12 @@ Item {
         if (!_zoomReady) {
             committedZoomLevel = clamped
             _layoutZoomLevel = clamped
+            captionZoomLevel = clamped
             return
         }
         root.zoomChanged(clamped)
-        const focusX = _zoomFocusX >= 0 ? _zoomFocusX : root.view.width * 0.5
-        const focusY = _zoomFocusY >= 0 ? _zoomFocusY : root.view.height * 0.5
+        const focusX = _zoomFocusX >= 0 ? _zoomFocusX : scroller.width * 0.5
+        const focusY = _zoomFocusY >= 0 ? _zoomFocusY : scroller.height * 0.5
         _zoomFocusX = -1
         _zoomFocusY = -1
         if (clamped === _layoutZoomLevel) {
@@ -260,39 +289,25 @@ Item {
     onLayoutModeChanged: root.applyLayoutMode()
     // A view at the top shows the whole new section; elsewhere the position is clamped.
     onTopInsetChanged: {
-        const atTop = root.view.contentY <= root.view.originY - _appliedTopInset + 0.5
+        const atTop = scroller.contentY <= -_appliedTopInset + 0.5
         _appliedTopInset = topInset
         if (atTop) {
-            root.view.contentY = root.view.originY - topInset
+            scroller.contentY = -topInset
         } else {
             root.clampContentY()
         }
     }
-    onWidthChanged: {
-        if (_layoutJustified) {
-            root.applyJustifiedGeometry()
-        } else {
-            root.relayoutAndClamp()
-        }
-        root.updateCacheHint()
-    }
-    onHeightChanged: {
-        root.clampContentY()
-        root.updateCacheHint()
-    }
-    // The fold ends: one relayout and one cache size for the final size, at once. A relayout
-    // queued by the last frame is cancelled, so the cache size is set exactly once and before
-    // the next event.
+    onWidthChanged: root.applyGeometry()
+    onHeightChanged: root.clampContentY()
+    // The fold ends: one relayout for the final size, at once. A relayout queued by the last frame
+    // is cancelled.
     onGeometryAnimatingChanged: {
         if (geometryAnimating) {
             return
         }
         relayoutAndClampTimer.stop()
-        if (!_layoutJustified) {
-            grid.forceLayout()
-        }
+        root.applyGeometry()
         root.clampContentY()
-        root.updateCacheHint()
     }
 
     function modelCount() {
@@ -328,8 +343,12 @@ Item {
         return columnCount >= 8 ? 18 : 50
     }
 
-    // Classic cell geometry of a zoom level for the current view width. The GridView cells and
-    // the old rectangles of a zoom animation both read it.
+    // File name line below a justified tile: none at 14 columns.
+    function justifiedCaptionHeightForColumns(columnCount) {
+        return columnCount >= 14 ? 0 : (columnCount >= 8 ? 16 : 22)
+    }
+
+    // Classic cell geometry of a zoom level for the current view width.
     function metricsForZoomLevel(level) {
         const visualCols = root.visualColumnsForZoomLevel(level)
         const inset = root.cardInsetForColumns(visualCols)
@@ -350,218 +369,80 @@ Item {
     }
     readonly property var classicMetrics: metricsForZoomLevel(_layoutZoomLevel)
 
-    function thumbnailBindingKey(elementId, imageId, maxEdge) {
-        return String(Number(elementId)) + ":" + String(Number(imageId)) + ":" + String(Number(maxEdge))
-    }
-
     function beginThumbnailBindingSuspension() {
         resumeThumbnailBindingTimer.stop()
-        if (thumbnailBindingSuspended) {
-            return
-        }
+        _resumeAfterZoom = false
         thumbnailBindingSuspended = true
-        _deferredThumbnailReleases = ({})
-    }
-
-    function deferThumbnailRelease(elementId, imageId, maxEdge) {
-        if (elementId === 0 || imageId === 0) {
-            return
-        }
-        const pending = Object.assign({}, _deferredThumbnailReleases)
-        pending[thumbnailBindingKey(elementId, imageId, maxEdge)] = {
-            elementId: Number(elementId),
-            imageId: Number(imageId),
-            maxEdge: Number(maxEdge)
-        }
-        _deferredThumbnailReleases = pending
-    }
-
-    // Thumbnail bindings whose delegate got another photo; pinBindTimer binds each once, after
-    // the model has written every role of the change (ThumbnailPinBinding.schedulePhotoBind).
-    property var _pendingPinBinds: []
-
-    function schedulePinBind(pin) {
-        if (_pendingPinBinds.indexOf(pin) < 0) {
-            _pendingPinBinds.push(pin)
-        }
-        pinBindTimer.start()
-    }
-
-    function unschedulePinBind(pin) {
-        const at = _pendingPinBinds.indexOf(pin)
-        if (at >= 0) {
-            _pendingPinBinds.splice(at, 1)
-        }
-    }
-
-    function bindPendingPins() {
-        const pins = _pendingPinBinds
-        _pendingPinBinds = []
-        for (let i = 0; i < pins.length; ++i) {
-            pins[i].bind(false)
-        }
-    }
-
-    function syncVisibleThumbnailBindings() {
-        const cards = root.photoDelegates()
-        for (let i = 0; i < cards.length; ++i) {
-            cards[i].syncThumbnailBinding()
-        }
-    }
-
-    function flushDeferredThumbnailReleases() {
-        const pending = _deferredThumbnailReleases
-        _deferredThumbnailReleases = ({})
-        for (const key in pending) {
-            const release = pending[key]
-            appModules.library.SetThumbnailVisible(release.elementId, release.imageId, false,
-                                             release.maxEdge)
-        }
     }
 
     // ── Geometry of the shown layout ──
-    // Layout coordinates: x from the left of the content, y from the top of the first row
-    // (GridView puts that row at originY; the justified view at 0).
+    // Layout coordinates: x from the left of the content, y from the top of the first row.
 
-    // Rectangle of the card of photo @p index in layout coordinates, or null when the layout has
-    // no card for it (a justified photo that is not loaded).
+    // Rectangle of the tile of photo @p index in layout coordinates, or null when the layout has
+    // no tile for it (a justified photo that is not loaded).
     function layoutRect(index) {
         if (index < 0) {
             return null
         }
-        if (_layoutJustified) {
-            const r = justifiedModel.tileRect(index)
-            return r.width > 0 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null
-        }
-        return root.classicRectForMetrics(index, {
-            cols: root.effectiveColumnCount(), cellW: grid.cellWidth, cellH: grid.cellHeight,
-            delegateGap: root.delegateGap
-        })
-    }
-
-    function classicRectForMetrics(index, metrics) {
-        const cols = Math.max(1, metrics.cols)
-        return {
-            x: (index % cols) * metrics.cellW,
-            y: Math.floor(index / cols) * metrics.cellH,
-            w: Math.max(1, metrics.cellW - metrics.delegateGap),
-            h: Math.max(1, metrics.cellH - metrics.delegateGap)
-        }
+        const r = layoutModel.tileRect(index)
+        return r.width > 0 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null
     }
 
     function layoutReady() {
-        if (root.view.width <= 0 || root.view.height <= 0) {
+        if (scroller.width <= 0 || scroller.height <= 0) {
             return false
         }
-        return _layoutJustified ? justifiedModel.layoutRowCount > 0 : grid.cellHeight > 0
+        return layoutModel.layoutRowCount > 0
     }
 
-    // Photo whose card holds the viewport point; -1 in a gap.
+    // Photo whose tile holds the viewport point; -1 in a gap.
     function cardIndexAt(viewX, viewY) {
-        if (_layoutJustified) {
-            return justifiedModel.indexAt(viewX + justifiedView.contentX,
-                                          viewY + justifiedView.contentY)
-        }
-        return grid.indexAt(viewX + grid.contentX, viewY + grid.contentY)
+        return layoutModel.indexAt(viewX + scroller.contentX, viewY + scroller.contentY)
     }
 
-    // Photo whose card is nearest to the viewport point; -1 without photos.
+    // Photo whose tile is nearest to the viewport point; -1 without photos.
     function nearestCardIndexAt(viewX, viewY) {
-        if (_layoutJustified) {
-            return justifiedModel.nearestIndex(viewX + justifiedView.contentX,
-                                               viewY + justifiedView.contentY)
-        }
-        const total = root.modelTotalCount()
-        if (total <= 0 || grid.cellWidth <= 0 || grid.cellHeight <= 0) {
-            return -1
-        }
-        const cols = root.effectiveColumnCount()
-        const col = Math.max(0, Math.min(cols - 1,
-                                         Math.floor((viewX + grid.contentX) / grid.cellWidth)))
-        const row = Math.max(0, Math.floor((viewY + grid.contentY - grid.originY) / grid.cellHeight))
-        return Math.min(total - 1, row * cols + col)
+        return layoutModel.nearestIndex(viewX + scroller.contentX, viewY + scroller.contentY)
     }
 
+    // The delegate of photo @p index; null for a photo without a delegate.
     function delegateForIndex(index) {
         if (index < 0) {
             return null
         }
-        if (_layoutJustified) {
-            const slot = justifiedModel.slotOfIndex(index)
-            return slot >= 0 && slot < justifiedRepeater.count ? justifiedRepeater.itemAt(slot)
-                                                               : null
-        }
-        return grid.itemAtIndex(index)
+        const slot = layoutModel.slotOfIndex(index)
+        return slot >= 0 && slot < repeater.count ? repeater.itemAt(slot) : null
     }
 
-    // The created photo delegates of the shown layout (not the empty slots of the justified rows
-    // or the cards in the pool of the grid).
+    // The created photo delegates of the shown layout (not the empty slots).
     function photoDelegates() {
         const cards = []
-        if (_layoutJustified) {
-            for (let i = 0; i < justifiedRepeater.count; ++i) {
-                const tile = justifiedRepeater.itemAt(i)
-                if (tile && tile.photoIndex >= 0) {
-                    cards.push(tile)
-                }
-            }
-            return cards
-        }
-        if (!grid.contentItem) {
-            return cards
-        }
-        const children = grid.contentItem.children
-        for (let i = 0; i < children.length; ++i) {
-            const child = children[i]
-            if (child && child.cardIndex !== undefined && child.startZoomLayoutAnim
-                    && child.visible && !child.pooled) {
-                cards.push(child)
+        for (let i = 0; i < repeater.count; ++i) {
+            const card = repeater.itemAt(i)
+            if (card && card.photoIndex >= 0) {
+                cards.push(card)
             }
         }
         return cards
     }
 
-    // Drawn rectangle of a card in viewport coordinates, with its running animation.
-    function drawnViewportRect(card) {
-        return {
-            x: card.x + card.zoomTranslateX - root.view.contentX,
-            y: card.y + card.zoomTranslateY - root.view.contentY,
-            w: card.width * card.zoomScaleX,
-            h: card.height * card.zoomScaleY
-        }
-    }
-
     function rowPitch() {
         return _layoutJustified ? justifiedRowHeight + justifiedCaptionHeight + justifiedSpacing
-                                : grid.cellHeight
+                                : layoutModel.cellHeight
     }
 
     function rowTopOfIndex(index) {
-        if (_layoutJustified) {
-            return justifiedModel.rowTopOfIndex(index)
-        }
-        return Math.floor(index / root.effectiveColumnCount()) * grid.cellHeight
-    }
-
-    // Photos of the rows that the viewport shows (the thumbnail cache size).
-    function visiblePhotoCount() {
-        if (_layoutJustified) {
-            const range = justifiedModel.indexRangeForY(justifiedView.contentY,
-                                                        justifiedView.contentY + justifiedView.height)
-            return Math.max(1, range.last - range.first + 1)
-        }
-        const rows = Math.max(1, Math.ceil(grid.height / grid.cellHeight))
-        return root.effectiveColumnCount() * rows
+        return layoutModel.rowTopOfIndex(index)
     }
 
     // Exposed for library view-state restore across workspace Loader teardown.
-    readonly property real contentX: view.contentX
-    readonly property real contentY: view.contentY
+    readonly property real contentX: scroller.contentX
+    readonly property real contentY: scroller.contentY
     function restoreContentY(y) {
         if (y === undefined || y === null) {
             return
         }
-        root.view.contentY = clampYForHeight(layoutContentHeight(), Number(y))
+        scroller.contentY = clampYForHeight(layoutContentHeight(), Number(y))
     }
 
     // Put the requested image at the first visible Library row. The content height is
@@ -570,7 +451,7 @@ Item {
     // the caller asks again when the page arrives.
     function scrollToIndexAtTop(index) {
         const total = root.modelTotalCount()
-        if (total <= 0 || root.view.width <= 0 || root.view.height <= 0) {
+        if (total <= 0 || scroller.width <= 0 || scroller.height <= 0) {
             return false
         }
         const clampedIndex = Math.max(0, Math.min(total - 1, Number(index)))
@@ -579,14 +460,11 @@ Item {
                 appModules.library.LoadThumbnailsThroughIndex(clampedIndex)
                 return false
             }
-        } else {
-            grid.forceLayout()
-            if (grid.cellHeight <= 0) {
-                return false
-            }
+        } else if (layoutModel.cellHeight <= 0) {
+            return false
         }
-        const targetY = root.view.originY + root.rowTopOfIndex(clampedIndex)
-        root.view.contentY = root.clampYForHeight(root.layoutContentHeight(), targetY)
+        const targetY = root.rowTopOfIndex(clampedIndex)
+        scroller.contentY = root.clampYForHeight(root.layoutContentHeight(), targetY)
         root.maybeLoadMoreThumbnails()
         return true
     }
@@ -599,14 +477,6 @@ Item {
         return index >= 0 ? root.scrollToIndexAtTop(index) : false
     }
 
-    // Destroying the library mid-zoom must not leave deferred releases unprocessed;
-    // otherwise the backend keeps treating those thumbnails as visible.
-    Component.onDestruction: {
-        resumeThumbnailBindingTimer.stop()
-        thumbnailBindingSuspended = false
-        flushDeferredThumbnailReleases()
-    }
-
     function finishZoomCommit() {
         if (!_zoomReady) {
             return
@@ -616,77 +486,62 @@ Item {
         resumeThumbnailBindingTimer.restart()
     }
 
+    // The zoom settled: the tile layer changes the pins of all its tiles in one pass. During the
+    // zoom animation the tiles keep the tier they show; the pins change when it ends.
     function resumeThumbnailBindings() {
+        if (_zoomLayoutAnimating) {
+            _resumeAfterZoom = true
+            return
+        }
+        _resumeAfterZoom = false
         thumbnailBindingSuspended = false
-        root.syncVisibleThumbnailBindings()
-        root.flushDeferredThumbnailReleases()
         root.clampContentY()
-        root.updateCacheHint()
         loadMoreThumbnailTimer.restart()
     }
 
     function effectiveColumnCount() {
-        if (grid.width <= 0 || grid.cellWidth <= 0) {
-            return 1
-        }
-        return Math.max(1, Math.floor(grid.width / grid.cellWidth))
+        return _layoutJustified ? 1 : layoutModel.classicColumnCount
     }
 
     function estimatedContentHeight() {
-        if (_layoutJustified) {
-            return justifiedModel.contentHeight
-        }
-        if (grid.cellHeight <= 0) {
-            return 0
-        }
-        return Math.ceil(modelTotalCount() / effectiveColumnCount()) * grid.cellHeight
+        return layoutModel.contentHeight
     }
 
     function loadedContentHeight() {
-        if (_layoutJustified) {
-            return justifiedModel.loadedHeight
-        }
-        if (grid.cellHeight <= 0) {
-            return 0
-        }
-        return Math.ceil(modelCount() / effectiveColumnCount()) * grid.cellHeight
+        return layoutModel.loadedHeight
     }
 
     function layoutContentHeight() {
-        const estimated = estimatedContentHeight()
-        if (estimated > 0 || modelTotalCount() === 0) {
-            return estimated
-        }
-        return root.view.contentHeight
+        return estimatedContentHeight()
     }
 
     function maxContentY() {
-        return maxContentYForHeight(layoutContentHeight(), root.view.originY)
+        return maxContentYForHeight(layoutContentHeight(), scroller.originY)
     }
 
     // The scroll range runs from originY - topInset (the top of the folder section) to the
     // end of the rows.
     function maxContentYForHeight(contentHeight, originY) {
-        return originY + Math.max(-root.topInset, contentHeight - root.view.height)
+        return originY + Math.max(-root.topInset, contentHeight - scroller.height)
     }
 
     function clampYForHeight(contentHeight, contentY, originY) {
-        const origin = originY === undefined ? root.view.originY : originY
+        const origin = originY === undefined ? scroller.originY : originY
         return Math.max(origin - root.topInset,
                         Math.min(maxContentYForHeight(contentHeight, origin), contentY))
     }
 
     // True while a part of the folder section is in the view.
     function folderSectionShown() {
-        return root.topInset > 0 && root.view.contentY < root.view.originY - 0.5
+        return root.topInset > 0 && scroller.contentY < scroller.originY - 0.5
     }
 
     function clampContentY() {
-        root.view.contentY = clampYForHeight(layoutContentHeight(), root.view.contentY)
+        scroller.contentY = clampYForHeight(layoutContentHeight(), scroller.contentY)
     }
 
     function scrollBy(deltaY) {
-        root.view.contentY = clampYForHeight(layoutContentHeight(), root.view.contentY + deltaY)
+        scroller.contentY = clampYForHeight(layoutContentHeight(), scroller.contentY + deltaY)
     }
 
     function relayoutAndClamp() {
@@ -698,32 +553,42 @@ Item {
         if (_pendingLayoutRequestId !== _layoutRequestId) {
             return
         }
-        if (!_layoutJustified) {
-            grid.forceLayout()
-        }
         root.clampContentY()
-        root.updateCacheHint()
     }
 
-    // Justified rows for the current width and zoom level. The photo at the top of the view
-    // keeps its place.
-    function applyJustifiedGeometry() {
-        if (!_layoutJustified) {
+    // Lay out the shown layout for the current width and zoom level, and the other layout for
+    // the same values. The photo @p anchorIndex keeps the point at @p anchorFraction of its
+    // height at viewport height @p anchorY. Returns the new content position of the shown layout.
+    function applyLayoutGeometry(anchorIndex, anchorFraction, anchorY) {
+        const m = root.classicMetrics
+        if (_layoutJustified) {
+            layoutModel.setClassicGeometry(root.width, m.cellW, m.cellH, m.delegateGap)
+            return layoutModel.setGeometryAnchored(
+                root.width, root.justifiedRowHeight, root.justifiedSpacing,
+                root.justifiedCaptionHeight, anchorIndex, anchorFraction, anchorY)
+        }
+        layoutModel.setGeometry(root.width, root.justifiedRowHeight, root.justifiedSpacing,
+                                root.justifiedCaptionHeight)
+        return layoutModel.setClassicGeometryAnchored(root.width, m.cellW, m.cellH, m.delegateGap,
+                                                      anchorIndex, anchorFraction, anchorY)
+    }
+
+    // The layout for the current width and zoom level. The photo at the top of the view keeps
+    // its place; a shown folder section keeps its position.
+    function applyGeometry() {
+        if (!_zoomReady) {
             return
         }
-        // A shown folder section keeps its position; the rows below it are laid out again.
-        const sectionY = root.folderSectionShown() ? justifiedView.contentY : null
-        const anchor = justifiedModel.layoutRowCount > 0 ? root.nearestCardIndexAt(0, 0) : -1
+        const sectionY = root.folderSectionShown() ? scroller.contentY : null
+        const anchor = root.layoutReady() ? root.nearestCardIndexAt(0, 0) : -1
         let fraction = 0
         if (anchor >= 0) {
-            const r = justifiedModel.tileRect(anchor)
-            fraction = r.height > 0 ? (justifiedView.contentY - r.y) / r.height : 0
+            const r = layoutModel.tileRect(anchor)
+            fraction = r.height > 0 ? (scroller.contentY - r.y) / r.height : 0
         }
-        justifiedView.contentY = justifiedModel.setGeometryAnchored(
-            root.width, root.justifiedRowHeight, root.justifiedSpacing,
-            root.justifiedCaptionHeight, anchor, fraction, 0)
+        scroller.contentY = root.applyLayoutGeometry(anchor, fraction, 0)
         if (sectionY !== null) {
-            justifiedView.contentY = root.clampYForHeight(root.layoutContentHeight(), sectionY)
+            scroller.contentY = root.clampYForHeight(root.layoutContentHeight(), sectionY)
         }
     }
 
@@ -738,29 +603,20 @@ Item {
             return
         }
         // A shown folder section stays at the same place; otherwise the first shown photo does.
-        const sectionOffset = root.folderSectionShown() ? root.view.contentY - root.view.originY
-                                                        : null
+        const sectionOffset = root.folderSectionShown() ? scroller.contentY : null
         const topIndex = root.layoutReady() ? root.nearestCardIndexAt(0, 0) : -1
         root.finishActiveZoomLayoutAnimations()
         root.finishChangeAnimations()
         overlay.hoveredIndex = -1
         _layoutJustified = wantJustified
-        root.applyJustifiedGeometry()
+        root.applyLayoutGeometry(-1, 0, 0)
         if (sectionOffset !== null) {
-            if (!_layoutJustified) {
-                grid.forceLayout()
-            }
-            root.view.contentY = root.clampYForHeight(root.layoutContentHeight(),
-                                                      root.view.originY + sectionOffset)
+            scroller.contentY = root.clampYForHeight(root.layoutContentHeight(), sectionOffset)
         } else if (topIndex >= 0) {
-            if (!_layoutJustified) {
-                grid.forceLayout()
-            }
             root.scrollToIndexAtTop(topIndex)
         } else {
             root.clampContentY()
         }
-        root.updateCacheHint()
     }
 
     function setZoomLevelAt(nextZoomLevel, focusViewportY, focusViewportX) {
@@ -776,25 +632,13 @@ Item {
         }
     }
 
-    // The drawn viewport rectangle and the thumbnail of each created card, by element id.
-    function captureShownCards() {
-        const shown = {}
-        const cards = root.photoDelegates()
-        for (let i = 0; i < cards.length; ++i) {
-            const card = cards[i]
-            if (card.elementId <= 0) {
-                continue
-            }
-            const r = root.drawnViewportRect(card)
-            r.thumb = card.liveThumbUrl
-            r.onScreen = r.y + r.h > 0 && r.y < root.view.height
-                    && r.x + r.w > 0 && r.x < root.view.width
-            shown[card.elementId] = r
-        }
-        return shown
+    // Size of one step of the shown layout: the cell width or the row height. A zoom scales the
+    // drawn tiles by the ratio of the new size to the old one.
+    function zoomPitch() {
+        return _layoutJustified ? root.justifiedRowHeight : layoutModel.cellWidth
     }
 
-    // Apply zoom level @p target. The card nearest the viewport point (@p focusX, @p focusY)
+    // Apply zoom level @p target. The tile nearest the viewport point (@p focusX, @p focusY)
     // keeps the point at the same fraction of its height under @p focusY.
     function applyZoomTransition(target, focusX, focusY) {
         if (target === _layoutZoomLevel) {
@@ -802,126 +646,78 @@ Item {
         }
         if (!root.layoutReady()) {
             _layoutZoomLevel = target
-            root.applyJustifiedGeometry()
+            captionZoomLevel = target
+            root.applyGeometry()
             root.relayoutAndClamp()
             return
         }
-        const before = root.captureShownCards()
-        const oldMetrics = _layoutJustified ? null : root.classicMetrics
-        const oldOriginY = root.view.originY
-        const oldContentX = root.view.contentX
-        const oldContentY = root.view.contentY
-        const fy = Math.max(0, Math.min(root.view.height, focusY))
-        const fx = Math.max(0, Math.min(root.view.width, focusX))
+        const fy = Math.max(0, Math.min(scroller.height, focusY))
+        const fx = Math.max(0, Math.min(scroller.width, focusX))
         const focusIndex = root.nearestCardIndexAt(fx, fy)
         let fraction = 0.5
         if (focusIndex >= 0) {
-            const focusCard = root.delegateForIndex(focusIndex)
-            const lr = root.layoutRect(focusIndex)
-            const r = focusCard ? root.drawnViewportRect(focusCard)
-                                : (lr ? { y: lr.y + oldOriginY - oldContentY, h: lr.h } : null)
-            if (r && r.h > 0) {
-                fraction = Math.max(0, Math.min(1, (fy - r.y) / r.h))
+            const r = tileLayer.drawnRect(focusIndex)
+            if (r.height > 0) {
+                fraction = Math.max(0, Math.min(1, (fy - r.y) / r.height))
             }
         }
+        const oldPitch = root.zoomPitch()
+        if (_changeLayoutAnimating) {
+            root.finishChangeAnimations()
+        }
 
-        root.finishActiveZoomLayoutAnimations()
+        // The drawn tiles of this moment become the held layers. The delegates keep the slots
+        // and the scroll position of the first step of a run.
+        captionFadeIn.stop()
+        tileLayer.captureZoom(root.captionOpacity)
+        if (!layoutModel.slotsHeld) {
+            _heldContentX = scroller.contentX
+            _heldContentY = scroller.contentY
+            layoutModel.holdSlots()
+        }
         _zoomLayoutAnimating = true
         _layoutZoomLevel = target
         ++_layoutRequestId
-        if (_layoutJustified) {
-            justifiedView.contentY = justifiedModel.setGeometryAnchored(
-                root.width, root.justifiedRowHeight, root.justifiedSpacing,
-                root.justifiedCaptionHeight, focusIndex, fraction, fy)
+        scroller.contentY = root.applyLayoutGeometry(focusIndex, fraction, fy)
+        const scale = oldPitch > 0 ? root.zoomPitch() / oldPitch : 1
+        if (tileLayer.startZoom(fx, fy, scale)) {
+            zoomLayoutAnimDoneTimer.restart()
         } else {
-            grid.forceLayout()
-            const nr = root.layoutRect(focusIndex)
-            if (nr) {
-                const targetY = grid.originY + nr.y + fraction * nr.h - fy
-                grid.contentY = root.clampYForHeight(root.layoutContentHeight(), targetY)
-            } else {
-                root.clampContentY()
-            }
-            grid.forceLayout()
+            root.finishActiveZoomLayoutAnimations()
         }
-
-        const seen = {}
-        const cards = root.photoDelegates()
-        for (let i = 0; i < cards.length; ++i) {
-            const card = cards[i]
-            const to = {
-                x: card.x - root.view.contentX,
-                y: card.y - root.view.contentY,
-                w: Math.max(1, card.width),
-                h: Math.max(1, card.height)
-            }
-            seen[card.elementId] = true
-            let from = before[card.elementId]
-            if (!from && oldMetrics) {
-                const r = root.classicRectForMetrics(card.cardIndex, oldMetrics)
-                from = { x: r.x - oldContentX, y: oldOriginY + r.y - oldContentY, w: r.w, h: r.h }
-            }
-            const toOnScreen = to.y + to.h > 0 && to.y < root.view.height
-            if (!toOnScreen && (!from || !(from.y + from.h > 0 && from.y < root.view.height))) {
-                continue
-            }
-            if (from) {
-                card.startZoomLayoutAnim(from.x - to.x, from.y - to.y, from.w / to.w,
-                                         from.h / to.h, 1)
-            } else {
-                card.startZoomLayoutAnim(0, 0, 1, 1, 0)
-            }
-        }
-
-        // Cards that leave the view slide to their new rectangle as ghosts.
-        const model = root.occurrences
-        for (const key in before) {
-            const from = before[key]
-            if (seen[key] || !from.onScreen) {
-                continue
-            }
-            const r = root.layoutRect(model.rowByElementId(Number(key)))
-            const to = r ? { x: r.x - root.view.contentX, y: r.y + root.view.originY - root.view.contentY,
-                             w: r.w, h: r.h }
-                         : from
-            changeGhostComponent.createObject(changeGhostLayer, {
-                x: from.x, y: from.y, width: from.w, height: from.h,
-                toX: to.x, toY: to.y, toWidth: to.w, toHeight: to.h,
-                source: from.thumb
-            })
-        }
-        zoomLayoutAnimDoneTimer.restart()
-        root.updateCacheHint()
     }
 
+    // End the zoom animation: the delegates take the new level and layout and fade in, and the
+    // pins of the new tier change when the zoom has settled.
     function finishActiveZoomLayoutAnimations() {
         zoomLayoutAnimDoneTimer.stop()
-        const cards = root.photoDelegates()
-        for (let i = 0; i < cards.length; i++) {
-            cards[i].finishZoomLayoutAnim()
-        }
-        for (let g = changeGhostLayer.children.length - 1; g >= 0; --g) {
-            changeGhostLayer.children[g].destroy()
-        }
-        _zoomLayoutAnimating = false
-    }
-
-    function updateCacheHint() {
-        if (thumbnailBindingSuspended || geometryAnimating || !root.layoutReady()) {
+        if (!_zoomLayoutAnimating && !layoutModel.slotsHeld
+                && captionZoomLevel === _layoutZoomLevel) {
             return
         }
-        root.cacheHintUpdateCount += 1
-        appModules.library.SetThumbnailCacheHint(root.visiblePhotoCount(), root.desiredMaxEdge)
+        _zoomLayoutAnimating = false
+        tileLayer.finishTransition()
+        captionZoomLevel = _layoutZoomLevel
+        // The delegates of the new layout come over several frames (slotFillTimer).
+        layoutModel.releaseSlots(root.slotFillBudget)
+        if (root.captionFadeInDuration > 0) {
+            captionFadeIn.restart()
+        } else {
+            _captionFadeIn = 1
+        }
+        if (_resumeAfterZoom) {
+            root.resumeThumbnailBindings()
+        }
+        root.relayoutAndClamp()
     }
 
     // ── Scroll bar ──
-    // The view takes no flick input and its content height covers only the loaded rows, so the
-    // scroll bar is not attached to it: its size and position come from the height of all photos
-    // of the result (layoutContentHeight). A drag moves contentY there and loads the pages up to
-    // the rows that it shows.
+    // The view takes no flick input, so the scroll bar is not attached to it: its size and
+    // position come from the height of all photos of the result (layoutContentHeight). A drag
+    // moves contentY there and loads the pages up to the rows that it shows.
     function scrollFraction() {
         const height = root.layoutContentHeight() + root.topInset
-        return height > 0 ? (root.view.contentY - root.view.originY + root.topInset) / height : 0
+        return height > 0 ? (scroller.contentY - scroller.originY + root.topInset) / height : 0
     }
 
     function scrollToFraction(fraction) {
@@ -929,18 +725,10 @@ Item {
         if (height <= 0 || !root.layoutReady()) {
             return
         }
-        root.view.contentY = root.clampYForHeight(
-            height, root.view.originY - root.topInset + fraction * (height + root.topInset))
-        let lastIndex = 0
-        if (_layoutJustified) {
-            lastIndex = justifiedModel.indexAtY(justifiedView.contentY + justifiedView.height
-                                                + root.rowPitch())
-        } else {
-            const columnsForZoom = root.effectiveColumnCount()
-            const topRow = Math.floor((grid.contentY - grid.originY) / grid.cellHeight)
-            const shownRows = Math.ceil(grid.height / grid.cellHeight) + 1
-            lastIndex = (topRow + shownRows) * columnsForZoom
-        }
+        scroller.contentY = root.clampYForHeight(
+            height, scroller.originY - root.topInset + fraction * (height + root.topInset))
+        let lastIndex = layoutModel.indexAtY(scroller.contentY + scroller.height + root.rowPitch())
+                + root.effectiveColumnCount() - 1
         lastIndex = Math.min(root.modelTotalCount() - 1, lastIndex)
         if (lastIndex >= root.modelCount()) {
             appModules.library.LoadThumbnailsThroughIndex(lastIndex)
@@ -951,12 +739,21 @@ Item {
         if (thumbnailBindingSuspended || root.rowPitch() <= 0) {
             return
         }
-        const first = _layoutJustified ? justifiedModel.indexAtY(justifiedView.contentY)
-            : Math.max(0, Math.floor((grid.contentY - grid.originY) / grid.cellHeight)) * root.effectiveColumnCount()
-        const last = _layoutJustified
-            ? justifiedModel.indexAtY(justifiedView.contentY + justifiedView.height + root.rowPitch())
-            : first + (Math.ceil(grid.height / grid.cellHeight) + 1) * root.effectiveColumnCount()
+        const first = layoutModel.indexAtY(Math.max(0, scroller.contentY))
+        // The pages load one page ahead of the last photo of the view (#1552): the tile layer
+        // pins the photos of the rows ahead of the view, a photo of a page that is not loaded
+        // has nothing to pin, and a page read takes about a second, in which a fast wheel scroll
+        // at 14 columns passes about half a page.
+        const lastShown = layoutModel.indexAtY(scroller.contentY + scroller.height)
+                + root.effectiveColumnCount() - 1
+        const last = Math.min(root.modelTotalCount() - 1,
+                              lastShown + Math.max(0, appModules.library.pageSize))
+        // Stack display reads the pages of the range; the photo list appends its pages up to
+        // the last photo of the range.
         appModules.library.RequestDisplayRange(first, last + 1)
+        if (last >= root.modelCount()) {
+            appModules.library.LoadThumbnailsThroughIndex(last)
+        }
     }
 
     // A position read (RequestFocusPosition) loaded the page of the file; in the flat view the
@@ -980,47 +777,38 @@ Item {
 
     Connections {
         target: root.occurrences
-        function onModelAboutToBeReset() { if (!root._changeCapture) root.captureChange() }
+        // A result that replaces the shown one shows from its first photo (#841): only a reset
+        // of the same result keeps the first shown photo.
+        function onModelAboutToBeReset() {
+            if (!root._changeCapture && !appModules.library.queryReplacing) root.captureChange()
+        }
         function onModelReset() {
-            root.occurrenceRevision++
             Qt.callLater(root.applyChange)
             Qt.callLater(root.maybeLoadMoreThumbnails)
         }
-        function onDataChanged() { root.occurrenceRevision++ }
+        // PagesChanged: QML reaches the PascalCase signal through its property.
+        function onPageRevisionChanged() {
+            root.relayoutAndClamp()
+            loadMoreThumbnailTimer.restart()
+        }
     }
 
     // ── In-place change (import or delete) ──
-    // The first visible card keeps its position on the screen: before the change each created
-    // card is recorded with its viewport position; after the change the row of the first
-    // recorded card that is still shown is put at the same height. Then each card that moved
-    // slides from its old place, a new card fades in, and a removed card fades out.
-    function changeCards() {
-        const cards = []
-        const shown = root.photoDelegates()
-        for (let i = 0; i < shown.length; ++i) {
-            const card = shown[i]
-            if (card.elementId <= 0) {
-                continue
-            }
-            cards.push({ target: card, elementId: card.elementId, occurrenceKey: card.occurrenceKey, index: card.cardIndex,
-                         disclosureFocused: card.stackDisclosure && card.stackDisclosure.controlFocused,
-                         x: card.x - root.view.contentX, y: card.y - root.view.contentY,
-                         w: card.width, h: card.height, thumb: card.liveThumbUrl })
-        }
-        cards.sort(function(a, b) { return a.index - b.index })
-        return cards
-    }
-
+    // The first visible tile keeps its position on the screen: before the change the tile layer
+    // records each tile with its viewport position; after the change the row of the first
+    // recorded tile that is still shown is put at the same height. Then each tile that moved
+    // slides from its old place, a new tile fades in, and a removed tile fades out.
     function finishChangeAnimations() {
         changeLayoutAnimDoneTimer.stop()
+        const animating = _changeLayoutAnimating
+        _changeLayoutAnimating = false
         const cards = root.photoDelegates()
         for (let i = 0; i < cards.length; i++) {
-            cards[i].finishZoomLayoutAnim()
+            cards[i].finishChangeMove()
         }
-        for (let g = changeGhostLayer.children.length - 1; g >= 0; --g) {
-            changeGhostLayer.children[g].destroy()
+        if (animating) {
+            tileLayer.finishTransition()
         }
-        _changeLayoutAnimating = false
     }
 
     function captureChange() {
@@ -1031,44 +819,38 @@ Item {
         finishChangeAnimations()
         root.finishActiveZoomLayoutAnimations()
         _changeLayoutAnimating = true
-        const cards = changeCards()
-        const byId = {}
+        tileLayer.captureTiles()
+        let focusedDisclosureKey = ""
+        const cards = root.photoDelegates()
         for (let i = 0; i < cards.length; ++i) {
-            cards[i].onScreen = cards[i].y + cards[i].h > 0 && cards[i].y < root.view.height
-            byId[cards[i].elementId] = cards[i]
+            if (cards[i].stackDisclosure && cards[i].stackDisclosure.controlFocused) {
+                focusedDisclosureKey = cards[i].occurrenceKey
+            }
         }
         const anchorRow = root.occurrences.getItemAt(selectionAnchorIndex)
-        _changeCapture = { cards: cards, byId: byId,
-                           focusedDisclosureKey: (cards.find(function(card) { return card.disclosureFocused }) || {}).occurrenceKey || "",
+        _changeCapture = { tiles: tileLayer.recordedTiles(),
+                           focusedDisclosureKey: focusedDisclosureKey,
                            selectionAnchorId: anchorRow && anchorRow.elementId
                                               ? Number(anchorRow.elementId) : 0 }
     }
 
-    function keepChangeAnchor(cards) {
+    function keepChangeAnchor(tiles) {
         const model = root.occurrences
-        for (let i = 0; i < cards.length; ++i) {
-            const card = cards[i]
-            if (card.y + card.h <= 0) {
+        for (let i = 0; i < tiles.length; ++i) {
+            const tile = tiles[i]
+            if (tile.y + tile.height <= 0) {
                 continue
             }
-            let index = model.rowByKey(card.occurrenceKey)
-            if (index < 0) index = model.rowByElementId(card.elementId)
+            let index = tile.key.length > 0 ? model.rowByKey(tile.key) : -1
+            if (index < 0) index = model.rowByElementId(tile.elementId)
             if (index < 0) {
                 continue
             }
-            let item = root.delegateForIndex(index)
-            if (!item && !_layoutJustified) {
-                grid.positionViewAtIndex(index, GridView.Beginning)
-                grid.forceLayout()
-                item = root.delegateForIndex(index)
-            }
             const rect = root.layoutRect(index)
-            if (!item && (!_layoutJustified || !rect || rect.height <= 0)) continue
-            const y = item ? item.y : rect.y + root.view.originY
-            root.view.contentY = root.clampYForHeight(root.layoutContentHeight(), y - card.y)
-            if (!_layoutJustified) {
-                grid.forceLayout()
+            if (!rect) {
+                continue
             }
+            scroller.contentY = root.clampYForHeight(root.layoutContentHeight(), rect.y - tile.y)
             return
         }
     }
@@ -1080,61 +862,39 @@ Item {
             _changeLayoutAnimating = false
             return
         }
-        if (!_layoutJustified) {
-            grid.forceLayout()
-        }
-        keepChangeAnchor(capture.cards)
+        keepChangeAnchor(capture.tiles)
         if (capture.selectionAnchorId > 0) {
             selectionAnchorIndex = root.loadedIndexForElement(capture.selectionAnchorId)
         }
 
-        const after = changeCards()
-        for (let f = 0; f < after.length; ++f) {
-            if (capture.focusedDisclosureKey === after[f].occurrenceKey && after[f].target.stackDisclosure)
-                after[f].target.stackDisclosure.focusControl()
-        }
-        const shown = {}
-        const moves = []
-        const fades = []
-        for (let i = 0; i < after.length; ++i) {
-            const card = after[i]
-            shown[card.elementId] = true
-            const before = capture.byId[card.elementId]
-            const onScreen = card.y + card.h > 0 && card.y < root.view.height
-            if (before) {
-                const dx = before.x - card.x
-                const dy = before.y - card.y
-                if ((onScreen || before.onScreen) && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) {
-                    moves.push({ target: card.target, dx: dx, dy: dy })
-                }
-            } else if (onScreen) {
-                fades.push(card.target)
+        const cards = root.photoDelegates()
+        for (let f = 0; f < cards.length; ++f) {
+            if (capture.focusedDisclosureKey.length > 0
+                    && capture.focusedDisclosureKey === cards[f].occurrenceKey
+                    && cards[f].stackDisclosure) {
+                cards[f].stackDisclosure.focusControl()
             }
         }
-        const ghosts = []
-        for (let j = 0; j < capture.cards.length; ++j) {
-            const card = capture.cards[j]
-            if (card.onScreen && !shown[card.elementId]) {
-                ghosts.push(card)
-            }
-        }
-        if (moves.length === 0 && fades.length === 0 && ghosts.length === 0
-                || fades.length + ghosts.length > changeAnimationLimit) {
+        if (!tileLayer.startTransition(false)) {
             _changeLayoutAnimating = false
             return
         }
-        for (let m = 0; m < moves.length; ++m) {
-            moves[m].target.startZoomLayoutAnim(moves[m].dx, moves[m].dy, 1, 1, 1)
-        }
-        for (let f = 0; f < fades.length; ++f) {
-            fades[f].startZoomLayoutAnim(0, 0, 1, 1, 0)
-        }
-        for (let g = 0; g < ghosts.length; ++g) {
-            changeGhostComponent.createObject(changeGhostLayer, {
-                x: ghosts[g].x, y: ghosts[g].y, width: ghosts[g].w, height: ghosts[g].h,
-                toX: ghosts[g].x, toY: ghosts[g].y, toWidth: ghosts[g].w, toHeight: ghosts[g].h,
-                source: ghosts[g].thumb
-            })
+        for (let i = 0; i < cards.length; ++i) {
+            const card = cards[i]
+            const x = card.x - scroller.contentX
+            const y = card.y - scroller.contentY
+            const onScreen = y + card.height > 0 && y < scroller.height
+            const before = tileLayer.capturedRect(card.occurrenceKey)
+            if (before !== undefined) {
+                const dx = before.x - x
+                const dy = before.y - y
+                const beforeOnScreen = before.y + before.height > 0 && before.y < scroller.height
+                if ((onScreen || beforeOnScreen) && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) {
+                    card.startChangeMove(dx, dy, false)
+                }
+            } else if (onScreen) {
+                card.startChangeMove(0, 0, true)
+            }
         }
         changeLayoutAnimDoneTimer.restart()
     }
@@ -1146,13 +906,6 @@ Item {
                 loadMoreThumbnailTimer.restart()
             }
         }
-    }
-
-    Timer {
-        id: pinBindTimer
-        interval: 0
-        repeat: false
-        onTriggered: root.bindPendingPins()
     }
 
     Timer {
@@ -1183,6 +936,8 @@ Item {
         onTriggered: root.maybeLoadMoreThumbnails()
     }
 
+    // The end of a zoom or change animation comes from the tile layer (onTransitionChanged);
+    // these timers end it when the animation driver does not run (a hidden window).
     Timer {
         id: zoomLayoutAnimDoneTimer
         interval: root.delegateReflowDuration + 50
@@ -1195,62 +950,6 @@ Item {
         interval: root.delegateReflowDuration + 50
         repeat: false
         onTriggered: root.finishChangeAnimations()
-    }
-
-    // Removed cards of an in-place change fade out here, over the view, at their old viewport
-    // positions. Cards that leave the view in a zoom move to their new rectangle and fade out.
-    Item {
-        id: changeGhostLayer
-        objectName: "thumbnailGridView_changeGhosts"
-        anchors.fill: parent
-        clip: true
-        z: 1
-    }
-
-    Component {
-        id: changeGhostComponent
-        Rectangle {
-            id: ghost
-            property string source: ""
-            property real toX: 0
-            property real toY: 0
-            property real toWidth: 0
-            property real toHeight: 0
-            radius: root.columns >= 11 ? 6 : appTheme.panelRadius
-            color: root._layoutJustified ? appTheme.bgBaseColor : root.cardBg
-            Image {
-                anchors.fill: parent
-                anchors.margins: root._layoutJustified ? 0 : root.cardInset
-                visible: ghost.source.length > 0
-                source: ghost.source
-                fillMode: root._layoutJustified ? Image.PreserveAspectCrop
-                                                : Image.PreserveAspectFit
-            }
-            ParallelAnimation {
-                running: true
-                NumberAnimation {
-                    target: ghost; property: "x"; to: ghost.toX
-                    duration: root.delegateReflowDuration; easing.type: Easing.OutCubic
-                }
-                NumberAnimation {
-                    target: ghost; property: "y"; to: ghost.toY
-                    duration: root.delegateReflowDuration; easing.type: Easing.OutCubic
-                }
-                NumberAnimation {
-                    target: ghost; property: "width"; to: ghost.toWidth
-                    duration: root.delegateReflowDuration; easing.type: Easing.OutCubic
-                }
-                NumberAnimation {
-                    target: ghost; property: "height"; to: ghost.toHeight
-                    duration: root.delegateReflowDuration; easing.type: Easing.OutCubic
-                }
-                NumberAnimation {
-                    target: ghost; property: "opacity"; from: 1; to: 0
-                    duration: root.delegateReflowDuration; easing.type: Easing.OutCubic
-                }
-                onFinished: ghost.destroy()
-            }
-        }
     }
 
     function keyForElement(elementId) {
@@ -1310,7 +1009,7 @@ Item {
             items.push({
                 elementId: elementId,
                 fileId: Number(row.fileId || row.elementId),
-            occurrenceKey: String(row.occurrenceKey || ""),
+                occurrenceKey: String(row.occurrenceKey || ""),
                 imageId: Number(row.imageId),
                 folderId: Number(row.folderId || 0),
                 scopeType: row.scopeType ? String(row.scopeType) : "",
@@ -1343,604 +1042,162 @@ Item {
         updateSelectionAnchor(index)
     }
 
-    // ── Justified rows ──
-    JustifiedLayoutModel {
-        id: justifiedModel
-        objectName: "thumbnailGridView_justifiedModel"
-        source: root._layoutJustified ? root.occurrences : null
-        viewportY: justifiedView.contentY
-        viewportHeight: justifiedView.height
+    // ── Layout ──
+    LibraryGridLayoutModel {
+        id: layoutModel
+        objectName: "thumbnailGridView_layoutModel"
+        source: root.occurrences
+        classic: !root._layoutJustified
+        viewportY: scroller.contentY
+        viewportHeight: scroller.height
+        // A level without text makes a delegate only for a photo with a QML mark.
+        markedPhotosOnly: root.hideAllText
+        markedElementIds: root.sourceChangedEntries
         // The tile count stays while a scroll moves the window, so the window asks for pages.
-        onWindowChanged: root.maybeLoadMoreThumbnails()
-        // Another result shows from the top, as the classic GridView shows a reset model.
-        onViewportReset: justifiedView.contentY = -root.topInset
+        onWindowChanged: loadMoreThumbnailTimer.restart()
+        // A result that shrinks moves the end of the content above the view.
+        onTilesChanged: {
+            if (!root._zoomLayoutAnimating) {
+                root.relayoutAndClamp()
+            }
+        }
+        // Another result shows from the top.
+        onViewportReset: scroller.contentY = -root.topInset
+    }
+
+    // After a zoom step the photos of the window get their delegates slotFillBudget at a time,
+    // nearest the middle of the view first: one delegate costs about 1 ms to make.
+    readonly property int slotFillBudget: 8
+    Timer {
+        id: slotFillTimer
+        interval: 16
+        repeat: true
+        running: layoutModel.slotsPending && !layoutModel.slotsHeld
+        onTriggered: layoutModel.fillSlots(root.slotFillBudget)
+    }
+
+    // The delegates of a zoom step fade in at the new layout.
+    NumberAnimation {
+        id: captionFadeIn
+        target: root
+        property: "_captionFadeIn"
+        from: 0
+        to: 1
+        duration: root.captionFadeInDuration
+        easing.type: Easing.OutCubic
+    }
+
+    // The photos of every tile, below the delegates.
+    LibraryPhotoTileLayer {
+        id: tileLayer
+        objectName: "thumbnailGridView_tileLayer"
+        z: 0
+        anchors.fill: parent
+        layout: layoutModel
+        contentX: scroller.contentX
+        contentY: scroller.contentY
+        pinMaxEdge: root.desiredMaxEdge
+        pinsSuspended: root.thumbnailBindingSuspended
+        // A drag of the scroll bar pins the photos where it rests, not the rows that it passes.
+        scrollDragging: gridScrollBar.pressed
+        hoveredIndex: overlay.hoveredIndex
+        transitionDuration: root.delegateReflowDuration
+        changeTransitionLimit: root.changeAnimationLimit
+        onTransitionChanged: {
+            if (transitionRunning) {
+                return
+            }
+            if (root._zoomLayoutAnimating) {
+                root.finishActiveZoomLayoutAnimations()
+            }
+            if (root._changeLayoutAnimating) {
+                root.finishChangeAnimations()
+            }
+        }
+        // The look of the shown layout. Classic: a card with a fitted photo in its well.
+        // Justified: the photo fills the top of the tile above its caption.
+        cardMode: !root._layoutJustified
+        fitPhoto: !root._layoutJustified
+        wellInset: root._layoutJustified ? 0 : root.cardInsetForColumns(root.columns)
+        textHeight: root._layoutJustified ? root.justifiedCaptionHeight
+                                          : root.textAreaHeightForColumns(root.columns)
+        textGap: root._layoutJustified ? 0 : 4
+        minWellHeight: root._layoutJustified ? 1 : 48
+        photoInset: root._layoutJustified ? 0 : 2
+        cardRadius: root.columns >= 11 ? 6 : appTheme.panelRadius
+        wellRadius: root._layoutJustified ? (root.columns >= 11 ? 4 : 6)
+                                          : (root.columns >= 11 ? 5 : 10)
+        wellBorderWidth: root._layoutJustified ? 0 : (root.columns >= 11 ? 1 : 2)
+        photoRadius: root._layoutJustified ? (root.columns >= 11 ? 4 : 6)
+                                           : (root.columns >= 11 ? 4 : 8)
+        compactMarks: root.columns >= 8
+        missingIconSize: root.columns >= 11 ? 18 : 24
     }
 
     // A plain item with the scroll properties of a Flickable, not a Flickable: the view takes no
     // flick input, and a Flickable moves contentY back into its bounds by itself when the content
     // height changes, after the zoom transition has set the anchored position.
     Item {
-        id: justifiedView
-        objectName: "thumbnailGridView_justified"
-        z: 0
+        id: scroller
+        objectName: root._layoutJustified ? "thumbnailGridView_justified"
+                                          : "thumbnailGridView_grid"
+        z: 1
         anchors.fill: parent
-        visible: root._layoutJustified
         clip: true
         property real contentX: 0
         property real contentY: 0
         readonly property real originY: 0
-        readonly property real contentHeight: justifiedModel.contentHeight
+        readonly property real contentHeight: layoutModel.contentHeight
+        // Classic cell pitch.
+        readonly property real cellWidth: layoutModel.cellWidth
+        readonly property real cellHeight: layoutModel.cellHeight
         onContentYChanged: root.maybeLoadMoreThumbnails()
 
+        // The delegates. While their slots are held (a zoom step), they stay at the scroll
+        // position of the first step and take the transform of the held tiles of the tile layer.
         Item {
-            id: justifiedContent
-            x: -justifiedView.contentX
-            y: -justifiedView.contentY
-            width: justifiedView.width
-            height: justifiedView.contentHeight
+            id: content
+            readonly property bool held: root._captionsHeld
+            x: held ? 0 : -scroller.contentX
+            y: held ? 0 : -scroller.contentY
+            width: scroller.width
+            height: scroller.contentHeight
+            opacity: root.captionOpacity
+            transform: [
+                Translate {
+                    x: content.held ? -root._heldContentX : 0
+                    y: content.held ? -root._heldContentY : 0
+                },
+                Scale {
+                    xScale: content.held ? tileLayer.heldScale : 1
+                    yScale: content.held ? tileLayer.heldScale : 1
+                },
+                Translate {
+                    x: content.held ? tileLayer.heldX : 0
+                    y: content.held ? tileLayer.heldY : 0
+                }
+            ]
 
             Repeater {
-                id: justifiedRepeater
-                model: justifiedModel
-                delegate: JustifiedThumbnailTile {
-                    view: root
-                }
-                onCountChanged: root.maybeLoadMoreThumbnails()
+                id: repeater
+                model: layoutModel
+                delegate: root._layoutJustified ? justifiedTileComponent : classicCardComponent
+                onCountChanged: loadMoreThumbnailTimer.restart()
             }
         }
     }
 
-    // ── Classic grid ──
-    GridView {
-        id: grid
-        objectName: "thumbnailGridView_grid"
-        z: 0
-        anchors.fill: parent
-        visible: !root._layoutJustified
-        model: root._layoutJustified ? null : root.occurrences
-        clip: true
-        cacheBuffer: 0
-        // A scroll gives the cards that leave the view to the rows that enter it.
-        reuseItems: true
-        boundsBehavior: Flickable.StopAtBounds
-        // Room for the folder section above the first row; the rows keep their positions.
-        topMargin: root.topInset
-        cellWidth: root.classicMetrics.cellW
-        cellHeight: root.classicMetrics.cellH
-        interactive: false
-        onContentYChanged: root.maybeLoadMoreThumbnails()
-        onContentHeightChanged: {
-            if (!root._zoomLayoutAnimating) {
-                root.clampContentY()
-            }
+    Component {
+        id: classicCardComponent
+        ClassicThumbnailCard {
+            view: root
         }
-        onCellWidthChanged: {
-            if (!root._zoomLayoutAnimating) {
-                root.relayoutAndClamp()
-            }
-        }
-        onCountChanged: {
-            root.relayoutAndClamp()
-            root.maybeLoadMoreThumbnails()
-        }
+    }
 
-        delegate: Rectangle {
-            id: cardDelegate
-            // Stable automation ids: first card is the canonical open-editor target.
-            objectName: index === 0 ? "thumbnailGridView_firstCard"
-                                    : ("thumbnailGridView_card_" + index)
-            required property int index
-            required property string occurrenceKey
-            required property int elementId
-            required property int imageId
-            required property string fileName
-            required property string cameraModel
-            required property int iso
-            required property string aperture
-            required property string captureDate
-            required property int rating
-            required property int colorLabels
-            required property bool deleteMark
-            required property bool isHdr
-            required property bool isEdited
-            required property var editedAt
-            required property string editVersionName
-            required property string tags
-            required property string accent
-            required property string thumbUrl
-            required property bool thumbLoading
-            required property bool thumbMissingSource
-            required property string thumbErrorText
-            readonly property var stackItem: { const revision = root.occurrenceRevision; return root.occurrences.getStackAt(index) }
-            readonly property alias stackDisclosure: stackDisclosure
-            PhotoStackDisclosure {
-                id: stackDisclosure
-                x: root.cardInset
-                y: root.cardInset
-                z: 4
-                occurrenceKey: cardDelegate.stackItem.occurrenceKey || ""
-                matchingCount: Number(cardDelegate.stackItem.fragmentMatchCount || 0)
-                matchingPosition: Number(cardDelegate.stackItem.fragmentPosition || 1)
-                filtered: appModules.library.hasActiveFilter
-                queryCount: Number(cardDelegate.stackItem.queryMatchCount || 0)
-                totalCount: Number(cardDelegate.stackItem.stackTotal || 0)
-                expanded: cardDelegate.stackItem.stackExpanded === true
-                temporaryCover: cardDelegate.stackItem.temporaryCover === true
-                availableWidth: cardDelegate.width - root.cardInset * 2
-                compact: root.compactText || availableWidth < fullTextWidth
-                interactive: !appModules.library.queryUpdating
-                pointerInside: root.hoveredCardIndex === index
-                    && root.inputOverlay.disclosureAt(index, root.inputOverlay.mouseX, root.inputOverlay.mouseY)
-                onToggled: { root.captureChange(); appModules.library.ToggleStack(occurrenceKey) }
-            }
-            // Photo index of the card; the view reads it from every delegate kind.
-            readonly property int cardIndex: index
-            readonly property alias liveThumbUrl: thumbPin.liveThumbUrl
-            readonly property string displayTags: root.semanticTagsDisplayText(tags)
-            readonly property bool thumbnailReady: thumbPin.liveThumbUrl.length > 0
-            readonly property bool thumbnailLoadingState: thumbPin.liveThumbLoading
-            readonly property bool thumbnailMissingState: !thumbnailReady && !thumbnailLoadingState
-                                                          && thumbPin.liveThumbMissingSource
-            readonly property bool thumbnailErrorState: !thumbnailReady && !thumbnailLoadingState
-                                                        && thumbPin.liveThumbErrorText.length > 0
-            readonly property bool thumbnailProblemState: thumbnailMissingState || thumbnailErrorState
-            // A missing source shows one icon and no text; another problem shows its text.
-            readonly property bool thumbnailShowsErrorText: thumbnailErrorState
-                                                            && !thumbnailMissingState
-            readonly property string thumbnailProblemText: thumbPin.liveThumbErrorText
-
-            ThumbnailPinBinding {
-                id: thumbPin
-                view: root
-                elementId: cardDelegate.elementId
-                imageId: cardDelegate.imageId
-                thumbUrl: cardDelegate.thumbUrl
-                thumbLoading: cardDelegate.thumbLoading
-                thumbMissingSource: cardDelegate.thumbMissingSource
-                thumbErrorText: cardDelegate.thumbErrorText
-            }
-
-            function syncThumbnailBinding() {
-                thumbPin.sync()
-            }
-
-            // A card in the pool of the grid: the grid only stops drawing it (visible stays true),
-            // and it keeps the values of its last photo. It pins nothing and shows its next photo
-            // at its new place at once.
-            property bool pooled: false
-            GridView.onPooled: {
-                pooled = true
-                layoutAnimation.finish()
-                thumbPin.release()
-            }
-            GridView.onReused: {
-                pooled = false
-                thumbPin.bind(false)
-            }
-
-            readonly property bool isSelected: root.isImageSelected(elementId)
-            readonly property bool isHovered: root.hoveredCardIndex === index
-
-            // Star (1 to 5) under the overlay point @p x, @p y, or 0 (see ThumbnailStarRating).
-            function starAtOverlay(x, y) {
-                const stars = starControl()
-                if (!stars || !stars.visible) {
-                    return 0
-                }
-                const p = overlay.mapToItem(stars, x, y)
-                return stars.starAt(p.x, p.y)
-            }
-
-            function ratingForStar(star) {
-                const stars = starControl()
-                return stars ? stars.ratingForStar(star) : 0
-            }
-
-            // The star control of the card (2 to 6 columns); null at the other zoom levels.
-            function starControl() {
-                const caption = captionLoader.item
-                return caption && caption.stars ? caption.stars : null
-            }
-
-            function editMarkAtOverlay(x, y) {
-                const mark = editMark
-                if (!mark.visible) {
-                    return false
-                }
-                const p = overlay.mapToItem(mark, x, y)
-                return p.x >= 0 && p.y >= 0 && p.x < mark.width && p.y < mark.height
-            }
-
-            Accessible.role: Accessible.ListItem
-            Accessible.name: {
-                const parts = [fileName,
-                               rating > 0 ? qsTr("%n star(s)", "", rating) : qsTr("Unrated")]
-                if (isEdited) {
-                    parts.push(qsTr("Edited"))
-                }
-                if (colorLabels !== 0) {
-                    parts.push(ColorLabelNames.shownNames(
-                                   colorLabels,
-                                   appModules.libraryView ? appModules.libraryView.colorLabelNames
-                                                          : [],
-                                   appTheme.colorLabelColors.length).join(", "))
-                }
-                if (deleteMark) {
-                    parts.push(cardDeleteMark.Accessible.name)
-                }
-                return parts.join(", ")
-            }
-            Accessible.selected: isSelected
-
-            width: grid.cellWidth - root.delegateGap
-            height: grid.cellHeight - root.delegateGap
-            radius: root.columns >= 11 ? 6 : appTheme.panelRadius
-            // Monochrome selection: the normal card fill and a 2 px text-color outline, the
-            // same as AlbumSectionView; never an accent wash or frame.
-            color: isHovered ? root.cardBgHover : root.cardBg
-            border.width: isSelected ? 2 : 0
-            border.color: root.cardText
-            Behavior on color { ColorAnimation { duration: 120 } }
-            Behavior on border.width { NumberAnimation { duration: 150 } }
-            opacity: zoomOpacity
-
-            // The card is drawn at (x + zoomTranslateX, y + zoomTranslateY) with its size
-            // scaled by zoomScaleX and zoomScaleY from its top-left corner.
-            transform: [
-                Scale {
-                    xScale: cardDelegate.zoomScaleX
-                    yScale: cardDelegate.zoomScaleY
-                },
-                Translate {
-                    x: cardDelegate.zoomTranslateX
-                    y: cardDelegate.zoomTranslateY
-                }
-            ]
-            property real zoomTranslateX: 0
-            property real zoomTranslateY: 0
-            property real zoomScaleX: 1
-            property real zoomScaleY: 1
-            property real zoomOpacity: 1
-
-            ThumbnailLayoutAnimation {
-                id: layoutAnimation
-                card: cardDelegate
-                duration: root.delegateReflowDuration
-            }
-
-            function startZoomLayoutAnim(fromX, fromY, fromScaleX, fromScaleY, fromOpacity) {
-                layoutAnimation.start(fromX, fromY, fromScaleX, fromScaleY, fromOpacity)
-            }
-
-            function finishZoomLayoutAnim() {
-                layoutAnimation.finish()
-            }
-
-            Item {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: root.cardInset
-                height: Math.max(48, parent.height - root.textAreaHeight - root.cardInset * 2
-                                 - (root.textAreaHeight > 0 ? 4 : 0))
-                clip: true
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: root.columns >= 11 ? 5 : 10
-                    color: appTheme.bgBaseColor
-                    border.width: root.columns >= 11 ? 1 : 2
-                    border.color: appTheme.dividerColor
-                }
-                StaggeredGridMark {
-                    anchors.centerIn: parent
-                    width: 27
-                    height: 27
-                    visible: cardDelegate.thumbnailLoadingState
-                }
-                Image {
-                    id: thumbImage
-                    anchors.centerIn: parent
-                    width: parent.width - 4
-                    height: parent.height - 4
-                    source: thumbPin.liveThumbUrl
-                    visible: false
-                    asynchronous: true
-                    // A new tier of the same photo keeps the shown thumbnail until the new image is
-                    // ready; another photo (a reused delegate) does not show the old one.
-                    retainWhileLoading: thumbPin.retainShownImage
-                    fillMode: Image.PreserveAspectFit
-                }
-                Rectangle {
-                    id: thumbMask
-                    anchors.fill: thumbImage
-                    radius: root.columns >= 11 ? 4 : 8
-                    visible: false
-                    layer.enabled: true
-                }
-                MultiEffect {
-                    anchors.fill: thumbImage
-                    source: thumbImage
-                    maskEnabled: true
-                    maskSource: thumbMask
-                    saturation: cardDeleteMark.photoSaturation
-                    visible: cardDelegate.thumbnailReady
-                }
-                // Delete mark: the scrim over the photo box, below the edit mark.
-                ThumbnailDeleteMark {
-                    id: cardDeleteMark
-                    objectName: "thumbnailGridDeleteMark"
-                    anchors.fill: parent
-                    radius: root.columns >= 11 ? 5 : 10
-                    marked: cardDelegate.deleteMark
-                    compact: root.columns >= 8
-                }
-                SourceChangedThumbnailIcon {
-                    anchors.top: parent.top
-                    anchors.left: parent.left
-                    anchors.margins: appTheme.spaceXs
-                    visible: root.sourceChangedEntries[String(cardDelegate.elementId >>> 0)] === true
-                }
-                // Edit mark: a chip on the top-right corner of the photo.
-                ThumbnailEditMark {
-                    id: editMark
-                    image: thumbImage
-                    compact: root.columns >= 8
-                    // Left of the problem dot (8 px margin, 18 px) when the source is missing.
-                    rightInset: cardDelegate.thumbnailShowsErrorText ? 30 : editMark.inset
-                    edited: isEdited
-                    editedAt: cardDelegate.editedAt
-                    versionName: editVersionName
-                    pointerOver: root.hoveredEditMarkIndex === index
-                }
-                Rectangle {
-                    anchors.top: parent.top
-                    anchors.right: parent.right
-                    anchors.margins: 8
-                    width: 18
-                    height: 18
-                    radius: 9
-                    visible: cardDelegate.thumbnailShowsErrorText
-                    color: root.cardDangerTint
-                    border.width: 1
-                    border.color: root.cardDanger
-                }
-                // The text of a thumbnail problem, made only for a card that shows one.
-                Loader {
-                    anchors.centerIn: parent
-                    width: parent.width - 12
-                    active: cardDelegate.thumbnailProblemState
-                    sourceComponent: Component {
-                        Column {
-                            spacing: 2
-                            IconImage {
-                                objectName: "thumbnailMissingSourceIcon"
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                visible: !cardDelegate.thumbnailShowsErrorText
-                                width: root.columns >= 11 ? 18 : 24
-                                height: width
-                                sourceSize: Qt.size(width, height)
-                                source: "qrc:/panel_icons/photo-off.svg"
-                                color: appTheme.textMutedColor
-                            }
-                            Label {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                visible: cardDelegate.thumbnailShowsErrorText
-                                text: "!"
-                                color: root.cardDanger
-                                font.family: appTheme.dataFontFamily
-                                font.pixelSize: root.columns >= 11 ? 24 : 30
-                                font.weight: 700
-                            }
-                            Label {
-                                width: parent.width
-                                visible: cardDelegate.thumbnailShowsErrorText
-                                text: cardDelegate.thumbnailProblemText
-                                color: root.cardDanger
-                                font.family: appTheme.dataFontFamily
-                                font.pixelSize: root.columns >= 11 ? 8 : 10
-                                font.weight: root.dataFontWeight
-                                horizontalAlignment: Text.AlignHCenter
-                                wrapMode: Text.Wrap
-                                maximumLineCount: 2
-                                elide: Text.ElideRight
-                            }
-                        }
-                    }
-                }
-                HoverHandler {
-                    id: thumbHover
-                }
-                ToolTip.visible: cardDelegate.thumbnailShowsErrorText && thumbHover.hovered
-                ToolTip.text: cardDelegate.thumbnailProblemText
-                ToolTip.delay: 150
-            }
-
-            // Caption below the photo. Only the caption of the shown zoom level exists: none at 14
-            // columns, one line at 8 and 11 columns, three lines at 2 to 6 columns. The caption is
-            // made between frames (asynchronous), so a zoom that changes the caption of every card
-            // and a page that fills the view do not stop the frames.
-            Loader {
-                id: captionLoader
-                asynchronous: true
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.margins: root.cardInset
-                height: root.textAreaHeight
-                active: !root.hideAllText
-                sourceComponent: root.compactText ? compactCaption : fullCaption
-            }
-
-            // 8 and 11 columns: one line with the file name, the color label dots, and the filled
-            // stars. The file name elides first.
-            Component {
-                id: compactCaption
-                Item {
-                    Label {
-                        id: compactName
-                        objectName: "thumbnailGridCompactName"
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, Math.max(0, parent.width
-                                        - compactTrailing.width
-                                        - (compactTrailing.width > 0 ? 4 : 0)
-                                        - (compactLabelDots.visible
-                                           ? compactLabelDots.width + compactLabelDots.leadingGap
-                                           : 0)))
-                        text: cardDelegate.fileName
-                        color: cardDelegate.deleteMark ? root.cardMuted : root.cardText
-                        font.family: appTheme.dataFontFamily
-                        font.pixelSize: root.titleFontSize
-                        font.weight: root.dataFontWeight
-                        font.letterSpacing: root.dataLetterSpacing
-                        elide: Text.ElideRight
-                    }
-
-                    ThumbnailColorLabelDots {
-                        id: compactLabelDots
-                        objectName: "thumbnailGridCompactLabelDots"
-                        anchors.left: compactName.right
-                        anchors.leftMargin: leadingGap
-                        anchors.verticalCenter: parent.verticalCenter
-                        labels: cardDelegate.colorLabels
-                        compact: true
-                        ringColor: cardDelegate.color
-                    }
-
-                    Row {
-                        id: compactTrailing
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 3
-
-                        ThumbnailStarRating {
-                            objectName: "thumbnailGridCompactStars"
-                            anchors.verticalCenter: parent.verticalCenter
-                            visible: rating > 0
-                            photoId: cardDelegate.elementId
-                            rating: cardDelegate.rating
-                            interactive: false
-                            pixelSize: root.titleFontSize
-                        }
-                    }
-                }
-            }
-
-            // 2 to 6 columns: file name with the color label dots; camera line; date line with the
-            // stars.
-            Component {
-                id: fullCaption
-                Column {
-                    readonly property alias stars: cardStars
-                    spacing: 2
-
-                    Item {
-                        width: parent.width
-                        height: titleLabel.implicitHeight
-
-                        Label {
-                            id: titleLabel
-                            objectName: "thumbnailGridName"
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.min(implicitWidth, Math.max(0, parent.width
-                                            - (cardLabelDots.visible
-                                               ? cardLabelDots.width + cardLabelDots.leadingGap
-                                               : 0)))
-                            text: cardDelegate.fileName
-                            color: cardDelegate.deleteMark ? root.cardMuted : root.cardText
-                            font.family: appTheme.dataFontFamily
-                            font.pixelSize: root.titleFontSize
-                            font.weight: root.dataFontWeight
-                            font.letterSpacing: root.dataLetterSpacing
-                            elide: Text.ElideRight
-                        }
-                        ThumbnailColorLabelDots {
-                            id: cardLabelDots
-                            objectName: "thumbnailGridLabelDots"
-                            anchors.left: titleLabel.right
-                            anchors.leftMargin: leadingGap
-                            anchors.verticalCenter: parent.verticalCenter
-                            labels: cardDelegate.colorLabels
-                            ringColor: cardDelegate.color
-                        }
-                    }
-                    Label {
-                        text: qsTr("%1 | ISO %2 | f/%3").arg(cardDelegate.cameraModel)
-                                                         .arg(cardDelegate.iso)
-                                                         .arg(cardDelegate.aperture)
-                        color: root.cardMuted
-                        font.family: appTheme.dataFontFamily
-                        font.pixelSize: root.metadataFontSize
-                        font.weight: root.dataFontWeight
-                        font.letterSpacing: root.dataLetterSpacing
-                        elide: Text.ElideRight
-                        width: parent.width
-                    }
-                    Item {
-                        width: parent.width
-                        height: Math.max(dateLabel.implicitHeight, cardStars.implicitHeight,
-                                         hdrGridTag.visible ? hdrGridTag.height : 0)
-
-                        Label {
-                            id: dateLabel
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: Math.max(0, (hdrGridTag.visible ? hdrGridTag.x
-                                                                   : cardStars.x) - 4)
-                            text: cardDelegate.displayTags.length > 0
-                                  ? qsTr("%1 | %2").arg(cardDelegate.captureDate)
-                                                    .arg(cardDelegate.displayTags)
-                                  : cardDelegate.captureDate
-                            color: root.cardMuted
-                            font.family: appTheme.dataFontFamily
-                            font.pixelSize: root.metadataFontSize
-                            font.weight: root.dataFontWeight
-                            font.letterSpacing: root.dataLetterSpacing
-                            elide: Text.ElideRight
-                        }
-
-                        // Neutral HDR mark: the Library has no accent color.
-                        Rectangle {
-                            id: hdrGridTag
-                            visible: cardDelegate.isHdr
-                            anchors.right: cardStars.left
-                            anchors.rightMargin: 5
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: appTheme.iconSourceSizeCompact + appTheme.spaceSm
-                            height: appTheme.spaceLg
-                            radius: 3
-                            color: appTheme.bgBaseColor
-                            border.width: 1
-                            border.color: appTheme.textMutedColor
-                            ColorImage {
-                                anchors.centerIn: parent
-                                width: appTheme.iconSourceSize
-                                height: appTheme.iconSourceSize
-                                sourceSize.width: appTheme.iconSourceSize
-                                sourceSize.height: appTheme.iconSourceSize
-                                source: "qrc:/panel_icons/hdr.svg"
-                                color: appTheme.textColor
-                            }
-                        }
-
-                        ThumbnailStarRating {
-                            id: cardStars
-                            objectName: "thumbnailGridStars"
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            photoId: cardDelegate.elementId
-                            rating: cardDelegate.rating
-                            interactive: root.starsInteractive
-                            cardHovered: cardDelegate.isHovered
-                            hoveredStar: root.hoveredCardIndex === cardDelegate.index
-                                         ? root.hoveredCardStar : 0
-                            pixelSize: root.titleFontSize
-                        }
-                    }
-                }
-            }
+    Component {
+        id: justifiedTileComponent
+        JustifiedThumbnailTile {
+            view: root
         }
     }
 
@@ -1965,8 +1222,8 @@ Item {
         property int pressedStarIndex: -1
         property point dragStart: Qt.point(0, 0)
         property point dragCurrent: Qt.point(0, 0)
-        // Scroll position at the press, measured from the first row (view.originY), so that a
-        // band keeps its rows when the content origin moves.
+        // Scroll position at the press, measured from the first row, so that a band keeps its
+        // rows when the content moves.
         property real dragStartContentY: 0
         property bool isDragging: false
         property bool dragAdditive: false
@@ -2005,11 +1262,9 @@ Item {
                     || ShortcutRegistry.modifierMatches("library.toggleSelection", modifiers)
         }
 
-        // Band edges in layout coordinates: 0 is the top of the first row. GridView moves
-        // originY away from 0 after a relayout or a change above the view, so contentY alone
-        // is not a row position.
+        // Band edges in layout coordinates: 0 is the top of the first row.
         function layoutContentY() {
-            return root.view.contentY - root.view.originY
+            return scroller.contentY - scroller.originY
         }
 
         function dragStartContentTop() {
@@ -2026,44 +1281,6 @@ Item {
 
         function rubberBandViewportHeight() {
             return Math.abs(dragCurrentContentTop() - dragStartContentTop())
-        }
-
-        function rubberBandIndexBounds() {
-            if (grid.cellWidth <= 0 || grid.cellHeight <= 0) {
-                return { first: -1, last: -1, minCol: 0, maxCol: -1, minRow: 0, maxRow: -1 }
-            }
-
-            const colCount = root.effectiveColumnCount()
-            const totalCount = root.modelTotalCount()
-            if (totalCount <= 0) {
-                return { first: -1, last: -1, minCol: 0, maxCol: -1, minRow: 0, maxRow: -1 }
-            }
-
-            const bLeft = Math.max(0, Math.min(dragStart.x, dragCurrent.x))
-            const bRight = Math.min(grid.width, Math.max(dragStart.x, dragCurrent.x))
-            const bTop = Math.max(0, Math.min(dragStartContentTop(), dragCurrentContentTop()))
-            const bBottom = Math.max(dragStartContentTop(), dragCurrentContentTop())
-            if (bRight < 0 || bLeft > grid.width || bBottom < 0) {
-                return { first: -1, last: -1, minCol: 0, maxCol: -1, minRow: 0, maxRow: -1 }
-            }
-
-            const minCol = Math.max(0, Math.min(colCount - 1, Math.floor(bLeft / grid.cellWidth)))
-            const maxCol = Math.max(0, Math.min(colCount - 1, Math.floor(bRight / grid.cellWidth)))
-            const minRow = Math.max(0, Math.floor(bTop / grid.cellHeight))
-            const maxRow = Math.max(0, Math.floor(bBottom / grid.cellHeight))
-            const first = minRow * colCount + minCol
-            const last = Math.min(totalCount - 1, maxRow * colCount + maxCol)
-            if (first > last) {
-                return { first: -1, last: -1, minCol: 0, maxCol: -1, minRow: 0, maxRow: -1 }
-            }
-            return {
-                first: first,
-                last: last,
-                minCol: minCol,
-                maxCol: maxCol,
-                minRow: minRow,
-                maxRow: maxRow
-            }
         }
 
         function applyRubberBandSelection() {
@@ -2086,48 +1303,31 @@ Item {
             applyRubberBandSelection()
         }
 
-        // Justified rows: the loaded tiles that the band covers.
-        function collectJustifiedBandItems() {
+        // The loaded photos whose tiles the band covers. A classic band over photos that are not
+        // loaded loads their pages; the band selects them when they arrive.
+        function collectRubberBandItems() {
             const bLeft = Math.max(0, Math.min(dragStart.x, dragCurrent.x))
-            const bRight = Math.min(justifiedView.width, Math.max(dragStart.x, dragCurrent.x))
+            const bRight = Math.min(scroller.width, Math.max(dragStart.x, dragCurrent.x))
             const bTop = Math.max(0, Math.min(dragStartContentTop(), dragCurrentContentTop()))
             const bBottom = Math.max(dragStartContentTop(), dragCurrentContentTop())
-            const indices = justifiedModel.indicesInRect(bLeft + justifiedView.contentX, bTop,
-                                                         Math.max(0, bRight - bLeft),
-                                                         Math.max(0, bBottom - bTop))
+            if (bRight < bLeft || bBottom < 0) {
+                return []
+            }
+            const indices = layoutModel.indicesInRect(bLeft + scroller.contentX, bTop,
+                                                      Math.max(0, bRight - bLeft),
+                                                      Math.max(0, bBottom - bTop))
+            if (indices.length === 0) {
+                return []
+            }
+            const lastIndex = indices[indices.length - 1]
+            if (!root._layoutJustified && lastIndex >= root.modelCount()) {
+                appModules.library.LoadThumbnailsThroughIndex(lastIndex)
+            }
             const items = []
             for (let i = 0; i < indices.length; ++i) {
                 const item = root.selectionItemForIndex(indices[i])
                 if (item) {
                     items.push(item)
-                }
-            }
-            return items
-        }
-
-        function collectRubberBandItems() {
-            if (root._layoutJustified) {
-                return collectJustifiedBandItems()
-            }
-            const bounds = rubberBandIndexBounds()
-            if (bounds.last < 0) {
-                return []
-            }
-
-            appModules.library.LoadThumbnailsThroughIndex(bounds.last)
-            const colCount = root.effectiveColumnCount()
-            const loadedCount = root.modelCount()
-
-            const items = []
-            for (let row = bounds.minRow; row <= bounds.maxRow; ++row) {
-                for (let col = bounds.minCol; col <= bounds.maxCol; ++col) {
-                    const idx = row * colCount + col
-                    if (idx >= 0 && idx < loadedCount) {
-                        const item = root.selectionItemForIndex(idx)
-                        if (item) {
-                            items.push(item)
-                        }
-                    }
                 }
             }
             return items
@@ -2300,7 +1500,7 @@ Item {
             policy: ScrollBar.AsNeeded
             size: {
                 const height = root.layoutContentHeight() + root.topInset
-                return height > root.view.height ? root.view.height / height : 1
+                return height > scroller.height ? scroller.height / height : 1
             }
             // Shown while it is hovered or dragged, and for a short time after a scroll.
             active: hovered || pressed || scrollActivityTimer.running
@@ -2322,7 +1522,7 @@ Item {
             repeat: false
         }
         Connections {
-            target: root.view
+            target: scroller
             function onContentYChanged() { scrollActivityTimer.restart() }
         }
     }
@@ -2344,11 +1544,11 @@ Item {
         LibraryFolderSection {
             id: folderSection
             width: folderSectionViewport.width
-            y: root.view.originY - root.topInset - root.view.contentY
+            y: scroller.originY - root.topInset - scroller.contentY
             folders: root.folderSectionRows
             photoCellWidth: root.classicMetrics.cellW
             compact: root.columns >= 8
-            cellPadding: root.cardInset
+            cellPadding: root.cardInsetForColumns(root.columns)
             onFolderActivated: function(folderId) { root.folderActivated(folderId) }
         }
     }

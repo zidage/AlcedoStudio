@@ -1,21 +1,21 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.impl
-import QtQuick.Effects
 
-// One tile of the justified-rows layout of ThumbnailGridView (a delegate of its
-// JustifiedLayoutModel). The photo fills the photo area of the tile (the tile width follows the
-// aspect ratio of the photo); the caption below it shows the file name and the color label dots
+// One tile of the justified-rows layout of ThumbnailGridView (a delegate slot of its
+// LibraryGridLayoutModel). The photo fills the photo area of the tile (the tile width follows the
+// aspect ratio of the photo); the tile layer of the view (LibraryTileLayer, #1550) draws the
+// photo, the selection outline, the Delete mark, and the loading, missing-source, and error
+// marks. The caption below the photo shows the file name and the color label dots
 // (ThumbnailColorLabelDots). While the pointer is over the tile, a details panel on the bottom
 // of the photo shows the camera, ISO, aperture, capture date, labels, and the star rating; at
-// the zoom levels where the stars are a control, a click on a star rates the photo. The edit mark, the missing-source mark, and the Delete mark
-// (ThumbnailDeleteMark) sit on the photo as on the classic cards.
+// the zoom levels where the stars are a control, a click on a star rates the photo. The edit mark
+// and the stack control sit on the photo as on the classic cards.
 //
 // Pointer input reaches the tile through the input overlay of ThumbnailGridView: the overlay
-// hit-tests with starAtOverlay and editMarkAtOverlay, and the view starts the zoom animation
-// with startZoomLayoutAnim.
+// hit-tests with starAtOverlay and editMarkAtOverlay.
 //
-// The tile is a slot of JustifiedLayoutModel: a scroll gives the tile another photo instead of a
+// The tile is a slot of LibraryGridLayoutModel: a scroll gives the tile another photo instead of a
 // new tile, and a slot without a photo (photoIndex -1) is hidden. Parts that only some tiles show
 // (the hover details, the text of a thumbnail problem) are made when they are shown.
 Item {
@@ -50,7 +50,8 @@ Item {
     required property bool thumbMissingSource
     required property string thumbErrorText
 
-    readonly property var stackItem: { const revision = view.occurrenceRevision; return view.occurrences.getStackAt(photoIndex) }
+    // The stack values change only with the pages, not with a thumbnail of the photo.
+    readonly property var stackItem: { const revision = view.occurrences.pageRevision; return view.occurrences.getStackAt(photoIndex) }
     readonly property alias stackDisclosure: disclosure
     PhotoStackDisclosure {
         id: disclosure
@@ -75,7 +76,6 @@ Item {
 
     // Photo index of the tile; the view reads it from every delegate kind.
     readonly property int cardIndex: photoIndex
-    readonly property alias liveThumbUrl: thumbPin.liveThumbUrl
     readonly property bool isSelected: view.isImageSelected(elementId)
     readonly property bool isHovered: view.hoveredCardIndex === photoIndex
     readonly property bool detailsShown: isHovered && view.justifiedDetailsEnabled
@@ -87,20 +87,21 @@ Item {
             detailsMade = true
         }
     }
-    readonly property real captionHeight: view.justifiedCaptionHeight
-    readonly property int tileRadius: view.columns >= 11 ? 4 : 6
+    readonly property real captionHeight: view.tileCaptionHeight
+    readonly property int tileRadius: view.captionColumns >= 11 ? 4 : 6
     readonly property string displayTags: view.semanticTagsDisplayText(tags)
 
-    readonly property bool thumbnailReady: thumbPin.liveThumbUrl.length > 0
-    readonly property bool thumbnailLoadingState: thumbPin.liveThumbLoading
+    readonly property bool thumbnailReady: thumbUrl.length > 0
+    readonly property bool thumbnailLoadingState: thumbLoading
     readonly property bool thumbnailMissingState: !thumbnailReady && !thumbnailLoadingState
-                                                  && thumbPin.liveThumbMissingSource
+                                                  && thumbMissingSource
     readonly property bool thumbnailErrorState: !thumbnailReady && !thumbnailLoadingState
-                                                && thumbPin.liveThumbErrorText.length > 0
+                                                && thumbErrorText.length > 0
     readonly property bool thumbnailProblemState: thumbnailMissingState || thumbnailErrorState
-    // A missing source shows one icon and no text; another problem shows its text.
+    // A missing source shows one icon (drawn by the tile layer) and no text; another problem
+    // shows its text.
     readonly property bool thumbnailShowsErrorText: thumbnailErrorState && !thumbnailMissingState
-    readonly property string thumbnailProblemText: thumbPin.liveThumbErrorText
+    readonly property string thumbnailProblemText: thumbErrorText
 
     x: tileX
     y: tileY
@@ -109,23 +110,8 @@ Item {
     visible: photoIndex >= 0
     // A slot that gets another photo shows it at its new place at once.
     onPhotoIndexChanged: {
-        layoutAnimation.finish()
+        finishChangeMove()
         detailsMade = detailsShown
-    }
-
-    ThumbnailPinBinding {
-        id: thumbPin
-        view: tile.view
-        elementId: tile.elementId
-        imageId: tile.imageId
-        thumbUrl: tile.thumbUrl
-        thumbLoading: tile.thumbLoading
-        thumbMissingSource: tile.thumbMissingSource
-        thumbErrorText: tile.thumbErrorText
-    }
-
-    function syncThumbnailBinding() {
-        thumbPin.sync()
     }
 
     // Star (1 to 5) under the overlay point @p x, @p y, or 0 (see ThumbnailStarRating).
@@ -151,38 +137,31 @@ Item {
         return p.x >= 0 && p.y >= 0 && p.x < editMark.width && p.y < editMark.height
     }
 
-    // ── Zoom and change animation (see ThumbnailGridView.applyZoomTransition) ──
-    // The tile is drawn at (x + zoomTranslateX, y + zoomTranslateY) with the size scaled by
-    // zoomScaleX and zoomScaleY from its top-left corner; the animation moves these to 0 and 1.
-    property real zoomTranslateX: 0
-    property real zoomTranslateY: 0
-    property real zoomScaleX: 1
-    property real zoomScaleY: 1
-    property real zoomOpacity: 1
-    opacity: zoomOpacity
-    transform: [
-        Scale {
-            xScale: tile.zoomScaleX
-            yScale: tile.zoomScaleY
-        },
-        Translate {
-            x: tile.zoomTranslateX
-            y: tile.zoomTranslateY
-        }
-    ]
-
-    ThumbnailLayoutAnimation {
-        id: layoutAnimation
-        card: tile
-        duration: tile.view.delegateReflowDuration
+    // ── In-place change (see ThumbnailGridView.applyChange) ──
+    // The tile slides from its old place (changeFromX, changeFromY away from its new one), or
+    // fades in, with the progress of the tile layer, which moves the photo the same way. A zoom
+    // step moves the layer of all delegates (ThumbnailGridView.applyZoomTransition).
+    property real changeFromX: 0
+    property real changeFromY: 0
+    property bool changeFadesIn: false
+    readonly property real changeRest: changeFromX !== 0 || changeFromY !== 0 || changeFadesIn
+                                       ? 1 - view.tileLayer.transitionProgress : 0
+    opacity: changeFadesIn ? 1 - changeRest : 1
+    transform: Translate {
+        x: tile.changeFromX * tile.changeRest
+        y: tile.changeFromY * tile.changeRest
     }
 
-    function startZoomLayoutAnim(fromX, fromY, fromScaleX, fromScaleY, fromOpacity) {
-        layoutAnimation.start(fromX, fromY, fromScaleX, fromScaleY, fromOpacity)
+    function startChangeMove(fromX, fromY, fadesIn) {
+        changeFromX = fromX
+        changeFromY = fromY
+        changeFadesIn = fadesIn
     }
 
-    function finishZoomLayoutAnim() {
-        layoutAnimation.finish()
+    function finishChangeMove() {
+        changeFromX = 0
+        changeFromY = 0
+        changeFadesIn = false
     }
 
     Accessible.role: Accessible.ListItem
@@ -196,7 +175,7 @@ Item {
             parts.push(labelDots.Accessible.name)
         }
         if (deleteMark) {
-            parts.push(deleteMarkItem.Accessible.name)
+            parts.push(qsTranslate("ThumbnailDeleteMark", "Marked for deletion"))
         }
         return parts.join(", ")
     }
@@ -210,52 +189,6 @@ Item {
         anchors.top: parent.top
         height: Math.max(1, tile.height - tile.captionHeight)
 
-        Rectangle {
-            anchors.fill: parent
-            radius: tile.tileRadius
-            color: appTheme.bgBaseColor
-        }
-        StaggeredGridMark {
-            anchors.centerIn: parent
-            width: 27
-            height: 27
-            visible: tile.thumbnailLoadingState
-        }
-        Image {
-            id: thumbImage
-            anchors.fill: parent
-            source: thumbPin.liveThumbUrl
-            visible: false
-            asynchronous: true
-            // A new tier of the same photo keeps the shown thumbnail until the new image is
-            // ready; another photo (a reused delegate) does not show the old one.
-            retainWhileLoading: thumbPin.retainShownImage
-            fillMode: Image.PreserveAspectCrop
-        }
-        Rectangle {
-            id: thumbMask
-            anchors.fill: parent
-            radius: tile.tileRadius
-            visible: false
-            layer.enabled: true
-        }
-        MultiEffect {
-            anchors.fill: parent
-            source: thumbImage
-            maskEnabled: true
-            maskSource: thumbMask
-            saturation: deleteMarkItem.photoSaturation
-            visible: tile.thumbnailReady
-        }
-        ThumbnailDeleteMark {
-            id: deleteMarkItem
-            objectName: "justifiedThumbnailTile_deleteMark"
-            anchors.fill: parent
-            radius: tile.tileRadius
-            marked: tile.deleteMark
-            compact: tile.view.columns >= 8
-        }
-
         SourceChangedThumbnailIcon {
             anchors.top: parent.top
             anchors.left: parent.left
@@ -265,7 +198,7 @@ Item {
         // Edit mark: a chip on the top-right corner of the photo.
         ThumbnailEditMark {
             id: editMark
-            compact: tile.view.columns >= 8
+            compact: tile.view.captionColumns >= 8
             x: photoArea.width - width
                - (tile.thumbnailShowsErrorText ? 30 : editMark.inset)
             y: editMark.inset
@@ -274,51 +207,28 @@ Item {
             versionName: tile.editVersionName
             pointerOver: tile.view.hoveredEditMarkIndex === tile.photoIndex
         }
-        Rectangle {
-            anchors.top: parent.top
-            anchors.right: parent.right
-            anchors.margins: 8
-            width: 18
-            height: 18
-            radius: 9
-            visible: tile.thumbnailShowsErrorText
-            color: appTheme.dangerTintColor
-            border.width: 1
-            border.color: appTheme.dangerColor
-        }
-        // The text of a thumbnail problem, made only for a tile that shows one.
+        // The text of a thumbnail error, made only for a tile that shows one.
         Loader {
             anchors.centerIn: parent
             width: parent.width - 12
-            active: tile.thumbnailProblemState
+            active: tile.thumbnailShowsErrorText
             sourceComponent: Component {
                 Column {
                     spacing: 2
-                    IconImage {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        visible: !tile.thumbnailShowsErrorText
-                        width: tile.view.columns >= 11 ? 18 : 24
-                        height: width
-                        sourceSize: Qt.size(width, height)
-                        source: "qrc:/panel_icons/photo-off.svg"
-                        color: appTheme.textMutedColor
-                    }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        visible: tile.thumbnailShowsErrorText
                         text: "!"
                         color: appTheme.dangerColor
                         font.family: appTheme.dataFontFamily
-                        font.pixelSize: tile.view.columns >= 11 ? 24 : 30
+                        font.pixelSize: tile.view.captionColumns >= 11 ? 24 : 30
                         font.weight: 700
                     }
                     Label {
                         width: parent.width
-                        visible: tile.thumbnailShowsErrorText
                         text: tile.thumbnailProblemText
                         color: appTheme.dangerColor
                         font.family: appTheme.dataFontFamily
-                        font.pixelSize: tile.view.columns >= 11 ? 8 : 10
+                        font.pixelSize: tile.view.captionColumns >= 11 ? 8 : 10
                         font.weight: tile.view.dataFontWeight
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap
@@ -454,16 +364,5 @@ Item {
             compact: tile.view.compactText
             ringColor: tile.view.justifiedCanvasColor
         }
-    }
-
-    // Monochrome selection: a 2 px text-color outline around the photo, as on the classic cards.
-    Rectangle {
-        anchors.fill: photoArea
-        z: 5
-        color: "transparent"
-        radius: tile.tileRadius
-        border.width: tile.isSelected ? 2 : 0
-        border.color: appTheme.textColor
-        Behavior on border.width { NumberAnimation { duration: 150 } }
     }
 }

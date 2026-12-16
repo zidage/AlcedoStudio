@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "image/image_buffer.hpp"
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
+#include "ui/edit_viewer/frame_sink.hpp"
 
 namespace alcedo {
 
@@ -43,6 +45,15 @@ struct ThumbnailDiskCacheKey {
   bool                      operator==(const ThumbnailDiskCacheKey& other) const = default;
 };
 
+/// One stored entry of the disk cache (ThumbnailDiskCacheService::ReadEntry).
+struct ThumbnailDiskCacheEntry {
+  /// The decoded pixels: 8-bit BGR, as the file stores them.
+  std::unique_ptr<ImageBuffer>       pixels;
+  /// The output encoding of the pixels, as the write gave it. nullopt for an entry that was
+  /// written without one (#1579).
+  std::optional<ViewerDisplayConfig> encoding;
+};
+
 }  // namespace alcedo
 
 template <>
@@ -68,6 +79,12 @@ namespace alcedo {
  * Each project has its own directory under the cache root, with its own index file
  * (cache_metadata.json) and its own LRU budget of max entries. Opening a project reads only that
  * project's index, and one project's writes never evict another project's thumbnails.
+ *
+ * The master entry (#1548): a thumbnail entry of @ref kThumbnailMasterResolution is the master of
+ * its edit version. The write of a master removes the entries of the tiers that the master serves
+ * (@ref IsServedFromThumbnailMaster) with the same project, photo, edit version, and schema; the
+ * write of such a tier is skipped while the master of its edit version is stored. The entry limit
+ * counts the masters as any other entry.
  */
 class ThumbnailDiskCacheService {
  public:
@@ -94,11 +111,23 @@ class ThumbnailDiskCacheService {
   void                         Shutdown();
 
   bool                         Lookup(const ThumbnailDiskCacheKey& key);
+  /// True when the index holds @p key. Unlike Lookup, it changes no hit or miss count and no
+  /// LRU position.
+  bool                         Contains(const ThumbnailDiskCacheKey& key) const;
+  /// The pixels of the entry of @p key; null when the index does not hold it or its file does
+  /// not decode.
   std::unique_ptr<ImageBuffer> Read(const ThumbnailDiskCacheKey& key);
-  void                         EnqueueWrite(const ThumbnailDiskCacheKey& key, ImageBuffer buffer,
-                                            ThumbnailCacheFormat format = ThumbnailCacheFormat::kJpeg);
-  void  EnqueueWrite(const ThumbnailDiskCacheKey& key, std::shared_ptr<ImageBuffer> buffer,
-                     ThumbnailCacheFormat format = ThumbnailCacheFormat::kJpeg);
+  /// The pixels of the entry of @p key and their output encoding (#1579). nullopt when the index
+  /// does not hold it or its file does not decode. Counts a hit or a miss as @ref Read does.
+  std::optional<ThumbnailDiskCacheEntry> ReadEntry(const ThumbnailDiskCacheKey& key);
+  /// Queue the write of @p buffer as the entry of @p key. @p encoding is the output encoding of
+  /// the pixels; the index stores it with the entry, and @ref ReadEntry returns it.
+  void EnqueueWrite(const ThumbnailDiskCacheKey& key, ImageBuffer buffer,
+                    ThumbnailCacheFormat               format   = ThumbnailCacheFormat::kJpeg,
+                    std::optional<ViewerDisplayConfig> encoding = std::nullopt);
+  void EnqueueWrite(const ThumbnailDiskCacheKey& key, std::shared_ptr<ImageBuffer> buffer,
+                    ThumbnailCacheFormat               format   = ThumbnailCacheFormat::kJpeg,
+                    std::optional<ViewerDisplayConfig> encoding = std::nullopt);
   void  Invalidate(const std::string& project_uuid, sl_element_id_t element_id);
 
   Stats GetStats() const;
@@ -130,15 +159,17 @@ class ThumbnailDiskCacheService {
   friend class ThumbnailService;
 
   struct EntryMeta {
-    ThumbnailDiskCacheKey key;
-    size_t                file_size_bytes = 0;
-    std::filesystem::path file_path;
-    int64_t               last_access_time = 0;
+    ThumbnailDiskCacheKey              key;
+    size_t                             file_size_bytes = 0;
+    std::filesystem::path              file_path;
+    int64_t                            last_access_time = 0;
+    std::optional<ViewerDisplayConfig> encoding;
   };
 
   struct WriteTask {
-    ThumbnailDiskCacheKey        key;
-    std::shared_ptr<ImageBuffer> buffer;
+    ThumbnailDiskCacheKey              key;
+    std::shared_ptr<ImageBuffer>       buffer;
+    std::optional<ViewerDisplayConfig> encoding;
     std::string                  key_hash;
     ThumbnailCacheFormat         format                  = ThumbnailCacheFormat::kJpeg;
     uint64_t                     invalidation_generation = 0;
@@ -158,6 +189,9 @@ class ThumbnailDiskCacheService {
   void                   LoadMetadata();
   void                   RecordLruAccessLocked(const std::string& key_hash);
   void                   RemoveEntryFromIndexLocked(const std::string& key_hash);
+  /// The index keys of the entries that the master of @p key serves (#1548): the same key with
+  /// each tier of IsServedFromThumbnailMaster.
+  static std::vector<std::string> ServedTierKeyHashes(const ThumbnailDiskCacheKey& key);
   void                   EvictLruLocked(size_t target_count);
   void                   ReopenWithCacheRoot(const std::filesystem::path& cache_root);
   void                   BumpClearGenerationLocked();

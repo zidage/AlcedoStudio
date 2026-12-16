@@ -7,8 +7,10 @@
 #include <gtest/gtest.h>
 #include <libraw/libraw.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <exception>
@@ -17,6 +19,7 @@
 #include <functional>
 #include <future>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <opencv2/core/mat.hpp>
@@ -253,6 +256,42 @@ static void RewriteDiskCacheEntriesAsSchema(const std::filesystem::path& cache_r
     out << index.dump();
   }
   ASSERT_GT(rewritten, 0) << "no disk cache entry under " << cache_root.string();
+}
+
+/// The disk cache index under @p cache_root (one project). Read it after the service that wrote
+/// it is destroyed: its destruction stores the index.
+static auto ReadDiskCacheIndexJson(const std::filesystem::path& cache_root) -> nlohmann::json {
+  for (const auto& file : std::filesystem::recursive_directory_iterator(cache_root)) {
+    if (file.path().filename() == "cache_metadata.json") {
+      nlohmann::json index;
+      std::ifstream  in(file.path());
+      in >> index;
+      return index;
+    }
+  }
+  return nlohmann::json{{"entries", nlohmann::json::array()}};
+}
+
+/// Remove the stored encoding of each disk cache entry under @p cache_root (#1579).
+static void RemoveDiskCacheEntryEncodings(const std::filesystem::path& cache_root) {
+  int removed = 0;
+  for (const auto& file : std::filesystem::recursive_directory_iterator(cache_root)) {
+    if (file.path().filename() != "cache_metadata.json") {
+      continue;
+    }
+    nlohmann::json index;
+    {
+      std::ifstream in(file.path());
+      ASSERT_TRUE(in.is_open()) << file.path().string();
+      in >> index;
+    }
+    for (auto& entry : index.at("entries")) {
+      removed += static_cast<int>(entry.erase("encoding"));
+    }
+    std::ofstream out(file.path(), std::ios::trunc);
+    out << index.dump();
+  }
+  ASSERT_GT(removed, 0) << "no disk cache entry with an encoding under " << cache_root.string();
 }
 
 static void DrainAndValidateFuture(ThumbnailService& service, sl_element_id_t element_id,
@@ -746,6 +785,46 @@ class ThumbnailServiceTests : public ::testing::Test {
     project.GetImagePoolService()->SyncWithStorage();
     project.SaveProject(meta_path_);
     return std::pair{snapshot.created_.front().element_id_, snapshot.created_.front().image_id_};
+  }
+
+  /// Import @p count copies of @p path, each under its own file name. Returns the element and
+  /// the image of each copy.
+  auto ImportCopies(ProjectService& project, const std::filesystem::path& path, int count)
+      -> std::vector<std::pair<sl_element_id_t, image_id_t>> {
+    const auto copies_dir = temp_dir_ / "copies";
+    std::filesystem::create_directories(copies_dir);
+    std::vector<image_path_t> paths;
+    for (int i = 0; i < count; ++i) {
+      auto copy = copies_dir / ("photo_" + std::to_string(i) + path.extension().string());
+      std::filesystem::copy_file(path, copy, std::filesystem::copy_options::overwrite_existing);
+      paths.push_back(std::move(copy));
+    }
+    auto import_pipelines = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ImportServiceImpl import_service(project.GetSleeveService(), project.GetImagePoolService(),
+                                     import_pipelines);
+    auto              import_job = std::make_shared<ImportJob>();
+    std::promise<ImportResult> final_result;
+    auto                       final_result_future = final_result.get_future();
+    import_job->on_finished_                       = [&final_result](const ImportResult& result) {
+      final_result.set_value(result);
+    };
+    import_job = import_service.ImportToFolder(paths, L"", {}, import_job);
+    if (import_job == nullptr || final_result_future.wait_for(120s) != std::future_status::ready ||
+        final_result_future.get().imported_ != static_cast<uint32_t>(count)) {
+      ADD_FAILURE() << "the import of " << count << " copies of " << path.string() << " failed";
+      return {};
+    }
+    const auto snapshot = import_job->import_log_->Snapshot();
+    std::vector<std::pair<sl_element_id_t, image_id_t>> ids;
+    for (const auto& created : snapshot.created_) {
+      ids.emplace_back(created.element_id_, created.image_id_);
+    }
+    import_service.SyncImports(snapshot, L"");
+    project.GetSleeveService()->Sync();
+    project.GetImagePoolService()->SyncWithStorage();
+    project.SaveProject(meta_path_);
+    return ids;
   }
 
   test::TestTempDirectory temp_dir_;
@@ -1411,6 +1490,83 @@ TEST_F(ThumbnailServiceTests, DeliveredThumbnailReportsTheDrtEncoding) {
   }
 }
 
+// Issue #1579: a disk cache hit reads the history label and the stored entry only. It delivers
+// the pixels with the encoding that the render stored with them, and it builds no committed
+// snapshot. An entry without a stored encoding does not serve: the thumbnail renders again.
+TEST_F(ThumbnailServiceTests, DiskCacheHitDeliversTheStoredEncodingWithoutASnapshotBuild) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [element_id, image_id] = *imported;
+  {
+    PipelineMgmtService pipelines(project.GetStorage());
+    PersistDrtEncoding(pipelines, element_id, "p3_d65", "gamma_2_2");
+  }
+  const ThumbnailCacheKey key{element_id, ThumbnailResolution::k256};
+
+  struct Delivery {
+    std::size_t         disk_hits      = 0;
+    std::size_t         snapshot_loads = 0;
+    std::uint64_t       renders        = 0;
+    ViewerDisplayConfig encoding{};
+  };
+  const auto request = [&]() -> std::optional<Delivery> {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
+                                       project.GetStorage(), project.GetProjectUUID(), cache_root);
+    const auto       guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id, true,
+                                                  ThumbnailResolution::k256);
+    if (guard == nullptr || guard->thumbnail_buffer_ == nullptr) {
+      return std::nullopt;
+    }
+    Delivery delivery{.disk_hits      = thumbnail_service.GetDiskCacheStats().hit_count,
+                      .snapshot_loads = pipeline_service->CommittedSnapshotStorageLoadCount(),
+                      .renders = thumbnail_service.GetRenditionWorkCounts().pipeline_renders,
+                      .encoding       = guard->encoding};
+    thumbnail_service.ReleaseThumbnail(key);
+    return delivery;
+  };
+
+  // The render stores the entry with its encoding.
+  const auto rendered = request();
+  ASSERT_TRUE(rendered.has_value());
+  EXPECT_EQ(rendered->renders, 1u);
+  EXPECT_EQ(rendered->snapshot_loads, 1u);
+  {
+    const auto index = ReadDiskCacheIndexJson(cache_root);
+    ASSERT_EQ(index.at("entries").size(), 1u);
+    const auto& encoding = index.at("entries")[0].at("encoding");
+    EXPECT_EQ(encoding.at("space").get<int>(), static_cast<int>(ColorUtils::ColorSpace::P3_D65));
+    EXPECT_EQ(encoding.at("eotf").get<int>(), static_cast<int>(ColorUtils::EOTF::GAMMA_2_2));
+  }
+
+  // A new service: the hit needs no snapshot.
+  const auto hit = request();
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_EQ(hit->disk_hits, 1u);
+  EXPECT_EQ(hit->renders, 0u);
+  EXPECT_EQ(hit->snapshot_loads, 0u);
+  EXPECT_EQ(hit->encoding.encoding_space, ColorUtils::ColorSpace::P3_D65);
+  EXPECT_EQ(hit->encoding.encoding_eotf, ColorUtils::EOTF::GAMMA_2_2);
+  EXPECT_EQ(hit->encoding, rendered->encoding);
+
+  // The entry loses its encoding: the thumbnail renders again from the snapshot.
+  RemoveDiskCacheEntryEncodings(cache_root);
+  const auto again = request();
+  ASSERT_TRUE(again.has_value());
+  EXPECT_EQ(again->renders, 1u);
+  EXPECT_EQ(again->snapshot_loads, 1u);
+  EXPECT_EQ(again->encoding.encoding_space, ColorUtils::ColorSpace::P3_D65);
+}
+
 // A document of before ALDRT keeps its history and renders with ALDRT (ALDRT plan, section 2.3,
 // rule 8). The disk cache entry of that history from before ALDRT (cache schema 3) shows the
 // OpenDRT rendering, so the service renders the thumbnail again; the new entry serves after.
@@ -1983,7 +2139,7 @@ TEST_F(ThumbnailServiceTests, ThumbnailOfImageMissingFromThePoolReportsError) {
 };  // namespace alcedo
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Phase 1 tests: composite cache key, CancelPending, ResizeCache
+// Phase 1 tests: composite cache key, CancelPending, memory limit
 // ─────────────────────────────────────────────────────────────────────────────
 
 namespace alcedo {
@@ -2143,13 +2299,14 @@ TEST_F(ThumbnailServiceTests, MultiResolutionPinIndependence) {
       EXPECT_NO_THROW(svc.ReleaseThumbnail(eid));
     }
 
-    // After all releases, unpinned request should succeed and get a fresh entry.
-    auto fresh = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
+    // After all releases the entry stays in the memory cache without pins (#1549): an unpinned
+    // request gets it from memory and does not pin it.
+    const auto hits  = svc.GetMemoryCacheStats().memory_hits;
+    auto       fresh = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
     ASSERT_NE(fresh, nullptr);
     ASSERT_NE(fresh->thumbnail_buffer_, nullptr);
-    // Newly-created guard always starts at pin_count_=1 (the request itself
-    // holds one reference), even with pin_if_found=false.
-    EXPECT_GT(fresh->pin_count_, 0);
+    EXPECT_EQ(fresh->pin_count_, 0);
+    EXPECT_EQ(svc.GetMemoryCacheStats().memory_hits, hits + 1);
   }
 }
 
@@ -2298,119 +2455,673 @@ TEST_F(ThumbnailServiceTests, DISABLED_CancelPendingStressMultiple) {
   }
 }
 
-TEST_F(ThumbnailServiceTests, ResizeCachePreservesPinnedEntries) {
-  // ResizeCache must not evict pinned entries, even when target size < pinned count.
-  ProjectService            project(db_path_, meta_path_);
-  auto                      fs_service = project.GetSleeveService();
-  auto                      img_pool   = project.GetImagePoolService();
-  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
-  std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
+// Issue #1549: the thumbnail memory limit is 1/32 of the physical memory, between 128 MiB and
+// 1 GiB.
+TEST(ThumbnailMemoryLimitTest, LimitIsAThirtySecondOfThePhysicalMemoryBetweenTheLimits) {
+  constexpr std::uint64_t kGiB = 1ull << 30;
+  constexpr std::uint64_t kMiB = 1ull << 20;
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(2 * kGiB), 128 * kMiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(8 * kGiB), 256 * kMiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(16 * kGiB), 512 * kMiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(32 * kGiB), 1 * kGiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(64 * kGiB), 1 * kGiB);
+  EXPECT_EQ(ThumbnailMemoryLimitBytes(0), 128 * kMiB);
+  EXPECT_LE(kThumbnailMemoryUpperLimitBytes, 3 * kGiB / 2);
+}
 
-  std::vector<image_path_t> paths{};
-  for (const auto& entry : std::filesystem::directory_iterator(img_root_path)) {
-    if (entry.is_regular_file() && entry.path().extension() == ".dng") {
-      paths.push_back(entry.path());
-    }
+// Issue #1549: a release keeps the entry in the memory cache, and the byte limit removes the
+// unpinned entries of the least recent use, also when another holder of the budget grows.
+// Pinned entries stay.
+TEST_F(ThumbnailServiceTests, MemoryCacheKeepsReleasedTiersAndTrimsTheLeastRecentUnpinnedOnes) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
   }
-  ASSERT_GE(paths.size(), 1u);
-
+  ProjectService project(db_path_, meta_path_);
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
   auto pipeline_service = std::make_shared<PipelineMgmtService>(
       project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  {
-    std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
-    std::promise<ImportResult> final_result;
-    auto                       fut = final_result.get_future();
-    import_job->on_finished_       = [&final_result](const ImportResult& r) {
-      final_result.set_value(r);
-    };
-    import_job = import_service.ImportToFolder(paths, L"", {}, import_job);
-    ASSERT_NE(import_job, nullptr);
-    ASSERT_EQ(fut.wait_for(120s), std::future_status::ready);
-    ASSERT_EQ(fut.get().failed_, 0u);
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(),
+                       pipeline_service);
+  auto budget = svc.memory_budget();
+  ASSERT_NE(budget, nullptr);
+  EXPECT_EQ(budget->LimitBytes(), ThumbnailMemoryLimitBytes(PhysicalMemoryBytes()));
 
-    auto snapshot = import_job->import_log_->Snapshot();
-    import_service.SyncImports(snapshot, L"");
-    fs_service->Sync();
-    img_pool->SyncWithStorage();
-    project.SaveProject(meta_path_);
-
-    const auto       eid = snapshot.created_[0].element_id_;
-    const auto       iid = snapshot.created_[0].image_id_;
-
-    ThumbnailService svc(fs_service, img_pool, pipeline_service);
-
-    // Pin k1024.
-    auto             guard = GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024);
+  // Three tiers, the 1024 tier used last.
+  std::map<ThumbnailResolution, std::size_t> bytes;
+  for (const auto tier :
+       {ThumbnailResolution::k256, ThumbnailResolution::k512, ThumbnailResolution::k1024}) {
+    auto guard = GetThumbnailBlocking(svc, eid, iid, true, tier);
     ASSERT_NE(guard, nullptr);
-    ASSERT_GT(guard->pin_count_, 0);
+    ASSERT_NE(guard->thumbnail_buffer_, nullptr);
+    const auto& pixels = guard->thumbnail_buffer_->GetCPUData();
+    bytes[tier]        = pixels.total() * pixels.elemSize();
+    ASSERT_GT(bytes[tier], 0u);
+  }
+  for (const auto& [tier, size] : bytes) {
+    (void)size;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, tier});
+  }
+  auto stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 3u);
+  EXPECT_EQ(stats.pinned_entries, 0u);
+  EXPECT_EQ(stats.cache_bytes, bytes[ThumbnailResolution::k256] +
+                                   bytes[ThumbnailResolution::k512] +
+                                   bytes[ThumbnailResolution::k1024]);
 
-    // Resize to 1 — pinned entry survives.
-    EXPECT_NO_THROW(svc.ResizeCache(1));
+  // A released tier comes from the memory cache: no render. The 256 tier is now used last.
+  const auto renders_before = svc.GetRenditionWorkCounts().pipeline_renders;
+  const auto hits_before    = stats.memory_hits;
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k256), nullptr);
+  EXPECT_EQ(svc.GetMemoryCacheStats().memory_hits, hits_before + 1);
+  EXPECT_EQ(svc.GetRenditionWorkCounts().pipeline_renders, renders_before);
 
-    auto still_there = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
-    ASSERT_NE(still_there, nullptr);
-    EXPECT_EQ(still_there.get(), guard.get());
+  // A limit one byte below the cache removes the least recent entry: the 512 tier.
+  budget->SetLimitBytes(stats.cache_bytes - 1);
+  stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 2u);
+  EXPECT_EQ(stats.cache_bytes,
+            bytes[ThumbnailResolution::k256] + bytes[ThumbnailResolution::k1024]);
+  EXPECT_LE(stats.cache_bytes + stats.held_bytes, stats.limit_bytes);
 
-    // Release pin, then resize to 1 — unpinned entry may be evicted.
-    svc.ReleaseThumbnail(eid);
-    EXPECT_NO_THROW(svc.ResizeCache(1));
+  // A pinned entry stays above the limit; the unpinned one goes.
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024), nullptr);
+  budget->SetLimitBytes(1);
+  stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 1u);
+  EXPECT_EQ(stats.pinned_entries, 1u);
+  EXPECT_EQ(stats.cache_bytes, bytes[ThumbnailResolution::k1024]);
+
+  // Bytes of another holder count too: their growth removes the released 1024 tier.
+  budget->SetLimitBytes(bytes[ThumbnailResolution::k1024] + 100);
+  svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k1024});
+  EXPECT_EQ(svc.GetMemoryCacheStats().entries, 1u);
+  EXPECT_EQ(svc.GetMemoryCacheStats().pinned_entries, 0u);
+  budget->AddHeldBytes(200);
+  stats = svc.GetMemoryCacheStats();
+  EXPECT_EQ(stats.entries, 0u);
+  EXPECT_EQ(stats.held_bytes, 200u);
+  budget->AddHeldBytes(-200);
+  EXPECT_EQ(svc.GetMemoryCacheStats().held_bytes, 0u);
+}
+
+namespace {
+
+/// Width and height of the pixels of @p guard.
+auto ThumbnailSize(const ThumbnailGuard& guard) -> cv::Size {
+  if (!guard.thumbnail_buffer_ || !guard.thumbnail_buffer_->cpu_data_valid_) {
+    return {};
+  }
+  return guard.thumbnail_buffer_->GetCPUData().size();
+}
+
+/// The size of a render of @p max_edge from the same document as pixels of @p larger: the long
+/// edge at most @p max_edge, each side rounded to the nearest pixel.
+auto TierSizeOf(cv::Size larger, int max_edge) -> cv::Size {
+  const int long_edge = std::max(larger.width, larger.height);
+  if (long_edge <= max_edge) {
+    return larger;
+  }
+  const float scale = static_cast<float>(max_edge) / static_cast<float>(long_edge);
+  return {static_cast<int>(std::lround(static_cast<float>(larger.width) * scale)),
+          static_cast<int>(std::lround(static_cast<float>(larger.height) * scale))};
+}
+
+}  // namespace
+
+// Issue #1547: a request for 256 with a stored 1024 entry of the same edit version scales that
+// entry down: no decode and no render. The memory cache serves first; without it the disk cache
+// does. The scaled pixels keep the encoding of the entry.
+TEST_F(ThumbnailServiceTests, SmallerTierScalesFromAStoredLargerTierOfTheSameEditVersion) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  {
+    PipelineMgmtService pipelines(project.GetStorage());
+    PersistDrtEncoding(pipelines, eid, "p3_d65", "gamma_2_2");
+  }
+  const ThumbnailCacheKey key_256{eid, ThumbnailResolution::k256};
+  const ThumbnailCacheKey key_1024{eid, ThumbnailResolution::k1024};
+
+  cv::Size                size_1024;
+  // Memory cache: the 1024 entry of this service.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    const auto guard_1024 = GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024);
+    ASSERT_NE(guard_1024, nullptr);
+    size_1024 = ThumbnailSize(*guard_1024);
+    ASSERT_GT(std::max(size_1024.width, size_1024.height), 256);
+    svc.ReleaseThumbnail(key_1024);
+
+    const auto before    = svc.GetRenditionWorkCounts();
+    const auto disk_hits = svc.GetDiskCacheStats().hit_count;
+    const auto guard_256 = GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256);
+    const auto after     = svc.GetRenditionWorkCounts();
+    ASSERT_NE(guard_256, nullptr);
+    EXPECT_EQ(after.source_decodes, before.source_decodes);
+    EXPECT_EQ(after.pipeline_renders, before.pipeline_renders);
+    EXPECT_EQ(after.tier_scales, before.tier_scales + 1);
+    EXPECT_EQ(svc.GetDiskCacheStats().hit_count, disk_hits);
+    EXPECT_EQ(ThumbnailSize(*guard_256), TierSizeOf(size_1024, 256));
+    EXPECT_EQ(guard_256->thumbnail_buffer_->GetCPUData().type(), CV_8UC4);
+    EXPECT_EQ(guard_256->encoding.encoding_space, ColorUtils::ColorSpace::P3_D65);
+    EXPECT_EQ(guard_256->encoding.encoding_eotf, ColorUtils::EOTF::GAMMA_2_2);
+    svc.ReleaseThumbnail(key_256);
+
+    // The scaled tier is now an entry of the memory cache.
+    const auto hits = svc.GetMemoryCacheStats().memory_hits;
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k256), nullptr);
+    EXPECT_EQ(svc.GetMemoryCacheStats().memory_hits, hits + 1);
+  }
+
+  // Disk cache: a new service has an empty memory cache; the disk cache holds the 1024 entry
+  // only, because a scaled tier is not written to the disk cache.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    EXPECT_EQ(svc.GetDiskCacheStats().total_entries, 1u);
+    const auto guard_256 = GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256);
+    ASSERT_NE(guard_256, nullptr);
+    const auto work = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(work.source_decodes, 0u);
+    EXPECT_EQ(work.pipeline_renders, 0u);
+    EXPECT_EQ(work.tier_scales, 1u);
+    EXPECT_EQ(svc.GetDiskCacheStats().hit_count, 1u);
+    EXPECT_EQ(ThumbnailSize(*guard_256), TierSizeOf(size_1024, 256));
+    EXPECT_EQ(guard_256->encoding.encoding_space, ColorUtils::ColorSpace::P3_D65);
+    EXPECT_EQ(guard_256->encoding.encoding_eotf, ColorUtils::EOTF::GAMMA_2_2);
+    svc.ReleaseThumbnail(key_256);
   }
 }
 
-TEST_F(ThumbnailServiceTests, ResizeCacheClampsToBounds) {
-  // ResizeCache clamps to a small positive lower bound and a large upper bound.
-  ProjectService            project(db_path_, meta_path_);
-  auto                      fs_service = project.GetSleeveService();
-  auto                      img_pool   = project.GetImagePoolService();
-  auto                      import_pipelines = std::make_shared<PipelineMgmtService>(
-      project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  ImportServiceImpl import_service(fs_service, img_pool, import_pipelines);
-  std::filesystem::path     img_root_path = {TEST_IMG_PATH "/raw/linear_dng"};
+// Issue #1547: a stored 1024 entry of an older edit version does not serve a request for 256,
+// from the memory cache or from the disk cache: the 256 tier renders.
+TEST_F(ThumbnailServiceTests, SmallerTierRendersWhenTheLargerTierIsOfAnOlderEditVersion) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  const ThumbnailCacheKey key_256{eid, ThumbnailResolution::k256};
+  const ThumbnailCacheKey key_1024{eid, ThumbnailResolution::k1024};
 
-  std::vector<image_path_t> paths{};
-  for (const auto& entry : std::filesystem::directory_iterator(img_root_path)) {
-    if (entry.is_regular_file() && entry.path().extension() == ".dng") {
-      paths.push_back(entry.path());
+  // Memory cache: the 1024 entry stays in the cache while a commit changes the edit version.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024), nullptr);
+    svc.ReleaseThumbnail(key_1024);
+    PersistExposureEv(*pipeline_service, eid, 0.5f);
+
+    const auto before = svc.GetRenditionWorkCounts();
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+    const auto after = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(after.pipeline_renders, before.pipeline_renders + 1);
+    EXPECT_EQ(after.tier_scales, before.tier_scales);
+    svc.ReleaseThumbnail(key_256);
+  }
+
+  // Disk cache: the 1024 entries of the two older versions stay; a commit makes a third version.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    PersistExposureEv(*pipeline_service, eid, 1.0f);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+    const auto work = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(work.source_decodes, 1u);
+    EXPECT_EQ(work.pipeline_renders, 1u);
+    EXPECT_EQ(work.tier_scales, 0u);
+    svc.ReleaseThumbnail(key_256);
+  }
+}
+
+// Issue #1547: a larger tier never comes from a smaller tier: a request for 1024 with a stored
+// 256 entry renders, with the 256 entry in the memory cache or in the disk cache.
+TEST_F(ThumbnailServiceTests, LargerTierRendersWhenOnlyASmallerTierIsStored) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  const ThumbnailCacheKey key_256{eid, ThumbnailResolution::k256};
+  const ThumbnailCacheKey key_1024{eid, ThumbnailResolution::k1024};
+
+  // Memory cache.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+    svc.ReleaseThumbnail(key_256);
+
+    const auto before     = svc.GetRenditionWorkCounts();
+    const auto guard_1024 = GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k1024);
+    const auto after      = svc.GetRenditionWorkCounts();
+    ASSERT_NE(guard_1024, nullptr);
+    EXPECT_EQ(after.pipeline_renders, before.pipeline_renders + 1);
+    EXPECT_EQ(after.tier_scales, before.tier_scales);
+    EXPECT_GT(std::max(ThumbnailSize(*guard_1024).width, ThumbnailSize(*guard_1024).height), 256);
+    svc.ReleaseThumbnail(key_1024);
+  }
+
+  // Disk cache: the 1024 entry is stored; it replaced the 256 entry of the same edit version
+  // (#1548). A request for 2048 renders.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    EXPECT_EQ(svc.GetDiskCacheStats().total_entries, 1u);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k2048), nullptr);
+    const auto work = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(work.pipeline_renders, 1u);
+    EXPECT_EQ(work.tier_scales, 0u);
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k2048});
+  }
+}
+
+namespace {
+
+/// Wait until @p done is true, at most @p timeout. Returns the last value of @p done.
+auto WaitUntil(const std::function<bool()>& done, std::chrono::milliseconds timeout) -> bool {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (!done()) {
+    if (std::chrono::steady_clock::now() > deadline) {
+      return done();
+    }
+    std::this_thread::sleep_for(2ms);
+  }
+  return true;
+}
+
+/// One thumbnail entry of the disk cache index.
+struct DiskIndexEntry {
+  ThumbnailResolution resolution = ThumbnailResolution::k256;
+  std::string         edit_version_hash;
+};
+
+/// The thumbnail entries of the disk cache indexes under @p cache_root. Read it after the
+/// service that wrote them is destroyed: its destruction stores the index.
+auto ReadDiskCacheIndex(const std::filesystem::path& cache_root) -> std::vector<DiskIndexEntry> {
+  std::vector<DiskIndexEntry> entries;
+  for (const auto& file : std::filesystem::recursive_directory_iterator(cache_root)) {
+    if (file.path().filename() != "cache_metadata.json") {
+      continue;
+    }
+    nlohmann::json index;
+    std::ifstream  in(file.path());
+    in >> index;
+    for (const auto& entry : index.at("entries")) {
+      entries.push_back(DiskIndexEntry{
+          .resolution =
+              static_cast<ThumbnailResolution>(entry.at("resolution").get<uint32_t>()),
+          .edit_version_hash = entry.at("edit_version_hash").get<std::string>()});
     }
   }
-  ASSERT_GE(paths.size(), 1u);
+  return entries;
+}
+
+}  // namespace
+
+// Issue #1548: after a request for 256 and idle time, the disk cache holds the 1024 master of the
+// edit version, and it replaced the 256 entry. A request for 512 in a new session scales the
+// master: no decode and no render. The master pixels do not enter the memory cache.
+TEST_F(ThumbnailServiceTests, IdleTimeStoresTheMasterAndASmallerTierScalesFromIt) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  const ThumbnailCacheKey key_256{eid, ThumbnailResolution::k256};
+
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+    // The 256 tier renders first; the master follows in idle time while the photo has its pin.
+    EXPECT_EQ(svc.GetRenditionWorkCounts().pipeline_renders, 1u);
+    ASSERT_TRUE(WaitUntil([&svc] { return svc.GetRenditionWorkCounts().master_renders == 1; },
+                          120s));
+    ASSERT_TRUE(WaitUntil([&svc] { return svc.GetWaitingMasterRenders() == 0; }, 10s));
+    const auto work = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(work.pipeline_renders, 2u);
+    EXPECT_EQ(work.source_decodes, 2u);
+    const auto memory = svc.GetMemoryCacheStats();
+    EXPECT_EQ(memory.entries, 1u);
+    svc.ReleaseThumbnail(key_256);
+  }
+
+  const auto index = ReadDiskCacheIndex(cache_root);
+  ASSERT_EQ(index.size(), 1u);
+  EXPECT_EQ(index.front().resolution, ThumbnailResolution::k1024);
+
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k512), nullptr);
+    // A tier from the master queues no master render.
+    std::this_thread::sleep_for(ThumbnailService::kMasterRenderIdleDelay * 2);
+    const auto work = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(work.source_decodes, 0u);
+    EXPECT_EQ(work.pipeline_renders, 0u);
+    EXPECT_EQ(work.tier_scales, 1u);
+    EXPECT_EQ(work.master_renders, 0u);
+    EXPECT_EQ(svc.GetWaitingMasterRenders(), 0u);
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k512});
+  }
+}
+
+// Issue #1548: a thumbnail request that arrives while master renders wait is delivered before
+// them. One master render runs at a time, so at most the running one ends before the delivery;
+// the waiting ones render after it.
+TEST_F(ThumbnailServiceTests, ThumbnailRequestGoesBeforeTheWaitingMasterRenders) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  constexpr int  kPhotos    = 6;
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     ids      = ImportCopies(project, raw_path, kPhotos);
+  ASSERT_EQ(ids.size(), static_cast<std::size_t>(kPhotos));
 
   auto pipeline_service = std::make_shared<PipelineMgmtService>(
       project.GetStorage(), test::kDefaultDocumentRenderBackend);
-  {
-    std::shared_ptr<ImportJob> import_job = std::make_shared<ImportJob>();
-    std::promise<ImportResult> final_result;
-    auto                       fut = final_result.get_future();
-    import_job->on_finished_       = [&final_result](const ImportResult& r) {
-      final_result.set_value(r);
-    };
-    import_job = import_service.ImportToFolder(paths, L"", {}, import_job);
-    ASSERT_NE(import_job, nullptr);
-    ASSERT_EQ(fut.wait_for(120s), std::future_status::ready);
-    ASSERT_EQ(fut.get().failed_, 0u);
-
-    auto snapshot = import_job->import_log_->Snapshot();
-    import_service.SyncImports(snapshot, L"");
-    fs_service->Sync();
-    img_pool->SyncWithStorage();
-    project.SaveProject(meta_path_);
-
-    const auto       eid = snapshot.created_[0].element_id_;
-    const auto       iid = snapshot.created_[0].image_id_;
-
-    ThumbnailService svc(fs_service, img_pool, pipeline_service);
-
-    // Extreme values should be clamped without crash.
-    EXPECT_NO_THROW(svc.ResizeCache(0));
-    EXPECT_NO_THROW(svc.ResizeCache(1000000));
-
-    // Normal operation after extreme resizes should work.
-    auto guard = GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024);
-    ASSERT_NE(guard, nullptr);
-    ASSERT_NE(guard->thumbnail_buffer_, nullptr);
+  ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                       project.GetStorage(), project.GetProjectUUID(), cache_root);
+  // The first photos show at 256 and keep their pins: each waits for its master.
+  for (int i = 0; i + 1 < kPhotos; ++i) {
+    ASSERT_NE(GetThumbnailBlocking(svc, ids[i].first, ids[i].second, true,
+                                   ThumbnailResolution::k256),
+              nullptr);
   }
+  ASSERT_TRUE(
+      WaitUntil([&svc] { return svc.GetRenditionWorkCounts().master_renders >= 1; }, 120s));
+  const auto masters_at_request = svc.GetRenditionWorkCounts().master_renders;
+  ASSERT_LT(masters_at_request, static_cast<uint64_t>(kPhotos - 2))
+      << "the master renders ended before the request; the test shows nothing";
+
+  // The last photo arrives while master renders wait.
+  std::promise<uint64_t> delivered;
+  auto                   masters_at_delivery = delivered.get_future();
+  const auto [last_eid, last_iid]            = ids.back();
+  svc.GetThumbnail(
+      last_eid, last_iid,
+      [&svc, &delivered](std::shared_ptr<ThumbnailGuard> guard) {
+        delivered.set_value(guard ? svc.GetRenditionWorkCounts().master_renders : UINT64_MAX);
+      },
+      true, nullptr, ThumbnailResolution::k256);
+  ASSERT_EQ(masters_at_delivery.wait_for(60s), std::future_status::ready);
+  EXPECT_LE(masters_at_delivery.get(), masters_at_request + 1);
+
+  // The waiting master renders follow, with the one of the last photo.
+  EXPECT_TRUE(WaitUntil(
+      [&svc] {
+        return svc.GetRenditionWorkCounts().master_renders == static_cast<uint64_t>(kPhotos);
+      },
+      240s));
+  EXPECT_EQ(svc.GetWaitingMasterRenders(), 0u);
+  for (const auto& [eid, iid] : ids) {
+    (void)iid;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k256});
+  }
+}
+
+// Issue #1552: the order of the waiting requests. kPrefetchRequests requests of the prefetch rows
+// wait; then one photo goes before them, by a request of a photo in the view or by a raise of the
+// priority of its waiting request. Only the prefetch requests that started their decode before it
+// (one for each decode slot at most) can end first; without the order it would end last.
+class ThumbnailRequestOrderTest : public ThumbnailServiceTests {
+ protected:
+  static constexpr int kPrefetchRequests = 36;
+
+  struct Deliveries {
+    std::mutex                   mutex;
+    std::vector<sl_element_id_t> order;
+    int                          failed = 0;
+  };
+
+  static auto Record(Deliveries& deliveries, sl_element_id_t eid) -> ThumbnailResultCallback {
+    return [&deliveries, eid](ThumbnailRequestResult result) {
+      std::lock_guard lock(deliveries.mutex);
+      deliveries.order.push_back(eid);
+      if (!result.guard) {
+        ++deliveries.failed;
+      }
+    };
+  }
+
+  /// Position of @p eid in the delivery order after all @p count requests ended; -1 on a time
+  /// out.
+  static auto PositionAfterAll(Deliveries& deliveries, sl_element_id_t eid, std::size_t count)
+      -> int {
+    const bool all = WaitUntil(
+        [&deliveries, count] {
+          std::lock_guard lock(deliveries.mutex);
+          return deliveries.order.size() == count;
+        },
+        600s);
+    std::lock_guard lock(deliveries.mutex);
+    if (!all) {
+      return -1;
+    }
+    const auto it = std::find(deliveries.order.begin(), deliveries.order.end(), eid);
+    return it == deliveries.order.end() ? -1
+                                        : static_cast<int>(it - deliveries.order.begin());
+  }
+};
+
+TEST_F(ThumbnailRequestOrderTest, VisibleRequestGoesBeforeTheWaitingPrefetchRequests) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  const auto     ids = ImportCopies(project, raw_path, kPrefetchRequests + 1);
+  ASSERT_EQ(ids.size(), static_cast<std::size_t>(kPrefetchRequests + 1));
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  // No disk cache: each request decodes and renders.
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(),
+                       pipeline_service);
+
+  Deliveries deliveries;
+  for (int i = 0; i < kPrefetchRequests; ++i) {
+    svc.GetThumbnailDetailed(ids[i].first, ids[i].second, Record(deliveries, ids[i].first), true,
+                             nullptr, ThumbnailResolution::k256,
+                             ThumbnailRequestPriority::kPrefetch);
+  }
+  const auto [visible_eid, visible_iid] = ids.back();
+  svc.GetThumbnailDetailed(visible_eid, visible_iid, Record(deliveries, visible_eid), true,
+                           nullptr, ThumbnailResolution::k256,
+                           ThumbnailRequestPriority::kVisible);
+
+  const int position = PositionAfterAll(deliveries, visible_eid, ids.size());
+  ASSERT_GE(position, 0) << "the requests did not all end";
+  EXPECT_LT(position, kPrefetchRequests / 2);
+  EXPECT_EQ(deliveries.failed, 0);
+  for (const auto& [eid, iid] : ids) {
+    (void)iid;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k256});
+  }
+}
+
+TEST_F(ThumbnailRequestOrderTest, RaisedPriorityMovesAWaitingRequestBeforeTheOthers) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  const auto     ids = ImportCopies(project, raw_path, kPrefetchRequests);
+  ASSERT_EQ(ids.size(), static_cast<std::size_t>(kPrefetchRequests));
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(),
+                       pipeline_service);
+
+  Deliveries deliveries;
+  for (const auto& [eid, iid] : ids) {
+    svc.GetThumbnailDetailed(eid, iid, Record(deliveries, eid), true, nullptr,
+                             ThumbnailResolution::k256, ThumbnailRequestPriority::kPrefetch);
+  }
+  // The photo of the last request enters the view.
+  const auto last_eid = ids.back().first;
+  svc.SetRequestPriority(ThumbnailCacheKey{last_eid, ThumbnailResolution::k256},
+                         ThumbnailRequestPriority::kVisible);
+
+  const int position = PositionAfterAll(deliveries, last_eid, ids.size());
+  ASSERT_GE(position, 0) << "the requests did not all end";
+  EXPECT_LT(position, kPrefetchRequests / 2);
+  EXPECT_EQ(deliveries.failed, 0);
+  for (const auto& [eid, iid] : ids) {
+    (void)iid;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k256});
+  }
+}
+
+// Issue #1548: a master render of a photo without a pin ends without pixels; the photo gets its
+// master with a later delivery.
+TEST_F(ThumbnailServiceTests, MasterRenderOfAPhotoWithoutAPinDoesNotRun) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  const ThumbnailCacheKey key_256{eid, ThumbnailResolution::k256};
+
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                       project.GetStorage(), project.GetProjectUUID(), cache_root);
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+  svc.ReleaseThumbnail(key_256);
+  ASSERT_TRUE(WaitUntil([&svc] { return svc.GetWaitingMasterRenders() == 0; }, 10s));
+  std::this_thread::sleep_for(ThumbnailService::kMasterRenderIdleDelay * 2);
+  EXPECT_EQ(svc.GetRenditionWorkCounts().master_renders, 0u);
+  EXPECT_EQ(svc.GetRenditionWorkCounts().pipeline_renders, 1u);
+
+  // After an invalidation, a new request renders the tier and queues the master again; with
+  // the pin of that request, the master renders.
+  svc.InvalidateThumbnail(eid);
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+  ASSERT_TRUE(WaitUntil([&svc] { return svc.GetRenditionWorkCounts().master_renders == 1; },
+                        120s));
+  svc.ReleaseThumbnail(key_256);
+}
+
+// Issue #1548: an edit makes a new master for the new edit version. The master of the old
+// version stays until the existing entry limit removes it as the least recent entry.
+TEST_F(ThumbnailServiceTests, EditMakesANewMasterAndTheOldOneLeavesByTheEntryLimit) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  const ThumbnailCacheKey key_256{eid, ThumbnailResolution::k256};
+
+  // A session at 256 that ends after the master render of edit version A.
+  const auto show_256_until_master = [&] {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k256), nullptr);
+    EXPECT_EQ(svc.GetRenditionWorkCounts().pipeline_renders, 1u);
+    ASSERT_TRUE(WaitUntil([&svc] { return svc.GetRenditionWorkCounts().master_renders == 1; },
+                          120s));
+    svc.ReleaseThumbnail(key_256);
+  };
+
+  show_256_until_master();
+  const auto first_index = ReadDiskCacheIndex(cache_root);
+  ASSERT_EQ(first_index.size(), 1u);
+  ASSERT_EQ(first_index.front().resolution, ThumbnailResolution::k1024);
+  const auto version_a = first_index.front().edit_version_hash;
+
+  // The edit: version B has no stored entry, so its 256 tier renders, then its master.
+  {
+    PipelineMgmtService pipelines(project.GetStorage());
+    PersistExposureEv(pipelines, eid, 0.5f);
+  }
+  show_256_until_master();
+  const auto second_index = ReadDiskCacheIndex(cache_root);
+  ASSERT_EQ(second_index.size(), 2u);
+  std::string version_b;
+  for (const auto& entry : second_index) {
+    EXPECT_EQ(entry.resolution, ThumbnailResolution::k1024);
+    if (entry.edit_version_hash != version_a) {
+      version_b = entry.edit_version_hash;
+    }
+  }
+  ASSERT_FALSE(version_b.empty());
+
+  // An entry limit of 1 removes the least recent entry: the master of version A. A request for
+  // 512 scales the master of version B.
+  {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService svc(project.GetSleeveService(), img_pool, pipeline_service,
+                         project.GetStorage(), project.GetProjectUUID(), cache_root);
+    svc.SetDiskCacheMaxEntries(1);
+    EXPECT_EQ(svc.GetDiskCacheStats().total_entries, 1u);
+    ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, true, ThumbnailResolution::k512), nullptr);
+    const auto work = svc.GetRenditionWorkCounts();
+    EXPECT_EQ(work.pipeline_renders, 0u);
+    EXPECT_EQ(work.tier_scales, 1u);
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k512});
+  }
+  const auto last_index = ReadDiskCacheIndex(cache_root);
+  ASSERT_EQ(last_index.size(), 1u);
+  EXPECT_EQ(last_index.front().edit_version_hash, version_b);
 }
 
 TEST_F(ThumbnailServiceTests, InvalidateClearsAllResolutionTiers) {
@@ -2477,6 +3188,44 @@ TEST_F(ThumbnailServiceTests, InvalidateClearsAllResolutionTiers) {
       ASSERT_NE(fresh->thumbnail_buffer_, nullptr);
     }
   }
+}
+
+// An invalidation ends the pending requests of the photo: each waiting caller gets an answer,
+// kCanceled, or kReady when the render finished first. Before, the callbacks were dropped and a
+// caller waited without end.
+TEST_F(ThumbnailServiceTests, InvalidateAnswersThePendingRequestsOfThePhoto) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [eid, iid] = *imported;
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(), pipeline_service);
+
+  std::vector<std::future<ThumbnailRequestResult>> answers;
+  for (const auto tier :
+       {ThumbnailResolution::k2048, ThumbnailResolution::k2048, ThumbnailResolution::k1024}) {
+    auto promise = std::make_shared<std::promise<ThumbnailRequestResult>>();
+    answers.push_back(promise->get_future());
+    svc.GetThumbnailDetailed(
+        eid, iid,
+        [promise](ThumbnailRequestResult result) { promise->set_value(std::move(result)); }, false,
+        nullptr, tier);
+  }
+  svc.InvalidateThumbnail(eid);
+
+  for (auto& answer : answers) {
+    ASSERT_EQ(answer.wait_for(60s), std::future_status::ready);
+    const auto result = answer.get();
+    EXPECT_TRUE(result.status == ThumbnailRequestStatus::kCanceled ||
+                result.status == ThumbnailRequestStatus::kReady);
+  }
+  // The photo renders again after the invalidation.
+  ASSERT_NE(GetThumbnailBlocking(svc, eid, iid, false, ThumbnailResolution::k1024), nullptr);
 }
 
 TEST_F(ThumbnailServiceTests, BackwardCompatibleDefaultResolution) {
@@ -2624,9 +3373,9 @@ TEST_F(ThumbnailServiceTests, DISABLED_FuzzCompositeKeyMultiResNoCrash) {
           EXPECT_NO_THROW(svc.CancelPending(other_id));
         }
 
-        // Occasionally resize cache.
+        // Occasionally change the memory limit.
         if (iter % 13 == 0) {
-          EXPECT_NO_THROW(svc.ResizeCache(32 + (iter % 10) * 8));
+          EXPECT_NO_THROW(svc.memory_budget()->SetLimitBytes((4u + iter % 10) << 20));
         }
 
         // Release.
@@ -2951,7 +3700,8 @@ TEST_F(ThumbnailServiceTests, RapidCancelRequestCycle) {
       EXPECT_NO_THROW(f.get());
     }
 
-    if (cycle % 7 == 0) EXPECT_NO_THROW(svc.ResizeCache(40 + (cycle % 10) * 4));
+    if (cycle % 7 == 0)
+      EXPECT_NO_THROW(svc.memory_budget()->SetLimitBytes((4u + cycle % 10) << 20));
     if (cycle % 5 == 0) EXPECT_NO_THROW(svc.ReleaseThumbnail(eid));
   }
 
@@ -3396,7 +4146,7 @@ TEST_F(ThumbnailServiceTests, FuzzCancelRequestRace) {
           } else if (op < 85) {
             svc.CancelPending(element_id);
           } else if (op < 95) {
-            svc.ResizeCache(32 + (op % 20) * 8);
+            svc.memory_budget()->SetLimitBytes((4u + op % 20) << 20);
           } else {
             svc.InvalidateThumbnail(element_id);
             auto guard = GetThumbnailBlocking(svc, element_id, image_id, false, res);

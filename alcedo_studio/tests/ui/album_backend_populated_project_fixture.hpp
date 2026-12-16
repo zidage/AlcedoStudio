@@ -15,6 +15,7 @@
 #include <QColor>
 #include <QImage>
 #include <QSignalSpy>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -242,13 +243,14 @@ inline auto LoadPackedProject(ApplicationModuleHost& backend,
   return backend.project()->ServiceReady();
 }
 
-/// Write @p count importable 48 x 32 PNG photos named `<stem><n>.png` into @p dir.
-inline auto WritePngPhotos(const std::filesystem::path& dir, const std::string& stem, int count)
-    -> std::vector<std::filesystem::path> {
+/// Write @p count importable PNG photos of @p size named `<stem><n>.png` into @p dir. A size of
+/// 1600 x 1000 gives the 256, 512, and 1024 thumbnail tiers different sizes.
+inline auto WritePngPhotos(const std::filesystem::path& dir, const std::string& stem, int count,
+                           QSize size = QSize(48, 32)) -> std::vector<std::filesystem::path> {
   std::filesystem::create_directories(dir);
   std::vector<std::filesystem::path> paths;
   for (int index = 0; index < count; ++index) {
-    QImage image(48, 32, QImage::Format_RGB32);
+    QImage image(size, QImage::Format_RGB32);
     image.fill(QColor::fromHsv((index * 47) % 360, 160, 200));
     auto path = dir / (stem + std::to_string(index) + ".png");
     if (!image.save(PathToQString(path), "PNG")) {

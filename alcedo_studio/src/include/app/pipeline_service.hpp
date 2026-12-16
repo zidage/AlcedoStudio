@@ -188,6 +188,30 @@ class PipelineMgmtService final {
       -> std::shared_ptr<const PipelineGraphSnapshot>;
 
   /**
+   * @brief @ref AcquireCommittedSnapshot for each of @p ids, with the storage reads shared by all
+   *        of them (CommittedSnapshotCache::AcquireMany, #1552).
+   *
+   * Thread: any thread; storage reads run on the calling thread.
+   * @return One read for each id, in the order of @p ids; a read without a snapshot gives the
+   *         message that @ref AcquireCommittedSnapshot would throw.
+   */
+  [[nodiscard]] auto AcquireCommittedSnapshots(std::span<const sl_element_id_t> ids)
+      -> std::vector<CommittedSnapshotRead>;
+
+  /**
+   * @brief The head and the chain of the snapshots that @ref AcquireCommittedSnapshots would
+   *        return for @p ids, without a snapshot build (CommittedSnapshotCache::ListCommittedLabels,
+   *        #1579).
+   *
+   * Thread: any thread; one storage query on the calling thread.
+   * @return One entry for each id, in the order of @p ids; nullopt for an image without edit
+   *         state.
+   * @throws std::runtime_error when the storage query fails.
+   */
+  [[nodiscard]] auto ListCommittedLabels(std::span<const sl_element_id_t> ids)
+      -> std::vector<std::optional<CommittedHistoryLabel>>;
+
+  /**
    * @brief Publish the editor's snapshot of a committed state of the image it holds.
    *
    * Called by the editor history after each change of its committed state. Later

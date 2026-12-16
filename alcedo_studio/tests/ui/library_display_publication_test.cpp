@@ -24,7 +24,7 @@
 #include "app/library_search_test_support.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 #include "support/storage_test_access.hpp"
-#include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/library_grid_layout_model.hpp"
 #include "ui/alcedo_main/album_backend/photo_stack_controller.hpp"
 #include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
@@ -253,7 +253,7 @@ TEST_F(LibraryDisplayPublicationTests, DisplayPagesHaveOneOwnerAndReleaseHiddenT
 
 TEST_F(LibraryDisplayPublicationTests, StackDisclosureKeepsSurvivingGridIndexesAndTileSlots) {
   auto* display = host->library_display();
-  JustifiedLayoutModel tiles;
+  LibraryGridLayoutModel tiles;
   tiles.setGeometry(320, 80, 4, 0);
   tiles.setViewportHeight(400);
   tiles.setSource(display);
@@ -302,7 +302,7 @@ TEST_F(LibraryDisplayPublicationTests, StackOrderAndCoverChangesKeepTheGridAndIt
   display->SetStackExpanded(Key(), true);
   ASSERT_TRUE(Settle());
   ASSERT_EQ(DisplayIds(), files);
-  JustifiedLayoutModel tiles;
+  LibraryGridLayoutModel tiles;
   tiles.setGeometry(320, 80, 4, 0);
   tiles.setViewportHeight(400);
   tiles.setSource(display);

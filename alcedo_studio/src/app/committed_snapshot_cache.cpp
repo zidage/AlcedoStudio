@@ -3,12 +3,16 @@
 
 #include "app/committed_snapshot_cache.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
+#include <vector>
 
 #include "app/pipeline_root_state.hpp"
 #include "edit/history/commit_graph.hpp"
@@ -31,57 +35,75 @@ auto ReadMaterializedLabel(Storage& storage, sl_element_id_t element_id)
   return graph_service.GetMaterializedHistoryLabel(element_id);
 }
 
-}  // namespace
-
-auto LoadCommittedSnapshotFromStorage(Storage& storage, sl_element_id_t element_id)
-    -> std::shared_ptr<const PipelineGraphSnapshot> {
-  std::optional<ImageEditState>             state;
-  std::optional<LoadedRootState>            root_state;
+/// The decoded stored state of one image of a batch read: its root, and the checkpoint whose
+/// labels equal the materialized head and chain (none: the history replays from the root).
+struct DecodedStoredState {
+  std::optional<LoadedRootState>            root;
   std::optional<PipelineDocumentCheckpoint> checkpoint;
-  std::optional<CommitGraph>                graph;
-  {
-    auto  session       = storage.OpenSession();
-    auto& graph_service = session.CommitGraph();
-    state = graph_service.GetImageEditState(element_id);
-    if (!state.has_value()) {
+  std::string                               error;
+};
+
+auto DecodeStoredState(sl_element_id_t element_id, const StoredImageEditState* stored,
+                       const std::unordered_map<root_id_t, StoredRootPipelineState>& roots)
+    -> DecodedStoredState {
+  DecodedStoredState decoded;
+  try {
+    if (stored == nullptr) {
       throw std::runtime_error("PipelineMgmtService: image " + std::to_string(element_id) +
                                " has no edit history root");
     }
-    const auto root_encoded =
-        graph_service.GetRootSerializedPipelineState(element_id, state->root_id);
-    if (!root_encoded.has_value()) {
+    const auto& state = stored->state;
+    const auto  root  = roots.find(state.root_id);
+    if (root == roots.end()) {
       throw std::runtime_error("PipelineMgmtService: immutable root state is missing for image " +
                                std::to_string(element_id));
     }
-    root_state = TryDecodeRootState(*root_encoded, element_id, state->root_id);
-    if (!root_state.has_value()) {
+    if (root->second.element_id != element_id) {
+      throw std::runtime_error("CommitGraphStore: root belongs to a different image");
+    }
+    if (root->second.serialized_pipeline_state.empty()) {
+      throw std::runtime_error("CommitGraphStore: root serialized pipeline state is empty");
+    }
+    decoded.root = TryDecodeRootState(nlohmann::json::parse(root->second.serialized_pipeline_state),
+                                      element_id, state.root_id);
+    if (!decoded.root.has_value()) {
       throw std::runtime_error("PipelineMgmtService: immutable root state is invalid for image " +
                                std::to_string(element_id));
     }
-    if (state->serialized_pipeline_state.has_value()) {
-      auto stored = TryDecodeCheckpoint(*state->serialized_pipeline_state);
-      if (stored.has_value() && stored->root_id == state->root_id &&
-          stored->head_commit_hash == state->materialized_head_commit_hash &&
-          stored->transaction_chain_hash == state->materialized_transaction_chain_hash) {
-        checkpoint = std::move(stored);
+    if (!stored->serialized_pipeline_state.empty()) {
+      auto checkpoint =
+          TryDecodeCheckpoint(nlohmann::json::parse(stored->serialized_pipeline_state));
+      if (checkpoint.has_value() && checkpoint->root_id == state.root_id &&
+          checkpoint->head_commit_hash == state.materialized_head_commit_hash &&
+          checkpoint->transaction_chain_hash == state.materialized_transaction_chain_hash) {
+        decoded.checkpoint = std::move(checkpoint);
       }
     }
-    if (!checkpoint.has_value()) {
-      graph = graph_service.LoadGraph(element_id);
-      if (!graph.has_value()) {
-        throw std::runtime_error("PipelineMgmtService: edit history is missing for image " +
-                                 std::to_string(element_id));
-      }
-    }
+  } catch (const std::exception& e) {
+    decoded.root.reset();
+    decoded.error = e.what();
   }
+  return decoded;
+}
 
-  BindSourceDngProfiles(storage, element_id, *root_state);
+/// The committed snapshot of one image from its decoded stored state, and its history when the
+/// checkpoint does not match.
+auto BuildCommittedSnapshot(Storage& storage, sl_element_id_t element_id,
+                            const ImageEditState& state, DecodedStoredState& decoded,
+                            const CommitGraph* graph)
+    -> std::shared_ptr<const PipelineGraphSnapshot> {
+  auto& root_state = *decoded.root;
+  BindSourceDngProfiles(storage, element_id, root_state);
   std::shared_ptr<PipelineDocument> document;
-  if (checkpoint.has_value()) {
-    document = BuildDocumentFromCheckpoint(*checkpoint, *root_state);
+  if (decoded.checkpoint.has_value()) {
+    document = BuildDocumentFromCheckpoint(*decoded.checkpoint, root_state);
   } else {
+    if (graph == nullptr) {
+      throw std::runtime_error("PipelineMgmtService: edit history is missing for image " +
+                               std::to_string(element_id));
+    }
     std::string replay_error;
-    document = BuildDocumentFromRoot(*graph, *root_state, state->materialized_head_commit_hash,
+    document = BuildDocumentFromRoot(*graph, root_state, state.materialized_head_commit_hash,
                                      &replay_error);
     if (!document) {
       throw std::runtime_error("PipelineMgmtService: committed document replay failed for image " +
@@ -91,7 +113,102 @@ auto LoadCommittedSnapshotFromStorage(Storage& storage, sl_element_id_t element_
   ValidateProductDocument(*document, element_id);
   return PipelineGraphSnapshot::Committed(
       std::move(document), element_id, PipelineLineageId::Next(),
-      state->materialized_head_commit_hash, state->materialized_transaction_chain_hash);
+      state.materialized_head_commit_hash, state.materialized_transaction_chain_hash);
+}
+
+}  // namespace
+
+auto LoadCommittedSnapshotsFromStorage(Storage&                         storage,
+                                       std::span<const sl_element_id_t> element_ids)
+    -> std::vector<CommittedSnapshotRead> {
+  std::vector<CommittedSnapshotRead> reads(element_ids.size());
+  for (std::size_t index = 0; index < element_ids.size(); ++index) {
+    reads[index].element_id = element_ids[index];
+  }
+  if (element_ids.empty()) {
+    return reads;
+  }
+  std::vector<sl_element_id_t> unique(element_ids.begin(), element_ids.end());
+  std::sort(unique.begin(), unique.end());
+  unique.erase(std::unique(unique.begin(), unique.end()), unique.end());
+
+  // The queries, under the database lock.
+  std::unordered_map<sl_element_id_t, StoredImageEditState> states;
+  std::unordered_map<root_id_t, StoredRootPipelineState>    roots;
+  {
+    auto  session       = storage.OpenSession();
+    auto& graph_service = session.CommitGraph();
+    states              = graph_service.ListImageEditStates(unique);
+    std::vector<root_id_t> root_ids;
+    root_ids.reserve(states.size());
+    for (const auto& [element_id, stored] : states) {
+      root_ids.push_back(stored.state.root_id);
+    }
+    roots = graph_service.ListRootSerializedPipelineStates(root_ids);
+  }
+
+  // The parse and the decode, after the session.
+  std::unordered_map<sl_element_id_t, DecodedStoredState> decoded;
+  std::vector<sl_element_id_t>                            replayed;
+  for (const auto element_id : unique) {
+    const auto stored = states.find(element_id);
+    auto&      state  = decoded[element_id] =
+        DecodeStoredState(element_id, stored != states.end() ? &stored->second : nullptr, roots);
+    if (state.error.empty() && !state.checkpoint.has_value()) {
+      replayed.push_back(element_id);
+    }
+  }
+  // The histories of the images without a matching checkpoint, in a second session.
+  std::unordered_map<sl_element_id_t, StoredGraphRead> graphs;
+  if (!replayed.empty()) {
+    std::vector<StoredGraphRead> loaded;
+    {
+      auto session = storage.OpenSession();
+      loaded       = session.CommitGraph().LoadGraphs(replayed);
+    }
+    for (std::size_t index = 0; index < loaded.size() && index < replayed.size(); ++index) {
+      graphs.emplace(replayed[index], std::move(loaded[index]));
+    }
+  }
+
+  std::unordered_map<sl_element_id_t, CommittedSnapshotRead> built;
+  for (const auto element_id : unique) {
+    CommittedSnapshotRead read{.element_id = element_id, .snapshot = nullptr, .error = {}};
+    auto&                 state = decoded[element_id];
+    if (!state.error.empty()) {
+      read.error = std::move(state.error);
+    } else {
+      try {
+        const CommitGraph* graph = nullptr;
+        if (const auto it = graphs.find(element_id); it != graphs.end()) {
+          if (!it->second.error.empty()) {
+            throw std::runtime_error(it->second.error);
+          }
+          graph = it->second.graph.has_value() ? &*it->second.graph : nullptr;
+        }
+        read.snapshot =
+            BuildCommittedSnapshot(storage, element_id, states.at(element_id).state, state, graph);
+      } catch (const std::exception& e) {
+        read.error = e.what();
+      }
+    }
+    built.emplace(element_id, std::move(read));
+  }
+  for (auto& read : reads) {
+    read = built.at(read.element_id);
+  }
+  return reads;
+}
+
+auto LoadCommittedSnapshotFromStorage(Storage& storage, sl_element_id_t element_id)
+    -> std::shared_ptr<const PipelineGraphSnapshot> {
+  auto reads = LoadCommittedSnapshotsFromStorage(
+      storage, std::span<const sl_element_id_t>(&element_id, 1));
+  auto& read = reads.front();
+  if (!read.snapshot) {
+    throw std::runtime_error(read.error);
+  }
+  return std::move(read.snapshot);
 }
 
 CommittedSnapshotCache::CommittedSnapshotCache(std::shared_ptr<Storage> storage,
@@ -117,6 +234,140 @@ auto CommittedSnapshotCache::Acquire(sl_element_id_t element_id, bool editor_hol
     }
   }
   return MatchStoredOrLoad(element_id, nullptr, std::move(stored));
+}
+
+auto CommittedSnapshotCache::AcquireMany(
+    std::span<const sl_element_id_t>             element_ids,
+    const std::function<bool(sl_element_id_t)>& editor_holds_image)
+    -> std::vector<CommittedSnapshotRead> {
+  std::vector<CommittedSnapshotRead> reads(element_ids.size());
+  // Read before the cache lock: the predicate takes the lock of its owner.
+  std::vector<char> held(element_ids.size(), 0);
+  for (std::size_t index = 0; index < element_ids.size(); ++index) {
+    reads[index].element_id = element_ids[index];
+    held[index] = editor_holds_image && editor_holds_image(element_ids[index]) ? 1 : 0;
+  }
+  // The images without an editor publication, with the stored entry of each.
+  std::vector<std::size_t>                                                          pending;
+  std::unordered_map<sl_element_id_t, std::shared_ptr<const PipelineGraphSnapshot>> stored;
+  {
+    std::scoped_lock lock(mutex_);
+    for (std::size_t index = 0; index < element_ids.size(); ++index) {
+      const auto element_id = element_ids[index];
+      if (held[index] != 0) {
+        if (const auto it = published_.find(element_id); it != published_.end()) {
+          reads[index].snapshot = it->second;
+          continue;
+        }
+      }
+      if (const auto it = stored_.find(element_id); it != stored_.end()) {
+        stored.emplace(element_id, it->second);
+      }
+      pending.push_back(index);
+    }
+  }
+  if (pending.empty()) {
+    return reads;
+  }
+
+  // A stored entry serves while its labels equal the materialized labels: one query for all.
+  std::unordered_map<sl_element_id_t, MaterializedHistoryLabel> labels;
+  if (!stored.empty()) {
+    std::vector<sl_element_id_t> stored_ids;
+    stored_ids.reserve(stored.size());
+    for (const auto& [element_id, snapshot] : stored) {
+      stored_ids.push_back(element_id);
+    }
+    auto session = storage_->OpenSession();
+    labels       = session.CommitGraph().ListMaterializedHistoryLabels(stored_ids);
+  }
+  std::vector<sl_element_id_t>        to_load;
+  std::unordered_set<sl_element_id_t> loading;
+  std::vector<std::size_t>            unresolved;
+  for (const auto index : pending) {
+    const auto element_id = element_ids[index];
+    const auto entry      = stored.find(element_id);
+    const auto label      = labels.find(element_id);
+    if (entry != stored.end() && label != labels.end() &&
+        MatchesLabel(*entry->second, label->second)) {
+      reads[index].snapshot = entry->second;
+      std::scoped_lock lock(mutex_);
+      stored_order_.AccessElement(element_id);
+      continue;
+    }
+    unresolved.push_back(index);
+    if (loading.insert(element_id).second) {
+      to_load.push_back(element_id);
+    }
+  }
+  if (to_load.empty()) {
+    return reads;
+  }
+
+  auto loaded = LoadCommittedSnapshotsFromStorage(*storage_, to_load);
+  std::unordered_map<sl_element_id_t, CommittedSnapshotRead*> by_id;
+  {
+    std::scoped_lock lock(mutex_);
+    for (auto& read : loaded) {
+      by_id.emplace(read.element_id, &read);
+      if (read.snapshot) {
+        ++storage_load_count_;
+        StoreLocked(read.snapshot);
+      }
+    }
+  }
+  for (const auto index : unresolved) {
+    reads[index] = *by_id.at(element_ids[index]);
+  }
+  return reads;
+}
+
+auto CommittedSnapshotCache::ListCommittedLabels(
+    std::span<const sl_element_id_t>             element_ids,
+    const std::function<bool(sl_element_id_t)>& editor_holds_image)
+    -> std::vector<std::optional<CommittedHistoryLabel>> {
+  std::vector<std::optional<CommittedHistoryLabel>> labels(element_ids.size());
+  // Read before the cache lock: the predicate takes the lock of its owner.
+  std::vector<char> held(element_ids.size(), 0);
+  for (std::size_t index = 0; index < element_ids.size(); ++index) {
+    held[index] = editor_holds_image && editor_holds_image(element_ids[index]) ? 1 : 0;
+  }
+  // The rule of AcquireMany: an editor publication serves without storage; every other image
+  // has the snapshot of its materialized state.
+  std::vector<std::size_t> stored;
+  {
+    std::scoped_lock lock(mutex_);
+    for (std::size_t index = 0; index < element_ids.size(); ++index) {
+      if (held[index] != 0) {
+        if (const auto it = published_.find(element_ids[index]); it != published_.end()) {
+          labels[index] = CommittedHistoryLabel{.head = it->second->Head(),
+                                                .chain = it->second->Chain()};
+          continue;
+        }
+      }
+      stored.push_back(index);
+    }
+  }
+  if (stored.empty()) {
+    return labels;
+  }
+  std::vector<sl_element_id_t> stored_ids;
+  stored_ids.reserve(stored.size());
+  for (const auto index : stored) {
+    stored_ids.push_back(element_ids[index]);
+  }
+  std::unordered_map<sl_element_id_t, MaterializedHistoryLabel> materialized;
+  {
+    auto session = storage_->OpenSession();
+    materialized = session.CommitGraph().ListMaterializedHistoryLabels(stored_ids);
+  }
+  for (const auto index : stored) {
+    if (const auto it = materialized.find(element_ids[index]); it != materialized.end()) {
+      labels[index] = CommittedHistoryLabel{.head  = it->second.head_commit_hash,
+                                            .chain = it->second.transaction_chain_hash};
+    }
+  }
+  return labels;
 }
 
 auto CommittedSnapshotCache::AcquireMaterialized(sl_element_id_t element_id)

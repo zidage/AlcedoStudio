@@ -44,7 +44,11 @@ Item {
     }
     readonly property var libraryModule: (typeof appModules !== "undefined" && appModules)
                                          ? appModules.library : null
-    readonly property var thumbnailModel: libraryModule ? libraryModule.thumbnailModel : null
+    // The photo list of the Editor (EditorPhotoList, #1546): every photo of the Library query,
+    // also the members of a collapsed stack. It has its own rows, so a workspace switch changes
+    // neither the Library grid nor this strip.
+    readonly property var photoList: libraryModule ? libraryModule.editorPhotos : null
+    readonly property var thumbnailModel: photoList ? photoList.thumbnailModel : null
     readonly property var workspaceRouter: (typeof appModules !== "undefined" && appModules)
                                            ? appModules.workspaceRouter : null
     readonly property int selectedElementId: editorSession ? Number(editorSession.elementId) : 0
@@ -296,7 +300,7 @@ Item {
     }
 
     function maybeLoadMoreThumbnails() {
-        if (!libraryModule || !thumbnailModel || !filmstripListView
+        if (!photoList || !thumbnailModel || !filmstripListView
                 || _rebindingModel || _restoringScroll) {
             return
         }
@@ -306,7 +310,7 @@ Item {
         const threshold = Math.max(filmstripListView.width * 0.5, 240)
         const maxX = Math.max(0, filmstripListView.contentWidth - filmstripListView.width)
         if (filmstripListView.contentX >= maxX - threshold) {
-            libraryModule.LoadMoreThumbnails()
+            photoList.LoadMoreThumbnails()
         }
     }
 
@@ -379,7 +383,7 @@ Item {
             host.setFocusedImage(item)
         }
         if (host.requestLibraryScrollToElement) {
-            host.requestLibraryScrollToElement(Number(item.elementId), index)
+            host.requestLibraryScrollToElement(Number(item.elementId), -1)
         }
     }
 
@@ -457,8 +461,8 @@ Item {
             return
         }
         const anchor = selectionAnchorIndex >= 0 ? selectionAnchorIndex : index
-        if (libraryModule && libraryModule.LoadThumbnailsThroughIndex) {
-            libraryModule.LoadThumbnailsThroughIndex(Math.max(anchor, index))
+        if (photoList && photoList.LoadThumbnailsThroughIndex) {
+            photoList.LoadThumbnailsThroughIndex(Math.max(anchor, index))
         }
         const rangeItems = root.selectionItemsForRange(anchor, index)
         if (additive) {
@@ -1083,21 +1087,21 @@ Item {
                         return
                     }
                     releaseThumbnail()
-                    if (elementId <= 0 || imageId <= 0 || !root.libraryModule) {
+                    if (elementId <= 0 || imageId <= 0 || !root.photoList) {
                         return
                     }
                     pinnedElementId = elementId
                     pinnedImageId = imageId
                     thumbLoading = true
-                    root.libraryModule.SetThumbnailVisible(elementId, imageId, true,
-                                                           root.filmstripThumbnailMaxEdge)
+                    root.photoList.SetThumbnailVisible(elementId, imageId, true,
+                                                       root.filmstripThumbnailMaxEdge)
                 }
 
                 function releaseThumbnail() {
-                    if (pinnedElementId > 0 && pinnedImageId > 0 && root.libraryModule) {
-                        root.libraryModule.SetThumbnailVisible(pinnedElementId, pinnedImageId,
-                                                               false,
-                                                               root.filmstripThumbnailMaxEdge)
+                    if (pinnedElementId > 0 && pinnedImageId > 0 && root.photoList) {
+                        root.photoList.SetThumbnailVisible(pinnedElementId, pinnedImageId,
+                                                           false,
+                                                           root.filmstripThumbnailMaxEdge)
                     }
                     pinnedElementId = 0
                     pinnedImageId = 0
@@ -1310,9 +1314,9 @@ Item {
                     }
 
                     function releasePinnedThumbnail() {
-                        if (pinnedElementId !== 0 && pinnedImageId !== 0 && root.libraryModule) {
-                            root.libraryModule.SetThumbnailVisible(pinnedElementId, pinnedImageId,
-                                                                   false, pinnedMaxEdge)
+                        if (pinnedElementId !== 0 && pinnedImageId !== 0 && root.photoList) {
+                            root.photoList.SetThumbnailVisible(pinnedElementId, pinnedImageId,
+                                                               false, pinnedMaxEdge)
                         }
                         pinnedElementId = 0
                         pinnedImageId = 0
@@ -1332,9 +1336,9 @@ Item {
                         pinnedElementId = Number(elementId)
                         pinnedImageId = Number(imageId)
                         pinnedMaxEdge = root.filmstripThumbnailMaxEdge
-                        if (pinnedElementId !== 0 && pinnedImageId !== 0 && root.libraryModule) {
-                            root.libraryModule.SetThumbnailVisible(pinnedElementId, pinnedImageId,
-                                                                   true, pinnedMaxEdge)
+                        if (pinnedElementId !== 0 && pinnedImageId !== 0 && root.photoList) {
+                            root.photoList.SetThumbnailVisible(pinnedElementId, pinnedImageId,
+                                                               true, pinnedMaxEdge)
                         }
                     }
 

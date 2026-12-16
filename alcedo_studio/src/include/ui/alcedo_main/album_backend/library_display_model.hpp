@@ -22,6 +22,10 @@ class LibraryDisplayModel final : public QAbstractListModel {
   Q_PROPERTY(qint64 displayCount READ DisplayCount NOTIFY PagesChanged)
   Q_PROPERTY(qint64 count READ LoadedEnd NOTIFY PagesChanged)
   Q_PROPERTY(qint64 totalCount READ DisplayCount NOTIFY PagesChanged)
+  /// Advances with each PagesChanged. The stack roles live in the pages, so a binding that reads
+  /// getStackAt reads this value too: it runs again when the pages change, and not when a photo
+  /// role of a row (its thumbnail, for example) changes (#1554).
+  Q_PROPERTY(qint64 pageRevision READ PageRevision NOTIFY PagesChanged)
  public:
   using PageMap      = std::map<int64_t, std::vector<AlbumDisplayItem>>;
   using PhotoPageMap = std::map<int64_t, std::vector<sl_element_id_t>>;
@@ -109,11 +113,18 @@ class LibraryDisplayModel final : public QAbstractListModel {
   [[nodiscard]] auto FirstUnloadedOccurrence(int64_t begin, int64_t end) const -> int64_t;
   [[nodiscard]] auto NextLoadedPageStart(int64_t position) const -> int64_t;
   [[nodiscard]] auto LoadedEnd() const -> int64_t;
+  [[nodiscard]] auto PageRevision() const -> qint64 { return page_revision_; }
+  /// getStackAt calls since construction. A test reads it before and after an update; the
+  /// difference is the number of stack reads of the bindings that the update ran (#1554).
+  [[nodiscard]] auto StackReadCount() const -> uint64_t { return stack_reads_; }
  signals:
   void PagesChanged();
   void ExpansionChanged();
 
  private:
+  void                               PublishPages();
+  qint64                             page_revision_ = 0;
+  mutable uint64_t                   stack_reads_   = 0;
   const AlbumThumbnailModel*         photos_ = nullptr;
   PageMap                            pages_;
   std::vector<AlbumStackFragmentKey> expanded_;

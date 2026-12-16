@@ -352,8 +352,9 @@ Item {
             return
         }
         host.setFocusedImage(item)
+        // The filmstrip has its own rows (the Editor list): it finds the photo by its id.
         if (host.requestFilmstripScrollToElement) {
-            host.requestFilmstripScrollToElement(item.elementId, index)
+            host.requestFilmstripScrollToElement(item.elementId, -1)
         }
     }
 
@@ -762,7 +763,11 @@ RowLayout {
                     clip: true
                     visible: root.libraryLoadingShown && !contentViewLoader.active
 
-                    readonly property var metrics: root.libraryLoadingGridMetrics(width)
+                    // Hidden, the grid has no tiles: a zoom step does not lay them out (#1551).
+                    readonly property var metrics: visible
+                                                   ? root.libraryLoadingGridMetrics(width)
+                                                   : ({ cols: 0, width: 0, gap: 0, aspect: 1,
+                                                        radius: 0 })
 
                     StaggeredGridLoader {
                         anchors.left: parent.left

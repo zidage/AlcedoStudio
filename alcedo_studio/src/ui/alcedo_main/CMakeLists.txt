@@ -212,13 +212,16 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_module.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/library_module.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/library_module_edit_state.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/editor_photo_list.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/album_section_model.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/library_display_model.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/photo_stack_controller.cpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/photo_stack_controller.hpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/album_thumbnail_model.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/justified_row_layout.cpp"
-    "${ALCEDO_UI_SHELL_ROOT}/album_backend/justified_layout_model.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/library_grid_layout_model.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/classic_grid_layout.cpp"
+    "${ALCEDO_UI_SHELL_ROOT}/album_backend/library_tile_layer.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/interaction_policy_controller.cpp"
     "${ALCEDO_UI_SHELL_ROOT}/album_backend/project_handler.cpp"
         "${ALCEDO_UI_SHELL_ROOT}/album_backend/thumbnail_manager.cpp"
@@ -341,13 +344,16 @@ add_library(AlbumBackendLib STATIC
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/export_queue.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/export_recipe_builder.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/library_module.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/editor_photo_list.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/album_catalog.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/ui_status_sink.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/album_section_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/library_display_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/justified_row_layout.hpp"
-    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/justified_layout_model.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/library_grid_layout_model.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/classic_grid_layout.hpp"
+    "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/library_tile_layer.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/album_types.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
     "${ALCEDO_INCLUDE_ROOT}/ui/alcedo_main/album_backend/path_utils.hpp"
@@ -573,6 +579,19 @@ target_link_libraries(AlcedoQanGraph
 # The editor shell is QML-only. Widgets remains private to the album backend for
 # the native project and Nikon recovery file dialogs.
 target_link_libraries(AlbumBackendLib PRIVATE Qt6::Widgets)
+# LibraryTileLayer (#1550): the tile material and the icons of its marks.
+qt_add_shaders(AlbumBackendLib "library_tile_shaders"
+    PREFIX
+        "/shaders/library_tile"
+    BASE
+        "${ALCEDO_UI_SHELL_ROOT}/album_backend/shaders"
+    GLSL
+        "300es,330"
+    FILES
+        "${ALCEDO_UI_SHELL_ROOT}/album_backend/shaders/library_tile.vert"
+        "${ALCEDO_UI_SHELL_ROOT}/album_backend/shaders/library_tile.frag"
+)
+target_link_libraries(AlbumBackendLib PRIVATE Qt6::Svg Qt6::GuiPrivate)
 # The editor names the built-in lens profile of a fixed-lens camera for Lens Correction Auto (#960).
 target_link_libraries(AlbumBackendLib PRIVATE EditRuntimeLens)
 target_link_libraries(AlbumBackendLib PUBLIC AlcedoQanGraph)
@@ -1016,7 +1035,6 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/ColorLabelNames.js"
     "${ALCEDO_UI_SHELL_ROOT}/qml/DataFormat.js"
     "${ALCEDO_UI_SHELL_ROOT}/qml/FileDrop.js"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailTier.js"
     "${ALCEDO_UI_SHELL_ROOT}/qml/SearchPalette.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/StatsCard.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/DateCommitGraph.qml"
@@ -1032,11 +1050,10 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailStarRating.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailEditMark.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailColorLabelDots.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailDeleteMark.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/SourceChangedThumbnailIcon.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailPinBinding.qml"
-    "${ALCEDO_UI_SHELL_ROOT}/qml/ThumbnailLayoutAnimation.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/JustifiedThumbnailTile.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/ClassicThumbnailCard.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/LibraryPhotoTileLayer.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackgroundTaskBar.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackendErrorDialog.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/BackgroundTasksDialog.qml"

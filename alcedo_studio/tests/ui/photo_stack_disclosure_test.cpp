@@ -149,7 +149,7 @@ QtObject {
         property bool queryUpdating: false
         property bool hasActiveFilter: false
         property QtObject displayModel: QtObject {
-            signal pagesChanged()
+            property int pageRevision: 0
             function rowByKey(key) { return 0 }
             function getStackAt(row) {
                 return {stackId:"uuid", fileId:2, savedCoverId:1, stackTotal:4, fragmentMatchCount:4}

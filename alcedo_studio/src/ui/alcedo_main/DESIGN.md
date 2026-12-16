@@ -569,16 +569,29 @@ edit state and the rating. The shared parts are `ThumbnailEditMark.qml` and
   `textMutedColor` border, `textColor` icon), not gold.
 - The accessible name of a card includes the rating ("3 stars", "Unrated") and
   "Edited" for an edited photo.
-- **Zoom:** a zoom step moves each card from its drawn rectangle to its new
-  rectangle (position and size) in 280 ms (`OutCubic`; `reduceMotion` makes it
-  a cut). The card under the pointer (Ctrl+wheel) or at the view centre keeps
-  that point at the same height on the screen. Cards that leave the view move
-  to their new place and fade out; cards that enter fade in. A step during the
-  animation starts from the drawn rectangles of that moment. The thumbnail of a
-  larger tier replaces the shown one when it is ready. A card that already shows
-  a thumbnail larger than a smaller new tier keeps it and its pin, and requests
-  no render (`ThumbnailTier.js`); a card without a thumbnail requests the new
-  tier. The grouped view uses the same rules (260 ms).
+- **Zoom (flat grid, #1551):** a zoom step is an anchored zoom with a
+  crossfade, in 280 ms (`OutCubic`; `reduceMotion` makes it a cut). The card
+  under the pointer (Ctrl+wheel) or at the view centre keeps that point at the
+  same height on the screen, and the focus point is the centre of the zoom. The
+  cards as drawn at the start grow or shrink about the focus point by the size
+  ratio of the two levels and fade out (from 20 % to 70 % of the time). The
+  cards of the new layout zoom from the same point into place and fade in
+  (in the first 45 % of the time). No card travels across the screen: one step
+  changes the size by 0.67 to 0.8 times. A card that keeps its place relative to
+  the focus point is drawn at the same rectangle in both layouts. The captions
+  and marks of the cards move with the old cards and fade out in 90 ms; when
+  the step ends they show at the new layout and fade in over 150 ms
+  (`OutCubic`). The cards of the new photos are made 8 at a time, about every
+  16 ms, nearest the middle of the view first. A step during the animation
+  starts from what is drawn at that moment. During the animation the cards
+  keep the thumbnail tier that they show; the new tier is requested when the
+  animation ends. The thumbnail of a larger tier replaces the shown one when it
+  is ready. A card that already shows a thumbnail larger than a smaller new tier
+  keeps it and its pin, and requests no render (`LibraryTileLayer`); a card
+  without a thumbnail requests the new tier.
+- **Zoom (grouped view):** each card moves from its drawn rectangle to its new
+  rectangle (position and size) in 260 ms. Cards that leave the view move to
+  their new place and fade out; cards that enter fade in.
 
 ### Library photo stacks
 
@@ -655,16 +668,35 @@ always use the classic cells.
 A scroll or a zoom at the smallest level shows about 200 photos at once, so the
 Library keeps the work per photo small:
 
-- **Reuse:** a justified tile is a slot of `JustifiedLayoutModel`; a scroll gives
-  the slot of a photo that leaves to a photo that enters. The classic grid reuses
-  its cards (`reuseItems`). A reused delegate pins its new photo once, after the
-  model has written every role of the change.
+- **Reuse:** a classic card and a justified tile are slots of
+  `LibraryGridLayoutModel`; a scroll gives the slot of a photo that leaves to a
+  photo that enters.
+- **Photos in one item (#1550):** one `LibraryTileLayer` scene graph item draws
+  the card fill, the photo, the loading mark, the missing-source icon, the
+  problem dot, the Delete mark, and the selection and focus outlines of every
+  visible tile, in the classic grid, the justified rows, and the grouped view.
+  One material draws all of them; the tiles of one texture are one draw. The
+  256 px thumbnails share 2048 px atlas pages; a larger tier is one texture per
+  photo. The layer shows a new tier only when its pixels are ready. The
+  delegates keep the caption, the stars, the color label dots, the edit mark,
+  and the stack control.
+- **Scroll prefetch (#1552):** the layer pins the thumbnails of the tiles in
+  view, of 2 rows ahead of the view in the scroll direction, and of 1 row
+  behind it. The requests wait in that order: the tiles in view, then the rows
+  ahead, then the rows behind, then the master renders of the disk cache. A
+  photo that leaves these rows releases its pin, which cancels its request
+  before its decode. A drag of the scroll bar pins nothing until the view rests
+  for 150 ms or the drag ends, so the rows that it passes request no thumbnail.
+- **14 columns:** no caption, so a tile gets a delegate only for an edit mark,
+  a stack control, or a source-changed mark. A scroll over unmarked photos makes
+  no delegate.
 - **Parts made when shown:** the hover details of a tile (made on the first
   hover), the text of a thumbnail problem, and the classic caption of the shown
   zoom level (none at 14 columns, one line at 8 and 11, three lines at 2 to 6;
   made between frames).
-- **Thumbnail state:** a delegate reads the thumbnail URL and state from the
-  roles of its model row.
+- **Software renderer:** the layer draws nothing under the software scene graph
+  (offscreen tests); it still pins the thumbnails and reads their pixels, and
+  tests read the drawn tiles from it (`tileRect`, `shownTier`, `tileState`).
 
 ### Library sort, group, and sections
 
@@ -758,12 +790,12 @@ dots stay whole. At 8 and 11 columns the line is the name, the dots, and the
 filled stars. A photo without codes shows no dots. The accessible name of the
 card lists the names of its codes.
 
-**Delete mark** (`ThumbnailDeleteMark.qml`, #771): the photo box (the photo
-area of a justified tile) is covered by a `rgba(6,6,6,0.72)` scrim with a round
-trash badge in the centre: 34 px (24 px at 8 and 11 columns), `bgDeepColor`
-fill, 1 px `controlBorderColor` hairline, `panel_icons/trash.svg` in
-`textColor` at 16 px (12 px). The photo under it is desaturated (MultiEffect
-saturation -0.65). The edit mark chip and the justified hover details stay above
+**Delete mark** (#771, drawn by `LibraryTileLayer` since #1550): the photo box
+(the photo area of a justified tile) is covered by a `rgba(6,6,6,0.72)` scrim
+with a round trash badge in the centre: 34 px (24 px at 8 and 11 columns),
+`bgDeepColor` fill, 1 px `controlBorderColor` hairline, `panel_icons/trash.svg`
+in `textColor` at 16 px (12 px). The photo under it is desaturated (saturation
+-0.65). The edit mark chip and the justified hover details stay above
 the scrim. The file name turns `textMutedColor`. The mark takes no pointer
 input: the photo stays selectable and editable. A change of the marks updates
 the shown cards in place (`AlbumThumbnailModel::updateMarks`), without a

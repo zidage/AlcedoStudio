@@ -1219,17 +1219,21 @@ auto ReadSemanticLabelDisplayText(Storage& storage, sl_element_id_t file_id,
   if (!label.has_value()) {
     return {};
   }
+  return FormatSemanticLabelDisplayText(label->label_, label->top_scores_json_, language);
+}
+
+auto FormatSemanticLabelDisplayText(const std::string& label, const std::string& top_scores_json,
+                                    SemanticLabelLanguage language) -> QString {
   const auto display_label = [&](const std::string& value) {
     return QString::fromUtf8(::alcedo::SemanticLabelDisplayText(value, language).c_str());
   };
-  // top_scores_json_ is already elbow-truncated at assignment time, so it holds exactly
+  // top_scores_json is already elbow-truncated at assignment time, so it holds exactly
   // the tags worth showing for this image (a single entry when top-1 dominates, several
   // when the score distribution supports them). Display them as-is rather than
   // re-filtering against a fixed margin here.
-  const QJsonDocument doc =
-      QJsonDocument::fromJson(QByteArray::fromStdString(label->top_scores_json_));
+  const QJsonDocument doc = QJsonDocument::fromJson(QByteArray::fromStdString(top_scores_json));
   if (!doc.isArray()) {
-    return display_label(label->label_);
+    return display_label(label);
   }
   const auto  array = doc.array();
   QStringList labels;
@@ -1244,7 +1248,7 @@ auto ReadSemanticLabelDisplayText(Storage& storage, sl_element_id_t file_id,
       break;
     }
   }
-  return labels.isEmpty() ? display_label(label->label_) : labels.join(QStringLiteral(", "));
+  return labels.isEmpty() ? display_label(label) : labels.join(QStringLiteral(", "));
 }
 
 }  // namespace alcedo::ui

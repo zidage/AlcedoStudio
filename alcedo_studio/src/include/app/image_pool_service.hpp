@@ -71,40 +71,10 @@ class ImagePoolService {
     }
   }
 
-  template <typename TResult>
-  auto Write(image_id_t image_id, std::function<TResult(std::shared_ptr<Image>)> operation)
-      -> std::conditional_t<std::is_void_v<TResult>, ImagePoolSyncStatus,
-                            std::pair<TResult, ImagePoolSyncStatus>> {
-    std::unique_lock       lock(pool_lock_);
-    ImagePoolSyncStatus    status;
-    std::shared_ptr<Image> img;
-
-    // Check if the image exists in the pool
-    img = pool_manager_->GetImage(image_id);
-    if (!img) {
-      // Check in the storage
-      auto result = storage_->GetImageStore().GetImageById(image_id);
-      if (!result) {
-        throw std::runtime_error(std::format(
-            "[ERROR] ImagePoolService: Image with ID {} not found in storage.", image_id));
-      }
-      img = result;
-      pool_manager_->Insert(img);
-    }
-
-    // Perform the operation
-    img->MarkSyncState(ImageSyncState::MODIFIED);
-    if constexpr (std::is_void_v<TResult>) {
-      operation(img);
-      status = SyncWithStorage();
-      return status;
-    } else {
-      TResult result = operation(img);
-      status         = SyncWithStorage();
-      return {result, status};
-    }
-  }
-
+  /// Runs @p operation on the image @p image_id under the pool lock and marks it modified. The
+  /// change reaches storage with the next SyncWithStorage, which the caller calls after this
+  /// returns (one sync can write the changes of several images). @p operation must not call
+  /// this service.
   template <typename TResult>
   auto Write_NoSync(image_id_t image_id, std::function<TResult(std::shared_ptr<Image>)> operation)
       -> TResult {
