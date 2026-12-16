@@ -62,11 +62,23 @@ namespace alcedo::ui {
  * one texture for each photo. A new tier of a photo replaces the shown tier only when its pixels
  * are ready. The pixels of a photo stay while its tile is in the pinned rows or in a transition.
  *
- * Transitions. captureTiles records the drawn rectangle of each tile in the view;
- * startTransition then moves each tile from its recorded rectangle to its new one (a zoom step or
- * an in-place change), with the duration and the easing of the QML delegates. A recorded tile
- * that has no new rectangle in the view moves to its new rectangle (a zoom) or stays (a change)
- * and fades out.
+ * Transitions. One animation of `transitionDuration` drives every transition: its progress p runs
+ * from 0 to 1 in time, and the moves use OutCubic(p) (`transitionProgress`).
+ *
+ * - Move (an in-place change, and a zoom step of the grouped view): captureTiles records the
+ *   drawn rectangle of each tile in the view; startTransition then moves each tile from its
+ *   recorded rectangle to its new one. A recorded tile that has no new rectangle in the view
+ *   moves to its new rectangle (a zoom) or stays (a change) and fades out.
+ * - Zoom (a zoom step of the flat views, #1551): captureZoom keeps the tiles as they are drawn,
+ *   as held layers; after the new layout, startZoom zooms every layer about the focus point. A
+ *   held layer grows by the scale s of the step (s^e at e = OutCubic(p)) and fades out over
+ *   p in [0.2, 0.7]; the tiles of the new layout grow from 1/s to 1 (s^(e - 1)) and fade in over
+ *   p in [0, 0.45]. The held layers draw below the new layout. A tile that keeps its place
+ *   relative to the focus point, scaled by s, is drawn at the same rectangle in both layers. A
+ *   second step during a zoom keeps every drawn layer of that moment, so nothing jumps. The
+ *   first held layer of a run of steps holds the captions of the QML delegates: its transform
+ *   since captureZoom (`heldScale`, `heldX`, `heldY`) and the opacity of its captions
+ *   (`heldCaptionOpacity`, faded out over `captionFadeDuration`) move the delegates with it.
  *
  * The Qt Quick software renderer (offscreen tests) draws no custom material: the layer draws
  * nothing there and keeps its pins, pixels, and geometry. The tests read the tiles through
@@ -156,6 +168,18 @@ class LibraryTileLayer : public QQuickItem {
   /// without a transition.
   Q_PROPERTY(int changeTransitionLimit READ changeTransitionLimit WRITE setChangeTransitionLimit
                  NOTIFY transitionChanged)
+  /// OutCubic of the progress of the running transition; 1 without a transition.
+  Q_PROPERTY(qreal transitionProgress READ transitionProgress NOTIFY transitionProgressChanged)
+  /// Zoom: the transform of the caption layer since captureZoom (viewport x' = heldScale * x +
+  /// heldX); 1, 0, 0 without a held caption layer.
+  Q_PROPERTY(qreal heldScale READ heldScale NOTIFY heldLayerChanged)
+  Q_PROPERTY(qreal heldX READ heldX NOTIFY heldLayerChanged)
+  Q_PROPERTY(qreal heldY READ heldY NOTIFY heldLayerChanged)
+  /// Zoom: the opacity of the held captions; 0 without a held caption layer.
+  Q_PROPERTY(qreal heldCaptionOpacity READ heldCaptionOpacity NOTIFY heldLayerChanged)
+  /// Zoom: the time (ms) in which the held captions fade out.
+  Q_PROPERTY(int captionFadeDuration READ captionFadeDuration WRITE setCaptionFadeDuration NOTIFY
+                 transitionChanged)
 
  public:
   explicit LibraryTileLayer(QQuickItem* parent = nullptr);
@@ -253,6 +277,13 @@ class LibraryTileLayer : public QQuickItem {
   [[nodiscard]] auto transitionRunning() const -> bool;
   [[nodiscard]] auto changeTransitionLimit() const -> int { return change_transition_limit_; }
   void               setChangeTransitionLimit(int value);
+  [[nodiscard]] auto transitionProgress() const -> qreal { return ProgressEase(); }
+  [[nodiscard]] auto heldScale() const -> qreal;
+  [[nodiscard]] auto heldX() const -> qreal;
+  [[nodiscard]] auto heldY() const -> qreal;
+  [[nodiscard]] auto heldCaptionOpacity() const -> qreal;
+  [[nodiscard]] auto captionFadeDuration() const -> int { return caption_fade_duration_; }
+  void               setCaptionFadeDuration(int value);
 
   /// Tile index (display position) whose tile holds the point of the layer; -1 in a gap.
   [[nodiscard]] Q_INVOKABLE int          indexAt(qreal x, qreal y) const;
@@ -303,6 +334,18 @@ class LibraryTileLayer : public QQuickItem {
   Q_INVOKABLE bool                       startTransition(bool zoom);
   /// End a running transition: every tile at its new rectangle.
   Q_INVOKABLE void                       finishTransition();
+  /// Zoom: keep the drawn tiles of this moment as held layers, before the layout changes. A
+  /// first step of a run holds the captions with their opacity @p captionOpacity.
+  Q_INVOKABLE void                       captureZoom(qreal captionOpacity);
+  /**
+   * @brief Zoom the held layers and the tiles of the new layout about a focus point.
+   *
+   * @param focusX, focusY The focus point in layer coordinates.
+   * @param scale The size of a tile of the new layout over its size in the layout of
+   *        captureZoom (the cell width or the row height ratio).
+   * @return False when the new layout shows at once (no duration, no held tile).
+   */
+  Q_INVOKABLE bool                       startZoom(qreal focusX, qreal focusY, qreal scale);
 
  signals:
   void libraryChanged();
@@ -314,6 +357,8 @@ class LibraryTileLayer : public QQuickItem {
   void loadingPhaseChanged();
   void hasLoadingTilesChanged();
   void transitionChanged();
+  void transitionProgressChanged();
+  void heldLayerChanged();
   /// The tiles in the view changed their photos or their pixels.
   void tilesChanged();
 
@@ -379,7 +424,7 @@ class LibraryTileLayer : public QQuickItem {
     int        generation = -1;
   };
   /// A tile moving from its recorded rectangle: the offset and the scale of its new rectangle at
-  /// the start, as the delegates move (ThumbnailLayoutAnimation).
+  /// the start (a move transition).
   struct TileMove {
     qreal dx      = 0.0;
     qreal dy      = 0.0;
@@ -399,6 +444,43 @@ class LibraryTileLayer : public QQuickItem {
     QRectF          rect{};
     bool            on_screen = false;
   };
+  /// Uniform scale and offset of a zoom layer: x' = scale * x + dx, y' = scale * y + dy.
+  struct ZoomTransform {
+    qreal scale = 1.0;
+    qreal dx    = 0.0;
+    qreal dy    = 0.0;
+
+    /// The transform that scales by @p k about @p focus.
+    [[nodiscard]] static auto About(const QPointF& focus, qreal k) -> ZoomTransform {
+      return {k, focus.x() * (1.0 - k), focus.y() * (1.0 - k)};
+    }
+    [[nodiscard]] auto Map(const QRectF& rect) const -> QRectF {
+      return {rect.x() * scale + dx, rect.y() * scale + dy, rect.width() * scale,
+              rect.height() * scale};
+    }
+    /// This transform after @p first.
+    [[nodiscard]] auto After(const ZoomTransform& first) const -> ZoomTransform {
+      return {scale * first.scale, scale * first.dx + dx, scale * first.dy + dy};
+    }
+  };
+  /// A tile of a held layer: its photo, its drawn rectangle, and its well and photo frame in the
+  /// tile coordinates of its own size (the look of the layout it was drawn with).
+  struct HeldTile {
+    sl_element_id_t element = 0;
+    QRectF          drawn{};
+    QSizeF          size{};
+    QRectF          well{};
+    QRectF          frame{};
+  };
+  struct HeldLayer {
+    std::vector<HeldTile> tiles;
+    qreal                 opacity = 1.0;
+  };
+  /// The focus point and the scale of a running zoom step.
+  struct ZoomStep {
+    QPointF focus{};
+    qreal   scale = 1.0;
+  };
   struct SectionRow {
     QPointer<QQuickItem> item;
     int                  first = 0;
@@ -410,7 +492,8 @@ class LibraryTileLayer : public QQuickItem {
   };
 
   [[nodiscard]] auto Library() const -> LibraryModule*;
-  /// The tiles of the view, and with @p with_prefetch the tiles of the prefetch rows.
+  /// The tiles of the view, and with @p with_prefetch the tiles of the prefetch rows. A zoom to
+  /// larger tiles adds the rows that the smaller new layout shows at its start (in_view false).
   [[nodiscard]] auto CollectTiles(bool with_prefetch) const -> std::vector<Tile>;
   [[nodiscard]] auto TileOf(int index) const -> std::optional<Tile>;
   [[nodiscard]] auto ElementAt(int index) const -> sl_element_id_t;
@@ -433,9 +516,21 @@ class LibraryTileLayer : public QQuickItem {
   void DropPixels(sl_element_id_t element);
   void SetHasLoadingTiles(bool value);
   void ConnectLibrary();
-  void OnTransitionProgress(qreal progress);
   void EndTransition();
+  /// Progress of the running transition in time, in [0, 1]; 1 without a transition.
+  [[nodiscard]] auto Progress() const -> qreal;
   [[nodiscard]] auto ProgressEase() const -> qreal;
+  /// Zoom: the transform and the opacity of the tiles of the layout, and the transform and the
+  /// opacity factor of the held layers, at this moment (identity and 1 without a zoom).
+  [[nodiscard]] auto LiveZoom() const -> ZoomTransform;
+  [[nodiscard]] auto LiveZoomOpacity() const -> qreal;
+  [[nodiscard]] auto HeldZoom() const -> ZoomTransform;
+  [[nodiscard]] auto HeldZoomOpacity() const -> qreal;
+  /// Zoom: the transform of the caption layer since its captureZoom.
+  [[nodiscard]] auto CaptionTransform() const -> ZoomTransform;
+  /// Drawn rectangle and opacity of a tile of the layout, with a running transition.
+  [[nodiscard]] auto DrawnRectOf(const Tile& tile) const -> std::pair<QRectF, qreal>;
+  void               ClearZoom();
   template <typename T>
   void                                              SetStyleValue(T& field, const T& value);
 
@@ -480,6 +575,18 @@ class LibraryTileLayer : public QQuickItem {
   QVariantAnimation                                 transition_;
   int                                               transition_duration_     = 280;
   int                                               change_transition_limit_ = 48;
+
+  // Zoom (#1551).
+  std::vector<HeldLayer>                            held_layers_;
+  std::optional<ZoomStep>                           zoom_;
+  /// Scale of the tiles of the layout at captureZoom, for the scale of the next step.
+  qreal                                             captured_live_scale_ = 1.0;
+  /// The caption layer: held since the first step of a run, its transform before the running
+  /// step, and the opacity of its captions at the start of the running step.
+  bool                                              held_captions_       = false;
+  ZoomTransform                                     caption_base_{};
+  qreal                                             caption_opacity_       = 0.0;
+  int                                               caption_fade_duration_ = 90;
 };
 
 /// Register LibraryTileLayer as `Alcedo.Main 1.0 LibraryTileLayer`.

@@ -78,7 +78,7 @@ Item {
     height: tileHeight
     visible: photoIndex >= 0
     // A slot that gets another photo shows it at its new place at once.
-    onPhotoIndexChanged: layoutAnimation.finish()
+    onPhotoIndexChanged: finishChangeMove()
 
     PhotoStackDisclosure {
         id: stackDisclosure
@@ -152,39 +152,31 @@ Item {
     }
     Accessible.selected: isSelected
 
-    // ── Zoom and change animation (see ThumbnailGridView.applyZoomTransition) ──
-    // The card is drawn at (x + zoomTranslateX, y + zoomTranslateY) with its size scaled by
-    // zoomScaleX and zoomScaleY from its top-left corner; the tile layer moves the photo the
-    // same way.
-    property real zoomTranslateX: 0
-    property real zoomTranslateY: 0
-    property real zoomScaleX: 1
-    property real zoomScaleY: 1
-    property real zoomOpacity: 1
-    opacity: zoomOpacity
-    transform: [
-        Scale {
-            xScale: card.zoomScaleX
-            yScale: card.zoomScaleY
-        },
-        Translate {
-            x: card.zoomTranslateX
-            y: card.zoomTranslateY
-        }
-    ]
-
-    ThumbnailLayoutAnimation {
-        id: layoutAnimation
-        card: card
-        duration: card.view.delegateReflowDuration
+    // ── In-place change (see ThumbnailGridView.applyChange) ──
+    // The card slides from its old place (changeFromX, changeFromY away from its new one), or
+    // fades in, with the progress of the tile layer, which moves the photo the same way. A zoom
+    // step moves the layer of all delegates (ThumbnailGridView.applyZoomTransition).
+    property real changeFromX: 0
+    property real changeFromY: 0
+    property bool changeFadesIn: false
+    readonly property real changeRest: changeFromX !== 0 || changeFromY !== 0 || changeFadesIn
+                                       ? 1 - view.tileLayer.transitionProgress : 0
+    opacity: changeFadesIn ? 1 - changeRest : 1
+    transform: Translate {
+        x: card.changeFromX * card.changeRest
+        y: card.changeFromY * card.changeRest
     }
 
-    function startZoomLayoutAnim(fromX, fromY, fromScaleX, fromScaleY, fromOpacity) {
-        layoutAnimation.start(fromX, fromY, fromScaleX, fromScaleY, fromOpacity)
+    function startChangeMove(fromX, fromY, fadesIn) {
+        changeFromX = fromX
+        changeFromY = fromY
+        changeFadesIn = fadesIn
     }
 
-    function finishZoomLayoutAnim() {
-        layoutAnimation.finish()
+    function finishChangeMove() {
+        changeFromX = 0
+        changeFromY = 0
+        changeFadesIn = false
     }
 
     // The photo well, as the tile layer draws it (wellInset, textHeight, textGap, minWellHeight).
@@ -220,7 +212,7 @@ Item {
         ThumbnailEditMark {
             id: editMark
             image: photoFrame
-            compact: card.view.columns >= 8
+            compact: card.view.captionColumns >= 8
             // Left of the problem dot (8 px margin, 18 px) when the thumbnail has an error.
             rightInset: card.thumbnailShowsErrorText ? 30 : editMark.inset
             edited: card.isEdited
@@ -241,7 +233,7 @@ Item {
                         text: "!"
                         color: card.view.cardDanger
                         font.family: appTheme.dataFontFamily
-                        font.pixelSize: card.view.columns >= 11 ? 24 : 30
+                        font.pixelSize: card.view.captionColumns >= 11 ? 24 : 30
                         font.weight: 700
                     }
                     Label {
@@ -249,7 +241,7 @@ Item {
                         text: card.thumbnailProblemText
                         color: card.view.cardDanger
                         font.family: appTheme.dataFontFamily
-                        font.pixelSize: card.view.columns >= 11 ? 8 : 10
+                        font.pixelSize: card.view.captionColumns >= 11 ? 8 : 10
                         font.weight: card.view.dataFontWeight
                         horizontalAlignment: Text.AlignHCenter
                         wrapMode: Text.Wrap

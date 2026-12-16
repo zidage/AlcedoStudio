@@ -216,7 +216,7 @@ auto AlbumWarnings(const std::vector<std::string>& warnings) -> std::vector<std:
           "AlbumInspectorPanel.qml", "StatsCard.qml", "DateFilterSection.qml",
           "StarRatingFilter.qml", "ThumbnailGridView.qml", "ThumbnailStarRating.qml",
           "ThumbnailEditMark.qml", "JustifiedThumbnailTile.qml", "ClassicThumbnailCard.qml",
-          "ThumbnailLayoutAnimation.qml", "ThumbnailColorLabelDots.qml", "LibraryPhotoTileLayer.qml",
+          "ThumbnailColorLabelDots.qml", "LibraryPhotoTileLayer.qml",
           "ColorLabelFilterChips.qml", "StaggeredGridMark.qml"}) {
       if (warning.find(file) != std::string::npos) {
         out.push_back(warning);
@@ -1682,10 +1682,72 @@ auto AspectRatioOfRow(ApplicationModuleHost& backend, int row) -> double {
 
 }  // namespace
 
-// A 6 to 5 column zoom step: on the first frame every card is drawn at its old rectangle, at
-// the end every card is at its new cell, and the card under the pointer keeps the point under
-// the pointer at the same height for the whole animation.
-TEST_F(AlbumSectionQmlTests, FlatGridZoomStepMovesEachCardFromItsOldRectangleToItsNewCell) {
+namespace {
+
+/// The photo delegates of a flat grid (photoIndex 0 or more) with their rectangles in the
+/// coordinates of their parent: a change shows a delegate made, removed, or moved.
+auto PhotoDelegateRects(QQuickItem* root) -> std::map<QQuickItem*, QRectF> {
+  std::vector<QQuickItem*> items;
+  CollectItems(
+      root,
+      [](QQuickItem* item) {
+        const auto photo = item->property("photoIndex");
+        return item->objectName().startsWith(QStringLiteral("thumbnailGridView_")) &&
+               photo.isValid() && photo.toInt() >= 0;
+      },
+      items);
+  std::map<QQuickItem*, QRectF> out;
+  for (auto* item : items) {
+    out[item] = QRectF(item->x(), item->y(), item->width(), item->height());
+  }
+  return out;
+}
+
+/// Running QML animations (QQuickAbstractAnimation) declared in the items under @p root.
+auto RunningQmlAnimations(QQuickItem* root) -> int {
+  std::vector<QQuickItem*> items;
+  CollectItems(root, [](QQuickItem*) { return true; }, items);
+  int running = 0;
+  for (auto* item : items) {
+    for (auto* child : item->findChildren<QObject*>()) {
+      if (child->inherits("QQuickAbstractAnimation") && child->property("running").toBool()) {
+        ++running;
+      }
+    }
+  }
+  return running;
+}
+
+auto LayerTransitionRunning(QObject* layer) -> bool {
+  return layer != nullptr && layer->property("transitionRunning").toBool();
+}
+
+auto LayerIndexAt(QObject* layer, const QPointF& point) -> int {
+  int index = -1;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "indexAt", Q_RETURN_ARG(int, index), Q_ARG(qreal, point.x()),
+                              Q_ARG(qreal, point.y()));
+  }
+  return index;
+}
+
+auto LayerLayoutRect(QObject* layer, int index) -> QRectF {
+  QRectF rect;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "tileRect", Q_RETURN_ARG(QRectF, rect), Q_ARG(int, index));
+  }
+  return rect;
+}
+
+}  // namespace
+
+// A zoom step from 6 to 14 columns (#1551) makes no delegate and starts no QML animation: one
+// animation of the tile layer runs it. In each frame the drawn tile of the focus photo keeps the
+// focus point at the same fraction of its height, and the card of the photo (its caption and
+// marks) moves with the held tiles. The delegates keep their slots and rectangles and the pins
+// wait until the animation ends; then the delegates take the new level and layout (at 14
+// columns no unmarked photo has one). A step back to 6 columns makes the cards at their cells.
+TEST_F(AlbumSectionQmlTests, FlatGridZoomStepRunsOneAnimationAndKeepsTheDelegatesUntilItEnds) {
   ApplicationModuleHost backend;
   const auto            packed = CreatePopulatedPackedProject(temp_dir_, {}, 300);
   ASSERT_TRUE(packed.has_value());
@@ -1697,96 +1759,86 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomStepMovesEachCardFromItsOldRectangleToI
   ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
   auto* window = qobject_cast<QQuickWindow*>(view.window());
   auto* grid   = qobject_cast<QQuickItem*>(view.Find("thumbnailGridView_grid"));
+  auto* layer  = TileLayer(view);
   ASSERT_NE(grid, nullptr);
+  ASSERT_NE(layer, nullptr);
   ASSERT_TRUE(WaitUntil([&]() { return GridCard(window, keys[0].file_id_) != nullptr; }));
   ProcessEvents(500);
   ASSERT_EQ(view.loaded()->property("columns").toInt(), 6);
-  const auto cell_height = grid->property("cellHeight").toReal();
-  ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "restoreContentY",
-                                        Q_ARG(QVariant, 4.0 * cell_height + 37.0)));
-  ProcessEvents(300);
+  ASSERT_TRUE(QMetaObject::invokeMethod(
+      view.loaded(), "restoreContentY",
+      Q_ARG(QVariant, 30.0 * grid->property("cellHeight").toReal() + 37.0)));
+  ProcessEvents(400);
+  ASSERT_FALSE(view.loaded()->property("thumbnailBindingSuspended").toBool());
 
-  std::map<uint, QRectF> old_rects;
-  for (const auto& key : keys) {
-    auto* card = GridCard(window, key.file_id_);
-    if (card == nullptr || !card->isVisible()) {
-      continue;
-    }
-    const auto rect = DrawnRect(card, grid);
-    if (rect.bottom() > 0 && rect.top() < grid->height()) {
-      old_rects[key.file_id_] = rect;
-    }
-  }
-  ASSERT_GT(old_rects.size(), 12U);
+  const auto before = PhotoDelegateRects(grid);
+  ASSERT_GT(before.size(), 12U);
   const QPointF focus(500.0, 400.0);
-  uint          focus_id = 0;
-  for (const auto& [id, rect] : old_rects) {
-    if (rect.contains(focus)) {
-      focus_id = id;
-    }
-  }
-  ASSERT_NE(focus_id, 0U) << "no card under the focus point";
-  const auto focus_old = old_rects[focus_id];
+  const int     focus_index = LayerIndexAt(layer, focus);
+  ASSERT_GE(focus_index, 0) << "no tile under the focus point";
+  const auto focus_old = LayerDrawnRect(layer, focus_index);
   const auto fraction  = (focus.y() - focus_old.top()) / focus_old.height();
-  const auto focus_y   = [&]() {
-    auto* card = GridCard(window, focus_id);
-    if (card == nullptr) return -1.0e9;
-    const auto rect = DrawnRect(card, grid);
-    return rect.top() + fraction * rect.height();
-  };
+  const auto focus_id =
+      LayerTileStateAt(layer, focus_index).value(QStringLiteral("elementId")).toUInt();
+  auto* focus_card = GridCard(window, focus_id);
+  ASSERT_NE(focus_card, nullptr);
 
-  ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "setZoomLevelAt", Q_ARG(QVariant, 3),
+  ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "setZoomLevelAt", Q_ARG(QVariant, 7),
                                         Q_ARG(QVariant, focus.y()), Q_ARG(QVariant, focus.x())));
-  // First frame: the new layout is applied, the cards are drawn at their old rectangles.
-  EXPECT_EQ(view.loaded()->property("columns").toInt(), 5);
-  int kept = 0;
-  for (const auto& [id, rect] : old_rects) {
-    auto* card = GridCard(window, id);
-    if (card == nullptr) {
-      continue;
-    }
-    ++kept;
-    const auto drawn = DrawnRect(card, grid);
-    EXPECT_NEAR(drawn.x(), rect.x(), 0.5) << id;
-    EXPECT_NEAR(drawn.y(), rect.y(), 0.5) << id;
-    EXPECT_NEAR(drawn.width(), rect.width(), 0.5) << id;
-    EXPECT_NEAR(drawn.height(), rect.height(), 0.5) << id;
-  }
-  EXPECT_GT(kept, 8);
-  EXPECT_NEAR(focus_y(), focus.y(), 0.5);
-  for (int step = 0; step < 6; ++step) {
-    ProcessEvents(40);
-    EXPECT_NEAR(focus_y(), focus.y(), 1.0) << "step " << step;
-  }
+  EXPECT_EQ(view.loaded()->property("columns").toInt(), 14);
+  EXPECT_EQ(view.loaded()->property("captionZoomLevel").toInt(), 4);
+  EXPECT_TRUE(LayerTransitionRunning(layer));
+  EXPECT_EQ(RunningQmlAnimations(grid), 0);
+  EXPECT_EQ(PhotoDelegateRects(grid), before) << "the step made, removed, or moved a delegate";
 
-  // Last frame: every card is at its cell of the 5-column layout.
-  ProcessEvents(600);
-  const auto cell_width = grid->property("cellWidth").toReal();
-  const auto content_y  = grid->property("contentY").toReal();
-  const auto origin_y   = grid->property("originY").toReal();
-  for (size_t index = 0; index < keys.size(); ++index) {
-    auto* card = GridCard(window, keys[index].file_id_);
-    if (card == nullptr || !card->isVisible()) {
-      continue;
-    }
-    EXPECT_DOUBLE_EQ(card->property("zoomTranslateX").toReal(), 0.0) << index;
-    EXPECT_DOUBLE_EQ(card->property("zoomTranslateY").toReal(), 0.0) << index;
-    EXPECT_DOUBLE_EQ(card->property("zoomScaleX").toReal(), 1.0) << index;
-    EXPECT_DOUBLE_EQ(card->property("zoomScaleY").toReal(), 1.0) << index;
-    // GridView keeps its current item (index 0) alive far above the view; only the cells on
-    // the screen are checked.
-    const auto expected_y = origin_y +
-                            std::floor(static_cast<qreal>(index) / 5.0) *
-                                grid->property("cellHeight").toReal() -
-                            content_y;
-    if (expected_y + card->height() <= 0 || expected_y >= grid->height()) {
-      continue;
-    }
-    const auto drawn = DrawnRect(card, grid);
-    EXPECT_NEAR(drawn.x(), static_cast<qreal>(index % 5) * cell_width, 0.5) << index;
-    EXPECT_NEAR(drawn.y(), expected_y, 0.5) << index;
+  int frames = 0;
+  while (LayerTransitionRunning(layer) && frames < 60) {
+    const auto drawn = LayerDrawnRect(layer, focus_index);
+    EXPECT_NEAR(drawn.top() + fraction * drawn.height(), focus.y(), 1.0) << "frame " << frames;
+    EXPECT_LE(drawn.top(), focus.y()) << "frame " << frames;
+    EXPECT_GE(drawn.bottom(), focus.y()) << "frame " << frames;
+    // The card of the focus photo is drawn with the held tile, which holds the focus point.
+    const auto card = DrawnRect(focus_card, grid);
+    EXPECT_TRUE(card.adjusted(-1.0, -1.0, 1.0, 1.0).contains(focus)) << "frame " << frames;
+    EXPECT_NEAR(card.top() + fraction * card.height(), focus.y(), 1.0) << "frame " << frames;
+    EXPECT_EQ(PhotoDelegateRects(grid), before) << "frame " << frames;
+    EXPECT_EQ(RunningQmlAnimations(grid), 0) << "frame " << frames;
+    EXPECT_TRUE(view.loaded()->property("thumbnailBindingSuspended").toBool())
+        << "the pins changed during the animation, frame " << frames;
+    ++frames;
+    ProcessEvents(16);
   }
-  EXPECT_NEAR(focus_y(), focus.y(), 1.0);
+  EXPECT_GT(frames, 3);
+  EXPECT_FALSE(LayerTransitionRunning(layer));
+
+  // The end: the delegates take the level without text, the pins change, and every tile is drawn
+  // at its layout rectangle.
+  ProcessEvents(400);
+  EXPECT_EQ(view.loaded()->property("captionZoomLevel").toInt(), 7);
+  EXPECT_TRUE(PhotoDelegateRects(grid).empty());
+  EXPECT_FALSE(view.loaded()->property("thumbnailBindingSuspended").toBool());
+  EXPECT_EQ(LayerDrawnRect(layer, focus_index), LayerLayoutRect(layer, focus_index));
+  const auto end_rect = LayerDrawnRect(layer, focus_index);
+  EXPECT_NEAR(end_rect.top() + fraction * end_rect.height(), focus.y(), 1.0);
+
+  // Back to 6 columns: after the step every card stands at the cell of its photo, fully opaque.
+  ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "setZoomLevelAt", Q_ARG(QVariant, 4),
+                                        Q_ARG(QVariant, focus.y()), Q_ARG(QVariant, focus.x())));
+  EXPECT_TRUE(PhotoDelegateRects(grid).empty()) << "the step made a delegate";
+  ProcessEvents(900);
+  EXPECT_EQ(view.loaded()->property("captionZoomLevel").toInt(), 4);
+  EXPECT_DOUBLE_EQ(view.loaded()->property("captionOpacity").toReal(), 1.0);
+  const auto after = PhotoDelegateRects(grid);
+  EXPECT_GT(after.size(), 12U);
+  for (const auto& [card, rect] : after) {
+    const int index = card->property("photoIndex").toInt();
+    const auto drawn = DrawnRect(card, grid);
+    const auto tile  = LayerDrawnRect(layer, index);
+    EXPECT_NEAR(drawn.x(), tile.x(), 1e-6) << index;
+    EXPECT_NEAR(drawn.y(), tile.y(), 1e-6) << index;
+    EXPECT_NEAR(drawn.width(), tile.width(), 1e-6) << index;
+    EXPECT_NEAR(drawn.height(), tile.height(), 1e-6) << index;
+  }
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 

@@ -440,6 +440,103 @@ TEST_F(LibraryGridLayoutModelTest, MarkedPhotosOnlyGivesSlotsOnlyToTheMarkedPhot
   EXPECT_GE(model_.slotOfIndex(0), 0);
 }
 
+// Slot hold (#1551): during a zoom step an anchored layout change, a scroll, and a change of
+// markedPhotosOnly lay out the tiles but change no slot and notify no role, so no delegate is
+// made, removed, or moved. releaseSlots then applies them in one update.
+TEST_F(LibraryGridLayoutModelTest, HeldSlotsKeepTheDelegatesUntilTheRelease) {
+  source_.resetModel(Items(MixedAspectRatios(300)), 300);
+  model_.setClassic(true);
+  model_.setClassicGeometry(kWidth, 200, 150, kSpacing);
+  model_.setViewportY(1200);
+  const int  slot_total = model_.rowCount();
+  const int  first  = model_.firstIndex();
+  const int  count  = model_.count();
+  const int  anchor = model_.indexAt(500, 1200 + 250);
+  ASSERT_GE(anchor, 0);
+  std::vector<int> photos;
+  for (int slot = 0; slot < slot_total; ++slot) {
+    photos.push_back(model_.data(model_.index(slot, 0), LibraryGridLayoutModel::PhotoIndex).toInt());
+  }
+  QSignalSpy changed(&model_, &QAbstractItemModel::dataChanged);
+  QSignalSpy inserted(&model_, &QAbstractItemModel::rowsInserted);
+  QSignalSpy removed(&model_, &QAbstractItemModel::rowsRemoved);
+  QSignalSpy resets(&model_, &QAbstractItemModel::modelReset);
+  QSignalSpy held(&model_, &LibraryGridLayoutModel::slotsHeldChanged);
+
+  model_.holdSlots();
+  EXPECT_TRUE(model_.slotsHeld());
+  const double y =
+      model_.setClassicGeometryAnchored(kWidth, 100, 75, kSpacing, anchor, 0.5, 250);
+  model_.setViewportY(y + 40);
+  model_.setMarkedPhotosOnly(true);
+  // The queries answer for the new layout.
+  EXPECT_EQ(model_.classicColumnCount(), 10);
+  EXPECT_EQ(model_.tileRect(anchor),
+            QRectF((anchor % 10) * 100, (anchor / 10) * 75, 100 - kSpacing, 75 - kSpacing));
+  // The slots, the window, and the roles of the delegates stay.
+  EXPECT_EQ(changed.count(), 0);
+  EXPECT_EQ(inserted.count(), 0);
+  EXPECT_EQ(removed.count(), 0);
+  EXPECT_EQ(resets.count(), 0);
+  EXPECT_EQ(model_.rowCount(), slot_total);
+  EXPECT_EQ(model_.firstIndex(), first);
+  EXPECT_EQ(model_.count(), count);
+  for (int slot = 0; slot < slot_total; ++slot) {
+    EXPECT_EQ(model_.data(model_.index(slot, 0), LibraryGridLayoutModel::PhotoIndex).toInt(),
+              photos[static_cast<size_t>(slot)]);
+  }
+
+  // The release makes the slots again for the held markedPhotosOnly change: no photo is marked.
+  model_.releaseSlots();
+  EXPECT_FALSE(model_.slotsHeld());
+  EXPECT_EQ(held.count(), 2);
+  EXPECT_EQ(resets.count(), 1);
+  EXPECT_EQ(model_.rowCount(), 0);
+  EXPECT_LE(model_.firstIndex(), anchor);
+  EXPECT_GE(model_.firstIndex() + model_.count() - 1, anchor);
+
+  // Without a markedPhotosOnly change the release is one window update with the tile roles.
+  model_.setMarkedPhotosOnly(false);
+  model_.holdSlots();
+  changed.clear();
+  model_.setClassicGeometry(kWidth, 200, 150, kSpacing);
+  EXPECT_EQ(changed.count(), 0);
+  model_.releaseSlots();
+  EXPECT_GE(changed.count(), 1);
+  ExpectSlotsHoldTheWindow(model_);
+  for (int slot = 0; slot < model_.rowCount(); ++slot) {
+    const int photo =
+        model_.data(model_.index(slot, 0), LibraryGridLayoutModel::PhotoIndex).toInt();
+    if (photo >= 0) {
+      EXPECT_DOUBLE_EQ(
+          model_.data(model_.index(slot, 0), LibraryGridLayoutModel::TileY).toDouble(),
+          model_.tileRect(photo).y());
+    }
+  }
+}
+
+// A source insert during a hold ends it: an index can name another photo, so the slots follow
+// the source at once.
+TEST_F(LibraryGridLayoutModelTest, SourceInsertEndsTheSlotHold) {
+  source_.resetModel(Items(MixedAspectRatios(100)), 100);
+  model_.holdSlots();
+  std::vector<sl_element_id_t>                   order;
+  std::unordered_map<sl_element_id_t, AlbumItem> added;
+  for (const auto& item : source_.items()) {
+    order.push_back(item.element_id);
+  }
+  const auto extra = Items({1.0}, 500);
+  order.insert(order.begin() + 2, extra.front().element_id);
+  added.emplace(extra.front().element_id, extra.front());
+  source_.applyOrder(order, added, 101, false);
+
+  EXPECT_FALSE(model_.slotsHeld());
+  EXPECT_EQ(model_.data(model_.index(model_.slotOfIndex(2), 0), AlbumThumbnailModel::ElementId)
+                .toUInt(),
+            500U);
+  ExpectSlotsHoldTheWindow(model_);
+}
+
 TEST_F(LibraryGridLayoutModelTest, AppendedPageExtendsTheLayoutAndTheEstimate) {
   source_.resetModel(Items(MixedAspectRatios(40)), 120);
   const double estimated = model_.contentHeight();

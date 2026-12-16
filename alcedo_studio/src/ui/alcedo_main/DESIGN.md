@@ -569,16 +569,28 @@ edit state and the rating. The shared parts are `ThumbnailEditMark.qml` and
   `textMutedColor` border, `textColor` icon), not gold.
 - The accessible name of a card includes the rating ("3 stars", "Unrated") and
   "Edited" for an edited photo.
-- **Zoom:** a zoom step moves each card from its drawn rectangle to its new
-  rectangle (position and size) in 280 ms (`OutCubic`; `reduceMotion` makes it
-  a cut). The card under the pointer (Ctrl+wheel) or at the view centre keeps
-  that point at the same height on the screen. Cards that leave the view move
-  to their new place and fade out; cards that enter fade in. A step during the
-  animation starts from the drawn rectangles of that moment. The thumbnail of a
+- **Zoom (flat grid, #1551):** a zoom step is an anchored zoom with a
+  crossfade, in 280 ms (`OutCubic`; `reduceMotion` makes it a cut). The card
+  under the pointer (Ctrl+wheel) or at the view centre keeps that point at the
+  same height on the screen, and the focus point is the centre of the zoom. The
+  cards as drawn at the start grow or shrink about the focus point by the size
+  ratio of the two levels and fade out (from 20 % to 70 % of the time). The
+  cards of the new layout zoom from the same point into place and fade in
+  (in the first 45 % of the time). No card travels across the screen: one step
+  changes the size by 0.67 to 0.8 times. A card that keeps its place relative to
+  the focus point is drawn at the same rectangle in both layouts. The captions
+  and marks of the cards move with the old cards and fade out in 90 ms; when
+  the step ends they show at the new layout and fade in over 150 ms
+  (`OutCubic`). A step during the animation starts from what is drawn at that
+  moment. During the animation the cards keep the thumbnail tier that they
+  show; the new tier is requested when the animation ends. The thumbnail of a
   larger tier replaces the shown one when it is ready. A card that already shows
   a thumbnail larger than a smaller new tier keeps it and its pin, and requests
   no render (`LibraryTileLayer`); a card without a thumbnail requests the new
-  tier. The grouped view uses the same rules (260 ms).
+  tier.
+- **Zoom (grouped view):** each card moves from its drawn rectangle to its new
+  rectangle (position and size) in 260 ms. Cards that leave the view move to
+  their new place and fade out; cards that enter fade in.
 
 ### Library photo stacks
 

@@ -123,6 +123,7 @@ void LibraryGridLayoutModel::setSource(QObject* source) {
     QObject::disconnect(connection);
   }
   source_connections_.clear();
+  DropSlotHold();
   beginResetModel();
   source_ = model;
   if (model) {
@@ -192,6 +193,7 @@ void LibraryGridLayoutModel::setClassic(bool classic) {
     return;
   }
   classic_ = classic;
+  DropSlotHold();
   beginResetModel();
   RebuildLayout();
   PlaceWindowInOrder();
@@ -341,6 +343,12 @@ void LibraryGridLayoutModel::setMarkedPhotosOnly(bool value) {
     return;
   }
   marked_photos_only_ = value;
+  if (slots_held_) {
+    // releaseSlots makes the slots again.
+    held_reset_ = true;
+    emit markedPhotosChanged();
+    return;
+  }
   // The delegates of the photos without a mark go with the level that shows no text, and come
   // back with a level that shows text: the slots are made again.
   beginResetModel();
@@ -417,7 +425,57 @@ void LibraryGridLayoutModel::PlaceWindowInOrder() {
   }
 }
 
+void LibraryGridLayoutModel::holdSlots() {
+  if (slots_held_) {
+    return;
+  }
+  slots_held_ = true;
+  held_change_.reset();
+  held_reset_ = false;
+  emit slotsHeldChanged();
+}
+
+void LibraryGridLayoutModel::releaseSlots() {
+  if (!slots_held_) {
+    return;
+  }
+  const auto change = held_change_;
+  const bool reset  = held_reset_;
+  DropSlotHold();
+  if (reset) {
+    beginResetModel();
+    PlaceWindowInOrder();
+    endResetModel();
+    emit windowChanged();
+  } else if (change.has_value()) {
+    UpdateWindow(*change);
+  }
+}
+
+void LibraryGridLayoutModel::DropSlotHold() {
+  if (!slots_held_) {
+    return;
+  }
+  slots_held_ = false;
+  held_change_.reset();
+  held_reset_ = false;
+  emit slotsHeldChanged();
+}
+
 void LibraryGridLayoutModel::UpdateWindow(WindowChange change) {
+  if (slots_held_) {
+    if (change != WindowChange::kPhotos) {
+      // The queries answer for the new tiles; the slots and their tile roles wait.
+      held_change_ = held_change_.has_value() ? std::max(*held_change_, change) : change;
+      if (change != WindowChange::kViewport) {
+        ++tiles_revision_;
+        emit tilesChanged();
+      }
+      return;
+    }
+    // An index can name another photo: the slots follow the source at once.
+    DropSlotHold();
+  }
   const auto wanted    = WantedWindow();
   const int  new_count = std::max(0, wanted.last - wanted.first + 1);
   const int  new_first = new_count > 0 ? wanted.first : 0;
@@ -535,6 +593,7 @@ void LibraryGridLayoutModel::UpdateWindow(WindowChange change) {
 }
 
 void LibraryGridLayoutModel::OnSourceReset() {
+  DropSlotHold();
   RebuildLayout();
   // A reset installs another result (a filter, a search, a collection), which shows from its
   // first photo. The old viewport can lie below the end of a shorter result, where the window

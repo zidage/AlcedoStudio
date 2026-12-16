@@ -25,12 +25,16 @@ import Alcedo.Main 1.0
 // -topInset, so the section scrolls with the photos, and the layout coordinates of the photos
 // stay as they are.
 //
-// Zoom: a new zoom level is applied in one synchronous step (applyZoomTransition). Before the
-// layout changes, the tile layer records the drawn rectangle of each tile; after the new layout
-// and the new scroll position are set, each tile and each delegate animates from that rectangle
-// to its new one, and the tile under the pointer (Ctrl+wheel) or at the view centre keeps its
-// height on the screen. A zoom step during an animation starts from the drawn rectangles of that
-// moment, so the tiles do not jump to the end of the running animation.
+// Zoom (#1551): a new zoom level is applied in one synchronous step (applyZoomTransition). The
+// tile under the pointer (Ctrl+wheel) or at the view centre keeps its point at the same height
+// on the screen. The tile layer keeps the drawn tiles of that moment and zooms them about the
+// focus point while they fade out; the tiles of the new layout zoom from the same point into
+// place and fade in (LibraryTileLayer captureZoom and startZoom). One animation of the tile layer
+// drives it. The delegates keep their slots and the look of the level before the step
+// (LibraryGridLayoutModel.holdSlots, captionZoomLevel): they move with the held tiles and fade
+// out, and when the step ends they take the new layout and fade in. A zoom step during an
+// animation starts from what is drawn at that moment. The thumbnails of the new tier are
+// requested when the animation ends.
 Item {
     id: root
     property var sourceChangedEntries: ({})
@@ -93,36 +97,58 @@ Item {
     property real pendingSelectRequest: 0
     property bool pendingSelectAdditive: false
     property int selectionAnchorIndex: -1
-    // Zoom level of the shown layout. applyZoomTransition sets it after the shown tiles are
-    // recorded, so every size below changes together with the layout.
+    // Zoom level of the shown layout and of the tile layer. applyZoomTransition sets it after
+    // the drawn tiles are kept, so the layout sizes change together with the layout.
     property int _layoutZoomLevel: 4
+    // Zoom level of the delegates (the captions, the marks, and their look). It follows
+    // _layoutZoomLevel when a zoom step ends, so a step changes no delegate while it animates.
+    property int captionZoomLevel: 4
 
     readonly property int columns: zoomColumns[Math.min(_layoutZoomLevel, zoomLevelCount - 1)]
     readonly property int desiredMaxEdge: zoomResolutionEdges[Math.min(committedZoomLevel, zoomLevelCount - 1)]
-    readonly property bool compactText: columns >= 8
-    readonly property bool hideMetadata: columns >= 8
-    readonly property bool hideAllText: columns >= 14
+    // ── Look of the delegates (captionZoomLevel) ──
+    readonly property int captionColumns: zoomColumns[Math.min(captionZoomLevel,
+                                                               zoomLevelCount - 1)]
+    readonly property bool compactText: captionColumns >= 8
+    readonly property bool hideMetadata: captionColumns >= 8
+    readonly property bool hideAllText: captionColumns >= 14
     // 2 to 6 columns: the card stars are a control. At 8 and 11 columns a star is too small to
     // hit, so the stars are display only and a click on them selects the card.
-    readonly property bool starsInteractive: columns <= 6
-    readonly property int cardInset: cardInsetForColumns(columns)
-    readonly property int delegateGap: delegateGapForColumns(columns)
-    readonly property int textAreaHeight: textAreaHeightForColumns(columns)
-    readonly property int titleFontSize: columns >= 11 ? 9 : (columns >= 8 ? 10 : 12)
-    readonly property int metadataFontSize: columns >= 8 ? 8 : 10
-    // Justified rows: the target photo height, the file name line below the photo, the gap
-    // between tiles and rows, and the hover details (all levels with a file name).
+    readonly property bool starsInteractive: captionColumns <= 6
+    readonly property int cardInset: cardInsetForColumns(captionColumns)
+    readonly property int delegateGap: delegateGapForColumns(captionColumns)
+    readonly property int textAreaHeight: textAreaHeightForColumns(captionColumns)
+    readonly property int titleFontSize: captionColumns >= 11 ? 9 : (captionColumns >= 8 ? 10 : 12)
+    readonly property int metadataFontSize: captionColumns >= 8 ? 8 : 10
+    // File name line below a justified tile.
+    readonly property real tileCaptionHeight: justifiedCaptionHeightForColumns(captionColumns)
+    readonly property bool justifiedDetailsEnabled: !hideAllText
+    // ── Justified layout (_layoutZoomLevel) ──
+    // The target photo height, the file name line below the photo, and the gap between tiles
+    // and rows.
     readonly property real justifiedRowHeight: justifiedRowHeights[Math.min(_layoutZoomLevel,
                                                                             zoomLevelCount - 1)]
-    readonly property real justifiedCaptionHeight: hideAllText ? 0 : (compactText ? 16 : 22)
-    readonly property real justifiedSpacing: cardInset
-    readonly property bool justifiedDetailsEnabled: !hideAllText
+    readonly property real justifiedCaptionHeight: justifiedCaptionHeightForColumns(columns)
+    readonly property real justifiedSpacing: cardInsetForColumns(columns)
     // Pointer targets of the input overlay, read by the delegates.
     readonly property int hoveredCardIndex: overlay.hoveredIndex
     readonly property int hoveredCardStar: overlay.hoveredStar
     readonly property int hoveredEditMarkIndex: overlay.hoveredEditMarkIndex
 
     property bool _zoomLayoutAnimating: false
+    // The pins of the new tier wait for the end of the zoom animation.
+    property bool _resumeAfterZoom: false
+    // Scroll position of the delegates while their slots are held (the position of the first
+    // step of a run).
+    property real _heldContentX: 0
+    property real _heldContentY: 0
+    readonly property bool _captionsHeld: layoutModel.slotsHeld
+    // Opacity of the delegates: the held captions follow the tile layer; after a zoom step the
+    // delegates of the new layout fade in (captionFadeIn).
+    property real _captionFadeIn: 1
+    readonly property real captionOpacity: _captionsHeld ? tileLayer.heldCaptionOpacity
+                                                         : (_zoomLayoutAnimating ? 0 : _captionFadeIn)
+    readonly property int captionFadeInDuration: appTheme.reduceMotion ? 0 : 150
     // Focus point of the next zoom step in viewport coordinates; -1 is the view centre.
     property real _zoomFocusX: -1
     property real _zoomFocusY: -1
@@ -223,6 +249,7 @@ Item {
         _appliedTopInset = topInset
         committedZoomLevel = root.clampedZoomLevel(zoomLevel)
         _layoutZoomLevel = committedZoomLevel
+        captionZoomLevel = committedZoomLevel
         _layoutJustified = layoutMode === "justified"
         _zoomReady = true
         root.applyGeometry()
@@ -234,6 +261,7 @@ Item {
         if (!_zoomReady) {
             committedZoomLevel = clamped
             _layoutZoomLevel = clamped
+            captionZoomLevel = clamped
             return
         }
         root.zoomChanged(clamped)
@@ -315,8 +343,12 @@ Item {
         return columnCount >= 8 ? 18 : 50
     }
 
-    // Classic cell geometry of a zoom level for the current view width. The layout model and the
-    // old rectangles of a zoom animation both read it.
+    // File name line below a justified tile: none at 14 columns.
+    function justifiedCaptionHeightForColumns(columnCount) {
+        return columnCount >= 14 ? 0 : (columnCount >= 8 ? 16 : 22)
+    }
+
+    // Classic cell geometry of a zoom level for the current view width.
     function metricsForZoomLevel(level) {
         const visualCols = root.visualColumnsForZoomLevel(level)
         const inset = root.cardInsetForColumns(visualCols)
@@ -339,6 +371,7 @@ Item {
 
     function beginThumbnailBindingSuspension() {
         resumeThumbnailBindingTimer.stop()
+        _resumeAfterZoom = false
         thumbnailBindingSuspended = true
     }
 
@@ -353,16 +386,6 @@ Item {
         }
         const r = layoutModel.tileRect(index)
         return r.width > 0 ? { x: r.x, y: r.y, w: r.width, h: r.height } : null
-    }
-
-    function classicRectForMetrics(index, metrics) {
-        const cols = Math.max(1, metrics.cols)
-        return {
-            x: (index % cols) * metrics.cellW,
-            y: Math.floor(index / cols) * metrics.cellH,
-            w: Math.max(1, metrics.cellW - metrics.delegateGap),
-            h: Math.max(1, metrics.cellH - metrics.delegateGap)
-        }
     }
 
     function layoutReady() {
@@ -401,16 +424,6 @@ Item {
             }
         }
         return cards
-    }
-
-    // Drawn rectangle of a delegate in viewport coordinates, with its running animation.
-    function drawnViewportRect(card) {
-        return {
-            x: card.x + card.zoomTranslateX - scroller.contentX,
-            y: card.y + card.zoomTranslateY - scroller.contentY,
-            w: card.width * card.zoomScaleX,
-            h: card.height * card.zoomScaleY
-        }
     }
 
     function rowPitch() {
@@ -473,8 +486,14 @@ Item {
         resumeThumbnailBindingTimer.restart()
     }
 
-    // The zoom settled: the tile layer changes the pins of all its tiles in one pass.
+    // The zoom settled: the tile layer changes the pins of all its tiles in one pass. During the
+    // zoom animation the tiles keep the tier they show; the pins change when it ends.
     function resumeThumbnailBindings() {
+        if (_zoomLayoutAnimating) {
+            _resumeAfterZoom = true
+            return
+        }
+        _resumeAfterZoom = false
         thumbnailBindingSuspended = false
         root.clampContentY()
         loadMoreThumbnailTimer.restart()
@@ -613,6 +632,12 @@ Item {
         }
     }
 
+    // Size of one step of the shown layout: the cell width or the row height. A zoom scales the
+    // drawn tiles by the ratio of the new size to the old one.
+    function zoomPitch() {
+        return _layoutJustified ? root.justifiedRowHeight : layoutModel.cellWidth
+    }
+
     // Apply zoom level @p target. The tile nearest the viewport point (@p focusX, @p focusY)
     // keeps the point at the same fraction of its height under @p focusY.
     function applyZoomTransition(target, focusX, focusY) {
@@ -621,13 +646,11 @@ Item {
         }
         if (!root.layoutReady()) {
             _layoutZoomLevel = target
+            captionZoomLevel = target
             root.applyGeometry()
             root.relayoutAndClamp()
             return
         }
-        const oldMetrics = _layoutJustified ? null : root.classicMetrics
-        const oldContentX = scroller.contentX
-        const oldContentY = scroller.contentY
         const fy = Math.max(0, Math.min(scroller.height, focusY))
         const fx = Math.max(0, Math.min(scroller.width, focusX))
         const focusIndex = root.nearestCardIndexAt(fx, fy)
@@ -638,55 +661,53 @@ Item {
                 fraction = Math.max(0, Math.min(1, (fy - r.y) / r.height))
             }
         }
+        const oldPitch = root.zoomPitch()
+        if (_changeLayoutAnimating) {
+            root.finishChangeAnimations()
+        }
 
-        // The drawn rectangles of this moment; a running transition ends there.
-        tileLayer.captureTiles()
-        root.finishActiveZoomLayoutAnimations()
+        // The drawn tiles of this moment become the held layers. The delegates keep the slots
+        // and the scroll position of the first step of a run.
+        captionFadeIn.stop()
+        tileLayer.captureZoom(root.captionOpacity)
+        if (!layoutModel.slotsHeld) {
+            _heldContentX = scroller.contentX
+            _heldContentY = scroller.contentY
+            layoutModel.holdSlots()
+        }
         _zoomLayoutAnimating = true
         _layoutZoomLevel = target
         ++_layoutRequestId
         scroller.contentY = root.applyLayoutGeometry(focusIndex, fraction, fy)
-        tileLayer.startTransition(true)
-
-        const cards = root.photoDelegates()
-        for (let i = 0; i < cards.length; ++i) {
-            const card = cards[i]
-            const to = {
-                x: card.x - scroller.contentX,
-                y: card.y - scroller.contentY,
-                w: Math.max(1, card.width),
-                h: Math.max(1, card.height)
-            }
-            const recorded = tileLayer.capturedRect(card.occurrenceKey)
-            let from = recorded !== undefined
-                    ? { x: recorded.x, y: recorded.y, w: recorded.width, h: recorded.height }
-                    : null
-            if (!from && oldMetrics) {
-                const r = root.classicRectForMetrics(card.cardIndex, oldMetrics)
-                from = { x: r.x - oldContentX, y: r.y - oldContentY, w: r.w, h: r.h }
-            }
-            const toOnScreen = to.y + to.h > 0 && to.y < scroller.height
-            if (!toOnScreen && (!from || !(from.y + from.h > 0 && from.y < scroller.height))) {
-                continue
-            }
-            if (from) {
-                card.startZoomLayoutAnim(from.x - to.x, from.y - to.y, from.w / to.w,
-                                         from.h / to.h, 1)
-            } else {
-                card.startZoomLayoutAnim(0, 0, 1, 1, 0)
-            }
+        const scale = oldPitch > 0 ? root.zoomPitch() / oldPitch : 1
+        if (tileLayer.startZoom(fx, fy, scale)) {
+            zoomLayoutAnimDoneTimer.restart()
+        } else {
+            root.finishActiveZoomLayoutAnimations()
         }
-        zoomLayoutAnimDoneTimer.restart()
     }
 
+    // End the zoom animation: the delegates take the new level and layout and fade in, and the
+    // pins of the new tier change when the zoom has settled.
     function finishActiveZoomLayoutAnimations() {
         zoomLayoutAnimDoneTimer.stop()
-        const cards = root.photoDelegates()
-        for (let i = 0; i < cards.length; i++) {
-            cards[i].finishZoomLayoutAnim()
+        if (!_zoomLayoutAnimating && !layoutModel.slotsHeld
+                && captionZoomLevel === _layoutZoomLevel) {
+            return
         }
-        tileLayer.finishTransition()
         _zoomLayoutAnimating = false
+        tileLayer.finishTransition()
+        captionZoomLevel = _layoutZoomLevel
+        layoutModel.releaseSlots()
+        if (root.captionFadeInDuration > 0) {
+            captionFadeIn.restart()
+        } else {
+            _captionFadeIn = 1
+        }
+        if (_resumeAfterZoom) {
+            root.resumeThumbnailBindings()
+        }
+        root.relayoutAndClamp()
     }
 
     // ── Scroll bar ──
@@ -774,12 +795,15 @@ Item {
     // slides from its old place, a new tile fades in, and a removed tile fades out.
     function finishChangeAnimations() {
         changeLayoutAnimDoneTimer.stop()
+        const animating = _changeLayoutAnimating
+        _changeLayoutAnimating = false
         const cards = root.photoDelegates()
         for (let i = 0; i < cards.length; i++) {
-            cards[i].finishZoomLayoutAnim()
+            cards[i].finishChangeMove()
         }
-        tileLayer.finishTransition()
-        _changeLayoutAnimating = false
+        if (animating) {
+            tileLayer.finishTransition()
+        }
     }
 
     function captureChange() {
@@ -861,10 +885,10 @@ Item {
                 const dy = before.y - y
                 const beforeOnScreen = before.y + before.height > 0 && before.y < scroller.height
                 if ((onScreen || beforeOnScreen) && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) {
-                    card.startZoomLayoutAnim(dx, dy, 1, 1, 1)
+                    card.startChangeMove(dx, dy, false)
                 }
             } else if (onScreen) {
-                card.startZoomLayoutAnim(0, 0, 1, 1, 0)
+                card.startChangeMove(0, 0, true)
             }
         }
         changeLayoutAnimDoneTimer.restart()
@@ -907,6 +931,8 @@ Item {
         onTriggered: root.maybeLoadMoreThumbnails()
     }
 
+    // The end of a zoom or change animation comes from the tile layer (onTransitionChanged);
+    // these timers end it when the animation driver does not run (a hidden window).
     Timer {
         id: zoomLayoutAnimDoneTimer
         interval: root.delegateReflowDuration + 50
@@ -1034,6 +1060,17 @@ Item {
         onViewportReset: scroller.contentY = -root.topInset
     }
 
+    // The delegates of a zoom step fade in at the new layout.
+    NumberAnimation {
+        id: captionFadeIn
+        target: root
+        property: "_captionFadeIn"
+        from: 0
+        to: 1
+        duration: root.captionFadeInDuration
+        easing.type: Easing.OutCubic
+    }
+
     // The photos of every tile, below the delegates.
     LibraryPhotoTileLayer {
         id: tileLayer
@@ -1048,12 +1085,24 @@ Item {
         hoveredIndex: overlay.hoveredIndex
         transitionDuration: root.delegateReflowDuration
         changeTransitionLimit: root.changeAnimationLimit
-        // Classic: a card with a fitted photo in its well. Justified: the photo fills the top of
-        // the tile above its caption.
+        onTransitionChanged: {
+            if (transitionRunning) {
+                return
+            }
+            if (root._zoomLayoutAnimating) {
+                root.finishActiveZoomLayoutAnimations()
+            }
+            if (root._changeLayoutAnimating) {
+                root.finishChangeAnimations()
+            }
+        }
+        // The look of the shown layout. Classic: a card with a fitted photo in its well.
+        // Justified: the photo fills the top of the tile above its caption.
         cardMode: !root._layoutJustified
         fitPhoto: !root._layoutJustified
-        wellInset: root._layoutJustified ? 0 : root.cardInset
-        textHeight: root._layoutJustified ? root.justifiedCaptionHeight : root.textAreaHeight
+        wellInset: root._layoutJustified ? 0 : root.cardInsetForColumns(root.columns)
+        textHeight: root._layoutJustified ? root.justifiedCaptionHeight
+                                          : root.textAreaHeightForColumns(root.columns)
         textGap: root._layoutJustified ? 0 : 4
         minWellHeight: root._layoutJustified ? 1 : 48
         photoInset: root._layoutJustified ? 0 : 2
@@ -1086,12 +1135,30 @@ Item {
         readonly property real cellHeight: layoutModel.cellHeight
         onContentYChanged: root.maybeLoadMoreThumbnails()
 
+        // The delegates. While their slots are held (a zoom step), they stay at the scroll
+        // position of the first step and take the transform of the held tiles of the tile layer.
         Item {
             id: content
-            x: -scroller.contentX
-            y: -scroller.contentY
+            readonly property bool held: root._captionsHeld
+            x: held ? 0 : -scroller.contentX
+            y: held ? 0 : -scroller.contentY
             width: scroller.width
             height: scroller.contentHeight
+            opacity: root.captionOpacity
+            transform: [
+                Translate {
+                    x: content.held ? -root._heldContentX : 0
+                    y: content.held ? -root._heldContentY : 0
+                },
+                Scale {
+                    xScale: content.held ? tileLayer.heldScale : 1
+                    yScale: content.held ? tileLayer.heldScale : 1
+                },
+                Translate {
+                    x: content.held ? tileLayer.heldX : 0
+                    y: content.held ? tileLayer.heldY : 0
+                }
+            ]
 
             Repeater {
                 id: repeater
@@ -1463,7 +1530,7 @@ Item {
             folders: root.folderSectionRows
             photoCellWidth: root.classicMetrics.cellW
             compact: root.columns >= 8
-            cellPadding: root.cardInset
+            cellPadding: root.cardInsetForColumns(root.columns)
             onFolderActivated: function(folderId) { root.folderActivated(folderId) }
         }
     }

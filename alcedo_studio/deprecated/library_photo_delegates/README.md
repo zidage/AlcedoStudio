@@ -19,3 +19,4 @@ their thumbnail pins (DESIGN.md "Library tile layer",
 | `src/ui/alcedo_main/qml/ThumbnailPinBinding.qml` | The thumbnail pin of one delegate: pin, tier change, release, and the pin generation of a bulk release |
 | `src/ui/alcedo_main/qml/ThumbnailTier.js` | `keepsLargerTier` and `samePhoto`, the tier rules of a pin change in QML |
 | `src/ui/alcedo_main/qml/ThumbnailDeleteMark.qml` | The scrim, the trash badge, and the saturation drop of a photo marked for deletion |
+| `src/ui/alcedo_main/qml/ThumbnailLayoutAnimation.qml` | The 5 animations of one delegate in a zoom step or an in-place change. One progress value of the tile layer drives these moves now ([#1551](https://github.com/zidage/AlcedoStudio/issues/1551)) |

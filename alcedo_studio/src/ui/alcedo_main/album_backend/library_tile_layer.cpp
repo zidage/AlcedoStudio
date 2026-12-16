@@ -86,6 +86,20 @@ auto ParseThumbUrl(const QString& url) -> std::optional<ParsedUrl> {
 
 auto Lerp(qreal from, qreal to, qreal t) -> qreal { return from + (to - from) * t; }
 
+auto SmoothStep(qreal edge0, qreal edge1, qreal t) -> qreal {
+  const qreal x = std::clamp((t - edge0) / (edge1 - edge0), 0.0, 1.0);
+  return x * x * (3.0 - 2.0 * x);
+}
+
+/// Zoom (#1551): the parts of the progress in which the tiles of the new layout fade in and the
+/// held layers fade out, and the opacity under which a held layer is dropped.
+constexpr qreal kZoomFadeInEnd       = 0.45;
+constexpr qreal kZoomFadeOutStart    = 0.2;
+constexpr qreal kZoomFadeOutEnd      = 0.7;
+constexpr qreal kZoomMinLayerOpacity = 0.02;
+/// Held layers that a run of steps keeps at most (the oldest go first).
+constexpr size_t kZoomMaxHeldLayers  = 3;
+
 auto LerpRect(const QRectF& from, const QRectF& to, qreal t) -> QRectF {
   return {Lerp(from.x(), to.x(), t), Lerp(from.y(), to.y(), t), Lerp(from.width(), to.width(), t),
           Lerp(from.height(), to.height(), t)};
@@ -388,6 +402,8 @@ struct DrawnTile {
   float        bits    = 0.0F;
   float        opacity = 1.0F;
   TileTexture* texture = nullptr;
+  /// Draw order: a tile of a lower layer draws below a tile of a higher one.
+  int          layer   = 0;
 };
 
 /// The scene graph root of the layer: the textures and one geometry node for each texture.
@@ -497,11 +513,17 @@ auto RenderIcons(int trash_px, int missing_px, QRectF* trash_uv, QRectF* missing
 LibraryTileLayer::LibraryTileLayer(QQuickItem* parent) : QQuickItem(parent) {
   setFlag(ItemHasContents, true);
   pixel_pool_.setMaxThreadCount(2);
+  // The progress runs linearly in time; the moves ease it (ProgressEase).
   transition_.setStartValue(0.0);
   transition_.setEndValue(1.0);
-  transition_.setEasingCurve(QEasingCurve::OutCubic);
-  connect(&transition_, &QVariantAnimation::valueChanged, this,
-          [this](const QVariant&) { update(); });
+  transition_.setEasingCurve(QEasingCurve::Linear);
+  connect(&transition_, &QVariantAnimation::valueChanged, this, [this](const QVariant&) {
+    update();
+    emit transitionProgressChanged();
+    if (held_captions_) {
+      emit heldLayerChanged();
+    }
+  });
   connect(&transition_, &QVariantAnimation::finished, this, &LibraryTileLayer::EndTransition);
   style_.outline_color = QColor(Qt::white);
 }
@@ -748,6 +770,15 @@ void LibraryTileLayer::setTransitionDuration(int value) {
   emit transitionChanged();
 }
 
+void LibraryTileLayer::setCaptionFadeDuration(int value) {
+  value = std::max(0, value);
+  if (value == caption_fade_duration_) {
+    return;
+  }
+  caption_fade_duration_ = value;
+  emit transitionChanged();
+}
+
 void LibraryTileLayer::setChangeTransitionLimit(int value) {
   if (value == change_transition_limit_) {
     return;
@@ -871,8 +902,17 @@ auto LibraryTileLayer::CollectTiles(bool with_prefetch) const -> std::vector<Til
   if (!layout_) {
     return tiles;
   }
+  // A zoom step to larger tiles draws the new layout smaller at its start (the scale 1/s about
+  // the focus point): it shows the rows above and below the view as well.
+  qreal top    = 0.0;
+  qreal bottom = view.height();
+  if (zoom_.has_value() && zoom_->scale > 1.0) {
+    const qreal focus_y = zoom_->focus.y();
+    top                 = focus_y - focus_y * zoom_->scale;
+    bottom              = focus_y + (view.height() - focus_y) * zoom_->scale;
+  }
   const qreal extra = with_prefetch ? prefetch_rows_ * layout_->RowPitch() : 0.0;
-  const auto  range = layout_->IndexRangeAt(content_y_ - extra, content_y_ + view.height() + extra);
+  const auto  range = layout_->IndexRangeAt(content_y_ + top - extra, content_y_ + bottom + extra);
   for (int index = range.first; index <= range.last; ++index) {
     const auto tile = layout_->TileAt(index);
     if (!tile.has_value()) {
@@ -880,7 +920,8 @@ auto LibraryTileLayer::CollectTiles(bool with_prefetch) const -> std::vector<Til
     }
     const QRectF rect(tile->x - content_x_, tile->y - content_y_, tile->width, tile->height);
     const bool   in_view = rect.intersects(view);
-    if (in_view || with_prefetch) {
+    const bool   in_zoom = rect.bottom() > top && rect.top() < bottom;
+    if (in_view || in_zoom || with_prefetch) {
       tiles.push_back(Tile{.index = index, .rect = rect, .in_view = in_view});
     }
   }
@@ -975,6 +1016,11 @@ void LibraryTileLayer::Refresh() {
   }
   for (const auto& leaving : leaving_) {
     tracked.insert(leaving.element);
+  }
+  for (const auto& layer : held_layers_) {
+    for (const auto& held : layer.tiles) {
+      tracked.insert(held.element);
+    }
   }
 
   if (!pins_suspended_) {
@@ -1272,7 +1318,9 @@ int LibraryTileLayer::shownTier(int index) const {
 QVariantList LibraryTileLayer::shownIndices() const {
   QVariantList out;
   for (const auto& tile : CollectTiles(false)) {
-    out.push_back(tile.index);
+    if (tile.in_view) {
+      out.push_back(tile.index);
+    }
   }
   return out;
 }
@@ -1300,15 +1348,7 @@ QRectF LibraryTileLayer::drawnRect(int index) const {
   if (!tile.has_value()) {
     return {};
   }
-  const auto move = moves_by_index_.find(index);
-  if (move == moves_by_index_.end()) {
-    return tile->rect;
-  }
-  const qreal   ease = ProgressEase();
-  const auto&   m    = move->second;
-  const QRectF& r    = tile->rect;
-  return {r.x() + m.dx * (1.0 - ease), r.y() + m.dy * (1.0 - ease),
-          r.width() * Lerp(m.scale_x, 1.0, ease), r.height() * Lerp(m.scale_y, 1.0, ease)};
+  return DrawnRectOf(*tile).first;
 }
 
 QVariantMap LibraryTileLayer::tileState(int index) const {
@@ -1340,27 +1380,182 @@ QVariantMap LibraryTileLayer::tileState(int index) const {
 
 // ── Transitions ──
 
+auto LibraryTileLayer::Progress() const -> qreal {
+  return transitionRunning() ? std::clamp(transition_.currentValue().toReal(), 0.0, 1.0) : 1.0;
+}
+
 auto LibraryTileLayer::ProgressEase() const -> qreal {
-  return transitionRunning() ? transition_.currentValue().toReal() : 1.0;
+  static const QEasingCurve kEase(QEasingCurve::OutCubic);
+  return kEase.valueForProgress(Progress());
+}
+
+auto LibraryTileLayer::LiveZoom() const -> ZoomTransform {
+  if (!zoom_.has_value()) {
+    return {};
+  }
+  return ZoomTransform::About(zoom_->focus, std::pow(zoom_->scale, ProgressEase() - 1.0));
+}
+
+auto LibraryTileLayer::LiveZoomOpacity() const -> qreal {
+  return zoom_.has_value() ? SmoothStep(0.0, kZoomFadeInEnd, Progress()) : 1.0;
+}
+
+auto LibraryTileLayer::HeldZoom() const -> ZoomTransform {
+  if (!zoom_.has_value()) {
+    return {};
+  }
+  return ZoomTransform::About(zoom_->focus, std::pow(zoom_->scale, ProgressEase()));
+}
+
+auto LibraryTileLayer::HeldZoomOpacity() const -> qreal {
+  return zoom_.has_value() ? 1.0 - SmoothStep(kZoomFadeOutStart, kZoomFadeOutEnd, Progress())
+                           : 1.0;
+}
+
+auto LibraryTileLayer::CaptionTransform() const -> ZoomTransform {
+  return held_captions_ ? HeldZoom().After(caption_base_) : ZoomTransform{};
+}
+
+auto LibraryTileLayer::heldScale() const -> qreal { return CaptionTransform().scale; }
+auto LibraryTileLayer::heldX() const -> qreal { return CaptionTransform().dx; }
+auto LibraryTileLayer::heldY() const -> qreal { return CaptionTransform().dy; }
+
+auto LibraryTileLayer::heldCaptionOpacity() const -> qreal {
+  if (!held_captions_) {
+    return 0.0;
+  }
+  if (!zoom_.has_value()) {
+    return caption_opacity_;
+  }
+  const qreal elapsed = Progress() * transition_.duration();
+  const qreal fade    = caption_fade_duration_ > 0 ? elapsed / caption_fade_duration_ : 1.0;
+  return caption_opacity_ * std::max(0.0, 1.0 - fade);
+}
+
+auto LibraryTileLayer::DrawnRectOf(const Tile& tile) const -> std::pair<QRectF, qreal> {
+  if (zoom_.has_value()) {
+    return {LiveZoom().Map(tile.rect), LiveZoomOpacity()};
+  }
+  const auto move = moves_by_index_.find(tile.index);
+  if (move == moves_by_index_.end()) {
+    return {tile.rect, 1.0};
+  }
+  const qreal   ease = ProgressEase();
+  const auto&   m    = move->second;
+  const QRectF& r    = tile.rect;
+  return {QRectF(r.x() + m.dx * (1.0 - ease), r.y() + m.dy * (1.0 - ease),
+                 r.width() * Lerp(m.scale_x, 1.0, ease), r.height() * Lerp(m.scale_y, 1.0, ease)),
+          Lerp(m.opacity, 1.0, ease)};
+}
+
+void LibraryTileLayer::captureZoom(qreal captionOpacity) {
+  // Every layer drawn at this moment becomes a held layer at its drawn rectangles and opacity.
+  std::vector<HeldLayer> layers;
+  const QRectF           view(0, 0, width(), height());
+  if (zoom_.has_value()) {
+    const auto  held    = HeldZoom();
+    const qreal opacity = HeldZoomOpacity();
+    for (auto& layer : held_layers_) {
+      layer.opacity *= opacity;
+      if (layer.opacity < kZoomMinLayerOpacity) {
+        continue;
+      }
+      for (auto& tile : layer.tiles) {
+        tile.drawn = held.Map(tile.drawn);
+      }
+      layers.push_back(std::move(layer));
+    }
+  }
+  HeldLayer live;
+  live.opacity = LiveZoomOpacity();
+  for (const auto& tile : CollectTiles(true)) {
+    const auto element = ElementAt(tile.index);
+    if (element == 0) {
+      continue;
+    }
+    auto [drawn, opacity] = DrawnRectOf(tile);
+    if (!drawn.intersects(view) || opacity <= 0.0) {
+      continue;
+    }
+    live.tiles.push_back(HeldTile{.element = element,
+                                  .drawn   = drawn,
+                                  .size    = tile.rect.size(),
+                                  .well    = WellRect(tile.rect.size()),
+                                  .frame   = PhotoFrame(tile.rect.size())});
+  }
+  if (!live.tiles.empty() && live.opacity >= kZoomMinLayerOpacity) {
+    layers.push_back(std::move(live));
+  }
+  if (layers.size() > kZoomMaxHeldLayers) {
+    layers.erase(layers.begin(),
+                 layers.begin() + static_cast<std::ptrdiff_t>(layers.size() - kZoomMaxHeldLayers));
+  }
+
+  // The captions stay with the layer that held them first.
+  const auto live_zoom = LiveZoom();
+  if (held_captions_) {
+    const qreal opacity = heldCaptionOpacity();
+    caption_base_       = CaptionTransform();
+    caption_opacity_    = opacity;
+  } else {
+    held_captions_   = true;
+    caption_base_    = live_zoom;
+    caption_opacity_ = std::clamp(captionOpacity, 0.0, 1.0) * LiveZoomOpacity();
+  }
+  captured_live_scale_ = live_zoom.scale;
+
+  // The running transition ends here without clearing the held state.
+  zoom_.reset();
+  moves_by_index_.clear();
+  leaving_.clear();
+  transition_.stop();
+  held_layers_ = std::move(layers);
+  emit heldLayerChanged();
+  update();
+}
+
+bool LibraryTileLayer::startZoom(qreal focusX, qreal focusY, qreal scale) {
+  const qreal step = captured_live_scale_ > 0.0 ? scale / captured_live_scale_ : scale;
+  if (transition_duration_ <= 0 || held_layers_.empty() || !std::isfinite(step) || step <= 0.0) {
+    ClearZoom();
+    emit transitionChanged();
+    ScheduleRefresh();
+    return false;
+  }
+  zoom_ = ZoomStep{.focus = QPointF(focusX, focusY), .scale = step};
+  transition_.stop();
+  transition_.setDuration(transition_duration_);
+  transition_.start();
+  emit transitionChanged();
+  emit heldLayerChanged();
+  ScheduleRefresh();
+  return true;
+}
+
+void LibraryTileLayer::ClearZoom() {
+  const bool had = zoom_.has_value() || !held_layers_.empty() || held_captions_;
+  zoom_.reset();
+  held_layers_.clear();
+  held_captions_       = false;
+  caption_base_        = {};
+  caption_opacity_     = 0.0;
+  captured_live_scale_ = 1.0;
+  if (had) {
+    emit heldLayerChanged();
+    update();
+  }
 }
 
 void LibraryTileLayer::captureTiles() {
   // The drawn rectangles of this moment, with a running transition.
   std::unordered_map<QString, RecordedTile> recorded;
   const QRectF                              view(0, 0, width(), height());
-  const qreal                               ease = ProgressEase();
   for (const auto& tile : CollectTiles(true)) {
     const QString key = OccurrenceKeyAt(tile.index);
     if (key.isEmpty()) {
       continue;
     }
-    QRectF drawn = tile.rect;
-    if (const auto move = moves_by_index_.find(tile.index); move != moves_by_index_.end()) {
-      const auto& m = move->second;
-      drawn = QRectF(tile.rect.x() + m.dx * (1.0 - ease), tile.rect.y() + m.dy * (1.0 - ease),
-                     tile.rect.width() * Lerp(m.scale_x, 1.0, ease),
-                     tile.rect.height() * Lerp(m.scale_y, 1.0, ease));
-    }
+    const QRectF drawn = DrawnRectOf(tile).first;
     recorded.emplace(key, RecordedTile{.index     = tile.index,
                                        .element   = ElementAt(tile.index),
                                        .rect      = drawn,
@@ -1489,11 +1684,14 @@ void LibraryTileLayer::finishTransition() {
 }
 
 void LibraryTileLayer::EndTransition() {
-  const bool had = !moves_by_index_.empty() || !leaving_.empty();
+  const bool had = !moves_by_index_.empty() || !leaving_.empty() || zoom_.has_value() ||
+                   !held_layers_.empty() || held_captions_;
   moves_by_index_.clear();
   leaving_.clear();
+  ClearZoom();
   if (had) {
     emit transitionChanged();
+    emit transitionProgressChanged();
     ScheduleRefresh();
   }
 }
@@ -1592,15 +1790,18 @@ auto LibraryTileLayer::updatePaintNode(QSGNode* old_node, UpdatePaintNodeData*) 
   const auto*            selection = module->selection();
   const qreal            ease      = ProgressEase();
   std::vector<DrawnTile> drawn;
-  const auto             describe = [&](sl_element_id_t file_id, int index, const QRectF& rect,
-                            const QSizeF& size, qreal opacity) {
+  // A tile of the layout takes the well and the photo frame of the current look; a held tile
+  // keeps those of the look it was drawn with.
+  const auto describe = [&](sl_element_id_t file_id, int index, const QRectF& rect,
+                            const QSizeF& size, qreal opacity, const QRectF& well,
+                            const QRectF& frame, int layer) {
     DrawnTile tile;
-    tile.drawn         = rect;
-    tile.size          = size;
-    tile.opacity       = static_cast<float>(opacity);
-    tile.well          = WellRect(size);
-    const QRectF frame = PhotoFrame(size);
-    tile.photo         = frame;
+    tile.drawn   = rect;
+    tile.size    = size;
+    tile.opacity = static_cast<float>(opacity);
+    tile.layer   = layer;
+    tile.well    = well;
+    tile.photo   = frame;
     tile.uv            = QRectF(0, 0, 1, 1);
     float       bits   = style_.card_mode ? kTileCard : 0.0F;
     const auto* item   = file_id != 0 ? photos.itemByFile(file_id) : nullptr;
@@ -1641,32 +1842,52 @@ auto LibraryTileLayer::updatePaintNode(QSGNode* old_node, UpdatePaintNodeData*) 
     tile.bits = bits;
     return tile;
   };
-  for (const auto& tile : CollectTiles(false)) {
-    QRectF rect    = tile.rect;
-    qreal  opacity = 1.0;
-    if (const auto move = moves_by_index_.find(tile.index); move != moves_by_index_.end()) {
-      const auto& m = move->second;
-      rect    = QRectF(tile.rect.x() + m.dx * (1.0 - ease), tile.rect.y() + m.dy * (1.0 - ease),
-                       tile.rect.width() * Lerp(m.scale_x, 1.0, ease),
-                       tile.rect.height() * Lerp(m.scale_y, 1.0, ease));
-      opacity = Lerp(m.opacity, 1.0, ease);
+  // A zoom draws the held layers first, the oldest at the bottom.
+  const QRectF view(0, 0, width(), height());
+  int          layer = 0;
+  if (zoom_.has_value()) {
+    const auto  held       = HeldZoom();
+    const qreal held_alpha = HeldZoomOpacity();
+    for (const auto& held_layer : held_layers_) {
+      const qreal opacity = held_layer.opacity * held_alpha;
+      if (opacity > 0.0) {
+        for (const auto& tile : held_layer.tiles) {
+          const QRectF rect = held.Map(tile.drawn);
+          if (rect.intersects(view)) {
+            drawn.push_back(describe(tile.element, -1, rect, tile.size, opacity, tile.well,
+                                     tile.frame, layer));
+          }
+        }
+      }
+      ++layer;
     }
-    drawn.push_back(
-        describe(display->FileIdAt(tile.index), tile.index, rect, tile.rect.size(), opacity));
   }
-  // Tiles that left the view in a zoom draw their recorded state over the others.
+  for (const auto& tile : CollectTiles(false)) {
+    const auto [rect, opacity] = DrawnRectOf(tile);
+    if (zoom_.has_value() && !rect.intersects(view)) {
+      continue;
+    }
+    drawn.push_back(describe(display->FileIdAt(tile.index), tile.index, rect, tile.rect.size(),
+                             opacity, WellRect(tile.rect.size()), PhotoFrame(tile.rect.size()),
+                             layer));
+  }
+  ++layer;
+  // Tiles that left the view in a move draw their recorded state over the others.
   for (const auto& leaving : leaving_) {
     const QRectF rect = LerpRect(leaving.from, leaving.to, ease);
-    drawn.push_back(describe(leaving.element, -1, rect, rect.size(), 1.0 - ease));
+    drawn.push_back(describe(leaving.element, -1, rect, rect.size(), 1.0 - ease,
+                             WellRect(rect.size()), PhotoFrame(rect.size()), layer));
   }
 
-  // One geometry node for each texture; a tile without a photo binds the icon texture.
-  std::map<TileTexture*, std::vector<const DrawnTile*>> groups;
+  // One geometry node for each layer and texture, in draw order; a tile without a photo binds
+  // the icon texture.
+  std::map<std::pair<int, TileTexture*>, std::vector<const DrawnTile*>> groups;
   for (const auto& tile : drawn) {
     if (tile.drawn.isEmpty() || tile.opacity <= 0.0F) {
       continue;
     }
-    groups[tile.texture != nullptr ? tile.texture : root->icons.get()].push_back(&tile);
+    groups[{tile.layer, tile.texture != nullptr ? tile.texture : root->icons.get()}].push_back(
+        &tile);
   }
   while (root->groups.size() > groups.size()) {
     QSGGeometryNode* node = root->groups.back();
@@ -1686,7 +1907,8 @@ auto LibraryTileLayer::updatePaintNode(QSGNode* old_node, UpdatePaintNodeData*) 
     root->groups.push_back(node);
   }
   size_t group_index = 0;
-  for (const auto& [texture, tiles] : groups) {
+  for (const auto& [group, tiles] : groups) {
+    TileTexture*     texture  = group.second;
     QSGGeometryNode* node     = root->groups[group_index++];
     QSGGeometry*     geometry = node->geometry();
     geometry->allocate(static_cast<int>(tiles.size() * 4), static_cast<int>(tiles.size() * 6));

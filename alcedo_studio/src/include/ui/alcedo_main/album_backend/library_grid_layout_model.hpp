@@ -54,6 +54,14 @@ namespace alcedo::ui {
  * lays out the rows from the row of the photo. Appended pages lay out the last row and the rows
  * after it.
  *
+ * Slot hold (a zoom step, #1551). holdSlots keeps the slots, the window, and the tile roles that
+ * the delegates read: a geometry, viewport, or `markedPhotosOnly` change lays out the tiles
+ * (tileRect, indexAt, and the other queries answer for the new layout) but changes no slot and
+ * notifies no tile role, so no delegate is made, removed, or moved. releaseSlots applies the
+ * held changes in one window update (or one reset after a `markedPhotosOnly` change). A source
+ * insert, remove, page publication, or reset ends the hold first: an index can then name another
+ * photo, so the slots follow the source at once.
+ *
  * Thread: GUI thread only.
  */
 class LibraryGridLayoutModel : public QAbstractListModel {
@@ -95,6 +103,8 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   Q_PROPERTY(int layoutRowCount READ layoutRowCount NOTIFY tilesChanged)
   /// Increments after each change of the tiles.
   Q_PROPERTY(int tilesRevision READ tilesRevision NOTIFY tilesChanged)
+  /// True between holdSlots and releaseSlots (or the source change that ends the hold).
+  Q_PROPERTY(bool slotsHeld READ slotsHeld NOTIFY slotsHeldChanged)
 
  public:
   enum Roles {
@@ -146,6 +156,7 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   [[nodiscard]] auto     count() const -> int { return window_count_; }
   [[nodiscard]] auto     layoutRowCount() const -> int;
   [[nodiscard]] auto     tilesRevision() const -> int { return tiles_revision_; }
+  [[nodiscard]] auto     slotsHeld() const -> bool { return slots_held_; }
   [[nodiscard]] auto     layout() const -> const JustifiedRowLayout& { return layout_; }
   [[nodiscard]] auto     classicLayout() const -> const ClassicGridLayout& { return grid_; }
 
@@ -197,6 +208,10 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   /// `{first, last}` source photos of the rows that intersect [@p y0, @p y1]; last is -1 when
   /// no row does.
   [[nodiscard]] Q_INVOKABLE QVariantMap  indexRangeForY(qreal y0, qreal y1) const;
+  /// Keep the slots and their tile roles until releaseSlots (see the class description).
+  Q_INVOKABLE void                       holdSlots();
+  /// Apply the changes held since holdSlots; nothing when the slots are not held.
+  Q_INVOKABLE void                       releaseSlots();
 
  signals:
   void sourceChanged();
@@ -207,6 +222,7 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   void markedPhotosChanged();
   /// A source reset moved viewportY to 0; the view moves its content position there.
   void viewportReset();
+  void slotsHeldChanged();
 
  private:
   /// What changed before a window update.
@@ -235,6 +251,8 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   /// Put the photos of WantedWindow in slots 0 to n - 1, in order, with no other slot (a new
   /// source or a source reset).
   void               PlaceWindowInOrder();
+  /// End a slot hold without applying the held changes (the caller places the window).
+  void               DropSlotHold();
   void               OnSourceReset();
   void               OnSourceRowsInserted(const QModelIndex& parent, int first, int last);
   void               OnSourceRowsRemoved(const QModelIndex& parent, int first, int last);
@@ -261,6 +279,10 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   /// without a slot (markedPhotosOnly).
   std::vector<int>                     window_slot_;
   int                                  tiles_revision_ = 0;
+  /// Slot hold: the strongest held window change, and a held markedPhotosOnly change.
+  bool                                 slots_held_     = false;
+  std::optional<WindowChange>          held_change_;
+  bool                                 held_reset_ = false;
 };
 
 /// Register LibraryGridLayoutModel as `Alcedo.Main 1.0 LibraryGridLayoutModel`.
