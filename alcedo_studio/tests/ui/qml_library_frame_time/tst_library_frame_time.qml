@@ -540,6 +540,14 @@ TestCase {
                 direction: yDelta > 0 ? "larger" : "smaller"
             })
         }
+        // The zoom end (#1555): from the end of the pin suspension, which changes the pins of
+        // the new tier, until the end of the operation.
+        const markZoomEnd = function() {
+            if (!view.thumbnailBindingSuspended) {
+                frameRecorder.markPhase("zoomEnd")
+            }
+        }
+        view.thumbnailBindingSuspendedChanged.connect(markZoomEnd)
         const start = now()
         const handlerMs = timedWheel(view, yDelta, Qt.ControlModifier)
         compare(view.zoomLevel, to, "the wheel notch changes the zoom level by one")
@@ -549,6 +557,7 @@ TestCase {
                           "the tier of the level shows")
         const tierMs = now() - start
         pause(tailMs)
+        view.thumbnailBindingSuspendedChanged.disconnect(markZoomEnd)
         if (measured) {
             const values = countsSince(before)
             values.wheelHandlerMs = handlerMs

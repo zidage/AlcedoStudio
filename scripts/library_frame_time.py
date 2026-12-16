@@ -29,6 +29,13 @@ measurements (#1553): they fail when a card on the screen shows no thumbnail aft
 the Editor or after a replacement of the Library result, also during a zoom.
     python scripts/library_frame_time.py --project D:/photos/library.alcd --runs thumbnails_classic
 
+The zoom table also gives the zoom end of each step (#1555): the frames from the end of the pin
+suspension, when the grid pins the tier of the new level, until the end of the step. The tile layer
+calls are the queued calls to LibraryTileLayer in that time (its refresh): the first one changes
+the pins of its tiles, the later ones take the delivered thumbnails. "GUI busy" is the own time
+of the GUI-thread events in one frame interval: a frame over the budget with little GUI time
+waited for the render thread, the GPU, or a processor, not for the GUI thread.
+
 --qml-profile adds a run of the switch and of the classic zoom under qmlprofiler (Qt's QML
 profiler; the harness is built with QT_QML_DEBUG) and prints the JavaScript functions, bindings,
 and signal handlers with the most time. The profiler slows the run down: read frame times from the
@@ -275,7 +282,13 @@ def report(rows: list[dict]) -> None:
         if operation != "zoom_step":
             continue
         row = group[0]
+        zoom_end = row.get("phases", {}).get("zoomEnd", {})
         zoom_lines.append([layout, f"{from_columns} -> {to_columns}"] + frame_cells(group) + [
+            zoom_end.get("max"),
+            f"{zoom_end.get('overBudget', 0)} / {zoom_end.get('count', 0)}" if zoom_end else None,
+            zoom_end.get("tileLayerCallMs", {}).get("first"),
+            zoom_end.get("tileLayerCallMs", {}).get("max"),
+            max((frame["guiBusyMs"] for frame in zoom_end.get("slowFrames", [])), default=None),
             row["wheelHandlerMs"], row["settledMs"], row["tierShownMs"], row["visiblePhotos"],
             row.get("sourceDecodes"), row.get("pipelineRenders"), row.get("tierScales")])
     zoom_lines.sort(key=lambda line: (line[0], ZOOM_COLUMNS.index(int(line[1].split()[0])),
@@ -283,7 +296,10 @@ def report(rows: list[dict]) -> None:
     if zoom_lines:
         table("Zoom step (Ctrl+wheel notch at the view centre)",
               ["Layout", "Columns"] + FRAME_HEADER
-              + ["Wheel handler (ms)", "Settled (ms)", "Tier shown (ms)", "Photos", "Decodes",
+              + ["Zoom end longest frame (ms)", "Zoom end over budget",
+                 "Zoom end first tile layer call (ms)", "Zoom end tile layer call max (ms)",
+                 "Zoom end GUI busy in a frame over budget, max (ms)",
+                 "Wheel handler (ms)", "Settled (ms)", "Tier shown (ms)", "Photos", "Decodes",
                  "Renders", "Scaled from a larger tier"], zoom_lines)
 
     scroll_lines = []

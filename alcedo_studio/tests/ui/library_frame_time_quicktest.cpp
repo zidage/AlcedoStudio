@@ -40,6 +40,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLoggingCategory>
+#include <QMap>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QPlatformSurfaceEvent>
@@ -53,6 +54,7 @@
 #include <QRegularExpression>
 #include <QScreen>
 #include <QSettings>
+#include <QThread>
 #include <QTimer>
 #include <QtQuickTest>
 #include <QuickQanava>
@@ -69,6 +71,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/library_display_model.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
+#include "ui/alcedo_main/album_backend/library_tile_layer.hpp"
 #include "ui/alcedo_main/album_backend/photo_stack_controller.hpp"
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
@@ -93,6 +96,19 @@ auto             EnvPath(const char* name) -> QString { return qEnvironmentVaria
 
 /// The frame budget at 60 Hz (#1544).
 constexpr double kFrameBudgetMs = 16.7;
+
+/// A GUI event of this own time or more is a long event of the row (4 ms).
+constexpr qint64 kLongEventNs   = 4'000'000;
+
+/// One long GUI event: its receiver (class and object name), its QEvent::Type, its time, and its
+/// own time (without the events of the event loops that it ran).
+struct LongEvent {
+  QString receiver;
+  int     type     = 0;
+  qint64  begin_ns = 0;
+  qint64  end_ns   = 0;
+  qint64  self_ns  = 0;
+};
 
 auto             ToPath(const QString& text) -> std::filesystem::path {
   return std::filesystem::path(text.toStdWString());
@@ -231,6 +247,26 @@ class FrameTimeRecorder : public QObject {
     }
     reset_in_call_ = false;
   }
+  /// FrameTimeApplication: a queued call to a LibraryTileLayer (its Refresh, which changes the
+  /// pins of its tiles) took @p begin_ns to @p end_ns.
+  void EndTileLayerCall(qint64 begin_ns, qint64 end_ns) {
+    tile_layer_calls_.push_back({begin_ns, end_ns});
+  }
+  /// FrameTimeApplication: an event of the GUI thread ended. An event with an own time (without
+  /// the events of the event loops that it ran) of kLongEventNs or more is kept.
+  void EndEvent(const char* class_name, const QString& object_name, QEvent::Type type,
+                qint64 begin_ns, qint64 end_ns, qint64 self_ns) {
+    gui_busy_ns_ += self_ns;
+    if (self_ns >= kLongEventNs) {
+      long_events_.push_back(LongEvent{
+          .receiver = QString::fromLatin1(class_name) +
+                      (object_name.isEmpty() ? QString{} : QStringLiteral(" ") + object_name),
+          .type     = static_cast<int>(type),
+          .begin_ns = begin_ns,
+          .end_ns   = end_ns,
+          .self_ns  = self_ns});
+    }
+  }
 
   /// Copy the package of ALCEDO_FRAME_TIME_PROJECT into the work folder and open the copy.
   Q_INVOKABLE bool openProject() {
@@ -291,7 +327,11 @@ class FrameTimeRecorder : public QObject {
     refresh_interval_ms_ = screen->refreshRate() > 1 ? 1000.0 / screen->refreshRate() : 16.7;
 
     connect(
-        window, &QQuickWindow::afterAnimating, this, [this]() { gui_frames_.push_back(NowNs()); },
+        window, &QQuickWindow::afterAnimating, this,
+        [this]() {
+          gui_frames_.push_back(NowNs());
+          gui_frame_busy_ns_.push_back(gui_busy_ns_);
+        },
         Qt::DirectConnection);
     main_window_ = window;
     window->setProperty("nativeFrameReady", true);
@@ -350,6 +390,16 @@ class FrameTimeRecorder : public QObject {
     operation_       = name;
     conditions_      = conditions;
     operation_begin_ = NowNs();
+    phase_marks_.clear();
+  }
+
+  /// Start the phase @p name of the operation now. The row gets the frame values of each phase,
+  /// from its first mark until the end of the operation (for example `zoomEnd`, from the end of
+  /// the pin suspension of a zoom step, #1555).
+  Q_INVOKABLE void markPhase(const QString& name) {
+    if (!phase_marks_.contains(name)) {
+      phase_marks_.insert(name, NowNs());
+    }
   }
 
   /// Compute the frame values from the start of the operation until now, add @p values, append
@@ -361,33 +411,21 @@ class FrameTimeRecorder : public QObject {
     row[QStringLiteral("operation")]  = operation_;
     row[QStringLiteral("durationMs")] = static_cast<double>(end - operation_begin_) / 1.0e6;
 
-    // GUI frame intervals: each frame of the operation against the frame before it.
-    std::vector<double> intervals;
-    for (size_t i = 1; i < gui_frames_.size(); ++i) {
-      if (gui_frames_[i] <= operation_begin_ || gui_frames_[i] > end) {
-        continue;
-      }
-      intervals.push_back(static_cast<double>(gui_frames_[i] - gui_frames_[i - 1]) / 1.0e6);
+    row[QStringLiteral("guiFrames")]       = FrameValues(operation_begin_, end);
+    row[QStringLiteral("tileLayerCallMs")] = CallValues(tile_layer_calls_, operation_begin_, end);
+    row[QStringLiteral("longEvents")]      = LongEvents(operation_begin_, end);
+    QJsonObject phases;
+    for (auto it = phase_marks_.cbegin(); it != phase_marks_.cend(); ++it) {
+      QJsonObject phase             = FrameValues(it.value(), end);
+      phase[QStringLiteral("atMs")] = static_cast<double>(it.value() - operation_begin_) / 1.0e6;
+      phase[QStringLiteral("tileLayerCallMs")] = CallValues(tile_layer_calls_, it.value(), end);
+      phase[QStringLiteral("longEvents")]      = LongEvents(it.value(), end);
+      phase[QStringLiteral("slowFrames")]      = SlowFrames(it.value(), end);
+      phases[it.key()]                         = phase;
     }
-    // A frame over the budget: its interval is longer than 16.7 ms (60 Hz). The intervals of a
-    // screen of 60 Hz come in steps of its vertical blank with some jitter (16.6, 16.8 ms), so
-    // there the limit is one and a half blanks, the middle between one blank and two. A frame
-    // over two budgets missed two blanks or more (33.4 ms, two and a half blanks at 60 Hz).
-    const double budget           = std::max(kFrameBudgetMs, 1.5 * refresh_interval_ms_);
-    const double two_budget       = std::max(2.0 * kFrameBudgetMs, 2.5 * refresh_interval_ms_);
-    int          over_budget      = 0;
-    int          over_two_budgets = 0;
-    for (const double interval : intervals) {
-      over_budget += interval > budget ? 1 : 0;
-      over_two_budgets += interval > two_budget ? 1 : 0;
+    if (!phases.isEmpty()) {
+      row[QStringLiteral("phases")] = phases;
     }
-    QJsonObject frames                          = Summary(intervals);
-    frames[QStringLiteral("overBudget")]        = over_budget;
-    frames[QStringLiteral("overTwoBudgets")]    = over_two_budgets;
-    frames[QStringLiteral("budgetMs")]          = budget;
-    frames[QStringLiteral("twoBudgetsMs")]      = two_budget;
-    frames[QStringLiteral("refreshIntervalMs")] = refresh_interval_ms_;
-    row[QStringLiteral("guiFrames")]            = frames;
 
     // Phases of the frames (qt.scenegraph.time.renderloop), the largest of the operation.
     const auto lines = RenderLoopLog::Instance().LinesBetween(operation_begin_, end);
@@ -511,6 +549,113 @@ class FrameTimeRecorder : public QObject {
     QMetaObject::invokeMethod(this, [this]() { StartNextStack(); }, Qt::QueuedConnection);
   }
 
+  /// The GUI frame intervals of the frames after @p begin until @p end, each against the frame
+  /// before it, with the frames over the budget and over two budgets.
+  auto FrameValues(qint64 begin, qint64 end) const -> QJsonObject {
+    std::vector<double> intervals;
+    for (size_t i = 1; i < gui_frames_.size(); ++i) {
+      if (gui_frames_[i] <= begin || gui_frames_[i] > end) {
+        continue;
+      }
+      intervals.push_back(static_cast<double>(gui_frames_[i] - gui_frames_[i - 1]) / 1.0e6);
+    }
+    // A frame over the budget: its interval is longer than 16.7 ms (60 Hz). The intervals of a
+    // screen of 60 Hz come in steps of its vertical blank with some jitter (16.6, 16.8 ms), so
+    // there the limit is one and a half blanks, the middle between one blank and two. A frame
+    // over two budgets missed two blanks or more (33.4 ms, two and a half blanks at 60 Hz).
+    const double budget           = std::max(kFrameBudgetMs, 1.5 * refresh_interval_ms_);
+    const double two_budget       = std::max(2.0 * kFrameBudgetMs, 2.5 * refresh_interval_ms_);
+    int          over_budget      = 0;
+    int          over_two_budgets = 0;
+    for (const double interval : intervals) {
+      over_budget += interval > budget ? 1 : 0;
+      over_two_budgets += interval > two_budget ? 1 : 0;
+    }
+    QJsonObject frames                          = Summary(intervals);
+    frames[QStringLiteral("overBudget")]        = over_budget;
+    frames[QStringLiteral("overTwoBudgets")]    = over_two_budgets;
+    frames[QStringLiteral("budgetMs")]          = budget;
+    frames[QStringLiteral("twoBudgetsMs")]      = two_budget;
+    frames[QStringLiteral("refreshIntervalMs")] = refresh_interval_ms_;
+    return frames;
+  }
+
+  /// The frames after @p begin until @p end whose interval is over the budget: the interval, the
+  /// own time of the GUI events in it (guiBusyMs), and the largest phases of the
+  /// qt.scenegraph.time.renderloop lines in it. A frame with little GUI time waited for the
+  /// render thread or for a processor.
+  auto SlowFrames(qint64 begin, qint64 end) const -> QJsonArray {
+    const double budget = std::max(kFrameBudgetMs, 1.5 * refresh_interval_ms_);
+    QJsonArray   frames;
+    for (size_t i = 1; i < gui_frames_.size(); ++i) {
+      if (gui_frames_[i] <= begin || gui_frames_[i] > end) {
+        continue;
+      }
+      const double interval = static_cast<double>(gui_frames_[i] - gui_frames_[i - 1]) / 1.0e6;
+      if (interval <= budget) {
+        continue;
+      }
+      int gui_max[4]{};
+      int render_max[4]{};
+      for (const auto& line :
+           RenderLoopLog::Instance().LinesBetween(gui_frames_[i - 1], gui_frames_[i])) {
+        auto* target = line.gui ? gui_max : render_max;
+        for (int k = 0; k < 4; ++k) {
+          target[k] = std::max(target[k], line.values[k]);
+        }
+      }
+      frames.append(QJsonObject{
+          {QStringLiteral("atMs"), static_cast<double>(gui_frames_[i] - operation_begin_) / 1.0e6},
+          {QStringLiteral("intervalMs"), interval},
+          {QStringLiteral("guiBusyMs"),
+           static_cast<double>(gui_frame_busy_ns_[i] - gui_frame_busy_ns_[i - 1]) / 1.0e6},
+          {QStringLiteral("blockedForSyncMs"), gui_max[2]},
+          {QStringLiteral("renderTotalMs"), render_max[0]},
+          {QStringLiteral("renderSyncMs"), render_max[1]},
+          {QStringLiteral("renderRenderMs"), render_max[2]},
+          {QStringLiteral("renderSwapMs"), render_max[3]}});
+    }
+    return frames;
+  }
+
+  /// The GUI events between @p begin and @p end with the longest own time, longest first.
+  auto LongEvents(qint64 begin, qint64 end) const -> QJsonArray {
+    std::vector<const LongEvent*> events;
+    for (const auto& event : long_events_) {
+      if (event.begin_ns >= begin && event.end_ns <= end) {
+        events.push_back(&event);
+      }
+    }
+    std::sort(events.begin(), events.end(),
+              [](const auto* a, const auto* b) { return a->self_ns > b->self_ns; });
+    QJsonArray array;
+    for (size_t i = 0; i < std::min<size_t>(events.size(), 8); ++i) {
+      array.append(
+          QJsonObject{{QStringLiteral("receiver"), events[i]->receiver},
+                      {QStringLiteral("type"), events[i]->type},
+                      {QStringLiteral("atMs"),
+                       static_cast<double>(events[i]->begin_ns - operation_begin_) / 1.0e6},
+                      {QStringLiteral("selfMs"), static_cast<double>(events[i]->self_ns) / 1.0e6}});
+    }
+    return array;
+  }
+
+  /// The durations of the @p calls that start after @p begin and end by @p end, with the
+  /// duration of the first of them.
+  static auto CallValues(const std::vector<std::pair<qint64, qint64>>& calls, qint64 begin,
+                         qint64 end) -> QJsonObject {
+    std::vector<double> durations;
+    for (const auto& [begin_ns, end_ns] : calls) {
+      if (begin_ns >= begin && end_ns <= end) {
+        durations.push_back(static_cast<double>(end_ns - begin_ns) / 1.0e6);
+      }
+    }
+    const double first              = durations.empty() ? 0.0 : durations.front();
+    QJsonObject  values             = Summary(std::move(durations));
+    values[QStringLiteral("first")] = first;
+    return values;
+  }
+
   ApplicationModuleHost*                    host_ = nullptr;
   editor_rhi::EditorStartupResult           startup_;
   QQmlEngine*                               engine_ = nullptr;
@@ -520,39 +665,71 @@ class FrameTimeRecorder : public QObject {
   double                                    refresh_interval_ms_  = 16.7;
   bool                                      render_loop_captured_ = false;
   std::vector<qint64>                       gui_frames_;
+  /// gui_busy_ns_ at each frame of gui_frames_.
+  std::vector<qint64>                       gui_frame_busy_ns_;
+  /// The sum of the own times of all events of the GUI thread.
+  qint64                                    gui_busy_ns_ = 0;
   std::vector<std::pair<qint64, qint64>>    publish_calls_;
+  std::vector<std::pair<qint64, qint64>>    tile_layer_calls_;
+  std::vector<LongEvent>                    long_events_;
   bool                                      reset_in_call_ = false;
   QString                                   operation_;
   QVariantMap                               conditions_;
   qint64                                    operation_begin_ = 0;
+  QMap<QString, qint64>                     phase_marks_;
   std::vector<std::vector<sl_element_id_t>> pending_stacks_;
   QJsonArray                                stack_ids_;
 };
 
-/// QApplication that times each queued call to LibraryModule (the call that runs
-/// LibraryModule::PublishRefresh, see FrameTimeRecorder::EndLibraryCall).
+/// QApplication that times the events of the GUI thread: each queued call to LibraryModule (the
+/// call that runs LibraryModule::PublishRefresh, see FrameTimeRecorder::EndLibraryCall), each
+/// queued call to a LibraryTileLayer, and the own time of every event (the long events).
 class FrameTimeApplication : public QApplication {
  public:
   using QApplication::QApplication;
   void SetRecorder(FrameTimeRecorder* recorder) { recorder_ = recorder; }
 
   bool notify(QObject* receiver, QEvent* event) override {
-    if (recorder_ == nullptr || event->type() != QEvent::MetaCall ||
-        receiver != recorder_->library() || library_call_depth_ > 0) {
+    if (recorder_ == nullptr || QThread::currentThread() != thread()) {
       return QApplication::notify(receiver, event);
     }
-    ++library_call_depth_;
-    recorder_->BeginLibraryCall();
+    // The receiver can delete itself in its handler: read its names first.
+    const char*   class_name  = receiver->metaObject()->className();
+    const QString object_name = receiver->objectName();
+    const auto    type        = event->type();
+    const bool    meta_call   = type == QEvent::MetaCall;
+    const bool    tile_layer  = meta_call && qobject_cast<LibraryTileLayer*>(receiver);
+    const bool    library_call =
+        meta_call && receiver == recorder_->library() && library_call_depth_ == 0;
+    if (library_call) {
+      ++library_call_depth_;
+      recorder_->BeginLibraryCall();
+    }
+    nested_ns_.push_back(0);
     const qint64 begin  = NowNs();
     const bool   result = QApplication::notify(receiver, event);
-    recorder_->EndLibraryCall(begin, NowNs());
-    --library_call_depth_;
+    const qint64 end     = NowNs();
+    // The own time of the event: without the events of the event loops that it ran.
+    const qint64 self_ns = (end - begin) - nested_ns_.back();
+    nested_ns_.pop_back();
+    if (!nested_ns_.empty()) {
+      nested_ns_.back() += end - begin;
+    }
+    if (library_call) {
+      recorder_->EndLibraryCall(begin, end);
+      --library_call_depth_;
+    }
+    if (tile_layer) {
+      recorder_->EndTileLayerCall(begin, end);
+    }
+    recorder_->EndEvent(class_name, object_name, type, begin, end, self_ns);
     return result;
   }
 
  private:
-  FrameTimeRecorder* recorder_           = nullptr;
-  int                library_call_depth_ = 0;
+  FrameTimeRecorder*  recorder_           = nullptr;
+  int                 library_call_depth_ = 0;
+  std::vector<qint64> nested_ns_;
 };
 
 /// Each window of the process shows without activation: the measurement does not take the
