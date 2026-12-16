@@ -13,6 +13,7 @@
 #include <QSize>
 #include <QString>
 #include <QThreadPool>
+#include <QTimer>
 #include <QVariant>
 #include <QVariantAnimation>
 #include <QVariantList>
@@ -47,13 +48,24 @@ namespace alcedo::ui {
  * `cellMargin` on each side.
  *
  * Pins. The layer owns the thumbnail pins of its tiles: each photo of a tile in the view or in
- * the `prefetchRows` rows above and below it is pinned at `pinMaxEdge`
- * (LibraryModule::SetThumbnailVisible), and a photo that leaves these rows is released. The new
- * tier of a photo is pinned before its old tier is released. A zoom to a smaller tier keeps the
- * larger pin of a photo that already shows a larger thumbnail and has no error (#1547). While
- * `pinsSuspended` (a zoom step) no pin changes; the end of the suspension changes the pins of
- * every tile in one pass. A pin of an older pin generation (LibraryModule::thumbnailPinGeneration,
- * #1553) is gone: the layer never releases it, and it pins the photo again.
+ * the prefetch rows is pinned at `pinMaxEdge` (ThumbnailManager::SetThumbnailVisible), and a
+ * photo that leaves these rows is released, which cancels its request before its decode starts.
+ * The prefetch rows (#1552) are the `prefetchRowsAhead` rows after the view in the direction of
+ * the last scroll (down before the first scroll) and the `prefetchRowsBehind` rows before it.
+ * The pins start in this order, and their requests wait in it (ThumbnailRequestPriority): the
+ * tiles in the view (kVisible), then the rows ahead, then the rows behind, the nearest row first
+ * (kPrefetch). A pinned photo that enters the view or leaves it changes the priority of its
+ * waiting request. The new tier of a photo is pinned before its old tier is released. A zoom to
+ * a smaller tier keeps the larger pin of a photo that already shows a larger thumbnail and has no
+ * error (#1547). While `pinsSuspended` (a zoom step) no pin changes; the end of the suspension
+ * changes the pins of every tile in one pass. A pin of an older pin generation
+ * (LibraryModule::thumbnailPinGeneration, #1553) is gone: the layer never releases it, and it
+ * pins the photo again.
+ *
+ * Scroll bar drag (#1552). While `scrollDragging`, the layer releases the pins of the photos
+ * that leave the pinned rows but pins no photo until the view rests for kDragRestMs: a drag over
+ * a long distance requests no thumbnail of the rows that it passes. The end of the drag pins at
+ * once.
  *
  * Pixels. The thumbnail URL of the row of a photo names the tier and the revision of its stored
  * pixels (ThumbnailImageStore::MakeUrl). The layer reads the display pixels of that entry
@@ -104,8 +116,14 @@ class LibraryTileLayer : public QQuickItem {
   /// Thumbnail tier (max edge, px) that the tiles pin.
   Q_PROPERTY(int pinMaxEdge READ pinMaxEdge WRITE setPinMaxEdge NOTIFY pinsChanged)
   Q_PROPERTY(bool pinsSuspended READ pinsSuspended WRITE setPinsSuspended NOTIFY pinsChanged)
-  /// Rows above and below the view whose photos are pinned and read.
-  Q_PROPERTY(int prefetchRows READ prefetchRows WRITE setPrefetchRows NOTIFY pinsChanged)
+  /// Rows after the view in the scroll direction, and rows before it, whose photos are pinned
+  /// and read (#1552).
+  Q_PROPERTY(int prefetchRowsAhead READ prefetchRowsAhead WRITE setPrefetchRowsAhead NOTIFY
+                 pinsChanged)
+  Q_PROPERTY(int prefetchRowsBehind READ prefetchRowsBehind WRITE setPrefetchRowsBehind NOTIFY
+                 pinsChanged)
+  /// True while the scroll bar of the view is dragged: new pins wait until the view rests.
+  Q_PROPERTY(bool scrollDragging READ scrollDragging WRITE setScrollDragging NOTIFY pinsChanged)
 
   Q_PROPERTY(int hoveredIndex READ hoveredIndex WRITE setHoveredIndex NOTIFY stateChanged)
   /// Grouped view: the tile with the keyboard focus (a thin outline); -1 for none.
@@ -205,8 +223,14 @@ class LibraryTileLayer : public QQuickItem {
   void               setPinMaxEdge(int value);
   [[nodiscard]] auto pinsSuspended() const -> bool { return pins_suspended_; }
   void               setPinsSuspended(bool value);
-  [[nodiscard]] auto prefetchRows() const -> int { return prefetch_rows_; }
-  void               setPrefetchRows(int value);
+  [[nodiscard]] auto prefetchRowsAhead() const -> int { return prefetch_rows_ahead_; }
+  void               setPrefetchRowsAhead(int value);
+  [[nodiscard]] auto prefetchRowsBehind() const -> int { return prefetch_rows_behind_; }
+  void               setPrefetchRowsBehind(int value);
+  [[nodiscard]] auto scrollDragging() const -> bool { return scroll_dragging_; }
+  void               setScrollDragging(bool value);
+  /// Time without a move of the view during a scroll bar drag after which the layer pins.
+  static constexpr int kDragRestMs = 150;
   [[nodiscard]] auto hoveredIndex() const -> int { return hovered_index_; }
   void               setHoveredIndex(int value);
   [[nodiscard]] auto focusedIndex() const -> int { return focused_index_; }
@@ -304,6 +328,9 @@ class LibraryTileLayer : public QQuickItem {
   [[nodiscard]] Q_INVOKABLE int          shownTier(int index) const;
   /// Tile indexes whose tiles are in the view, in order.
   [[nodiscard]] Q_INVOKABLE QVariantList shownIndices() const;
+  /// Tile indexes in the view whose tiles wait for their photo: they draw the loading mark or an
+  /// empty well, not a photo, the missing-source mark, or the error mark.
+  [[nodiscard]] Q_INVOKABLE QVariantList waitingIndices() const;
   /// Max edge of the pin that the layer holds for @p elementId; 0 when it holds none.
   [[nodiscard]] Q_INVOKABLE int          pinnedTier(uint elementId) const;
   /// LibraryModule::thumbnailPinGeneration when the pin of @p elementId was made; -1 for none.
@@ -402,11 +429,13 @@ class LibraryTileLayer : public QQuickItem {
     QColor mark_wave_color{};
   };
 
-  /// One tile: its index, its rectangle in layer coordinates, and whether it is in the view.
+  /// One tile: its index, its rectangle in layer coordinates, whether it is in the view, and
+  /// whether it is in the prefetch rows only (not drawn).
   struct Tile {
     int    index = -1;
     QRectF rect{};
-    bool   in_view = false;
+    bool   in_view  = false;
+    bool   prefetch = false;
   };
 
   /// The display pixels of one photo that the layer draws.
@@ -419,9 +448,16 @@ class LibraryTileLayer : public QQuickItem {
  private:
   /// A pin that the layer holds.
   struct HeldPin {
-    image_id_t image_id   = 0;
-    uint32_t   max_edge   = 0;
-    int        generation = -1;
+    image_id_t               image_id   = 0;
+    uint32_t                 max_edge   = 0;
+    int                      generation = -1;
+    ThumbnailRequestPriority priority   = ThumbnailRequestPriority::kVisible;
+  };
+  /// A photo that the tiles of the pinned rows want pinned, in the order of its request.
+  struct WantedPin {
+    sl_element_id_t          element  = 0;
+    image_id_t               image_id = 0;
+    ThumbnailRequestPriority priority = ThumbnailRequestPriority::kVisible;
   };
   /// A tile moving from its recorded rectangle: the offset and the scale of its new rectangle at
   /// the start (a move transition).
@@ -495,6 +531,11 @@ class LibraryTileLayer : public QQuickItem {
   /// The tiles of the view, and with @p with_prefetch the tiles of the prefetch rows. A zoom to
   /// larger tiles adds the rows that the smaller new layout shows at its start (in_view false).
   [[nodiscard]] auto CollectTiles(bool with_prefetch) const -> std::vector<Tile>;
+  /// Prefetch rows above and below the view for the scroll direction.
+  [[nodiscard]] auto PrefetchRowsAbove() const -> int;
+  [[nodiscard]] auto PrefetchRowsBelow() const -> int;
+  /// The order of the pin of @p tile: 0 in the view, 1 ahead of it, 2 behind it.
+  [[nodiscard]] auto PinRank(const Tile& tile) const -> int;
   [[nodiscard]] auto TileOf(int index) const -> std::optional<Tile>;
   [[nodiscard]] auto ElementAt(int index) const -> sl_element_id_t;
   [[nodiscard]] auto OccurrenceKeyAt(int index) const -> QString;
@@ -509,7 +550,9 @@ class LibraryTileLayer : public QQuickItem {
   void               ScheduleRefresh();
   /// Pins, pixel reads, and the drop of unused pixels for the tiles of the pinned rows.
   void               Refresh();
-  void               SyncPins(const std::vector<std::pair<sl_element_id_t, image_id_t>>& wanted);
+  /// Release the pins that @p wanted does not hold; with @p add_pins, pin @p wanted in its order
+  /// and give each held pin its priority.
+  void               SyncPins(const std::vector<WantedPin>& wanted, bool add_pins);
   void               ReleaseAllPins();
   void               RequestPixels(sl_element_id_t element, uint32_t tier, quint64 revision);
   void OnPixelsReady(sl_element_id_t element, uint32_t tier, quint64 revision, QImage image);
@@ -545,8 +588,14 @@ class LibraryTileLayer : public QQuickItem {
   qreal                                             cell_height_    = 0.0;
   qreal                                             cell_margin_    = 0.0;
   int                                               pin_max_edge_   = 256;
-  bool                                              pins_suspended_ = false;
-  int                                               prefetch_rows_  = 1;
+  bool                                              pins_suspended_       = false;
+  int                                               prefetch_rows_ahead_  = 2;
+  int                                               prefetch_rows_behind_ = 1;
+  /// Direction of the last scroll: 1 down (contentY grows), -1 up.
+  int                                               scroll_direction_     = 1;
+  bool                                              scroll_dragging_      = false;
+  /// Runs from the last move of the view during a scroll bar drag (kDragRestMs).
+  QTimer                                            drag_rest_timer_;
   int                                               hovered_index_  = -1;
   int                                               focused_index_  = -1;
   Style                                             style_{};

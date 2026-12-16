@@ -677,10 +677,16 @@ Library keeps the work per photo small:
   visible tile, in the classic grid, the justified rows, and the grouped view.
   One material draws all of them; the tiles of one texture are one draw. The
   256 px thumbnails share 2048 px atlas pages; a larger tier is one texture per
-  photo. The layer pins the thumbnails of the tiles in view and of one row
-  before and after the view, and it shows a new tier only when its pixels are
-  ready. The delegates keep the caption, the stars, the color label dots, the
-  edit mark, and the stack control.
+  photo. The layer shows a new tier only when its pixels are ready. The
+  delegates keep the caption, the stars, the color label dots, the edit mark,
+  and the stack control.
+- **Scroll prefetch (#1552):** the layer pins the thumbnails of the tiles in
+  view, of 2 rows ahead of the view in the scroll direction, and of 1 row
+  behind it. The requests wait in that order: the tiles in view, then the rows
+  ahead, then the rows behind, then the master renders of the disk cache. A
+  photo that leaves these rows releases its pin, which cancels its request
+  before its decode. A drag of the scroll bar pins nothing until the view rests
+  for 150 ms or the drag ends, so the rows that it passes request no thumbnail.
 - **14 columns:** no caption, so a tile gets a delegate only for an edit mark,
   a stack control, or a source-changed mark. A scroll over unmarked photos makes
   no delegate.

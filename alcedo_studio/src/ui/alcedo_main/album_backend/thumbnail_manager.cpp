@@ -137,7 +137,8 @@ auto ThumbnailManager::VisibleOccurrenceCount(sl_element_id_t elementId) const -
 
 void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t imageId,
                                            bool visible, uint32_t maxEdge,
-                                           ThumbnailConsumer consumer) {
+                                           ThumbnailConsumer        consumer,
+                                           ThumbnailRequestPriority priority) {
   if (elementId == 0 || imageId == 0) {
     return;
   }
@@ -172,12 +173,12 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
             library_.EmitThumbnailUpdated(static_cast<uint>(elementId), url, false, false,
                                           QString{});
           } else if (!thumbnail_active_flags_.contains(key)) {
-            RequestThumbnail(elementId, imageId, maxEdge);
+            RequestThumbnail(elementId, imageId, maxEdge, 0, priority);
           }
           return;
         }
         if (item->thumb_url.isEmpty() && !item->thumb_loading && item->thumb_error_text.isEmpty()) {
-          RequestThumbnail(elementId, imageId, maxEdge);
+          RequestThumbnail(elementId, imageId, maxEdge, 0, priority);
         }
         return;
       }
@@ -229,7 +230,7 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
         return;
       }
     }
-    RequestThumbnail(elementId, imageId, maxEdge);
+    RequestThumbnail(elementId, imageId, maxEdge, 0, priority);
     return;
   }
 
@@ -263,6 +264,19 @@ void ThumbnailManager::SetThumbnailVisible(sl_element_id_t elementId, image_id_t
       thumb_svc->ReleaseThumbnail(key);
     } catch (...) {
     }
+  }
+}
+
+void ThumbnailManager::SetThumbnailPriority(sl_element_id_t elementId, uint32_t maxEdge,
+                                            ThumbnailRequestPriority priority) {
+  const auto key = MakeThumbnailKey(elementId, maxEdge);
+  const auto pin = thumbnail_pins_.find(key);
+  if (pin == thumbnail_pins_.end() || !thumbnail_active_flags_.contains(key) ||
+      pin->second.consumer_refs_[static_cast<size_t>(ThumbnailConsumer::kEditor)] > 0) {
+    return;
+  }
+  if (auto thumb_svc = library_.project()->handler().thumbnail_service()) {
+    thumb_svc->SetRequestPriority(key, priority);
   }
 }
 
@@ -305,7 +319,8 @@ void ThumbnailManager::FinishThumbnailRequest(const ThumbnailCacheKey&          
 }
 
 void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t imageId,
-                                        uint32_t maxEdge, int retryAttempt) {
+                                        uint32_t maxEdge, int retryAttempt,
+                                        ThumbnailRequestPriority priority) {
   if (stored_missing_sources_.contains(elementId)) {
     // A mounted photo whose file the last scan did not find: the tile shows the missing state,
     // and no render reads a cached thumbnail of a file that is gone.
@@ -504,7 +519,7 @@ void ThumbnailManager::RequestThumbnail(sl_element_id_t elementId, image_id_t im
           }
         }).detach();
         },
-        true, dispatcher, key.resolution);
+        true, dispatcher, key.resolution, priority);
   } catch (...) {
     UpdateThumbnailState(elementId, QString(), false, false,
                          CurrentExceptionText("Unknown thumbnail request error."));

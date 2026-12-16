@@ -41,10 +41,21 @@ class ThumbnailManager {
   explicit ThumbnailManager(LibraryModule& library);
 
   /// Pin (@p visible) or release one tile of @p consumer. A release of a consumer that holds no
-  /// pin of the key (its pins were released in bulk) changes nothing.
+  /// pin of the key (its pins were released in bulk) changes nothing. A pin that starts a
+  /// request gives it @p priority (#1552).
   void SetThumbnailVisible(sl_element_id_t elementId, image_id_t imageId, bool visible,
-                           uint32_t maxEdge = 1024,
-                           ThumbnailConsumer consumer = ThumbnailConsumer::kLibrary);
+                           uint32_t                 maxEdge  = 1024,
+                           ThumbnailConsumer        consumer = ThumbnailConsumer::kLibrary,
+                           ThumbnailRequestPriority priority = ThumbnailRequestPriority::kVisible);
+  /**
+   * @brief Change the priority of the waiting request of the Library pin of @p elementId at
+   *        @p maxEdge (#1552): a photo of the prefetch rows that enters the view, or the reverse.
+   *
+   * A key that the Editor filmstrip also pins keeps its priority: the filmstrip shows it.
+   * @thread The GUI thread.
+   */
+  void SetThumbnailPriority(sl_element_id_t elementId, uint32_t maxEdge,
+                            ThumbnailRequestPriority priority);
   /// Visibility of one occurrence of a photo in a grouped view, identified by
   /// `(group_key, elementId, tier)`. Repeated notifications for the same occurrence change
   /// nothing; the photo stays pinned while at least one of its occurrences is visible.
@@ -53,7 +64,8 @@ class ThumbnailManager {
   /// Number of visible occurrences registered for @p elementId (all tiers).
   [[nodiscard]] auto VisibleOccurrenceCount(sl_element_id_t elementId) const -> size_t;
   void RequestThumbnail(sl_element_id_t elementId, image_id_t imageId, uint32_t maxEdge = 1024,
-                        int retryAttempt = 0);
+                        int                      retryAttempt = 0,
+                        ThumbnailRequestPriority priority     = ThumbnailRequestPriority::kVisible);
   /// Request every pinned tier of @p elementId again. Returns false when no tier is pinned.
   [[nodiscard]] bool RefreshCurrentThumbnail(sl_element_id_t elementId, image_id_t imageId);
   void UpdateThumbnailState(sl_element_id_t elementId, const QString& thumbUrl, bool loading,

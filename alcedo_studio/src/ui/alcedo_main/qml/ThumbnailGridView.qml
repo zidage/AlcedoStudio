@@ -740,12 +740,16 @@ Item {
             return
         }
         const first = layoutModel.indexAtY(Math.max(0, scroller.contentY))
+        // The pages load one page ahead of the last photo of the view (#1552): the tile layer
+        // pins the photos of the rows ahead of the view, a photo of a page that is not loaded
+        // has nothing to pin, and a page read takes about a second, in which a fast wheel scroll
+        // at 14 columns passes about half a page.
+        const lastShown = layoutModel.indexAtY(scroller.contentY + scroller.height)
+                + root.effectiveColumnCount() - 1
         const last = Math.min(root.modelTotalCount() - 1,
-                              layoutModel.indexAtY(scroller.contentY + scroller.height
-                                                   + root.rowPitch())
-                              + root.effectiveColumnCount() - 1)
+                              lastShown + Math.max(0, appModules.library.pageSize))
         // Stack display reads the pages of the range; the photo list appends its pages up to
-        // the last photo of the view.
+        // the last photo of the range.
         appModules.library.RequestDisplayRange(first, last + 1)
         if (last >= root.modelCount()) {
             appModules.library.LoadThumbnailsThroughIndex(last)
@@ -1094,6 +1098,8 @@ Item {
         contentY: scroller.contentY
         pinMaxEdge: root.desiredMaxEdge
         pinsSuspended: root.thumbnailBindingSuspended
+        // A drag of the scroll bar pins the photos where it rests, not the rows that it passes.
+        scrollDragging: gridScrollBar.pressed
         hoveredIndex: overlay.hoveredIndex
         transitionDuration: root.delegateReflowDuration
         changeTransitionLimit: root.changeAnimationLimit

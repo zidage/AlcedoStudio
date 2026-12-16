@@ -141,6 +141,9 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   Q_PROPERTY(int shownCount READ ShownCount NOTIFY CountsChanged)
   Q_PROPERTY(int totalCount READ TotalCount NOTIFY CountsChanged)
   Q_PROPERTY(bool hasMoreThumbnails READ HasMoreThumbnails NOTIFY CountsChanged)
+  /// Photos of one page of the shown result (#1552): a view loads the pages a page ahead of the
+  /// photos it shows, because a page read takes about a second.
+  Q_PROPERTY(int pageSize READ PageSize NOTIFY CountsChanged)
   Q_PROPERTY(bool thumbnailDiskCacheEnabled READ ThumbnailDiskCacheEnabled NOTIFY
                  ThumbnailDiskCacheStateChanged)
   Q_PROPERTY(QString thumbnailDiskCacheRoot READ ThumbnailDiskCacheRoot NOTIFY
@@ -268,6 +271,7 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   QObject*     ThumbnailModel() { return &thumbnail_model_; }
   int          ShownCount() const { return thumbnail_model_.count(); }
   int          TotalCount() const;
+  int          PageSize() const;
   bool         HasMoreThumbnails() const { return thumbnail_model_.hasMore(); }
   bool         ThumbnailDiskCacheEnabled() const;
   QString      ThumbnailDiskCacheRoot() const;

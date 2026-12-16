@@ -1150,7 +1150,7 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             // Room for the folder section above the first row; the rows keep their offsets.
             topMargin: root.topInset
-            ScrollBar.vertical: AlcedoScrollBar {}
+            ScrollBar.vertical: AlcedoScrollBar { id: listScrollBar }
 
             // The cards and the photos of every cell, below the rows (#1550). A child declared in
             // a ListView stays on the view: the layer covers the viewport.
@@ -1165,6 +1165,9 @@ Item {
                 cellHeight: root.photoRowHeight
                 cellMargin: root.cellGap / 2
                 pinMaxEdge: root.desiredMaxEdge
+                // A drag of the scroll bar pins the photos where it rests, not the rows that it
+                // passes.
+                scrollDragging: listScrollBar.pressed
                 hoveredIndex: root.hoveredOccurrence
                 focusedIndex: root.activeFocus ? root.focusOccurrence : -1
                 transitionDuration: appTheme.reduceMotion ? 0 : root.changeAnimationDuration

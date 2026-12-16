@@ -526,6 +526,9 @@ LibraryTileLayer::LibraryTileLayer(QQuickItem* parent) : QQuickItem(parent) {
   });
   connect(&transition_, &QVariantAnimation::finished, this, &LibraryTileLayer::EndTransition);
   style_.outline_color = QColor(Qt::white);
+  drag_rest_timer_.setSingleShot(true);
+  drag_rest_timer_.setInterval(kDragRestMs);
+  connect(&drag_rest_timer_, &QTimer::timeout, this, &LibraryTileLayer::ScheduleRefresh);
 }
 
 LibraryTileLayer::~LibraryTileLayer() {
@@ -621,12 +624,27 @@ void LibraryTileLayer::setSectionRows(bool value) {
   }
 
 ALCEDO_TILE_LAYER_SETTER(setContentX, content_x_, geometryChanged)
-ALCEDO_TILE_LAYER_SETTER(setContentY, content_y_, geometryChanged)
 ALCEDO_TILE_LAYER_SETTER(setCellWidth, cell_width_, geometryChanged)
 ALCEDO_TILE_LAYER_SETTER(setCellHeight, cell_height_, geometryChanged)
 ALCEDO_TILE_LAYER_SETTER(setCellMargin, cell_margin_, geometryChanged)
 
 #undef ALCEDO_TILE_LAYER_SETTER
+
+void LibraryTileLayer::setContentY(qreal value) {
+  if (!std::isfinite(value) || value == content_y_) {
+    return;
+  }
+  // The direction of a scroll; a zoom moves the view to its anchor, which is no scroll.
+  if (!pins_suspended_ && !zoom_.has_value()) {
+    scroll_direction_ = value > content_y_ ? 1 : -1;
+  }
+  content_y_ = value;
+  if (scroll_dragging_) {
+    drag_rest_timer_.start();
+  }
+  emit geometryChanged();
+  ScheduleRefresh();
+}
 
 void LibraryTileLayer::setPinMaxEdge(int value) {
   if (value == pin_max_edge_) {
@@ -646,12 +664,36 @@ void LibraryTileLayer::setPinsSuspended(bool value) {
   ScheduleRefresh();
 }
 
-void LibraryTileLayer::setPrefetchRows(int value) {
+void LibraryTileLayer::setPrefetchRowsAhead(int value) {
   value = std::max(0, value);
-  if (value == prefetch_rows_) {
+  if (value == prefetch_rows_ahead_) {
     return;
   }
-  prefetch_rows_ = value;
+  prefetch_rows_ahead_ = value;
+  emit pinsChanged();
+  ScheduleRefresh();
+}
+
+void LibraryTileLayer::setPrefetchRowsBehind(int value) {
+  value = std::max(0, value);
+  if (value == prefetch_rows_behind_) {
+    return;
+  }
+  prefetch_rows_behind_ = value;
+  emit pinsChanged();
+  ScheduleRefresh();
+}
+
+void LibraryTileLayer::setScrollDragging(bool value) {
+  if (value == scroll_dragging_) {
+    return;
+  }
+  scroll_dragging_ = value;
+  if (value) {
+    drag_rest_timer_.start();
+  } else {
+    drag_rest_timer_.stop();
+  }
   emit pinsChanged();
   ScheduleRefresh();
 }
@@ -876,13 +918,14 @@ auto LibraryTileLayer::CollectTiles(bool with_prefetch) const -> std::vector<Til
     return tiles;
   }
   if (section_rows_) {
-    const qreal extra = with_prefetch ? prefetch_rows_ * cell_height_ : 0.0;
+    const qreal above = with_prefetch ? PrefetchRowsAbove() * cell_height_ : 0.0;
+    const qreal below = with_prefetch ? PrefetchRowsBelow() * cell_height_ : 0.0;
     for (const auto& row : section_rows_list_) {
       if (!row.item || row.count <= 0) {
         continue;
       }
       const QPointF origin = row.item->mapToItem(this, QPointF(0, 0));
-      if (origin.y() + cell_height_ <= -extra || origin.y() >= view.height() + extra) {
+      if (origin.y() + cell_height_ <= -above || origin.y() >= view.height() + below) {
         continue;
       }
       for (int k = 0; k < row.count; ++k) {
@@ -891,7 +934,8 @@ auto LibraryTileLayer::CollectTiles(bool with_prefetch) const -> std::vector<Til
                           std::max(1.0, cell_height_ - 2 * cell_margin_));
         const bool   in_view = rect.intersects(view);
         if (in_view || with_prefetch) {
-          tiles.push_back(Tile{.index = row.first + k, .rect = rect, .in_view = in_view});
+          tiles.push_back(Tile{
+              .index = row.first + k, .rect = rect, .in_view = in_view, .prefetch = !in_view});
         }
       }
     }
@@ -911,8 +955,10 @@ auto LibraryTileLayer::CollectTiles(bool with_prefetch) const -> std::vector<Til
     top                 = focus_y - focus_y * zoom_->scale;
     bottom              = focus_y + (view.height() - focus_y) * zoom_->scale;
   }
-  const qreal extra = with_prefetch ? prefetch_rows_ * layout_->RowPitch() : 0.0;
-  const auto  range = layout_->IndexRangeAt(content_y_ + top - extra, content_y_ + bottom + extra);
+  const qreal pitch = layout_->RowPitch();
+  const qreal above = with_prefetch ? PrefetchRowsAbove() * pitch : 0.0;
+  const qreal below = with_prefetch ? PrefetchRowsBelow() * pitch : 0.0;
+  const auto  range = layout_->IndexRangeAt(content_y_ + top - above, content_y_ + bottom + below);
   for (int index = range.first; index <= range.last; ++index) {
     const auto tile = layout_->TileAt(index);
     if (!tile.has_value()) {
@@ -922,10 +968,27 @@ auto LibraryTileLayer::CollectTiles(bool with_prefetch) const -> std::vector<Til
     const bool   in_view = rect.intersects(view);
     const bool   in_zoom = rect.bottom() > top && rect.top() < bottom;
     if (in_view || in_zoom || with_prefetch) {
-      tiles.push_back(Tile{.index = index, .rect = rect, .in_view = in_view});
+      tiles.push_back(Tile{
+          .index = index, .rect = rect, .in_view = in_view, .prefetch = !in_view && !in_zoom});
     }
   }
   return tiles;
+}
+
+auto LibraryTileLayer::PrefetchRowsAbove() const -> int {
+  return scroll_direction_ < 0 ? prefetch_rows_ahead_ : prefetch_rows_behind_;
+}
+
+auto LibraryTileLayer::PrefetchRowsBelow() const -> int {
+  return scroll_direction_ < 0 ? prefetch_rows_behind_ : prefetch_rows_ahead_;
+}
+
+auto LibraryTileLayer::PinRank(const Tile& tile) const -> int {
+  if (!tile.prefetch) {
+    return 0;
+  }
+  const bool below_view = tile.rect.top() >= height();
+  return below_view == (scroll_direction_ >= 0) ? 1 : 2;
 }
 
 auto LibraryTileLayer::WellRect(const QSizeF& size) const -> QRectF {
@@ -990,11 +1053,28 @@ void LibraryTileLayer::Refresh() {
   if (module == nullptr) {
     return;
   }
-  const auto  tiles  = isVisible() ? CollectTiles(true) : std::vector<Tile>{};
+  auto        tiles  = isVisible() ? CollectTiles(true) : std::vector<Tile>{};
   const auto& photos = module->model();
-  std::vector<std::pair<sl_element_id_t, image_id_t>> wanted;
-  std::unordered_set<sl_element_id_t>                 tracked;
-  bool                                                loading = false;
+  // The order of the pins and of their requests (#1552): the view, then the rows ahead, then the
+  // rows behind, the nearest row first.
+  const qreal view_height = height();
+  const auto  distance    = [view_height](const Tile& tile) -> qreal {
+    if (!tile.prefetch) {
+      return 0.0;
+    }
+    return tile.rect.top() >= view_height ? tile.rect.top() - view_height : -tile.rect.bottom();
+  };
+  std::stable_sort(tiles.begin(), tiles.end(), [&](const Tile& a, const Tile& b) {
+    const int rank_a = PinRank(a);
+    const int rank_b = PinRank(b);
+    if (rank_a != rank_b) {
+      return rank_a < rank_b;
+    }
+    return distance(a) < distance(b);
+  });
+  std::vector<WantedPin>              wanted;
+  std::unordered_set<sl_element_id_t> tracked;
+  bool                                loading = false;
   wanted.reserve(tiles.size());
   const auto* display = module->display_model();
   for (const auto& tile : tiles) {
@@ -1004,8 +1084,11 @@ void LibraryTileLayer::Refresh() {
       loading = loading || tile.in_view;
       continue;
     }
-    if (item->element_id != 0 && item->image_id != 0) {
-      wanted.emplace_back(item->element_id, item->image_id);
+    if (item->element_id != 0 && item->image_id != 0 && !tracked.contains(item->element_id)) {
+      wanted.push_back(WantedPin{.element  = item->element_id,
+                                 .image_id = item->image_id,
+                                 .priority = tile.prefetch ? ThumbnailRequestPriority::kPrefetch
+                                                           : ThumbnailRequestPriority::kVisible});
     }
     tracked.insert(item->element_id);
     const auto shown = shown_.find(item->element_id);
@@ -1024,7 +1107,9 @@ void LibraryTileLayer::Refresh() {
   }
 
   if (!pins_suspended_) {
-    SyncPins(wanted);
+    // A scroll bar drag pins nothing until the view rests: the rows that it passes request no
+    // thumbnail (#1552).
+    SyncPins(wanted, !scroll_dragging_ || !drag_rest_timer_.isActive());
   }
 
   // Pixels: read the entry that the URL of each tracked photo names.
@@ -1063,16 +1148,23 @@ void LibraryTileLayer::Refresh() {
   update();
 }
 
-void LibraryTileLayer::SyncPins(const std::vector<std::pair<sl_element_id_t, image_id_t>>& wanted) {
+void LibraryTileLayer::SyncPins(const std::vector<WantedPin>& wanted, bool add_pins) {
   auto* module = Library();
   if (module == nullptr) {
     return;
   }
+  auto&     thumbs     = module->thumbs();
   const int generation = module->ThumbnailPinGeneration();
   // A pin of an older generation went with a bulk release (#1553): never release it.
   std::erase_if(held_pins_,
                 [generation](const auto& entry) { return entry.second.generation != generation; });
-  std::unordered_map<sl_element_id_t, image_id_t>  want(wanted.begin(), wanted.end());
+  std::unordered_map<sl_element_id_t, image_id_t> want;
+  want.reserve(wanted.size());
+  for (const auto& pin : wanted) {
+    want.emplace(pin.element, pin.image_id);
+  }
+  // The releases go first: they cancel the requests of the photos that left before the new pins
+  // start theirs.
   std::vector<std::pair<sl_element_id_t, HeldPin>> releases;
   for (const auto& [element, pin] : held_pins_) {
     const auto it = want.find(element);
@@ -1082,16 +1174,28 @@ void LibraryTileLayer::SyncPins(const std::vector<std::pair<sl_element_id_t, ima
   }
   for (const auto& [element, pin] : releases) {
     held_pins_.erase(element);
-    module->SetThumbnailVisible(element, pin.image_id, false, pin.max_edge);
+    thumbs.SetThumbnailVisible(element, pin.image_id, false, pin.max_edge);
+  }
+  if (!add_pins) {
+    return;
   }
   const auto desired = static_cast<uint32_t>(std::max(1, pin_max_edge_));
-  for (const auto& [element, image_id] : wanted) {
+  for (const auto& [element, image_id, priority] : wanted) {
     const auto it = held_pins_.find(element);
     if (it == held_pins_.end()) {
-      held_pins_[element] =
-          HeldPin{.image_id = image_id, .max_edge = desired, .generation = generation};
-      module->SetThumbnailVisible(element, image_id, true, desired);
+      held_pins_[element] = HeldPin{.image_id   = image_id,
+                                    .max_edge   = desired,
+                                    .generation = generation,
+                                    .priority   = priority};
+      thumbs.SetThumbnailVisible(element, image_id, true, desired, ThumbnailConsumer::kLibrary,
+                                 priority);
       continue;
+    }
+    if (it->second.priority != priority) {
+      // A photo of the prefetch rows that entered the view, or the reverse: its waiting request
+      // takes its new place.
+      it->second.priority = priority;
+      thumbs.SetThumbnailPriority(element, it->second.max_edge, priority);
     }
     if (it->second.max_edge == desired) {
       continue;
@@ -1110,8 +1214,9 @@ void LibraryTileLayer::SyncPins(const std::vector<std::pair<sl_element_id_t, ima
     const auto old_edge   = it->second.max_edge;
     it->second.max_edge   = desired;
     it->second.generation = generation;
-    module->SetThumbnailVisible(element, image_id, true, desired);
-    module->SetThumbnailVisible(element, image_id, false, old_edge);
+    thumbs.SetThumbnailVisible(element, image_id, true, desired, ThumbnailConsumer::kLibrary,
+                               priority);
+    thumbs.SetThumbnailVisible(element, image_id, false, old_edge);
   }
 }
 
@@ -1319,6 +1424,27 @@ QVariantList LibraryTileLayer::shownIndices() const {
   QVariantList out;
   for (const auto& tile : CollectTiles(false)) {
     if (tile.in_view) {
+      out.push_back(tile.index);
+    }
+  }
+  return out;
+}
+
+QVariantList LibraryTileLayer::waitingIndices() const {
+  QVariantList out;
+  auto*        module = Library();
+  if (module == nullptr) {
+    return out;
+  }
+  for (const auto& tile : CollectTiles(false)) {
+    if (!tile.in_view || shownTier(tile.index) > 0) {
+      continue;
+    }
+    const auto  element = ElementAt(tile.index);
+    const auto* item    = element != 0 ? module->model().itemByFile(element) : nullptr;
+    const bool  marked  = item != nullptr && !item->thumb_loading && item->thumb_url.isEmpty() &&
+                         (item->thumb_missing_source || !item->thumb_error_text.isEmpty());
+    if (!marked) {
       out.push_back(tile.index);
     }
   }

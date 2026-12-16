@@ -310,6 +310,11 @@ void LibraryModule::EmitThumbnailUpdated(uint elementId, const QString& thumbUrl
 }
 
 
+int LibraryModule::PageSize() const {
+  return static_cast<int>(accepted_input_ ? accepted_input_->page_size_
+                                          : static_cast<int64_t>(kAlbumMetadataPageSize));
+}
+
 int LibraryModule::TotalCount() const {
   return static_cast<int>(
       std::min<size_t>(view_state_.total_count_, std::numeric_limits<int>::max()));
