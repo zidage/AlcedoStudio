@@ -40,12 +40,14 @@ enum class EditorMaskCreationState : std::uint8_t {
  * Mapping is the UI/item boundary (@c MaskEditGeometry). This service does not
  * reapply crop, zoom, or DPR. Pointer samples have no extra half-pixel offset.
  * @p inside_photograph is the creation press precondition; captured drags and presses
- * on existing handles may set it false.
+ * on existing handles may set it false. @p reference_aspect is the full ReferenceSpace
+ * width / height; Radial handles measure angles and radii in ReferenceSpace pixels with it.
  */
 struct MaskCreationSample {
   Vector2 normalized{};
   Vector2 reference_pixels{};
   bool    inside_photograph = false;
+  float   reference_aspect  = 1.0f;
 };
 
 /**

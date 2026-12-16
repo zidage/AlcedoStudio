@@ -40,6 +40,8 @@ namespace alcedo {
 namespace {
 
 constexpr Extent2D kRaster{64, 32};
+/// ReferenceSpace width / height of kRaster.
+constexpr float    kAspect = 2.0f;
 
 [[nodiscard]] auto MakeMapping() -> MaskEditViewMapping {
   MaskEditViewMapping mapping;
@@ -59,6 +61,7 @@ constexpr Extent2D kRaster{64, 32};
   sample.normalized        = mapped->normalized;
   sample.reference_pixels  = mapped->reference_pixels;
   sample.inside_photograph = mapped->inside_photograph;
+  sample.reference_aspect  = kAspect;
   return sample;
 }
 
@@ -68,28 +71,32 @@ constexpr Extent2D kRaster{64, 32};
   return item.value_or(QPointF());
 }
 
-// Independent native Radial coverage from the NM7 plan equations. Not overlay layout.
+// Independent native Radial coverage: the ellipse rotated in ReferenceSpace pixels, with the
+// smoothstep feather. Not overlay layout.
 [[nodiscard]] auto IndependentRadialCoverage(const RadialMaskSource& source, Vector2 q) -> float {
-  const float c = std::cos(source.rotation);
-  const float s = std::sin(source.rotation);
-  const float u = (c * (q.x - source.center_x) + s * (q.y - source.center_y)) /
-                  std::max(source.major_radius, 1.0e-6f);
-  const float v = (-s * (q.x - source.center_x) + c * (q.y - source.center_y)) /
-                  std::max(source.minor_radius, 1.0e-6f);
+  const float c     = std::cos(source.rotation);
+  const float s     = std::sin(source.rotation);
+  const float dx    = q.x - source.center_x;
+  const float dy    = (q.y - source.center_y) / kAspect;
+  const float u     = (c * dx + s * dy) / std::max(source.major_radius, 1.0e-6f);
+  const float v     = (-s * dx + c * dy) * kAspect / std::max(source.minor_radius, 1.0e-6f);
   const float rho   = std::sqrt(u * u + v * v);
   const float inner = std::max(0.0f, 1.0f - source.inner_feather);
   const float outer = 1.0f + source.outer_feather;
-  return 1.0f - std::clamp((rho - inner) / std::max(outer - inner, 1.0e-6f), 0.0f, 1.0f);
+  const float t     = std::clamp((rho - inner) / std::max(outer - inner, 1.0e-6f), 0.0f, 1.0f);
+  return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
+// Independent Linear Gradient coverage: pixel-space normal, distances in height units,
+// smoothstep transition.
 [[nodiscard]] auto IndependentLinearCoverage(const LinearGradientMaskSource& source, Vector2 q)
     -> float {
   const float length = std::hypot(source.normal_x, source.normal_y);
   const float nx     = source.normal_x / std::max(length, 1.0e-6f);
   const float ny     = source.normal_y / std::max(length, 1.0e-6f);
-  const float d      = (q.x - source.origin_x) * nx + (q.y - source.origin_y) * ny;
+  const float d      = (q.x - source.origin_x) * kAspect * nx + (q.y - source.origin_y) * ny;
   const float t = std::clamp(d / std::max(source.transition_distance, 1.0e-6f) + 0.5f, 0.0f, 1.0f);
-  return source.start_value + (source.end_value - source.start_value) * t;
+  return source.start_value + (source.end_value - source.start_value) * (t * t * (3.0f - 2.0f * t));
 }
 
 [[nodiscard]] auto IndependentR8(float coverage) -> std::uint8_t {
@@ -410,7 +417,8 @@ TEST(AnalyticMaskCreationTest, RadialFeatherControlsMatchEvaluator) {
   ExpectMixMatchesIndependent(harness.mix,
                               *harness.document.PrimaryGrade()->FindMask(MaskId{"mask.radial"}));
 
-  const auto inner_rho = RadialRho(*live, TexelNormalized(kRaster.width / 2, kRaster.height / 2));
+  const auto inner_rho =
+      RadialRho(*live, TexelNormalized(kRaster.width / 2, kRaster.height / 2), kAspect);
   ASSERT_TRUE(inner_rho.has_value());
   const float expected_center =
       IndependentRadialCoverage(*live, TexelNormalized(kRaster.width / 2, kRaster.height / 2));
@@ -592,7 +600,7 @@ TEST(AnalyticMaskCreationTest, RadialFeatherControlsPreserveCenterRadiiAndRotati
       harness.controller
           .SelectMask(harness.document.PrimaryGrade()->Id(), MaskId{"mask.radial"}, harness.session)
           .accepted);
-  const auto inner_q = RadialNormalizedPoint(radial, 0.55f, 0.0f);
+  const auto inner_q = RadialNormalizedPoint(radial, 0.55f, 0.0f, kAspect);
   const auto press   = SampleOf(harness.mapping, ItemOf(harness.mapping, inner_q), false);
   ASSERT_TRUE(harness.controller
                   .BeginMaskMove(AnalyticMaskHandle::RadialInnerFeather, press, harness.pointer,
@@ -604,7 +612,7 @@ TEST(AnalyticMaskCreationTest, RadialFeatherControlsPreserveCenterRadiiAndRotati
       harness.controller
           .SelectMask(harness.document.PrimaryGrade()->Id(), MaskId{"mask.radial"}, harness.session)
           .accepted);
-  const auto          outer_q       = RadialNormalizedPoint(radial, 1.40f, 0.0f);
+  const auto          outer_q       = RadialNormalizedPoint(radial, 1.40f, 0.0f, kAspect);
   MaskPointerIdentity outer_pointer = harness.pointer;
   outer_pointer.sequence_id         = 11;
   const auto outer_press = SampleOf(harness.mapping, ItemOf(harness.mapping, outer_q), false);
@@ -642,8 +650,9 @@ TEST(AnalyticMaskCreationTest, RadialFeatherDragUpdatesInteractivePixelsBeforeRe
       harness.controller
           .SelectMask(harness.document.PrimaryGrade()->Id(), MaskId{"mask.radial"}, harness.session)
           .accepted);
-  const auto press = SampleOf(
-      harness.mapping, ItemOf(harness.mapping, RadialNormalizedPoint(radial, 1.45f, 0.0f)), false);
+  const auto press =
+      SampleOf(harness.mapping,
+               ItemOf(harness.mapping, RadialNormalizedPoint(radial, 1.45f, 0.0f, kAspect)), false);
   ASSERT_TRUE(harness.controller
                   .BeginMaskMove(AnalyticMaskHandle::RadialOuterFeather, press, harness.pointer,
                            MaskSourceKind::Radial)
@@ -925,8 +934,9 @@ TEST(AnalyticMaskCreationTest, CoincidentRadialBoundariesKeepFeatherControlsReac
       harness.controller
           .SelectMask(harness.document.PrimaryGrade()->Id(), MaskId{"mask.radial"}, harness.session)
           .accepted);
-  const auto inner_press = SampleOf(
-      harness.mapping, ItemOf(harness.mapping, RadialNormalizedPoint(radial, 0.70f, 0.0f)), false);
+  const auto inner_press =
+      SampleOf(harness.mapping,
+               ItemOf(harness.mapping, RadialNormalizedPoint(radial, 0.70f, 0.0f, kAspect)), false);
   ASSERT_TRUE(
       harness.controller
           .BeginMaskMove(AnalyticMaskHandle::RadialInnerFeather, inner_press, harness.pointer,
@@ -940,8 +950,9 @@ TEST(AnalyticMaskCreationTest, CoincidentRadialBoundariesKeepFeatherControlsReac
           .accepted);
   MaskPointerIdentity outer_pointer = harness.pointer;
   outer_pointer.sequence_id         = 12;
-  const auto outer_press            = SampleOf(
-      harness.mapping, ItemOf(harness.mapping, RadialNormalizedPoint(radial, 1.35f, 0.0f)), false);
+  const auto outer_press =
+      SampleOf(harness.mapping,
+               ItemOf(harness.mapping, RadialNormalizedPoint(radial, 1.35f, 0.0f, kAspect)), false);
   ASSERT_TRUE(harness.controller
                   .BeginMaskMove(AnalyticMaskHandle::RadialOuterFeather, outer_press, outer_pointer,
                            MaskSourceKind::Radial)
@@ -997,8 +1008,8 @@ TEST(AnalyticMaskCreationTest, CancellingProvisionalCreationDoesNotPublishDeleti
   const auto head_before = harness.history.working_head();
   ASSERT_TRUE(harness.controller
                   .BeginCreation(MaskSourceKind::Radial, grade->Id(), harness.session).accepted);
-  const MaskCreationSample press{{0.4f, 0.4f}, {25.6f, 12.8f}, true};
-  const MaskCreationSample drag{{0.65f, 0.6f}, {41.6f, 19.2f}, true};
+  const MaskCreationSample press{{0.4f, 0.4f}, {25.6f, 12.8f}, true, kAspect};
+  const MaskCreationSample drag{{0.65f, 0.6f}, {41.6f, 19.2f}, true, kAspect};
   ASSERT_TRUE(harness.controller
                   .BeginMaskInput(press, harness.pointer, MaskSourceKind::Radial).accepted);
   const auto preview = harness.controller.AppendMaskInput(drag, harness.pointer);

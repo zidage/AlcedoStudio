@@ -27,7 +27,8 @@ constexpr std::string_view kAiMaskIdPrefix = "mask.ai.";
 
 [[nodiscard]] auto FiniteSample(const MaskCreationSample& sample) -> bool {
   return std::isfinite(sample.normalized.x) && std::isfinite(sample.normalized.y) &&
-         std::isfinite(sample.reference_pixels.x) && std::isfinite(sample.reference_pixels.y);
+         std::isfinite(sample.reference_pixels.x) && std::isfinite(sample.reference_pixels.y) &&
+         std::isfinite(sample.reference_aspect) && sample.reference_aspect > 0.0f;
 }
 
 [[nodiscard]] auto HandleMatchesKind(AnalyticMaskHandle handle, MaskSourceKind kind) -> bool {
@@ -959,7 +960,8 @@ auto EditorMaskCreationController::BeginMaskInput(MaskCreationSample  sample,
   unwrapped_rotation_ = 0.0f;
   draft_source_       = kind_ == MaskSourceKind::Radial
                             ? MaskSource{RadialFromCenterOut(sample.normalized, sample.normalized)}
-                            : MaskSource{LinearFromEndpoints(sample.normalized, sample.normalized)};
+                            : MaskSource{LinearFromEndpoints(sample.normalized, sample.normalized,
+                                                             sample.reference_aspect)};
   open_               = true;
   terminated_         = false;
   state_              = EditorMaskCreationState::Editing;
@@ -1027,7 +1029,7 @@ auto EditorMaskCreationController::UpdateCreation(const MaskCreationSample& samp
       next = RadialFromCenterOut(press_normalized_, sample.normalized);
       break;
     case MaskSourceKind::LinearGradient:
-      next = LinearFromEndpoints(press_normalized_, sample.normalized);
+      next = LinearFromEndpoints(press_normalized_, sample.normalized, sample.reference_aspect);
       break;
     default:
       return Reject("creation source kind is not drawable");
@@ -1059,8 +1061,8 @@ auto EditorMaskCreationController::UpdateExisting(const MaskCreationSample& samp
   if (mask == nullptr) {
     return Reject("Mask is missing");
   }
-  auto next =
-      ApplyAnalyticMaskHandle(handle_, mask->source, sample.normalized, unwrapped_rotation_);
+  auto next = ApplyAnalyticMaskHandle(handle_, mask->source, sample.normalized,
+                                      sample.reference_aspect, unwrapped_rotation_);
   if (!next) {
     return Reject("analytic handle update is not valid");
   }

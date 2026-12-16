@@ -12,10 +12,11 @@
 #include <variant>
 #include <vector>
 
+#include "edit/mask/linear_gradient_mask_geometry.hpp"
+#include "edit/mask/radial_mask_geometry.hpp"
+
 namespace alcedo {
 namespace {
-
-constexpr float kAnalyticEpsilon = 1.0e-6f;
 
 [[noreturn]] void FailCoverage(std::string_view message) {
   throw std::runtime_error(std::string{message});
@@ -140,16 +141,10 @@ auto GradeMaskCoverage::AnalyticCoverage(const MaskModel& mask, std::uint32_t x,
   const float nx = center.x / static_cast<float>(full_reference_.width);
   const float ny = center.y / static_cast<float>(full_reference_.height);
   if (const auto* radial = std::get_if<RadialMaskSource>(&mask.source)) {
-    const float c      = std::cos(radial->rotation);
-    const float s      = std::sin(radial->rotation);
-    const float dx     = nx - radial->center_x;
-    const float dy     = ny - radial->center_y;
-    const float rx     = (c * dx + s * dy) / std::max(radial->major_radius, kAnalyticEpsilon);
-    const float ry     = (-s * dx + c * dy) / std::max(radial->minor_radius, kAnalyticEpsilon);
-    const float rho    = std::sqrt(rx * rx + ry * ry);
-    const float inner  = std::max(0.0f, 1.0f - radial->inner_feather);
-    const float outer  = 1.0f + radial->outer_feather;
-    return 1.0f - std::clamp((rho - inner) / std::max(outer - inner, kAnalyticEpsilon), 0.0f, 1.0f);
+    return RadialSourceCoverageAt(radial->center_x, radial->center_y, radial->major_radius,
+                                  radial->minor_radius, radial->rotation, radial->inner_feather,
+                                  radial->outer_feather, RadialReferenceAspect(full_reference_),
+                                  Vector2{nx, ny});
   }
   if (std::holds_alternative<AiSegmentationMaskSource>(mask.source)) {
     FailCoverage(
@@ -160,15 +155,11 @@ auto GradeMaskCoverage::AnalyticCoverage(const MaskModel& mask, std::uint32_t x,
   if (linear_source == nullptr) {
     FailCoverage("GradeMaskCoverage: Mask source kind is not analytic");
   }
-  const auto& linear        = *linear_source;
-  const float normal_length = std::hypot(linear.normal_x, linear.normal_y);
-  const float normal_x      = linear.normal_x / std::max(normal_length, kAnalyticEpsilon);
-  const float normal_y      = linear.normal_y / std::max(normal_length, kAnalyticEpsilon);
-  const float distance      = (nx - linear.origin_x) * normal_x + (ny - linear.origin_y) * normal_y;
-  const float t =
-      std::clamp(distance / std::max(linear.transition_distance, kAnalyticEpsilon) + 0.5f, 0.0f,
-                 1.0f);
-  return linear.start_value + (linear.end_value - linear.start_value) * t;
+  const auto& linear = *linear_source;
+  return LinearGradientSourceCoverageAt(linear.origin_x, linear.origin_y, linear.normal_x,
+                                        linear.normal_y, linear.transition_distance,
+                                        linear.start_value, linear.end_value,
+                                        RadialReferenceAspect(full_reference_), Vector2{nx, ny});
 }
 
 void GradeMaskCoverage::WriteEffectiveAnalytic(const MaskModel& mask, RectI region,

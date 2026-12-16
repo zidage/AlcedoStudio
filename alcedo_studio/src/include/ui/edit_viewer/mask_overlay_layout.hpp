@@ -27,17 +27,18 @@ namespace alcedo {
  * @brief Normalized Radial boundary point at @p rho and angle @p theta_radians.
  *
  * Inverse of the native Radial evaluator's local (u, v) frame:
- * @c u = rho * cos(theta), @c v = rho * sin(theta).
+ * @c u = rho * cos(theta), @c v = rho * sin(theta). @p aspect is the full ReferenceSpace
+ * width / height (edit/mask/radial_mask_geometry.hpp).
  */
 [[nodiscard]] auto RadialNormalizedPoint(const RadialMaskSource& source, float rho,
-                                         float theta_radians) -> Vector2;
+                                         float theta_radians, float aspect) -> Vector2;
 
 /**
- * @brief Map the item-space perpendicular foot on one Linear Gradient locus.
+ * @brief Map the point of one Linear Gradient locus on the normal through the origin.
  *
- * The evaluator normal is a covector under a non-square photograph transform.
- * This helper keeps the visible control axis perpendicular to the mapped guide
- * while the returned point remains on the exact normalized-space locus.
+ * The normal is a ReferenceSpace pixel direction and @p signed_distance is in height
+ * units (edit/mask/linear_gradient_mask_geometry.hpp), so the locus is perpendicular
+ * to the visible control axis.
  */
 [[nodiscard]] auto MapLinearLocusNormalPointToItem(const MaskEditViewMapping&      mapping,
                                                    const LinearGradientMaskSource& source,
@@ -48,8 +49,8 @@ namespace alcedo {
  *
  * This is the inverse interaction mapping for
  * @ref MapLinearLocusNormalPointToItem. The returned normalized point is one
- * unit normal from the source origin and can be passed to
- * @c UpdateLinearDirection.
+ * height unit from the source origin in the pixel direction of @p item and can be
+ * passed to @c UpdateLinearDirection.
  */
 [[nodiscard]] auto MapItemPointToLinearDirectionSample(const MaskEditViewMapping&      mapping,
                                                        const LinearGradientMaskSource& source,

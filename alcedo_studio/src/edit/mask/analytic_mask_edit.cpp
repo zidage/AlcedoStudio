@@ -24,6 +24,10 @@ constexpr float kPi = 3.14159265358979323846f;
          std::isfinite(source.outer_feather);
 }
 
+[[nodiscard]] auto IsUsableAspect(float aspect) -> bool {
+  return std::isfinite(aspect) && aspect > 0.0f;
+}
+
 [[nodiscard]] auto IsFiniteLinear(const LinearGradientMaskSource& source) -> bool {
   return std::isfinite(source.origin_x) && std::isfinite(source.origin_y) &&
          std::isfinite(source.normal_x) && std::isfinite(source.normal_y) &&
@@ -48,30 +52,26 @@ constexpr float kPi = 3.14159265358979323846f;
 
 }  // namespace
 
-auto RadialLocalAxes(const RadialMaskSource& source, Vector2 normalized) -> std::optional<Vector2> {
-  if (!IsFiniteRadial(source) || !IsFinite(normalized)) {
+auto RadialLocalAxes(const RadialMaskSource& source, Vector2 normalized, float aspect)
+    -> std::optional<Vector2> {
+  if (!IsFiniteRadial(source) || !IsFinite(normalized) || !IsUsableAspect(aspect)) {
     return std::nullopt;
   }
-  const float c  = std::cos(source.rotation);
-  const float s  = std::sin(source.rotation);
-  const float dx = normalized.x - source.center_x;
-  const float dy = normalized.y - source.center_y;
-  if (!std::isfinite(dx) || !std::isfinite(dy) || !std::isfinite(c) || !std::isfinite(s)) {
+  const auto local = RadialLocalFromNormalized(source.center_x, source.center_y, source.rotation,
+                                               aspect, normalized);
+  if (!IsFinite(local)) {
     return std::nullopt;
   }
-  return Vector2{c * dx + s * dy, -s * dx + c * dy};
+  return local;
 }
 
-auto RadialRho(const RadialMaskSource& source, Vector2 normalized) -> std::optional<float> {
-  const auto local = RadialLocalAxes(source, normalized);
+auto RadialRho(const RadialMaskSource& source, Vector2 normalized, float aspect)
+    -> std::optional<float> {
+  const auto local = RadialLocalAxes(source, normalized, aspect);
   if (!local) {
     return std::nullopt;
   }
-  const float u =
-      local->x / std::max(source.major_radius, kAnalyticMaskEpsilon);
-  const float v =
-      local->y / std::max(source.minor_radius, kAnalyticMaskEpsilon);
-  const float rho = std::sqrt(u * u + v * v);
+  const float rho = RadialRhoFromLocal(*local, source.major_radius, source.minor_radius, aspect);
   if (!std::isfinite(rho)) {
     return std::nullopt;
   }
@@ -103,12 +103,13 @@ auto RadialFromCenterOut(Vector2 center_normalized, Vector2 current_normalized)
   return source;
 }
 
-auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized)
+auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized, float aspect)
     -> LinearGradientMaskSource {
   LinearGradientMaskSource source;
   source.origin_x            = 0.5f * (a_normalized.x + b_normalized.x);
   source.origin_y            = 0.5f * (a_normalized.y + b_normalized.y);
-  const float dx             = b_normalized.x - a_normalized.x;
+  // Pixel-space direction and width, in height units (linear_gradient_mask_geometry.hpp).
+  const float dx             = (b_normalized.x - a_normalized.x) * aspect;
   const float dy             = b_normalized.y - a_normalized.y;
   const float length         = std::hypot(dx, dy);
   source.transition_distance = length;
@@ -138,9 +139,9 @@ auto TranslateLinearOrigin(LinearGradientMaskSource source, Vector2 origin_norma
   return source;
 }
 
-auto UpdateRadialMajorRadius(const RadialMaskSource& source, Vector2 normalized)
+auto UpdateRadialMajorRadius(const RadialMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<RadialMaskSource> {
-  const auto local = RadialLocalAxes(source, normalized);
+  const auto local = RadialLocalAxes(source, normalized, aspect);
   if (!local) {
     return std::nullopt;
   }
@@ -149,24 +150,25 @@ auto UpdateRadialMajorRadius(const RadialMaskSource& source, Vector2 normalized)
   return next;
 }
 
-auto UpdateRadialMinorRadius(const RadialMaskSource& source, Vector2 normalized)
+auto UpdateRadialMinorRadius(const RadialMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<RadialMaskSource> {
-  const auto local = RadialLocalAxes(source, normalized);
+  const auto local = RadialLocalAxes(source, normalized, aspect);
   if (!local) {
     return std::nullopt;
   }
   RadialMaskSource next = source;
-  next.minor_radius     = std::fabs(local->y);
+  next.minor_radius     = std::fabs(local->y) * aspect;
   return next;
 }
 
-auto UpdateRadialRotation(const RadialMaskSource& source, Vector2 normalized,
+auto UpdateRadialRotation(const RadialMaskSource& source, Vector2 normalized, float aspect,
                           float& unwrapped_rotation) -> std::optional<RadialMaskSource> {
-  if (!IsFiniteRadial(source) || !IsFinite(normalized)) {
+  if (!IsFiniteRadial(source) || !IsFinite(normalized) || !IsUsableAspect(aspect)) {
     return std::nullopt;
   }
+  // The angle in ReferenceSpace pixels (width units), so the rotation is rigid on the image.
   const float dx = normalized.x - source.center_x;
-  const float dy = normalized.y - source.center_y;
+  const float dy = (normalized.y - source.center_y) / aspect;
   if (!std::isfinite(dx) || !std::isfinite(dy) || std::hypot(dx, dy) <= kAnalyticMaskEpsilon) {
     return std::nullopt;
   }
@@ -180,9 +182,9 @@ auto UpdateRadialRotation(const RadialMaskSource& source, Vector2 normalized,
   return next;
 }
 
-auto UpdateRadialInnerFeather(const RadialMaskSource& source, Vector2 normalized)
+auto UpdateRadialInnerFeather(const RadialMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<RadialMaskSource> {
-  const auto rho = RadialRho(source, normalized);
+  const auto rho = RadialRho(source, normalized, aspect);
   if (!rho) {
     return std::nullopt;
   }
@@ -191,9 +193,9 @@ auto UpdateRadialInnerFeather(const RadialMaskSource& source, Vector2 normalized
   return next;
 }
 
-auto UpdateRadialOuterFeather(const RadialMaskSource& source, Vector2 normalized)
+auto UpdateRadialOuterFeather(const RadialMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<RadialMaskSource> {
-  const auto rho = RadialRho(source, normalized);
+  const auto rho = RadialRho(source, normalized, aspect);
   if (!rho) {
     return std::nullopt;
   }
@@ -202,13 +204,14 @@ auto UpdateRadialOuterFeather(const RadialMaskSource& source, Vector2 normalized
   return next;
 }
 
-auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 normalized)
+auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<LinearGradientMaskSource> {
-  if (!IsFiniteLinear(source) || !IsFinite(normalized)) {
+  if (!IsFiniteLinear(source) || !IsFinite(normalized) || !IsUsableAspect(aspect)) {
     return std::nullopt;
   }
-  const float dx     = normalized.x - source.origin_x;
-  const float dy     = normalized.y - source.origin_y;
+  const auto  offset = LinearGradientOffset(source.origin_x, source.origin_y, aspect, normalized);
+  const float dx     = offset.x;
+  const float dy     = offset.y;
   const float length = std::hypot(dx, dy);
   if (!std::isfinite(length) || length <= kAnalyticMaskEpsilon) {
     return std::nullopt;
@@ -219,19 +222,17 @@ auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 norma
   return next;
 }
 
-auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source,
-                                        Vector2 normalized)
-    -> std::optional<LinearGradientMaskSource> {
-  if (!IsFiniteLinear(source) || !IsFinite(normalized)) {
+auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source, Vector2 normalized,
+                                        float aspect) -> std::optional<LinearGradientMaskSource> {
+  if (!IsFiniteLinear(source) || !IsFinite(normalized) || !IsUsableAspect(aspect)) {
     return std::nullopt;
   }
   const float length = LinearNormalLength(source);
   if (length <= kAnalyticMaskEpsilon) {
     return std::nullopt;
   }
-  const float nx = source.normal_x / length;
-  const float ny = source.normal_y / length;
-  const float d  = (normalized.x - source.origin_x) * nx + (normalized.y - source.origin_y) * ny;
+  const float d = LinearGradientSignedDistance(source.origin_x, source.origin_y, source.normal_x,
+                                               source.normal_y, aspect, normalized);
   if (!std::isfinite(d)) {
     return std::nullopt;
   }
@@ -241,7 +242,7 @@ auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source,
 }
 
 auto ApplyAnalyticMaskHandle(AnalyticMaskHandle handle, const MaskSource& source,
-                             Vector2 normalized, float& unwrapped_rotation)
+                             Vector2 normalized, float aspect, float& unwrapped_rotation)
     -> std::optional<MaskSource> {
   if (handle == AnalyticMaskHandle::None) {
     return std::nullopt;
@@ -254,27 +255,28 @@ auto ApplyAnalyticMaskHandle(AnalyticMaskHandle handle, const MaskSource& source
         }
         return TranslateRadialCenter(*radial, normalized);
       case AnalyticMaskHandle::RadialMajor:
-        if (const auto next = UpdateRadialMajorRadius(*radial, normalized)) {
+        if (const auto next = UpdateRadialMajorRadius(*radial, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;
       case AnalyticMaskHandle::RadialMinor:
-        if (const auto next = UpdateRadialMinorRadius(*radial, normalized)) {
+        if (const auto next = UpdateRadialMinorRadius(*radial, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;
       case AnalyticMaskHandle::RadialRotate:
-        if (const auto next = UpdateRadialRotation(*radial, normalized, unwrapped_rotation)) {
+        if (const auto next =
+                UpdateRadialRotation(*radial, normalized, aspect, unwrapped_rotation)) {
           return *next;
         }
         return std::nullopt;
       case AnalyticMaskHandle::RadialInnerFeather:
-        if (const auto next = UpdateRadialInnerFeather(*radial, normalized)) {
+        if (const auto next = UpdateRadialInnerFeather(*radial, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;
       case AnalyticMaskHandle::RadialOuterFeather:
-        if (const auto next = UpdateRadialOuterFeather(*radial, normalized)) {
+        if (const auto next = UpdateRadialOuterFeather(*radial, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;
@@ -290,13 +292,13 @@ auto ApplyAnalyticMaskHandle(AnalyticMaskHandle handle, const MaskSource& source
         }
         return TranslateLinearOrigin(*linear, normalized);
       case AnalyticMaskHandle::LinearDirection:
-        if (const auto next = UpdateLinearDirection(*linear, normalized)) {
+        if (const auto next = UpdateLinearDirection(*linear, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;
       case AnalyticMaskHandle::LinearStartBoundary:
       case AnalyticMaskHandle::LinearEndBoundary:
-        if (const auto next = UpdateLinearTransitionFromBoundary(*linear, normalized)) {
+        if (const auto next = UpdateLinearTransitionFromBoundary(*linear, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;

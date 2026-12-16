@@ -7,7 +7,9 @@
 #include <optional>
 
 #include "edit/geometry/types.hpp"
+#include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/mask_model.hpp"
+#include "edit/mask/radial_mask_geometry.hpp"
 
 namespace alcedo {
 
@@ -41,16 +43,18 @@ enum class AnalyticMaskHandle : std::uint8_t {
 };
 
 /**
- * @brief Rotated local coordinates of @p normalized relative to @p source.
+ * @brief Rotated local coordinates of @p normalized relative to @p source, in width units.
  *
- * @p local.x = cos(r)*dx + sin(r)*dy, @p local.y = -sin(r)*dx + cos(r)*dy.
- * These are @c u * major_radius and @c v * minor_radius in the native evaluator.
- * Does not divide by radii, so axis identity stays stable when a numeric radius
- * crosses the other axis.
+ * With @c dx = nx - center_x and @c dy = (ny - center_y) / aspect:
+ * @p local.x = cos(r)*dx + sin(r)*dy, @p local.y = -sin(r)*dx + cos(r)*dy
+ * (edit/mask/radial_mask_geometry.hpp). These are @c u * major_radius and
+ * @c v * minor_radius / aspect in the native evaluator. Does not divide by radii, so axis
+ * identity stays stable when a numeric radius crosses the other axis.
  *
+ * @param aspect Full ReferenceSpace width / height (@ref RadialReferenceAspect).
  * @return Empty when any input is not finite.
  */
-[[nodiscard]] auto RadialLocalAxes(const RadialMaskSource& source, Vector2 normalized)
+[[nodiscard]] auto RadialLocalAxes(const RadialMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<Vector2>;
 
 /**
@@ -58,7 +62,7 @@ enum class AnalyticMaskHandle : std::uint8_t {
  *
  * @return Empty when radii or coordinates are not finite.
  */
-[[nodiscard]] auto RadialRho(const RadialMaskSource& source, Vector2 normalized)
+[[nodiscard]] auto RadialRho(const RadialMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<float>;
 
 /**
@@ -84,10 +88,14 @@ enum class AnalyticMaskHandle : std::uint8_t {
 /**
  * @brief Linear from press @p a to current @p b in normalized ReferenceSpace.
  *
- * @c origin = (a+b)/2, @c normal = normalize(b-a), @c transition_distance = |b-a|,
- * @c start_value = 1, @c end_value = 0. Degenerate @p a==@p b yields a zero normal.
+ * With @c v = b - a in ReferenceSpace pixels, in height units
+ * (edit/mask/linear_gradient_mask_geometry.hpp): @c origin = (a+b)/2, @c normal = normalize(v),
+ * @c transition_distance = |v|, @c start_value = 1, @c end_value = 0. Degenerate @p a==@p b
+ * yields a zero normal.
+ *
+ * @param aspect Full ReferenceSpace width / height.
  */
-[[nodiscard]] auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized)
+[[nodiscard]] auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized, float aspect)
     -> LinearGradientMaskSource;
 
 /**
@@ -110,17 +118,19 @@ enum class AnalyticMaskHandle : std::uint8_t {
  *
  * @return Empty when the local frame cannot be formed.
  */
-[[nodiscard]] auto UpdateRadialMajorRadius(const RadialMaskSource& source, Vector2 normalized)
-    -> std::optional<RadialMaskSource>;
+[[nodiscard]] auto UpdateRadialMajorRadius(const RadialMaskSource& source, Vector2 normalized,
+                                           float aspect) -> std::optional<RadialMaskSource>;
 
 /**
  * @brief Set minor_radius from the local y-axis component of @p normalized.
+ *
+ * @c minor_radius = |local.y| * aspect, so it stays a fraction of the reference height.
  */
-[[nodiscard]] auto UpdateRadialMinorRadius(const RadialMaskSource& source, Vector2 normalized)
-    -> std::optional<RadialMaskSource>;
+[[nodiscard]] auto UpdateRadialMinorRadius(const RadialMaskSource& source, Vector2 normalized,
+                                           float aspect) -> std::optional<RadialMaskSource>;
 
 /**
- * @brief Set rotation from the normalized-space angle of @p normalized about center.
+ * @brief Set rotation from the ReferenceSpace pixel angle of @p normalized about center.
  *
  * @p unwrapped_rotation is the continuous angle from the previous sample. It is
  * updated in place so wrapping across ±π does not jump by 2π.
@@ -128,7 +138,7 @@ enum class AnalyticMaskHandle : std::uint8_t {
  * @return Empty when @p normalized is not finite or coincides with the center.
  */
 [[nodiscard]] auto UpdateRadialRotation(const RadialMaskSource& source, Vector2 normalized,
-                                        float& unwrapped_rotation)
+                                        float aspect, float& unwrapped_rotation)
     -> std::optional<RadialMaskSource>;
 
 /**
@@ -136,25 +146,25 @@ enum class AnalyticMaskHandle : std::uint8_t {
  *
  * @c inner_feather = clamp(1 - rho, 0, 1).
  */
-[[nodiscard]] auto UpdateRadialInnerFeather(const RadialMaskSource& source, Vector2 normalized)
-    -> std::optional<RadialMaskSource>;
+[[nodiscard]] auto UpdateRadialInnerFeather(const RadialMaskSource& source, Vector2 normalized,
+                                            float aspect) -> std::optional<RadialMaskSource>;
 
 /**
  * @brief Set outer_feather from evaluator rho at @p normalized. Radii stay fixed.
  *
  * @c outer_feather = max(0, rho - 1).
  */
-[[nodiscard]] auto UpdateRadialOuterFeather(const RadialMaskSource& source, Vector2 normalized)
-    -> std::optional<RadialMaskSource>;
+[[nodiscard]] auto UpdateRadialOuterFeather(const RadialMaskSource& source, Vector2 normalized,
+                                            float aspect) -> std::optional<RadialMaskSource>;
 
 /**
  * @brief Set Linear normal to the direction from origin to @p normalized.
  *
- * Origin and transition_distance stay fixed. Empty when the direction is degenerate.
+ * The direction is measured in ReferenceSpace pixels. Origin and transition_distance stay
+ * fixed. Empty when the direction is degenerate.
  */
-[[nodiscard]] auto UpdateLinearDirection(const LinearGradientMaskSource& source,
-                                         Vector2 normalized)
-    -> std::optional<LinearGradientMaskSource>;
+[[nodiscard]] auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 normalized,
+                                         float aspect) -> std::optional<LinearGradientMaskSource>;
 
 /**
  * @brief Set transition_distance to twice the projected distance from origin.
@@ -163,7 +173,7 @@ enum class AnalyticMaskHandle : std::uint8_t {
  * Empty when the stored normal is degenerate.
  */
 [[nodiscard]] auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source,
-                                                      Vector2 normalized)
+                                                      Vector2 normalized, float aspect)
     -> std::optional<LinearGradientMaskSource>;
 
 /**
@@ -174,11 +184,12 @@ enum class AnalyticMaskHandle : std::uint8_t {
  * @param handle Selected control. @c None is rejected.
  * @param source Current source. Kind must match @p handle.
  * @param normalized Pointer in normalized ReferenceSpace. Off-image values are allowed.
+ * @param aspect Full ReferenceSpace width / height.
  * @param unwrapped_rotation In/out continuous rotation for @c RadialRotate.
  * @return Updated source, or empty when the handle/kind/sample is invalid.
  */
 [[nodiscard]] auto ApplyAnalyticMaskHandle(AnalyticMaskHandle handle, const MaskSource& source,
-                                           Vector2 normalized, float& unwrapped_rotation)
-    -> std::optional<MaskSource>;
+                                           Vector2 normalized, float aspect,
+                                           float& unwrapped_rotation) -> std::optional<MaskSource>;
 
 }  // namespace alcedo

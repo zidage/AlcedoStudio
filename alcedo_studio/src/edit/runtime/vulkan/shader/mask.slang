@@ -147,23 +147,33 @@ static float AnalyticSourceCoverage(AnalyticPushConstants push, uint2 gid) {
   const float nx  = rx0 / float(push.reference_width);
   const float ny  = ry0 / float(push.reference_height);
   if (push.kind == 0u) {
+    // The ellipse of edit/mask/radial_mask_geometry.hpp: rotated in ReferenceSpace pixels, local
+    // coordinates in width units, semi-axes major_radius and minor_radius * H / W.
+    const float aspect = float(push.reference_width) / float(push.reference_height);
     const float c      = AlcedoCos(push.shape[4]);
     const float s      = AlcedoSin(push.shape[4]);
     const float dx     = nx - push.shape[0];
-    const float dy     = ny - push.shape[1];
+    const float dy     = (ny - push.shape[1]) / aspect;
     const float rx     = (c * dx + s * dy) / max(push.shape[2], 1.0e-6f);
-    const float ry     = (-s * dx + c * dy) / max(push.shape[3], 1.0e-6f);
+    const float ry     = (-s * dx + c * dy) * aspect / max(push.shape[3], 1.0e-6f);
     const float radius = sqrt(rx * rx + ry * ry);
     const float inner  = max(0.0f, 1.0f - push.shape[5]);
     const float outer  = 1.0f + push.shape[6];
-    return 1.0f - min(max((radius - inner) / max(outer - inner, 1.0e-6f), 0.0f), 1.0f);
+    const float t = min(max((radius - inner) / max(outer - inner, 1.0e-6f), 0.0f), 1.0f);
+    // Smoothstep feather: no slope kink (Mach band) at either feather boundary.
+    return 1.0f - t * t * (3.0f - 2.0f * t);
   }
+  // The gradient of edit/mask/linear_gradient_mask_geometry.hpp: the normal is a pixel-space
+  // direction, distances are in height units.
+  const float aspect        = float(push.reference_width) / float(push.reference_height);
   const float normal_length = sqrt(push.shape[2] * push.shape[2] + push.shape[3] * push.shape[3]);
   const float normal_x      = push.shape[2] / max(normal_length, 1.0e-6f);
   const float normal_y      = push.shape[3] / max(normal_length, 1.0e-6f);
-  const float distance      = (nx - push.shape[0]) * normal_x + (ny - push.shape[1]) * normal_y;
+  const float distance =
+      (nx - push.shape[0]) * aspect * normal_x + (ny - push.shape[1]) * normal_y;
   const float t = min(max(distance / max(push.shape[4], 1.0e-6f) + 0.5f, 0.0f), 1.0f);
-  return push.shape[5] + (push.shape[6] - push.shape[5]) * t;
+  // Smoothstep transition: no slope kink (Mach band) at either transition boundary.
+  return push.shape[5] + (push.shape[6] - push.shape[5]) * (t * t * (3.0f - 2.0f * t));
 }
 
 // The texel (x, y) of the coverage texture, with the coordinates clamped to the edge texels.
