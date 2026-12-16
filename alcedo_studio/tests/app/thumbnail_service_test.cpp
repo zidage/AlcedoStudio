@@ -258,6 +258,42 @@ static void RewriteDiskCacheEntriesAsSchema(const std::filesystem::path& cache_r
   ASSERT_GT(rewritten, 0) << "no disk cache entry under " << cache_root.string();
 }
 
+/// The disk cache index under @p cache_root (one project). Read it after the service that wrote
+/// it is destroyed: its destruction stores the index.
+static auto ReadDiskCacheIndexJson(const std::filesystem::path& cache_root) -> nlohmann::json {
+  for (const auto& file : std::filesystem::recursive_directory_iterator(cache_root)) {
+    if (file.path().filename() == "cache_metadata.json") {
+      nlohmann::json index;
+      std::ifstream  in(file.path());
+      in >> index;
+      return index;
+    }
+  }
+  return nlohmann::json{{"entries", nlohmann::json::array()}};
+}
+
+/// Remove the stored encoding of each disk cache entry under @p cache_root (#1579).
+static void RemoveDiskCacheEntryEncodings(const std::filesystem::path& cache_root) {
+  int removed = 0;
+  for (const auto& file : std::filesystem::recursive_directory_iterator(cache_root)) {
+    if (file.path().filename() != "cache_metadata.json") {
+      continue;
+    }
+    nlohmann::json index;
+    {
+      std::ifstream in(file.path());
+      ASSERT_TRUE(in.is_open()) << file.path().string();
+      in >> index;
+    }
+    for (auto& entry : index.at("entries")) {
+      removed += static_cast<int>(entry.erase("encoding"));
+    }
+    std::ofstream out(file.path(), std::ios::trunc);
+    out << index.dump();
+  }
+  ASSERT_GT(removed, 0) << "no disk cache entry with an encoding under " << cache_root.string();
+}
+
 static void DrainAndValidateFuture(ThumbnailService& service, sl_element_id_t element_id,
                                    std::future<std::shared_ptr<ThumbnailGuard>> fut,
                                    size_t idx_for_debug, size_t heavy_validate_every,
@@ -1452,6 +1488,83 @@ TEST_F(ThumbnailServiceTests, DeliveredThumbnailReportsTheDrtEncoding) {
     EXPECT_EQ(guard->encoding.encoding_eotf, ColorUtils::EOTF::GAMMA_2_2);
     thumbnail_service.ReleaseThumbnail(key);
   }
+}
+
+// Issue #1579: a disk cache hit reads the history label and the stored entry only. It delivers
+// the pixels with the encoding that the render stored with them, and it builds no committed
+// snapshot. An entry without a stored encoding does not serve: the thumbnail renders again.
+TEST_F(ThumbnailServiceTests, DiskCacheHitDeliversTheStoredEncodingWithoutASnapshotBuild) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  const auto     cache_root = temp_dir_ / "thumbnail_cache";
+
+  ProjectService project(db_path_, meta_path_);
+  auto           img_pool = project.GetImagePoolService();
+  const auto     imported = ImportOneFile(project, raw_path);
+  ASSERT_TRUE(imported.has_value());
+  const auto [element_id, image_id] = *imported;
+  {
+    PipelineMgmtService pipelines(project.GetStorage());
+    PersistDrtEncoding(pipelines, element_id, "p3_d65", "gamma_2_2");
+  }
+  const ThumbnailCacheKey key{element_id, ThumbnailResolution::k256};
+
+  struct Delivery {
+    std::size_t         disk_hits      = 0;
+    std::size_t         snapshot_loads = 0;
+    std::uint64_t       renders        = 0;
+    ViewerDisplayConfig encoding{};
+  };
+  const auto request = [&]() -> std::optional<Delivery> {
+    auto pipeline_service = std::make_shared<PipelineMgmtService>(
+        project.GetStorage(), test::kDefaultDocumentRenderBackend);
+    ThumbnailService thumbnail_service(project.GetSleeveService(), img_pool, pipeline_service,
+                                       project.GetStorage(), project.GetProjectUUID(), cache_root);
+    const auto       guard = GetThumbnailBlocking(thumbnail_service, element_id, image_id, true,
+                                                  ThumbnailResolution::k256);
+    if (guard == nullptr || guard->thumbnail_buffer_ == nullptr) {
+      return std::nullopt;
+    }
+    Delivery delivery{.disk_hits      = thumbnail_service.GetDiskCacheStats().hit_count,
+                      .snapshot_loads = pipeline_service->CommittedSnapshotStorageLoadCount(),
+                      .renders = thumbnail_service.GetRenditionWorkCounts().pipeline_renders,
+                      .encoding       = guard->encoding};
+    thumbnail_service.ReleaseThumbnail(key);
+    return delivery;
+  };
+
+  // The render stores the entry with its encoding.
+  const auto rendered = request();
+  ASSERT_TRUE(rendered.has_value());
+  EXPECT_EQ(rendered->renders, 1u);
+  EXPECT_EQ(rendered->snapshot_loads, 1u);
+  {
+    const auto index = ReadDiskCacheIndexJson(cache_root);
+    ASSERT_EQ(index.at("entries").size(), 1u);
+    const auto& encoding = index.at("entries")[0].at("encoding");
+    EXPECT_EQ(encoding.at("space").get<int>(), static_cast<int>(ColorUtils::ColorSpace::P3_D65));
+    EXPECT_EQ(encoding.at("eotf").get<int>(), static_cast<int>(ColorUtils::EOTF::GAMMA_2_2));
+  }
+
+  // A new service: the hit needs no snapshot.
+  const auto hit = request();
+  ASSERT_TRUE(hit.has_value());
+  EXPECT_EQ(hit->disk_hits, 1u);
+  EXPECT_EQ(hit->renders, 0u);
+  EXPECT_EQ(hit->snapshot_loads, 0u);
+  EXPECT_EQ(hit->encoding.encoding_space, ColorUtils::ColorSpace::P3_D65);
+  EXPECT_EQ(hit->encoding.encoding_eotf, ColorUtils::EOTF::GAMMA_2_2);
+  EXPECT_EQ(hit->encoding, rendered->encoding);
+
+  // The entry loses its encoding: the thumbnail renders again from the snapshot.
+  RemoveDiskCacheEntryEncodings(cache_root);
+  const auto again = request();
+  ASSERT_TRUE(again.has_value());
+  EXPECT_EQ(again->renders, 1u);
+  EXPECT_EQ(again->snapshot_loads, 1u);
+  EXPECT_EQ(again->encoding.encoding_space, ColorUtils::ColorSpace::P3_D65);
 }
 
 // A document of before ALDRT keeps its history and renders with ALDRT (ALDRT plan, section 2.3,

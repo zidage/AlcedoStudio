@@ -212,6 +212,33 @@ cv::Mat ReadWithOpenImageIO(const std::filesystem::path& file_path) {
   return bgr.isContinuous() ? bgr : bgr.clone();
 }
 
+/// The index form of the output encoding of an entry (#1579). The enums keep their serialized
+/// values, as in the DRT node.
+nlohmann::json EncodingToJson(const ViewerDisplayConfig& encoding) {
+  return nlohmann::json{{"space", static_cast<int>(encoding.encoding_space)},
+                        {"eotf", static_cast<int>(encoding.encoding_eotf)},
+                        {"peak_luminance", encoding.peak_luminance}};
+}
+
+/// The encoding of an index entry; nullopt when a field is missing or is not a number.
+std::optional<ViewerDisplayConfig> EncodingFromJson(const nlohmann::json& json) {
+  if (!json.is_object()) {
+    return std::nullopt;
+  }
+  const auto space = json.find("space");
+  const auto eotf  = json.find("eotf");
+  const auto peak  = json.find("peak_luminance");
+  if (space == json.end() || eotf == json.end() || peak == json.end() ||
+      !space->is_number_integer() || !eotf->is_number_integer() || !peak->is_number()) {
+    return std::nullopt;
+  }
+  ViewerDisplayConfig encoding;
+  encoding.encoding_space = static_cast<ColorUtils::ColorSpace>(space->get<int>());
+  encoding.encoding_eotf  = static_cast<ColorUtils::EOTF>(eotf->get<int>());
+  encoding.peak_luminance = peak->get<float>();
+  return encoding;
+}
+
 int64_t SystemTimeSeconds() {
   return std::chrono::duration_cast<std::chrono::seconds>(
              std::chrono::system_clock::now().time_since_epoch())
@@ -369,77 +396,67 @@ auto ThumbnailDiskCacheService::ServedTierKeyHashes(const ThumbnailDiskCacheKey&
 }
 
 std::unique_ptr<ImageBuffer> ThumbnailDiskCacheService::Read(const ThumbnailDiskCacheKey& key) {
+  auto entry = ReadEntry(key);
+  return entry.has_value() ? std::move(entry->pixels) : nullptr;
+}
+
+std::optional<ThumbnailDiskCacheEntry> ThumbnailDiskCacheService::ReadEntry(
+    const ThumbnailDiskCacheKey& key) {
   if (!state_->initialized_ || !state_->enabled_) {
-    return nullptr;
+    return std::nullopt;
   }
   if (key.project_uuid != state_->project_uuid_) {
-    return nullptr;
+    return std::nullopt;
   }
 
-  const auto            key_hash = MakeKeyHashString(key);
-  std::filesystem::path file_path;
+  const auto                         key_hash = MakeKeyHashString(key);
+  std::filesystem::path              file_path;
+  std::optional<ViewerDisplayConfig> encoding;
 
   {
     std::unique_lock lock(state_->metadata_mutex_);
     auto             it = state_->index_.find(key_hash);
     if (it == state_->index_.end()) {
       state_->miss_count_++;
-      return nullptr;
+      return std::nullopt;
     }
     state_->hit_count_++;
     it->second.last_access_time = CurrentTimeSeconds();
     RecordLruAccessLocked(key_hash);
     file_path = it->second.file_path;
+    encoding  = it->second.encoding;
   }
 
+  // The decoder reads the file itself, so a missing or empty file is the only check here.
   std::error_code ec;
-  if (!std::filesystem::exists(file_path, ec)) {
-    std::unique_lock lock(state_->metadata_mutex_);
-    RemoveEntryFromIndexLocked(key_hash);
-    return nullptr;
-  }
-
-  auto file_size = std::filesystem::file_size(file_path, ec);
+  const auto      file_size = std::filesystem::file_size(file_path, ec);
   if (ec || file_size == 0) {
     std::unique_lock lock(state_->metadata_mutex_);
     RemoveEntryFromIndexLocked(key_hash);
-    return nullptr;
-  }
-
-  std::vector<uint8_t> file_data(file_size);
-  {
-    std::ifstream file(file_path, std::ios::binary);
-    if (!file) {
-      std::unique_lock lock(state_->metadata_mutex_);
-      RemoveEntryFromIndexLocked(key_hash);
-      return nullptr;
-    }
-    file.read(reinterpret_cast<char*>(file_data.data()), static_cast<std::streamsize>(file_size));
-    if (file.fail()) {
-      std::unique_lock lock(state_->metadata_mutex_);
-      RemoveEntryFromIndexLocked(key_hash);
-      return nullptr;
-    }
+    return std::nullopt;
   }
 
   cv::Mat decoded = ReadWithOpenImageIO(file_path);
   if (!decoded.empty()) {
-    return std::make_unique<ImageBuffer>(std::move(decoded));
+    return ThumbnailDiskCacheEntry{.pixels   = std::make_unique<ImageBuffer>(std::move(decoded)),
+                                   .encoding = encoding};
   }
 
   std::unique_lock lock(state_->metadata_mutex_);
   RemoveEntryFromIndexLocked(key_hash);
-  return nullptr;
+  return std::nullopt;
 }
 
 void ThumbnailDiskCacheService::EnqueueWrite(const ThumbnailDiskCacheKey& key, ImageBuffer buffer,
-                                             ThumbnailCacheFormat format) {
-  EnqueueWrite(key, std::make_shared<ImageBuffer>(std::move(buffer)), format);
+                                             ThumbnailCacheFormat               format,
+                                             std::optional<ViewerDisplayConfig> encoding) {
+  EnqueueWrite(key, std::make_shared<ImageBuffer>(std::move(buffer)), format, encoding);
 }
 
-void ThumbnailDiskCacheService::EnqueueWrite(const ThumbnailDiskCacheKey& key,
-                                             std::shared_ptr<ImageBuffer> buffer,
-                                             ThumbnailCacheFormat         format) {
+void ThumbnailDiskCacheService::EnqueueWrite(const ThumbnailDiskCacheKey&       key,
+                                             std::shared_ptr<ImageBuffer>       buffer,
+                                             ThumbnailCacheFormat               format,
+                                             std::optional<ViewerDisplayConfig> encoding) {
   if (!state_->initialized_ || !state_->enabled_) {
     return;
   }
@@ -464,6 +481,7 @@ void ThumbnailDiskCacheService::EnqueueWrite(const ThumbnailDiskCacheKey& key,
   task.key_hash = key_hash;
   task.format   = format;
   task.buffer   = std::move(buffer);
+  task.encoding = encoding;
   {
     std::unique_lock lock(state_->metadata_mutex_);
     task.invalidation_generation = state_->invalidation_generations_[invalidation_key];
@@ -784,6 +802,7 @@ bool ThumbnailDiskCacheService::WriteEntry(WriteTask& task) {
     meta.file_size_bytes          = file_size_bytes;
     meta.file_path                = file_path;
     meta.last_access_time         = CurrentTimeSeconds();
+    meta.encoding                 = task.encoding;
     state_->index_[task.key_hash] = meta;
     RecordLruAccessLocked(task.key_hash);
     state_->total_size_bytes_ += file_size_bytes;
@@ -822,6 +841,9 @@ void ThumbnailDiskCacheService::FlushMetadataOrThrow() {
     entry["file_size_bytes"]      = meta.file_size_bytes;
     entry["file_path"]            = PathToUtf8(meta.file_path);
     entry["last_access_time"]     = meta.last_access_time;
+    if (meta.encoding.has_value()) {
+      entry["encoding"] = EncodingToJson(*meta.encoding);
+    }
     return entry;
   };
 
@@ -913,6 +935,9 @@ void ThumbnailDiskCacheService::LoadMetadata() {
           entry.value("purpose", static_cast<uint32_t>(ThumbnailDiskCachePurpose::kThumbnail)));
       meta.key.edit_version_hash    = entry.value("edit_version_hash", std::string{});
       meta.key.cache_schema_version = entry.value("cache_schema_version", uint32_t{0});
+      if (const auto encoding = entry.find("encoding"); encoding != entry.end()) {
+        meta.encoding = EncodingFromJson(*encoding);
+      }
 
       const auto key_hash           = entry.value("key_hash", std::string{});
       if (key_hash.empty()) {

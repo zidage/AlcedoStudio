@@ -167,6 +167,43 @@ TEST_F(ThumbnailDiskCacheServiceTest, Rgba8InputKeepsChannelOrder) {
   service.Shutdown();
 }
 
+// #1579: the index stores the output encoding of an entry, and a new session reads it with the
+// pixels. An entry written without an encoding reads without one.
+TEST_F(ThumbnailDiskCacheServiceTest, EntryKeepsItsEncodingAcrossSessions) {
+  ViewerDisplayConfig encoding;
+  encoding.encoding_space = ColorUtils::ColorSpace::P3_D65;
+  encoding.encoding_eotf  = ColorUtils::EOTF::ST2084;
+  encoding.peak_luminance = 1000.0f;
+  const auto with_encoding =
+      MakeTestKey("encoding-project", 1, ThumbnailResolution::k256, "with_encoding");
+  const auto without_encoding =
+      MakeTestKey("encoding-project", 2, ThumbnailResolution::k256, "without_encoding");
+  {
+    ThumbnailDiskCacheService service(temp_dir_);
+    service.Initialize("encoding-project");
+    service.EnqueueWrite(with_encoding, ImageBuffer(CreateTestImage(32, 32, 10, 20, 30)),
+                         ThumbnailCacheFormat::kJpeg, encoding);
+    service.EnqueueWrite(without_encoding, ImageBuffer(CreateTestImage(32, 32, 10, 20, 30)));
+    ASSERT_TRUE(WaitForEntryCount(service, 2, std::chrono::seconds(2)));
+    service.Shutdown();
+  }
+
+  ThumbnailDiskCacheService service(temp_dir_);
+  service.Initialize("encoding-project");
+  const auto stored = service.ReadEntry(with_encoding);
+  ASSERT_TRUE(stored.has_value());
+  ASSERT_NE(stored->pixels, nullptr);
+  EXPECT_EQ(stored->pixels->GetCPUData().size(), cv::Size(32, 32));
+  ASSERT_TRUE(stored->encoding.has_value());
+  EXPECT_EQ(*stored->encoding, encoding);
+
+  const auto bare = service.ReadEntry(without_encoding);
+  ASSERT_TRUE(bare.has_value());
+  ASSERT_NE(bare->pixels, nullptr);
+  EXPECT_FALSE(bare->encoding.has_value());
+  service.Shutdown();
+}
+
 TEST_F(ThumbnailDiskCacheServiceTest, LookupMissReturnsFalse) {
   ThumbnailDiskCacheService service(temp_dir_);
   service.Initialize("test-project-uuid");

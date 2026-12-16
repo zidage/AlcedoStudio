@@ -322,6 +322,54 @@ auto CommittedSnapshotCache::AcquireMany(
   return reads;
 }
 
+auto CommittedSnapshotCache::ListCommittedLabels(
+    std::span<const sl_element_id_t>             element_ids,
+    const std::function<bool(sl_element_id_t)>& editor_holds_image)
+    -> std::vector<std::optional<CommittedHistoryLabel>> {
+  std::vector<std::optional<CommittedHistoryLabel>> labels(element_ids.size());
+  // Read before the cache lock: the predicate takes the lock of its owner.
+  std::vector<char> held(element_ids.size(), 0);
+  for (std::size_t index = 0; index < element_ids.size(); ++index) {
+    held[index] = editor_holds_image && editor_holds_image(element_ids[index]) ? 1 : 0;
+  }
+  // The rule of AcquireMany: an editor publication serves without storage; every other image
+  // has the snapshot of its materialized state.
+  std::vector<std::size_t> stored;
+  {
+    std::scoped_lock lock(mutex_);
+    for (std::size_t index = 0; index < element_ids.size(); ++index) {
+      if (held[index] != 0) {
+        if (const auto it = published_.find(element_ids[index]); it != published_.end()) {
+          labels[index] = CommittedHistoryLabel{.head = it->second->Head(),
+                                                .chain = it->second->Chain()};
+          continue;
+        }
+      }
+      stored.push_back(index);
+    }
+  }
+  if (stored.empty()) {
+    return labels;
+  }
+  std::vector<sl_element_id_t> stored_ids;
+  stored_ids.reserve(stored.size());
+  for (const auto index : stored) {
+    stored_ids.push_back(element_ids[index]);
+  }
+  std::unordered_map<sl_element_id_t, MaterializedHistoryLabel> materialized;
+  {
+    auto session = storage_->OpenSession();
+    materialized = session.CommitGraph().ListMaterializedHistoryLabels(stored_ids);
+  }
+  for (const auto index : stored) {
+    if (const auto it = materialized.find(element_ids[index]); it != materialized.end()) {
+      labels[index] = CommittedHistoryLabel{.head  = it->second.head_commit_hash,
+                                            .chain = it->second.transaction_chain_hash};
+    }
+  }
+  return labels;
+}
+
 auto CommittedSnapshotCache::AcquireMaterialized(sl_element_id_t element_id)
     -> std::shared_ptr<const PipelineGraphSnapshot> {
   std::shared_ptr<const PipelineGraphSnapshot> published;

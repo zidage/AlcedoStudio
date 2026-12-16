@@ -667,6 +667,51 @@ TEST_F(PipelineMapperTests, AcquireCommittedSnapshotsReadsEachImageAsTheSingleAc
   EXPECT_EQ(again[1].snapshot, reads[1].snapshot);
 }
 
+// #1579: the label read gives each image the head and the chain of the snapshot that the batch
+// read gives it, with no snapshot build: the materialized labels of a stored image, the labels
+// of the editor publication of a held image (ahead of storage), and none for an image without
+// edit state.
+TEST_F(PipelineMapperTests, ListCommittedLabelsGivesTheLabelsOfTheCommittedSnapshots) {
+  ProjectService      project(db_path_, meta_path_);
+  PipelineMgmtService pipelines(project.GetStorage());
+  for (const sl_element_id_t id : {781u, 782u, 783u}) {
+    InitializeDefaultRoot(pipelines, id);
+  }
+  {
+    // 782: a commit in storage.
+    const auto  history = pipelines.LoadHistorySnapshot(782);
+    CommitGraph graph   = *history.graph_;
+    CommitExposure(graph, 2.0f);
+    (void)pipelines.PersistHistory(history, graph);
+  }
+  // 783: the editor publishes a commit that storage does not have yet.
+  auto lease = pipelines.AcquireEditorLease(783);
+  ASSERT_NE(lease.document_, nullptr);
+  const auto head = CommitOnLease(lease, MakeExposureBatch(kDefaultPipelineExposureEv, 2.5f));
+  pipelines.PublishCommitted(CommittedSnapshotOfLease(lease, 783));
+  ASSERT_EQ(StoredEditState(project, 783)->materialized_head_commit_hash, std::nullopt);
+
+  const auto                         loads_before = pipelines.CommittedSnapshotStorageLoadCount();
+  const std::vector<sl_element_id_t> ids{781, 782, 783, 789};
+  const auto                         labels = pipelines.ListCommittedLabels(ids);
+  EXPECT_EQ(pipelines.CommittedSnapshotStorageLoadCount(), loads_before);
+  ASSERT_EQ(labels.size(), ids.size());
+
+  const auto reads = pipelines.AcquireCommittedSnapshots(ids);
+  for (std::size_t index = 0; index < 3; ++index) {
+    SCOPED_TRACE(ids[index]);
+    ASSERT_TRUE(labels[index].has_value());
+    ASSERT_NE(reads[index].snapshot, nullptr) << reads[index].error;
+    EXPECT_EQ(labels[index]->head, reads[index].snapshot->Head());
+    EXPECT_EQ(labels[index]->chain, reads[index].snapshot->Chain());
+  }
+  EXPECT_EQ(labels[0]->head, std::nullopt);
+  EXPECT_NE(labels[1]->head, std::nullopt);
+  EXPECT_EQ(labels[2]->head, head);
+  EXPECT_FALSE(labels[3].has_value());
+  pipelines.ReleaseEditorLease(783);
+}
+
 TEST_F(PipelineMapperTests, ReopenWithMatchingCheckpointSkipsReplay) {
   ProjectService      project(db_path_, meta_path_);
   PipelineMgmtService first(project.GetStorage());

@@ -62,8 +62,10 @@ constexpr DecodeRes ResolutionToDecodeRes(ThumbnailResolution res) {
 
 /// Disk cache schema. 3: entries are keyed by the committed snapshot's head and chain. 4: a
 /// document made before ALDRT renders with ALDRT and keeps its history (ALDRT plan, section 2.3,
-/// rule 8), so the entries of schema 3 show a rendering that the document no longer has.
-constexpr uint32_t kDiskCacheSchemaVersion = 4;
+/// rule 8), so the entries of schema 3 show a rendering that the document no longer has. 5: each
+/// entry stores the output encoding of its pixels, so a hit needs no committed snapshot (#1579);
+/// the entries of schema 4 have none.
+constexpr uint32_t kDiskCacheSchemaVersion = 5;
 
 /// RAW decode workers. Decode is CPU work, so it runs here and not on the render executors.
 /// Each decode holds the encoded file and LibRaw's full-size CFA (about 75 MB for 20 MP), so the
@@ -188,12 +190,16 @@ auto ScaleDisplayPixelsToTier(const cv::Mat& source, ThumbnailResolution resolut
   return std::make_unique<ImageBuffer>(std::move(scaled));
 }
 
-/// Disk cache label of a committed snapshot: its head (or "root" before the first commit) and
-/// its transaction chain, which folds the root identity and every first-parent commit.
-auto CommittedHistoryLabel(const PipelineGraphSnapshot& snapshot) -> std::string {
-  const auto& head = snapshot.Head();
-  return (head.has_value() ? head->ToString() : std::string{"root"}) + ":" +
-         snapshot.Chain().ToString();
+/// Disk cache label of an edit version: its head (or "root" before the first commit) and its
+/// transaction chain, which folds the root identity and every first-parent commit.
+auto HistoryLabelText(const CommittedHistoryLabel& label) -> std::string {
+  return (label.head.has_value() ? label.head->ToString() : std::string{"root"}) + ":" +
+         label.chain.ToString();
+}
+
+/// @ref HistoryLabelText of a committed snapshot.
+auto HistoryLabelTextOf(const PipelineGraphSnapshot& snapshot) -> std::string {
+  return HistoryLabelText(CommittedHistoryLabel{.head = snapshot.Head(), .chain = snapshot.Chain()});
 }
 
 constexpr ThumbnailResolution kAllThumbnailResolutions[] = {
@@ -223,7 +229,8 @@ struct RenditionRequest {
   /// stored entry and ends with no render when the master of its edit version is stored.
   bool                                    master_render = false;
   /// Edit version of the delivered pixels: the history label of the committed snapshot
-  /// (CommittedHistoryLabel). Set by the lookup stage of a thumbnail.
+  /// (HistoryLabelText). Set by the lookup stage of a thumbnail, from the stored labels before
+  /// any snapshot build (#1579).
   std::string                             history_label;
   /// Takes the RGBA8 display buffer, the output encoding of its pixels, and their edit version
   /// (@ref history_label). Returns the guard that now owns it, or null when the requester no
@@ -642,18 +649,20 @@ struct ThumbnailService::State {
   /// Start the master render of @p job: lookup, decode, render, then the disk cache write.
   static void StartMasterRender(const std::shared_ptr<State>& st, const MasterJob& job);
 
-  auto BuildDiskCacheKey(const PipelineGraphSnapshot& snapshot,
-                         ThumbnailResolution          resolution) const
+  /// The disk cache key of the photo @p element_id at @p resolution with the edit version
+  /// @p history_label (HistoryLabelText); nullopt without a disk cache.
+  auto BuildDiskCacheKey(sl_element_id_t element_id, const std::string& history_label,
+                         ThumbnailResolution resolution) const
       -> std::optional<ThumbnailDiskCacheKey> {
     if (!disk_cache_service_ || project_uuid_.empty()) {
       return std::nullopt;
     }
     ThumbnailDiskCacheKey key;
     key.project_uuid         = project_uuid_;
-    key.element_id           = snapshot.ElementId();
+    key.element_id           = element_id;
     key.resolution           = resolution;
     key.purpose              = ThumbnailDiskCachePurpose::kThumbnail;
-    key.edit_version_hash    = CommittedHistoryLabel(snapshot);
+    key.edit_version_hash    = history_label;
     key.cache_schema_version = kDiskCacheSchemaVersion;
     return key;
   }
@@ -661,12 +670,29 @@ struct ThumbnailService::State {
   /// Queue @p request on a lookup worker.
   static void StartRendition(const std::shared_ptr<State>&     st,
                              std::shared_ptr<RenditionRequest> request);
-  /// Lookup stage of a batch of waiting requests: their committed snapshots in one storage read
-  /// (PipelineMgmtService::AcquireCommittedSnapshots), then LookUpRendition for each.
+  /**
+   * @brief Lookup stage of a batch of waiting requests (#1552, #1579).
+   *
+   * The history labels of the batch come from one storage query
+   * (PipelineMgmtService::ListCommittedLabels), and each request with a label tries the stored
+   * tiers (@ref ServeFromStoredTiers). The committed snapshots of the others come from one
+   * storage read (PipelineMgmtService::AcquireCommittedSnapshots), then LookUpRendition for
+   * each. A preview render has no stored tier and goes to the snapshot read directly.
+   */
   static void LookUpRenditions(const std::shared_ptr<State>&                  st,
                                std::vector<std::shared_ptr<RenditionRequest>> batch);
-  /// Lookup stage of one request with its committed snapshot: the disk cache, then a larger
-  /// tier, then a render.
+  /**
+   * @brief Serve @p request from what is stored for its edit version (the history label of
+   *        @p request): the disk cache entry of its tier, then a larger tier scaled down. A
+   *        master render ends here when the master of that edit version is stored.
+   *
+   * Needs no committed snapshot (#1579). @return True when the request ended: delivered,
+   * canceled, or a master render with its master stored. False when it needs a render.
+   */
+  static auto ServeFromStoredTiers(const std::shared_ptr<State>&            st,
+                                   const std::shared_ptr<RenditionRequest>& request) -> bool;
+  /// Lookup stage of one request with its committed snapshot: a preview render, or the stored
+  /// tiers when the snapshot has another edit version than the label read, then a render.
   static void LookUpRendition(const std::shared_ptr<State>&                st,
                               const std::shared_ptr<RenditionRequest>&     request,
                               std::shared_ptr<const PipelineGraphSnapshot> snapshot);
@@ -680,13 +706,13 @@ struct ThumbnailService::State {
   };
   /**
    * @brief The nearest larger tier of the photo of @p request with the edit version of
-   *        @p snapshot, scaled to the tier of @p request (#1547).
+   *        @p request (its history label), scaled to the tier of @p request (#1547).
    *
-   * Reads the memory cache first, then the disk cache, each from the nearest larger tier up.
-   * Runs on a lookup worker. @return nullopt when no larger tier of that edit version is stored.
+   * Reads the memory cache first, then the disk cache, each from the nearest larger tier up. A
+   * disk entry without its encoding does not serve. Runs on a lookup worker.
+   * @return nullopt when no larger tier of that edit version is stored.
    */
-  static auto ScaleFromLargerTier(const std::shared_ptr<State>& st, const RenditionRequest& request,
-                                  const PipelineGraphSnapshot& snapshot)
+  static auto ScaleFromLargerTier(const std::shared_ptr<State>& st, const RenditionRequest& request)
       -> std::optional<ScaledTier>;
   /// Decode stage on a decode worker: read the file and decode the RAW at the tier's resolution.
   static void DecodeRenditionSource(const std::shared_ptr<State>&                st,
@@ -796,24 +822,67 @@ void ThumbnailService::State::LookUpRenditions(
   if (batch.empty()) {
     return;
   }
-  for (const auto& request : batch) {
+
+  // The stored tiers of each edit version: the labels of the batch in one query, no snapshot.
+  std::vector<std::shared_ptr<RenditionRequest>> labeled;
+  std::vector<std::shared_ptr<RenditionRequest>> unserved;
+  for (auto& request : batch) {
+    (request->build_document ? unserved : labeled).push_back(std::move(request));
   }
+  if (!labeled.empty()) {
+    std::vector<sl_element_id_t> label_ids;
+    label_ids.reserve(labeled.size());
+    for (const auto& request : labeled) {
+      label_ids.push_back(request->element_id);
+    }
+    std::vector<std::optional<CommittedHistoryLabel>> labels;
+    try {
+      labels = st->pipeline_service_->ListCommittedLabels(label_ids);
+    } catch (...) {
+      // The snapshot read below reports the error of each photo.
+      labels.assign(labeled.size(), std::nullopt);
+    }
+    for (std::size_t index = 0; index < labeled.size(); ++index) {
+      auto& request = labeled[index];
+      if (index < labels.size() && labels[index].has_value()) {
+        request->history_label = HistoryLabelText(*labels[index]);
+        try {
+          if (ServeFromStoredTiers(st, request)) {
+            continue;
+          }
+        } catch (const std::exception& e) {
+          request->Fail(ThumbnailRequestStatus::kError, e.what());
+          continue;
+        } catch (...) {
+          request->Fail(ThumbnailRequestStatus::kError,
+                        "[ERROR] ThumbnailService: lookup failed with an unknown error.");
+          continue;
+        }
+      }
+      unserved.push_back(std::move(request));
+    }
+  }
+  if (unserved.empty()) {
+    return;
+  }
+
+  // The requests that need a render or a preview document: their snapshots in one storage read.
   std::vector<sl_element_id_t> ids;
-  ids.reserve(batch.size());
-  for (const auto& request : batch) {
+  ids.reserve(unserved.size());
+  for (const auto& request : unserved) {
     ids.push_back(request->element_id);
   }
   std::vector<CommittedSnapshotRead> snapshots;
   try {
     snapshots = st->pipeline_service_->AcquireCommittedSnapshots(ids);
   } catch (const std::exception& e) {
-    snapshots.assign(batch.size(), CommittedSnapshotRead{});
+    snapshots.assign(unserved.size(), CommittedSnapshotRead{});
     for (auto& read : snapshots) {
       read.error = e.what();
     }
   }
-  for (std::size_t index = 0; index < batch.size(); ++index) {
-    const auto& request = batch[index];
+  for (std::size_t index = 0; index < unserved.size(); ++index) {
+    const auto& request = unserved[index];
     auto&       read    = snapshots[index];
     if (!read.snapshot) {
       request->Fail(ThumbnailRequestStatus::kError,
@@ -858,56 +927,76 @@ void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&     
     return;
   }
 
-  request->history_label = CommittedHistoryLabel(*snapshot);
-  const auto disk_key    = st->BuildDiskCacheKey(*snapshot, request->resolution);
+  // The stored tiers were read for the label of the query. A commit between that query and the
+  // snapshot read gives the snapshot another edit version, with its own stored tiers.
+  auto history_label = HistoryLabelTextOf(*snapshot);
+  if (history_label != request->history_label) {
+    request->history_label = std::move(history_label);
+    if (ServeFromStoredTiers(st, request)) {
+      return;
+    }
+  }
+  auto disk_key = st->BuildDiskCacheKey(request->element_id, request->history_label,
+                                        request->resolution);
+  DecodeRenditionSource(st, request, std::move(snapshot), std::move(disk_key));
+}
+
+auto ThumbnailService::State::ServeFromStoredTiers(const std::shared_ptr<State>&            st,
+                                                   const std::shared_ptr<RenditionRequest>& request)
+    -> bool {
+  if (request->IsCanceled()) {
+    request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
+    return true;
+  }
+  const auto disk_key =
+      st->BuildDiskCacheKey(request->element_id, request->history_label, request->resolution);
   if (request->master_render) {
     // The master of this edit version may be stored since the photo entered the queue.
     if (!disk_key.has_value() || st->disk_cache_service_->Contains(*disk_key)) {
       request->Fail(ThumbnailRequestStatus::kCanceled,
                     "The master of this edit version is stored.");
-      return;
+      return true;
     }
-    DecodeRenditionSource(st, request, std::move(snapshot), disk_key);
-    return;
+    return false;
   }
   if (disk_key.has_value()) {
-    auto disk_buffer = st->disk_cache_service_->Read(*disk_key);
+    auto entry = st->disk_cache_service_->ReadEntry(*disk_key);
     if (request->IsCanceled()) {
       request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
-      return;
+      return true;
     }
-    if (disk_buffer && disk_buffer->cpu_data_valid_) {
-      if (auto display = MakeDisplayCacheThumbnailBuffer(*disk_buffer)) {
-        // The entry was rendered from the history that the key names, so its pixels have the
-        // encoding of this snapshot. The codec stores the code values without a color change.
-        if (request->DeliverPixels(std::move(display), ThumbnailEncodingOf(*snapshot))) {
+    // An entry without its encoding does not serve: the pixels cannot be shown without it.
+    if (entry.has_value() && entry->encoding.has_value() && entry->pixels &&
+        entry->pixels->cpu_data_valid_) {
+      if (auto display = MakeDisplayCacheThumbnailBuffer(*entry->pixels)) {
+        // The codec stores the code values without a color change, so the pixels keep the
+        // encoding that the render gave them.
+        if (request->DeliverPixels(std::move(display), *entry->encoding)) {
           QueueMasterRender(st, *request, request->resolution);
         }
-        return;
+        return true;
       }
     }
   }
 
   // A miss of the tier: a stored larger tier of this edit version, scaled down, takes the place
   // of a decode and a render. The scaled pixels go to the memory cache only.
-  if (auto scaled = ScaleFromLargerTier(st, *request, *snapshot)) {
+  if (auto scaled = ScaleFromLargerTier(st, *request)) {
     if (request->IsCanceled()) {
       request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
-      return;
+      return true;
     }
     st->tier_scales_.fetch_add(1, std::memory_order_relaxed);
     if (request->DeliverPixels(std::move(scaled->pixels), scaled->encoding)) {
       QueueMasterRender(st, *request, scaled->source_tier);
     }
-    return;
+    return true;
   }
-
-  DecodeRenditionSource(st, request, std::move(snapshot), disk_key);
+  return false;
 }
 
 auto ThumbnailService::State::ScaleFromLargerTier(const std::shared_ptr<State>& st,
-                                                  const RenditionRequest&       request,
-                                                  const PipelineGraphSnapshot&  snapshot)
+                                                  const RenditionRequest&       request)
     -> std::optional<ScaledTier> {
   if (request.history_label.empty()) {
     return std::nullopt;
@@ -945,27 +1034,27 @@ auto ThumbnailService::State::ScaleFromLargerTier(const std::shared_ptr<State>& 
   }
 
   // The disk cache: an entry of a larger tier was rendered from the history that its key names,
-  // so its pixels have the encoding of this snapshot.
+  // and it stores the encoding of its pixels.
   for (const auto tier : larger_tiers) {
     if (request.IsCanceled()) {
       return std::nullopt;
     }
-    const auto disk_key = st->BuildDiskCacheKey(snapshot, tier);
+    const auto disk_key = st->BuildDiskCacheKey(request.element_id, request.history_label, tier);
     if (!disk_key.has_value()) {
       break;
     }
-    auto disk_buffer = st->disk_cache_service_->Read(*disk_key);
-    if (!disk_buffer || !disk_buffer->cpu_data_valid_) {
+    auto entry = st->disk_cache_service_->ReadEntry(*disk_key);
+    if (!entry.has_value() || !entry->encoding.has_value() || !entry->pixels ||
+        !entry->pixels->cpu_data_valid_) {
       continue;
     }
-    const auto display = MakeDisplayCacheThumbnailBuffer(*disk_buffer);
+    const auto display = MakeDisplayCacheThumbnailBuffer(*entry->pixels);
     if (!display) {
       continue;
     }
     if (auto pixels = ScaleDisplayPixelsToTier(display->GetCPUData(), request.resolution)) {
-      return ScaledTier{.pixels      = std::move(pixels),
-                        .encoding    = ThumbnailEncodingOf(snapshot),
-                        .source_tier = tier};
+      return ScaledTier{
+          .pixels = std::move(pixels), .encoding = *entry->encoding, .source_tier = tier};
     }
   }
   return std::nullopt;
@@ -1098,7 +1187,8 @@ void ThumbnailService::State::ScheduleRenditionRender(
     if (guard && guard->thumbnail_buffer_ && disk_key.has_value()) {
       try {
         std::shared_ptr<ImageBuffer> pixels(guard, guard->thumbnail_buffer_.get());
-        st->disk_cache_service_->EnqueueWrite(*disk_key, std::move(pixels));
+        st->disk_cache_service_->EnqueueWrite(*disk_key, std::move(pixels),
+                                              ThumbnailCacheFormat::kJpeg, encoding);
       } catch (...) {
         // The disk cache only speeds up later requests; the pixels were already delivered.
       }

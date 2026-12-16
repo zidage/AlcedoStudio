@@ -145,16 +145,21 @@ struct ThumbnailPreviewRequest {
  * scheduler with one worker per executor. It never takes the editor's render lock and never
  * renders on the editor's executor.
  *
- * Request flow: memory cache → lookup worker (snapshot, disk cache read of the tier, then a
- * stored larger tier of the same edit version scaled down) → batch render → RGBA8 display
- * buffer → disk cache write → callback. Each delivered guard reports the output encoding of its
- * pixels (@ref ThumbnailGuard::encoding).
+ * Request flow: memory cache → lookup worker (history label, disk cache read of the tier, then a
+ * stored larger tier of the same edit version scaled down, then the committed snapshot) → batch
+ * render → RGBA8 display buffer → disk cache write → callback. Each delivered guard reports the
+ * output encoding of its pixels (@ref ThumbnailGuard::encoding).
  *
  * Order (#1552): the lookup stage and the decode stage each keep their waiting requests. A free
  * worker takes the waiting request of the highest ThumbnailRequestPriority, the oldest first;
  * the decode stage takes it when a decode slot is free. A canceled request leaves its stage
- * without a decode. A lookup worker takes up to 8 waiting requests at once and reads their
- * committed snapshots with one storage read (PipelineMgmtService::AcquireCommittedSnapshots).
+ * without a decode. A lookup worker takes up to 8 waiting requests at once.
+ *
+ * Lookup (#1579): the worker reads the history labels of its requests with one storage query
+ * (PipelineMgmtService::ListCommittedLabels). A disk cache entry stores the output encoding of
+ * its pixels, so a stored tier serves with no committed snapshot. Only the requests that need a
+ * render build their snapshots, with one storage read for all of them
+ * (PipelineMgmtService::AcquireCommittedSnapshots).
  *
  * A larger tier (#1547): when the memory cache and the disk cache have no entry of the requested
  * tier, the lookup worker looks for the nearest larger tier of the same photo and the same edit

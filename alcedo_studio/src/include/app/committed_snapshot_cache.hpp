@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -40,6 +41,15 @@ struct CommittedSnapshotRead {
   std::shared_ptr<const PipelineGraphSnapshot> snapshot;
   /// The message that @ref LoadCommittedSnapshotFromStorage would throw; empty on success.
   std::string                                  error;
+};
+
+/// The history identity of a committed snapshot: its head and its transaction chain
+/// (PipelineGraphSnapshot::Head, PipelineGraphSnapshot::Chain).
+struct CommittedHistoryLabel {
+  head_commit_hash_t       head;
+  transaction_chain_hash_t chain{};
+
+  auto operator==(const CommittedHistoryLabel& other) const -> bool = default;
 };
 
 /**
@@ -97,6 +107,20 @@ class CommittedSnapshotCache {
   [[nodiscard]] auto AcquireMany(std::span<const sl_element_id_t>             element_ids,
                                  const std::function<bool(sl_element_id_t)>& editor_holds_image)
       -> std::vector<CommittedSnapshotRead>;
+
+  /**
+   * @brief The history labels of the snapshots that @ref AcquireMany would return for
+   *        @p element_ids, without a snapshot build (#1579).
+   *
+   * An image of the editor with a publication gives the labels of that publication; each other
+   * image gives its materialized labels, all of them from one storage query.
+   * @return One entry for each id, in the order of @p element_ids; nullopt for an image without
+   *         edit state.
+   * @throws std::runtime_error when the storage query fails.
+   */
+  [[nodiscard]] auto ListCommittedLabels(std::span<const sl_element_id_t>             element_ids,
+                                         const std::function<bool(sl_element_id_t)>& editor_holds_image)
+      -> std::vector<std::optional<CommittedHistoryLabel>>;
 
   /**
    * @brief Snapshot of the materialized history state of @p element_id.

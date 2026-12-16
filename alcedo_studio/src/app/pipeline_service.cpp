@@ -181,6 +181,12 @@ auto PipelineMgmtService::AcquireCommittedSnapshots(std::span<const sl_element_i
       ids, [this](sl_element_id_t id) { return EditorHoldsImage(id); });
 }
 
+auto PipelineMgmtService::ListCommittedLabels(std::span<const sl_element_id_t> ids)
+    -> std::vector<std::optional<CommittedHistoryLabel>> {
+  return committed_snapshots_.ListCommittedLabels(
+      ids, [this](sl_element_id_t id) { return EditorHoldsImage(id); });
+}
+
 void PipelineMgmtService::PublishCommitted(std::shared_ptr<const PipelineGraphSnapshot> snapshot) {
   if (!snapshot) {
     throw std::invalid_argument("PipelineMgmtService: cannot publish a null snapshot");
