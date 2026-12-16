@@ -24,6 +24,7 @@
 // read. A synthetic fill of a separate NodeCache with the real file names and the real folder
 // tree gives the bytes of one file element and of one folder element.
 
+#include <duckdb.h>
 #include <gtest/gtest.h>
 
 #include <QString>
@@ -225,6 +226,64 @@ TEST(ProjectOpenBenchmark, OpensPackedProjectAndReportsPerStepLatency) {
     std::error_code ec;
     workspace_lock.Release();
     std::filesystem::remove_all(workspace_dir, ec);
+  }
+}
+
+// The save measurement uses the same input package and writes only to the supplied directory.
+// Keep the round output there for row and index comparisons after the benchmark exits.
+TEST(ProjectOpenBenchmark, SavesPackedProjectAndReopensCompressedCatalog) {
+  const auto source = ReadBenchProjectFile();
+  const auto output = ReadPathVariable("ALCEDO_PROJECT_SAVE_BENCH_DIR");
+  if (source.empty() || output.empty()) {
+    GTEST_SKIP() << "Set ALCEDO_PROJECT_OPEN_BENCH_FILE and ALCEDO_PROJECT_SAVE_BENCH_DIR.";
+  }
+  ASSERT_TRUE(std::filesystem::is_regular_file(source));
+  ASSERT_TRUE(std::filesystem::is_directory(output));
+  ProjectPackageService packages;
+  const auto            photo_count = [](Storage& storage) {
+    auto guard = StorageTestAccess::GetDatabase(storage).GetConnectionGuard();
+    auto lock  = guard.Lock();
+    return duckorm::select_int64(guard.conn_, duckorm::expr::raw("SELECT count(*) FROM Image"));
+  };
+  for (int round = 0; round < ReadBenchRunCount(); ++round) {
+    SCOPED_TRACE(round);
+    const auto workspace = output / std::format("save-{}", round);
+    ASSERT_TRUE(std::filesystem::create_directory(workspace));
+    std::filesystem::path db, meta;
+    QString               error;
+    ASSERT_TRUE(packages.UnpackProjectToWorkspace(source, workspace, QStringLiteral("source"), &db,
+                                                  &meta, &error))
+        << error.toStdString();
+    auto       project = std::make_shared<ProjectService>(db, meta, ProjectOpenMode::kLoadExisting);
+    const auto uuid    = project->GetProjectUUID();
+    const auto photos  = photo_count(*project->GetStorage());
+    ASSERT_TRUE(photos);
+
+    const auto start = BenchClock::now();
+    project->SaveProject(meta);
+    const auto metadata_ms    = ElapsedMs(start);
+    const auto owner          = project->GetProjectPackageService();
+    const auto snapshot       = workspace / "compressed.db";
+    const auto snapshot_start = BenchClock::now();
+    ASSERT_TRUE(owner->CreateLiveDbSnapshot(project, snapshot, &error)) << error.toStdString();
+    const auto snapshot_ms   = ElapsedMs(snapshot_start);
+    const auto packaged      = workspace / "saved.alcd";
+    const auto package_start = BenchClock::now();
+    ASSERT_TRUE(owner->SaveProjectPackage(packaged, meta, snapshot, &error)) << error.toStdString();
+    const auto package_ms   = ElapsedMs(package_start);
+
+    const auto reopen_start = BenchClock::now();
+    ASSERT_TRUE(packages.UnpackProjectToWorkspace(packaged, workspace, QStringLiteral("reopened"),
+                                                  &db, &meta, &error))
+        << error.toStdString();
+    ProjectService reopened(db, meta, ProjectOpenMode::kLoadExisting);
+    const auto     reopen_ms = ElapsedMs(reopen_start);
+    EXPECT_EQ(reopened.GetProjectUUID(), uuid);
+    EXPECT_EQ(photo_count(*reopened.GetStorage()), photos);
+    std::cout << "[project-save] round=" << round << " duckdb=" << duckdb_library_version()
+              << " photos=" << *photos << " bytes=" << std::filesystem::file_size(packaged)
+              << " metadata_ms=" << metadata_ms << " snapshot_ms=" << snapshot_ms
+              << " package_ms=" << package_ms << " reopen_ms=" << reopen_ms << '\n';
   }
 }
 

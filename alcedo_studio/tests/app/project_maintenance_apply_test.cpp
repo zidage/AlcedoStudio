@@ -26,6 +26,7 @@
 #include "app/project_maintenance_package.hpp"
 #include "app/project_maintenance_service.hpp"
 #include "app/project_package_writer.hpp"
+#include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/storage_test_access.hpp"
 
@@ -100,6 +101,16 @@ class ProjectMaintenanceApplyTest : public ::testing::Test {
   auto LiveCount() -> int64_t {
     return Count(StorageTestAccess::GetDatabase(*project_->GetStorage()), "Image");
   }
+  /// Read the encoding used for the pipeline documents in an unpacked project database.
+  auto HasCompressedPipelineDocuments(Storage& storage) -> bool {
+    auto guard = StorageTestAccess::GetDatabase(storage).GetConnectionGuard();
+    auto lock  = guard.Lock();
+    return duckorm::scalar<bool>(guard.conn_, duckorm::expr::raw(R"sql(
+      SELECT EXISTS (SELECT 1 FROM pragma_storage_info('PipelineParam')
+                     WHERE column_name = 'param_json' AND persistent AND compression = 'ZSTD');
+    )sql"))
+        .value();
+  }
   QTemporaryDir                   directory_{PackageTestDirectory()};
   image_path_t                    root_, source_, original_;
   std::shared_ptr<ProjectService> project_;
@@ -141,6 +152,7 @@ TEST_F(ProjectMaintenanceApplyTest, SuccessfulMaintenancePreservesCompleteHistor
                                                  QStringLiteral("result"), &db, &meta, &error))
       << error.toStdString();
   Storage reopened(db);
+  EXPECT_TRUE(HasCompressedPipelineDocuments(reopened));
   EXPECT_EQ(Count(StorageTestAccess::GetDatabase(reopened), "Image"), 1);
   EXPECT_EQ(Count(StorageTestAccess::GetDatabase(reopened), "PipelineRoot"), 1);
   EXPECT_EQ(
@@ -149,6 +161,12 @@ TEST_F(ProjectMaintenanceApplyTest, SuccessfulMaintenancePreservesCompleteHistor
   ProjectMaintenanceService repeat;
   ASSERT_TRUE(repeat.Scan(reopened.GetProjectMaintenanceStore()));
   EXPECT_TRUE(repeat.Findings().empty());
+  ASSERT_TRUE(packages_.UnpackProjectToWorkspace(operation.BackupPath(), root_ / "reopen",
+                                                 QStringLiteral("backup"), &db, &meta, &error))
+      << error.toStdString();
+  Storage backup(db);
+  EXPECT_TRUE(HasCompressedPipelineDocuments(backup));
+  EXPECT_EQ(Count(StorageTestAccess::GetDatabase(backup), "Image"), 2);
   operation.Finish();
 }
 TEST_F(ProjectMaintenanceApplyTest, RemovingDuplicateCoverRepairsStackInInstalledPackage) {
@@ -245,11 +263,15 @@ TEST_F(ProjectMaintenanceApplyTest, BackupFailurePerformsNoRemoval) {
 }
 TEST_F(ProjectMaintenanceApplyTest, StagedWriteFailureLeavesOriginalPackageIntact) {
   const auto                before = ProjectMaintenancePackage::Digest(original_);
-  ProjectMaintenancePackage operation([](auto stage) {
-    if (stage == MaintenancePackageStage::ResultWrite)
+  bool                      reached_result_write = false;
+  ProjectMaintenancePackage operation([&](auto stage) {
+    if (stage == MaintenancePackageStage::ResultWrite) {
+      reached_result_write = true;
       throw std::runtime_error("Injected package write failure");
+    }
   });
   EXPECT_THROW(operation.Apply(project_, original_, removals_, {}), std::runtime_error);
+  EXPECT_TRUE(reached_result_write);
   EXPECT_FALSE(operation.Installed());
   EXPECT_EQ(LiveCount(), 2);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), before);

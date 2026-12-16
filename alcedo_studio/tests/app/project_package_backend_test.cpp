@@ -20,13 +20,17 @@
 #include <iterator>
 #include <json.hpp>
 #include <memory>
+#include <optional>
 #include <random>
 #include <string>
 #include <system_error>
 #include <vector>
 
-#include "app/project_service.hpp"
 #include "../support/storage_test_access.hpp"
+#include "app/project_package_service.hpp"
+#include "app/project_service.hpp"
+#include "storage/mapper/duckorm/duckdb_expr.hpp"
+#include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/test_temp_directory.hpp"
 
 #ifdef _WIN32
@@ -400,7 +404,7 @@ TEST_F(ProjectPackageBackendTest, CreatedWorkspaceHoldsItsOwnerLock) {
   EXPECT_FALSE(ec) << ec.message();
 }
 
-// ── DB snapshot failure ─────────────────────────────────────────────────────
+// ── Catalog save and recovery ─────────────────────────────────────────────────
 
 auto RunSql(const std::shared_ptr<ProjectService>& project, const std::string& sql) -> bool {
   auto&         db_ctrl = StorageTestAccess::GetDatabase(*project->GetStorage());
@@ -429,6 +433,87 @@ auto CountAttachedSnapshots(const std::shared_ptr<ProjectService>& project) -> i
   return count;
 }
 
+/// Read the pipeline values from a reopened project through a fresh database connection.
+auto ReadPipelineValues(Storage& storage) -> std::optional<std::string> {
+  auto guard = StorageTestAccess::GetDatabase(storage).GetConnectionGuard();
+  auto lock  = guard.Lock();
+  return duckorm::select_string(guard.conn_, duckorm::expr::raw(R"sql(
+    SELECT string_agg(file_id || ':' || param_json::VARCHAR, chr(10) ORDER BY file_id)
+    FROM PipelineParam;
+  )sql"));
+}
+
+TEST_F(ProjectPackageBackendTest, ExistingProjectSavesCompressedCatalogAndReopens) {
+  const auto                 db_path   = root_ / "old.db";
+  const auto                 meta_path = root_ / "old.json";
+  const auto                 packed    = root_ / "Project.alcd";
+  std::optional<std::string> expected_pipeline;
+  std::string                project_uuid;
+  {
+    auto project =
+        std::make_shared<ProjectService>(db_path, meta_path, ProjectOpenMode::kCreateNew);
+    ASSERT_TRUE(RunSql(project, R"sql(
+      INSERT INTO PipelineParam
+        SELECT i, json_object('photo', i, 'pipeline', repeat('exposure settings ', 310))
+        FROM range(1, 257) AS files(i);
+    )sql"));
+    expected_pipeline = ReadPipelineValues(*project->GetStorage());
+    ASSERT_TRUE(expected_pipeline);
+    project_uuid = project->GetProjectUUID();
+    project->SaveProject(meta_path);
+    project->GetStorage()->Maintenance().Checkpoint();
+  }
+  // Package the runtime database directly to reproduce the earlier storage policy.
+  ProjectPackageService packages;
+  QString               error;
+  ASSERT_TRUE(packages.WritePackedProject(packed, meta_path, db_path, &error))
+      << error.toStdString();
+  const auto old_size   = std::filesystem::file_size(packed);
+
+  const auto active_dir = root_ / "active";
+  std::filesystem::create_directory(active_dir);
+  std::filesystem::path active_db, active_meta;
+  uint64_t              opened_checksum = 0;
+  ASSERT_TRUE(packages.UnpackProjectToWorkspace(packed, active_dir, QStringLiteral("active"),
+                                                &active_db, &active_meta, &error, &opened_checksum))
+      << error.toStdString();
+  {
+    auto project =
+        std::make_shared<ProjectService>(active_db, active_meta, ProjectOpenMode::kLoadExisting);
+    ASSERT_EQ(project->GetProjectUUID(), project_uuid);
+    ASSERT_TRUE(ReadPipelineValues(*project->GetStorage()) == expected_pipeline);
+    project->SaveProject(active_meta);
+    const auto owner = project->GetProjectPackageService();
+    owner->SetOpenedPackageChecksum(opened_checksum);
+    const auto compressed_db = root_ / "save.db";
+    ASSERT_TRUE(owner->CreateLiveDbSnapshot(project, compressed_db, &error)) << error.toStdString();
+    ASSERT_TRUE(owner->SaveProjectPackage(packed, active_meta, compressed_db, &error))
+        << error.toStdString();
+  }
+
+  EXPECT_LT(std::filesystem::file_size(packed), old_size);
+  const auto reopened_dir = root_ / "verify";
+  std::filesystem::create_directory(reopened_dir);
+  std::filesystem::path reopened_db, reopened_meta;
+  uint64_t              saved_checksum = 0;
+  ASSERT_TRUE(packages.UnpackProjectToWorkspace(packed, reopened_dir, QStringLiteral("verify"),
+                                                &reopened_db, &reopened_meta, &error,
+                                                &saved_checksum))
+      << error.toStdString();
+  EXPECT_NE(saved_checksum, opened_checksum);
+  EXPECT_EQ(ReadAll(packed), BuildPackageBytes(ReadAll(active_meta), ReadAll(reopened_db)));
+  ProjectService reopened(reopened_db, reopened_meta, ProjectOpenMode::kLoadExisting);
+  EXPECT_EQ(reopened.GetProjectUUID(), project_uuid);
+  EXPECT_TRUE(ReadPipelineValues(*reopened.GetStorage()) == expected_pipeline);
+  auto guard = StorageTestAccess::GetDatabase(*reopened.GetStorage()).GetConnectionGuard();
+  auto lock  = guard.Lock();
+  EXPECT_EQ(duckorm::select_string(guard.conn_, duckorm::expr::raw(R"sql(
+    SELECT string_agg(DISTINCT compression, ',') FROM pragma_storage_info('PipelineParam')
+    WHERE column_name = 'param_json' AND block_id >= 0 AND persistent;
+  )sql")),
+            "ZSTD");
+}
+
 /// A snapshot write that fails after the ATTACH (as on a full temp drive) detaches the snapshot
 /// and removes its database file, so the next snapshot on the same connection succeeds.
 TEST_F(ProjectPackageBackendTest, FailedSnapshotWriteDetachesSoNextSnapshotSucceeds) {
@@ -441,6 +526,15 @@ TEST_F(ProjectPackageBackendTest, FailedSnapshotWriteDetachesSoNextSnapshotSucce
   }
   auto project =
       std::make_shared<ProjectService>(db_path, meta_path, ProjectOpenMode::kLoadExisting);
+  const auto owner  = project->GetProjectPackageService();
+  const auto packed = root_ / "Project.alcd";
+  QString    error;
+  const auto first_snapshot = root_ / "first.db";
+  ASSERT_TRUE(owner->CreateLiveDbSnapshot(project, first_snapshot, &error)) << error.toStdString();
+  ASSERT_TRUE(owner->SaveProjectPackage(packed, meta_path, first_snapshot, &error))
+      << error.toStdString();
+  const auto original = ReadAll(packed);
+  ASSERT_FALSE(original.empty());
 
   // A non-empty directory where the snapshot WAL must go: the ATTACH succeeds, the first
   // write of the snapshot fails, and the snapshot cannot remove the directory.
@@ -450,18 +544,22 @@ TEST_F(ProjectPackageBackendTest, FailedSnapshotWriteDetachesSoNextSnapshotSucce
   std::filesystem::create_directories(wal_path);
   WriteText(wal_path / "keep", "x");
 
-  QString error;
-  EXPECT_FALSE(project_pack::CreateLiveDbSnapshot(project, snapshot_path, &error));
+  EXPECT_FALSE(owner->CreateLiveDbSnapshot(project, snapshot_path, &error));
   EXPECT_FALSE(error.isEmpty());
   EXPECT_EQ(CountAttachedSnapshots(project), 0) << error.toStdString();
   EXPECT_FALSE(std::filesystem::exists(snapshot_path)) << error.toStdString();
+  EXPECT_EQ(ReadAll(packed), original);
 
   std::filesystem::remove_all(wal_path);
   error.clear();
-  EXPECT_TRUE(project_pack::CreateLiveDbSnapshot(project, snapshot_path, &error))
-      << error.toStdString();
+  ASSERT_TRUE(owner->CreateLiveDbSnapshot(project, snapshot_path, &error)) << error.toStdString();
   EXPECT_EQ(CountAttachedSnapshots(project), 0);
   EXPECT_TRUE(std::filesystem::exists(snapshot_path));
+  EXPECT_TRUE(owner->SaveProjectPackage(packed, meta_path, snapshot_path, &error))
+      << error.toStdString();
+  std::string saved_metadata;
+  EXPECT_TRUE(project_pack::ReadPackedProject(packed, &saved_metadata, root_ / "reopened.db", &error))
+      << error.toStdString();
   project.reset();
 }
 
