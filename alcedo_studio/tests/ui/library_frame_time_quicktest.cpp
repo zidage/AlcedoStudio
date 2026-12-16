@@ -378,6 +378,10 @@ class FrameTimeRecorder : public QObject {
       counts[QStringLiteral("masterRenders")]   = static_cast<qulonglong>(work.master_renders);
       counts[QStringLiteral("waitingMasterRenders")] =
           static_cast<qulonglong>(service->GetWaitingMasterRenders());
+      // Calls of GetThumbnailDetailed, with the ones that the memory cache answered (#1552).
+      const auto memory                     = service->GetMemoryCacheStats();
+      counts[QStringLiteral("requests")]    = static_cast<qulonglong>(memory.requests);
+      counts[QStringLiteral("memoryHits")]  = static_cast<qulonglong>(memory.memory_hits);
       counts[QStringLiteral("diskHits")]    = static_cast<qulonglong>(disk.hit_count);
       counts[QStringLiteral("diskMisses")]  = static_cast<qulonglong>(disk.miss_count);
       counts[QStringLiteral("diskEntries")] = static_cast<qulonglong>(disk.total_entries);

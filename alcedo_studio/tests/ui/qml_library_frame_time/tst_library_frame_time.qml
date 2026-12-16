@@ -187,6 +187,8 @@ TestCase {
             pipelineRenders: after.pipelineRenders - before.pipelineRenders,
             tierScales: after.tierScales - before.tierScales,
             masterRenders: after.masterRenders - before.masterRenders,
+            requests: after.requests - before.requests,
+            memoryHits: after.memoryHits - before.memoryHits,
             diskHits: after.diskHits - before.diskHits,
             diskMisses: after.diskMisses - before.diskMisses
         }
@@ -588,13 +590,34 @@ TestCase {
     }
 
     // ── Scroll ──
+    // The screens of a scroll run: the 20 screens of the scroll and the screen after them, with
+    // the prefetch rows of the last one.
+    readonly property int scrollScreenCount: 20
+
+    // Not a measurement: fill the disk cache with the photos of the scroll of test_scroll, one
+    // screen at a time, so that a later run with this disk cache is warm (#1552). A cold scroll
+    // passes rows before their renders end, and their canceled requests store nothing.
+    function test_fillScrollCache() {
+        const view = grid()
+        const edge = zoomEdges[view.zoomLevel]
+        waitForThumbnails(view, edge, 180000, "the first screen shows its thumbnails")
+        for (let i = 0; i <= scrollScreenCount; ++i) {
+            scrollScreens(view, 1)
+            waitForThumbnails(view, edge, 180000, "screen " + (i + 1) + " shows its thumbnails")
+            // The photos of the prefetch rows below the screen.
+            pause(200)
+        }
+        // The disk cache writer stores the last photos.
+        pause(2000)
+    }
+
     function test_scroll() {
         const view = grid()
         const level = view.zoomLevel
         const cache = configText("cache_state", "warm")
         waitForThumbnails(view, zoomEdges[level], 180000, "the first screen shows its thumbnails")
         startPacing()
-        const notches = Math.ceil(20 * view.view.height / 120)
+        const notches = Math.ceil(scrollScreenCount * view.view.height / 120)
         const startY = view.contentY
         const before = frameRecorder.renditionCounts()
         beginOperation("scroll", {
@@ -603,12 +626,33 @@ TestCase {
             cache: cache
         })
         const handlers = []
+        // The tiles that entered the view before their photo (#1552): before each notch, the
+        // tiles in the view that wait for their photo (the loading mark or an empty well). The
+        // first screen shows all its photos, so each of them entered during the scroll.
+        const waiting = {}
+        const loadingMarks = {}
+        let checksWithWaiting = 0
+        const checkEntering = function() {
+            const checkStart = now()
+            const indices = view.tileLayer.waitingIndices()
+            if (indices.length > 0) {
+                ++checksWithWaiting
+            }
+            for (let k = 0; k < indices.length; ++k) {
+                waiting[indices[k]] = true
+                if (view.tileLayer.tileState(indices[k]).loading) {
+                    loadingMarks[indices[k]] = true
+                }
+            }
+            checkMs += now() - checkStart
+        }
         const start = now()
         for (let i = 0; i < notches; ++i) {
             // The events that the app queued before the notch run first, as with the wheel
             // messages of the system: a notch that is late still waits for one event pass.
             const due = start + i * notchIntervalMs
             pause(Math.max(0, Math.round(due - now())))
+            checkEntering()
             handlers.push(timedWheel(view, -120, Qt.NoModifier))
         }
         const scrolledMs = now() - start
@@ -627,7 +671,73 @@ TestCase {
         values.scrollSourceDecodes = scrollCounts.sourceDecodes
         values.scrollPipelineRenders = scrollCounts.pipelineRenders
         values.lastScreenShownMs = lastScreenMs
+        values.waitingTiles = Object.keys(waiting).length
+        values.loadingMarkTiles = Object.keys(loadingMarks).length
+        values.checksWithWaiting = checksWithWaiting
         endOperation(values)
+        // With a warm disk cache the photos of the rows ahead of the view arrive before the rows
+        // enter it (#1552).
+        if (cache === "warm") {
+            compare(values.loadingMarkTiles, 0,
+                    "no tile that enters the view shows the loading mark")
+        }
+    }
+
+    // ── Scroll bar drag (#1552) ──
+    // A drag of the scroll bar from the top to the end of the result, in steps of 16 ms. The
+    // drag requests no thumbnail of the rows that it passes: the requests of the operation are
+    // the ones of the photos that the grid pins at the stop position (the view and its prefetch
+    // rows). Not only a measurement: the run fails when the drag requests more.
+    readonly property int dragSteps: 60
+
+    function test_scrollBarDrag() {
+        const view = grid()
+        const bar = findChild(rootItem(), "thumbnailGridView_scrollBar")
+        verify(bar !== null, "the grid shows its scroll bar")
+        // The Library can open at the position of its last view.
+        view.restoreContentY(-view.layoutContentHeight())
+        waitUntil(function() { return bar.position <= 0.001 }, 10000,
+                  function() { return "the grid moves to the top: scroll bar at " + bar.position })
+        waitForThumbnails(view, zoomEdges[view.zoomLevel], 180000,
+                          "the first screen shows its thumbnails")
+        startPacing()
+        // The disk cache writer and the idle master renders of the first screen end first.
+        pause(1000)
+        const before = frameRecorder.renditionCounts()
+        beginOperation("scroll_bar_drag", {
+            layout: view.justified ? "justified" : "classic",
+            columns: zoomColumns[view.zoomLevel],
+            photos: appModules.library.totalCount
+        })
+        const x = bar.width / 2
+        const fromY = Math.max(2, bar.size * bar.height / 2)
+        const toY = bar.height + 20
+        const start = now()
+        mousePress(bar, x, fromY, Qt.LeftButton)
+        for (let i = 1; i <= dragSteps; ++i) {
+            pause(16)
+            mouseMove(bar, x, fromY + (toY - fromY) * i / dragSteps, -1, Qt.LeftButton)
+        }
+        const dragCounts = countsSince(before)
+        mouseRelease(bar, x, toY, Qt.LeftButton)
+        const dragMs = now() - start
+        const shownMs = waitForThumbnails(view, zoomEdges[view.zoomLevel], 180000,
+                                          "the stop position shows its thumbnails")
+        pause(tailMs)
+        const values = countsSince(before)
+        const pinned = view.tileLayer.pinnedElementIds().length
+        values.dragMs = dragMs
+        values.dragSteps = dragSteps
+        values.requestsDuringDrag = dragCounts.requests
+        values.stopShownMs = shownMs
+        values.pinnedAtStop = pinned
+        values.visiblePhotos = onScreenCards(view).length
+        values.scrollFraction = view.contentY / Math.max(1, view.layoutContentHeight())
+        endOperation(values)
+        verify(values.scrollFraction > 0.9, "the drag reaches the end of the result")
+        verify(values.requests <= pinned,
+               "the drag requests the photos of the stop position only: " + values.requests
+               + " requests, " + pinned + " pinned photos")
     }
 
     // ── Zoom to a larger tier ──

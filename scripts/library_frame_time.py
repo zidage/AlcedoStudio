@@ -29,6 +29,11 @@ measurements (#1553): they fail when a card on the screen shows no thumbnail aft
 the Editor or after a replacement of the Library result, also during a zoom.
     python scripts/library_frame_time.py --project D:/photos/library.alcd --runs thumbnails_classic
 
+The runs scroll_bar_drag_6 and scroll_bar_drag_14 are checks as well (#1552): they fail when a
+drag of the scroll bar from the top to the end requests more thumbnails than the photos that the
+grid pins at the stop position. A wheel scroll with a warm disk cache fails when a tile that enters
+the view shows the loading mark.
+
 The zoom table also gives the zoom end of each step (#1555): the frames from the end of the pin
 suspension, when the grid pins the tier of the new level, until the end of the step. The tile layer
 calls are the queued calls to LibraryTileLayer in that time (its refresh): the first one changes
@@ -90,10 +95,19 @@ def make_runs() -> list[dict]:
          "library": "stacks", "cache": "stacks", "layout": "classic"},
     ]
     for columns in (2, 6, 14):
-        for state in ("cold", "warm"):
-            runs.append({"name": f"scroll_{columns}_{state}", "function": "test_scroll",
+        for state in ("cold", "fill", "warm"):
+            # "fill" is no measurement: it stores the photos of the scroll in the disk cache one
+            # screen at a time, which the cold scroll does not (#1552), so the warm run is warm.
+            runs.append({"name": f"scroll_{columns}_{state}",
+                         "function": "test_fillScrollCache" if state == "fill" else "test_scroll",
                          "library": "flat", "cache": f"scroll_{columns}", "fresh": state == "cold",
                          "cache_state": state, "zoom_level": level_of(columns)})
+    # A drag of the scroll bar from the top to the end (#1552): a check that fails when the drag
+    # requests thumbnails of the rows that it passes.
+    for columns in (6, 14):
+        runs.append({"name": f"scroll_bar_drag_{columns}", "function": "test_scrollBarDrag",
+                     "library": "flat", "cache": f"scroll_{columns}",
+                     "zoom_level": level_of(columns)})
     # A smaller tier from a stored larger one (#1547): a scroll at 3 columns with an empty disk
     # cache stores the 1024 tier of the photos; a new process with that disk cache scrolls at 6
     # columns (the 512 tier).
@@ -311,17 +325,36 @@ def report(rows: list[dict]) -> None:
         scroll_lines.append([columns, cache, layout] + frame_cells(group) + [
             row["wheelHandlerMs"].get("max"), row["wheelHandlerMs"].get("p50"),
             row.get("screens"), row.get("scrollMs"), row.get("scrollPipelineRenders"),
-            row.get("lastScreenShownMs"), row.get("sourceDecodes"), row.get("pipelineRenders"),
-            row.get("tierScales")])
+            row.get("lastScreenShownMs"), row.get("waitingTiles"), row.get("loadingMarkTiles"),
+            row.get("sourceDecodes"), row.get("pipelineRenders"), row.get("tierScales")])
     scroll_lines.sort(key=lambda line: (line[0], line[1]))
     if scroll_lines:
         table("Wheel scroll through 20 screens (a notch of 120 px every 33 ms), until the last "
               "screen shows its thumbnails",
               ["Columns", "Disk cache", "Layout"] + FRAME_HEADER
               + ["Wheel handler max (ms)", "Wheel handler p50 (ms)", "Screens", "Scroll (ms)",
-                 "Renders while scrolling", "Last screen shown after (ms)", "Decodes", "Renders",
-                 "Scaled from a larger tier"],
+                 "Renders while scrolling", "Last screen shown after (ms)",
+                 "Tiles that entered without their photo", "Of them with the loading mark",
+                 "Decodes", "Renders", "Scaled from a larger tier"],
               scroll_lines)
+
+    drag_lines = []
+    for key, group in groups.items():
+        if key[0] != "scroll_bar_drag":
+            continue
+        row = group[0]
+        drag_lines.append([row.get("columns"), row.get("photos"), row.get("dragMs"),
+                           row.get("requestsDuringDrag"), row.get("requests"),
+                           row.get("pinnedAtStop"), row.get("visiblePhotos"),
+                           row.get("stopShownMs"), row.get("sourceDecodes"),
+                           row.get("pipelineRenders")] + frame_cells(group))
+    drag_lines.sort(key=lambda line: line[0])
+    if drag_lines:
+        table("Scroll bar drag from the top to the end, until the stop position shows its "
+              "thumbnails",
+              ["Columns", "Photos", "Drag (ms)", "Requests during the drag", "Requests",
+               "Pinned at the stop", "Photos in the view", "Stop shown after (ms)",
+               "Decodes", "Renders"] + FRAME_HEADER, drag_lines)
 
     tier_lines = []
     for key, group in groups.items():
