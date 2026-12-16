@@ -116,8 +116,8 @@ bool ProjectHandler::StartProjectLoad(
   std::thread([self, request_id, editor_finished = std::move(editor_finished),
                mount_scan_worker_ended = std::move(mount_scan_worker_ended),
                old_writer = std::move(old_writer), old_workspace = std::move(old_workspace),
-               prepare_previous = std::move(prepare_previous), mutex = package_mutex_,
-               save_previous, started_as_preview = entryMode == ProjectEntryMode::kPreview,
+               prepare_previous   = std::move(prepare_previous), save_previous,
+               started_as_preview = entryMode == ProjectEntryMode::kPreview,
                dbPath = std::filesystem::path(dbPath), metaPath = std::filesystem::path(metaPath),
                packagePath, workspaceDir, workspace_lock = std::move(workspaceLock),
                recentProjectPath, openMode, accelerator_preference,
@@ -215,7 +215,7 @@ bool ProjectHandler::StartProjectLoad(
       }
       result->package_path_  = packagePath;
       result->package_writer_ = std::make_shared<ProjectPackageWriter>(
-          result->project_, result->meta_path_, result->package_path_, mutex);
+          result->project_, result->meta_path_, result->package_path_);
       result->workspace_dir_ = workspaceDir;
       result->workspace_lock_ = std::move(workspace_lock);
       result->recent_project_path_ = recentProjectPath;
@@ -544,21 +544,16 @@ auto ProjectHandler::MakeMaintenanceJob(std::shared_ptr<ProjectMaintenancePackag
                                         std::vector<MaintenanceRemoval>            removals,
                                         std::filesystem::path backup_directory) const
     -> std::function<void()> {
-  return [project = project_, path = project_package_path_, mutex = package_mutex_,
-          operation = std::move(operation), removals = std::move(removals),
-          journal_directory = editor_journal_directory(),
-          backup_directory  = std::move(backup_directory)] {
-    std::lock_guard lock(*mutex);
+  return [project = project_, path = project_package_path_, operation = std::move(operation),
+          removals = std::move(removals), journal_directory = editor_journal_directory(),
+          backup_directory = std::move(backup_directory)] {
     operation->Apply(project, path, removals, journal_directory, backup_directory);
   };
 }
 
 auto ProjectHandler::MakeMaintenanceRestoreJob(
     std::shared_ptr<ProjectMaintenancePackage> operation) const -> std::function<void()> {
-  return [operation = std::move(operation), mutex = package_mutex_] {
-    std::lock_guard lock(*mutex);
-    operation->Restore();
-  };
+  return [operation = std::move(operation)] { operation->Restore(); };
 }
 
 void ProjectHandler::SetProjectLoadingState(bool loading, const i18n::LocalizedText& message) {

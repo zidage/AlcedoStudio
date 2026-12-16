@@ -36,8 +36,7 @@ class ProjectPackageWriter {
   using Completion = std::function<void(ProjectSaveResult)>;
 
   ProjectPackageWriter(std::shared_ptr<ProjectService> project, std::filesystem::path meta_path,
-                       std::filesystem::path       package_path,
-                       std::shared_ptr<std::mutex> publication_mutex);
+                       std::filesystem::path package_path);
   ~ProjectPackageWriter();
   ProjectPackageWriter(const ProjectPackageWriter&)                                  = delete;
   auto               operator=(const ProjectPackageWriter&) -> ProjectPackageWriter& = delete;
@@ -67,7 +66,6 @@ class ProjectPackageWriter {
   const std::shared_ptr<ProjectService> project_;
   const std::filesystem::path           meta_path_;
   const std::filesystem::path           package_path_;
-  const std::shared_ptr<std::mutex>     publication_mutex_;
   std::mutex                            mutex_;
   std::condition_variable               ready_;
   std::deque<Request>                   requests_;

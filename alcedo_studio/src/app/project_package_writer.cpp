@@ -6,6 +6,7 @@
 #include <QTemporaryDir>
 #include <exception>
 #include <future>
+#include <optional>
 #include <utility>
 
 #include "app/project_package_service.hpp"
@@ -15,12 +16,10 @@ namespace alcedo {
 
 ProjectPackageWriter::ProjectPackageWriter(std::shared_ptr<ProjectService> project,
                                            std::filesystem::path           meta_path,
-                                           std::filesystem::path           package_path,
-                                           std::shared_ptr<std::mutex>     publication_mutex)
+                                           std::filesystem::path           package_path)
     : project_(std::move(project)),
       meta_path_(std::move(meta_path)),
       package_path_(std::move(package_path)),
-      publication_mutex_(std::move(publication_mutex)),
       worker_([this] { Run(); }) {}
 
 ProjectPackageWriter::~ProjectPackageWriter() { Stop(); }
@@ -85,9 +84,12 @@ void ProjectPackageWriter::Run() {
 
 /// Stage the database and its metadata together before replacing the portable file.
 auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
-  auto            step = ProjectSaveStep::kPrepare;
-  std::lock_guard lock(*publication_mutex_);
+  auto step = ProjectSaveStep::kPrepare;
   try {
+    const auto packages    = project_->GetProjectPackageService();
+    const auto publication = package_path_.empty()
+                                 ? std::nullopt
+                                 : std::optional{packages->BeginPublication(package_path_)};
     if (request.prepare) {
       request.prepare();
     }
@@ -100,8 +102,7 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
       return {};
     }
 
-    step                         = ProjectSaveStep::kCapture;
-    const auto          packages = project_->GetProjectPackageService();
+    step = ProjectSaveStep::kCapture;
     QString             error;
     // The runtime keeps this workspace locked until the writer joins. Other sessions can sweep
     // abandoned workspaces without removing a closed snapshot that this writer is about to pack.
@@ -121,10 +122,8 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
     project_->WritePackageMetadata(metadata, snapshot);
 
     step = ProjectSaveStep::kPublish;
-    const bool published =
-        request.publication == Publication::kRequireCurrent
-            ? packages->SaveMaintenanceMarks(package_path_, metadata, snapshot, &error)
-            : packages->SaveProjectPackage(package_path_, metadata, snapshot, &error);
+    const bool published = publication->Save(
+        metadata, snapshot, request.publication == Publication::kRequireCurrent, &error);
     return published ? ProjectSaveResult{} : ProjectSaveResult{step, error};
   } catch (const project_pack::PackedProjectChanged&) {
     // The existing Maintenance job reports this conflict separately from an I/O failure.

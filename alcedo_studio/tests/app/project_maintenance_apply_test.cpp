@@ -10,6 +10,8 @@
 #include <fstream>
 #include <future>
 #include <memory>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -23,11 +25,17 @@
 #include "app/pipeline_service.hpp"
 #include "app/project_maintenance_package.hpp"
 #include "app/project_maintenance_service.hpp"
+#include "app/project_package_writer.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/storage_test_access.hpp"
 
 namespace alcedo {
 namespace {
+
+using namespace std::chrono_literals;
+constexpr auto kWorkerTimeout   = 15s;
+constexpr auto kPublicationWait = 250ms;
+
 auto PackageTestDirectory() -> QString {
   const auto root =
       std::filesystem::path(__FILE__).parent_path().parent_path().parent_path().parent_path() /
@@ -319,8 +327,9 @@ TEST_F(ProjectMaintenanceApplyTest, ChangedBaselineNeverTriggersBackupRestore) {
     metadata["project_uuid"] = "external-writer";
     std::ofstream(root_ / "external.json") << metadata.dump();
     QString error;
-    if (!packages_.WritePackedProject(original_, root_ / "external.json", root_ / "baseline.db",
-                                      &error))
+    // A separate process uses the file lock without sharing the service's in-process lock.
+    if (!project_pack::WritePackedProject(original_, root_ / "external.json", root_ / "baseline.db",
+                                          &error))
       throw std::runtime_error(error.toStdString());
     changed = ProjectMaintenancePackage::Digest(original_);
   });
@@ -330,6 +339,89 @@ TEST_F(ProjectMaintenanceApplyTest, ChangedBaselineNeverTriggersBackupRestore) {
   EXPECT_THROW(operation.Restore(), std::runtime_error);
   EXPECT_EQ(ProjectMaintenancePackage::Digest(original_), changed);
 }
+TEST_F(ProjectMaintenanceApplyTest, SaveWaitsForMaintenanceApplyAndChecksTheInstalledPackage) {
+  std::promise<void>        backup_started;
+  auto                      backed_up = backup_started.get_future();
+  std::promise<void>        release_apply;
+  auto                      allow_apply = release_apply.get_future();
+  ProjectMaintenancePackage operation([&](auto stage) {
+    if (stage == MaintenancePackageStage::Backup) {
+      backup_started.set_value();
+      if (allow_apply.wait_for(kWorkerTimeout) != std::future_status::ready) {
+        throw std::runtime_error("Timed out waiting to finish maintenance apply.");
+      }
+    }
+  });
+  auto                      apply =
+      std::async(std::launch::async, [&] { operation.Apply(project_, original_, removals_, {}); });
+  ASSERT_EQ(backed_up.wait_for(kWorkerTimeout), std::future_status::ready);
+
+  std::promise<void>              save_started;
+  auto                            preparing = save_started.get_future();
+  std::promise<ProjectSaveResult> save_finished;
+  auto                            saved = save_finished.get_future();
+  ProjectPackageWriter            writer(project_, project_->GetMetaPath(), original_);
+  writer.RequestSave(
+      ProjectPackageWriter::Publication::kRequireCurrent, [&] { save_started.set_value(); },
+      [&](ProjectSaveResult result) { save_finished.set_value(std::move(result)); });
+
+  EXPECT_EQ(preparing.wait_for(kPublicationWait), std::future_status::timeout);
+  release_apply.set_value();
+  ASSERT_NO_THROW(apply.get());
+  writer.Stop();
+  ASSERT_EQ(saved.wait_for(0s), std::future_status::ready);
+  EXPECT_TRUE(saved.get().package_conflict);
+  EXPECT_TRUE(operation.Installed());
+  EXPECT_NE(ProjectMaintenancePackage::Digest(original_),
+            ProjectMaintenancePackage::Digest(operation.BackupPath()));
+  operation.Finish();
+}
+
+TEST_F(ProjectMaintenanceApplyTest, RestoreWaitsForSaveToSamePackageAndKeepsTheNewSave) {
+  std::promise<void>        restore_started;
+  auto                      restoring = restore_started.get_future();
+  ProjectMaintenancePackage operation([&](auto stage) {
+    if (stage == MaintenancePackageStage::Restoration) {
+      restore_started.set_value();
+    }
+  });
+  operation.Apply(project_, original_, removals_, {});
+  const auto           installed = ProjectMaintenancePackage::Digest(original_);
+
+  std::promise<void>   save_started;
+  auto                 preparing = save_started.get_future();
+  std::promise<void>   release_save;
+  auto                 allow_save = release_save.get_future();
+  ProjectPackageWriter writer(project_, project_->GetMetaPath(),
+                              root_ / "." / original_.filename());
+  auto                 save = std::async(std::launch::async, [&] {
+    return writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace, [&] {
+      save_started.set_value();
+      if (allow_save.wait_for(kWorkerTimeout) != std::future_status::ready) {
+        throw std::runtime_error("Timed out waiting to finish the project save.");
+      }
+    });
+  });
+  ASSERT_EQ(preparing.wait_for(kWorkerTimeout), std::future_status::ready);
+
+  std::promise<void> restore_requested;
+  auto               requested = restore_requested.get_future();
+  auto               restore   = std::async(std::launch::async, [&] {
+    restore_requested.set_value();
+    operation.Restore();
+  });
+  EXPECT_EQ(requested.wait_for(kWorkerTimeout), std::future_status::ready);
+  EXPECT_EQ(restoring.wait_for(kPublicationWait), std::future_status::timeout);
+  release_save.set_value();
+
+  const auto result = save.get();
+  EXPECT_TRUE(result.succeeded()) << result.error.toStdString();
+  EXPECT_THROW(restore.get(), std::runtime_error);
+  EXPECT_TRUE(operation.Installed());
+  EXPECT_TRUE(std::filesystem::exists(operation.BackupPath()));
+  EXPECT_NE(ProjectMaintenancePackage::Digest(original_), installed);
+}
+
 TEST_F(ProjectMaintenanceApplyTest, ActivationFailureRestoresVerifiedBackup) {
   ProjectMaintenancePackage operation;
   operation.Apply(project_, original_, removals_, {});

@@ -8,7 +8,6 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -200,7 +199,6 @@ class ProjectHandler {
   std::filesystem::path recent_project_path_{};
   std::shared_ptr<ProjectPackageWriter> package_writer_{};
   // Maintenance restore can run after the writer and its project were retired.
-  const std::shared_ptr<std::mutex> package_mutex_ = std::make_shared<std::mutex>();
 
   bool                project_loading_ = false;
   i18n::LocalizedText project_loading_message_text_{};

@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <QLockFile>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <utility>
@@ -19,6 +21,33 @@ class ProjectService;
 
 class ProjectPackageService {
  public:
+  /// Hold in-process publication exclusion until the save, apply, or restore finishes.
+  class Publication {
+   public:
+    Publication(Publication&&) = default;
+
+    /// Publish the staged files while this operation holds exclusion.
+    [[nodiscard]] auto Save(const std::filesystem::path& meta_path,
+                            const std::filesystem::path& db_path, bool require_current,
+                            QString* error_out) const -> bool;
+    /// Lock the file against other processes and verify the live project's saved checksum.
+    [[nodiscard]] auto LockCurrentPackage(QString* error_out) const -> std::unique_ptr<QLockFile>;
+
+   private:
+    friend class ProjectPackageService;
+    Publication(ProjectPackageService& service, const std::filesystem::path& path,
+                std::shared_ptr<std::mutex> mutex);
+
+    ProjectPackageService&       service_;
+    std::filesystem::path        path_;
+    std::shared_ptr<std::mutex>  mutex_;
+    std::unique_lock<std::mutex> lock_;
+  };
+
+  /// Serialize by canonical package path across project service instances.
+  /// The service must outlive the returned publication.
+  [[nodiscard]] auto BeginPublication(const std::filesystem::path& path) -> Publication;
+
   [[nodiscard]] auto IsMetadataJsonPath(const std::filesystem::path& path) const -> bool;
   [[nodiscard]] auto IsPackedProjectPath(const std::filesystem::path& path) const -> bool;
   [[nodiscard]] auto IsPackedProjectFile(const std::filesystem::path& path) const -> bool;
@@ -62,10 +91,6 @@ class ProjectPackageService {
                                           const std::filesystem::path& meta_path,
                                           const std::filesystem::path& db_path, QString* error_out)
       -> bool;
-  /// Hold package write exclusion and verify that the live project is based on the disk package.
-  [[nodiscard]] auto LockCurrentProjectPackage(const std::filesystem::path& packed_path,
-                                               QString*                     error_out) const
-      -> std::unique_ptr<QLockFile>;
   [[nodiscard]] auto UnpackProjectToWorkspace(const std::filesystem::path& packed_path,
                                               const std::filesystem::path& workspace_dir,
                                               const QString&               project_name,
@@ -75,7 +100,8 @@ class ProjectPackageService {
                                               uint64_t* opened_checksum = nullptr) const -> bool;
 
  private:
-  // One service belongs to one live project. Access after load is under its package write lock.
+  // One service belongs to one live project. Set before sharing the project, then access
+  // under publication exclusion for that project's package.
   std::optional<uint64_t> saved_package_checksum_;
 };
 

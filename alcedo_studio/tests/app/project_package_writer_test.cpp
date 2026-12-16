@@ -12,7 +12,6 @@
 #include <future>
 #include <iterator>
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -40,8 +39,7 @@ class ProjectPackageWriterTest : public ::testing::Test {
   void SetUp() override {
     project_ = std::make_shared<ProjectService>(dir_ / "working.db", metadata_,
                                                 ProjectOpenMode::kCreateNew);
-    writer_  = std::make_unique<ProjectPackageWriter>(project_, metadata_, package_,
-                                                      std::make_shared<std::mutex>());
+    writer_  = std::make_unique<ProjectPackageWriter>(project_, metadata_, package_);
   }
 
   /// Commit a folder directly to the working project without requesting publication.
