@@ -698,7 +698,8 @@ Item {
         _zoomLayoutAnimating = false
         tileLayer.finishTransition()
         captionZoomLevel = _layoutZoomLevel
-        layoutModel.releaseSlots()
+        // The delegates of the new layout come over several frames (slotFillTimer).
+        layoutModel.releaseSlots(root.slotFillBudget)
         if (root.captionFadeInDuration > 0) {
             captionFadeIn.restart()
         } else {
@@ -1058,6 +1059,17 @@ Item {
         }
         // Another result shows from the top.
         onViewportReset: scroller.contentY = -root.topInset
+    }
+
+    // After a zoom step the photos of the window get their delegates slotFillBudget at a time,
+    // nearest the middle of the view first: one delegate costs about 1 ms to make.
+    readonly property int slotFillBudget: 8
+    Timer {
+        id: slotFillTimer
+        interval: 16
+        repeat: true
+        running: layoutModel.slotsPending && !layoutModel.slotsHeld
+        onTriggered: layoutModel.fillSlots(root.slotFillBudget)
     }
 
     // The delegates of a zoom step fade in at the new layout.

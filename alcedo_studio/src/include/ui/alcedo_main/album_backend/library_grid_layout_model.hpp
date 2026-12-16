@@ -62,6 +62,11 @@ namespace alcedo::ui {
  * insert, remove, page publication, or reset ends the hold first: an index can then name another
  * photo, so the slots follow the source at once.
  *
+ * Fill budget. releaseSlots(@p budget) gives at most @p budget photos of the window a new slot,
+ * the photos nearest the middle of the viewport first; the others have no slot (slotOf -1) and
+ * `slotsPending` is true until fillSlots gives them one, @p budget at a time. So the delegates of
+ * a zoom step are made over several frames. Any other window update fills every slot.
+ *
  * Thread: GUI thread only.
  */
 class LibraryGridLayoutModel : public QAbstractListModel {
@@ -105,6 +110,8 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   Q_PROPERTY(int tilesRevision READ tilesRevision NOTIFY tilesChanged)
   /// True between holdSlots and releaseSlots (or the source change that ends the hold).
   Q_PROPERTY(bool slotsHeld READ slotsHeld NOTIFY slotsHeldChanged)
+  /// True while photos of the window wait for a slot (see the fill budget).
+  Q_PROPERTY(bool slotsPending READ slotsPending NOTIFY slotsPendingChanged)
 
  public:
   enum Roles {
@@ -157,6 +164,7 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   [[nodiscard]] auto     layoutRowCount() const -> int;
   [[nodiscard]] auto     tilesRevision() const -> int { return tiles_revision_; }
   [[nodiscard]] auto     slotsHeld() const -> bool { return slots_held_; }
+  [[nodiscard]] auto     slotsPending() const -> bool { return slots_pending_; }
   [[nodiscard]] auto     layout() const -> const JustifiedRowLayout& { return layout_; }
   [[nodiscard]] auto     classicLayout() const -> const ClassicGridLayout& { return grid_; }
 
@@ -210,8 +218,11 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   [[nodiscard]] Q_INVOKABLE QVariantMap  indexRangeForY(qreal y0, qreal y1) const;
   /// Keep the slots and their tile roles until releaseSlots (see the class description).
   Q_INVOKABLE void                       holdSlots();
-  /// Apply the changes held since holdSlots; nothing when the slots are not held.
-  Q_INVOKABLE void                       releaseSlots();
+  /// Apply the changes held since holdSlots; nothing when the slots are not held. A @p budget of
+  /// 0 or more gives at most that many photos a new slot (see the fill budget).
+  Q_INVOKABLE void                       releaseSlots(int budget = -1);
+  /// Give at most @p budget more photos of the window a slot; nothing when none waits.
+  Q_INVOKABLE void                       fillSlots(int budget);
 
  signals:
   void sourceChanged();
@@ -223,6 +234,7 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   /// A source reset moved viewportY to 0; the view moves its content position there.
   void viewportReset();
   void slotsHeldChanged();
+  void slotsPendingChanged();
 
  private:
   /// What changed before a window update.
@@ -253,6 +265,11 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   void               PlaceWindowInOrder();
   /// End a slot hold without applying the held changes (the caller places the window).
   void               DropSlotHold();
+  /// Keep the photos of @p photos (in index order) that a fill budget lets take a slot: all
+  /// without a budget, else the ones nearest the middle of the viewport. Returns true when it
+  /// left some out.
+  auto               ChooseSlotPhotos(std::vector<int>& photos) const -> bool;
+  void               SetSlotsPending(bool value);
   void               OnSourceReset();
   void               OnSourceRowsInserted(const QModelIndex& parent, int first, int last);
   void               OnSourceRowsRemoved(const QModelIndex& parent, int first, int last);
@@ -283,6 +300,9 @@ class LibraryGridLayoutModel : public QAbstractListModel {
   bool                                 slots_held_     = false;
   std::optional<WindowChange>          held_change_;
   bool                                 held_reset_ = false;
+  /// Fill budget of the running window update; -1 for none.
+  int                                  fill_budget_   = -1;
+  bool                                 slots_pending_ = false;
 };
 
 /// Register LibraryGridLayoutModel as `Alcedo.Main 1.0 LibraryGridLayoutModel`.

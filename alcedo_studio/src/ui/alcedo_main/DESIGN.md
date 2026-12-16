@@ -581,9 +581,10 @@ edit state and the rating. The shared parts are `ThumbnailEditMark.qml` and
   the focus point is drawn at the same rectangle in both layouts. The captions
   and marks of the cards move with the old cards and fade out in 90 ms; when
   the step ends they show at the new layout and fade in over 150 ms
-  (`OutCubic`). A step during the animation starts from what is drawn at that
-  moment. During the animation the cards keep the thumbnail tier that they
-  show; the new tier is requested when the animation ends. The thumbnail of a
+  (`OutCubic`). The cards of the new photos are made 8 at a time, about every
+  16 ms, nearest the middle of the view first. A step during the animation
+  starts from what is drawn at that moment. During the animation the cards
+  keep the thumbnail tier that they show; the new tier is requested when the animation ends. The thumbnail of a
   larger tier replaces the shown one when it is ready. A card that already shows
   a thumbnail larger than a smaller new tier keeps it and its pin, and requests
   no render (`LibraryTileLayer`); a card without a thumbnail requests the new

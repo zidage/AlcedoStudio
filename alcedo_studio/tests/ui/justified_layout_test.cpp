@@ -17,6 +17,7 @@
 #include <QVariantMap>
 #include <algorithm>
 #include <cmath>
+#include <set>
 #include <unordered_map>
 #include <vector>
 
@@ -513,6 +514,64 @@ TEST_F(LibraryGridLayoutModelTest, HeldSlotsKeepTheDelegatesUntilTheRelease) {
           model_.tileRect(photo).y());
     }
   }
+}
+
+// Fill budget (#1551): the release after a zoom step gives a slot to at most the budget of new
+// photos, the ones nearest the middle of the viewport first; fillSlots gives the others theirs,
+// the budget at a time, until every photo of the window has one.
+TEST_F(LibraryGridLayoutModelTest, ReleaseWithABudgetFillsTheSlotsNearTheMiddleFirst) {
+  source_.resetModel(Items(MixedAspectRatios(300)), 300);
+  model_.setClassic(true);
+  model_.setClassicGeometry(kWidth, 200, 150, kSpacing);
+  model_.setViewportY(1200);
+  model_.holdSlots();
+  // 10 columns of 75 px rows: about 3 times the photos of the window before.
+  model_.setClassicGeometry(kWidth, 100, 75, kSpacing);
+  QSignalSpy    pending(&model_, &LibraryGridLayoutModel::slotsPendingChanged);
+  QSignalSpy    inserted(&model_, &QAbstractItemModel::rowsInserted);
+  const int     slots_before = model_.rowCount();
+  std::set<int> had_slot;
+  for (int slot = 0; slot < slots_before; ++slot) {
+    had_slot.insert(
+        model_.data(model_.index(slot, 0), LibraryGridLayoutModel::PhotoIndex).toInt());
+  }
+  model_.releaseSlots(4);
+  EXPECT_TRUE(model_.slotsPending());
+  EXPECT_EQ(pending.count(), 1);
+  EXPECT_LE(model_.rowCount(), slots_before + 4);
+
+  // The photos that got a new slot are nearer the middle of the viewport than the ones without.
+  // A photo that stays in the window keeps its slot wherever it is.
+  const double middle = model_.viewportY() + 250.0;
+  const auto   row_distance = [&](int photo) {
+    const auto tile = model_.tileRect(photo);
+    return std::abs(tile.y() + tile.height() / 2.0 - middle);
+  };
+  double farthest_slotted   = 0.0;
+  double nearest_unslotted  = 1e300;
+  for (int photo = model_.firstIndex(); photo < model_.firstIndex() + model_.count(); ++photo) {
+    if (had_slot.contains(photo)) {
+      continue;
+    }
+    if (model_.slotOfIndex(photo) >= 0) {
+      farthest_slotted = std::max(farthest_slotted, row_distance(photo));
+    } else {
+      nearest_unslotted = std::min(nearest_unslotted, row_distance(photo));
+    }
+  }
+  EXPECT_LE(farthest_slotted, nearest_unslotted);
+
+  int fills = 0;
+  while (model_.slotsPending() && fills < 200) {
+    const int before = model_.rowCount();
+    model_.fillSlots(4);
+    EXPECT_LE(model_.rowCount(), before + 4);
+    ++fills;
+  }
+  EXPECT_FALSE(model_.slotsPending());
+  EXPECT_GT(fills, 2);
+  EXPECT_GE(inserted.count(), 2);
+  ExpectSlotsHoldTheWindow(model_);
 }
 
 // A source insert during a hold ends it: an index can name another photo, so the slots follow

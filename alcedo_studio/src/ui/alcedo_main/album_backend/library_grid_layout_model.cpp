@@ -417,12 +417,55 @@ void LibraryGridLayoutModel::PlaceWindowInOrder() {
   first_            = window_count_ > 0 ? wanted.first : 0;
   slot_photo_.clear();
   window_slot_.assign(static_cast<size_t>(window_count_), -1);
+  std::vector<int> photos;
   for (int i = 0; i < window_count_; ++i) {
     if (WantsSlot(first_ + i)) {
-      window_slot_[static_cast<size_t>(i)] = static_cast<int>(slot_photo_.size());
-      slot_photo_.push_back(first_ + i);
+      photos.push_back(first_ + i);
     }
   }
+  const bool pending = ChooseSlotPhotos(photos);
+  for (const int photo : photos) {
+    window_slot_[static_cast<size_t>(photo - first_)] = static_cast<int>(slot_photo_.size());
+    slot_photo_.push_back(photo);
+  }
+  SetSlotsPending(pending);
+}
+
+auto LibraryGridLayoutModel::ChooseSlotPhotos(std::vector<int>& photos) const -> bool {
+  if (fill_budget_ < 0 || static_cast<int>(photos.size()) <= fill_budget_) {
+    return false;
+  }
+  // The photos nearest the middle of the viewport first: by row distance, then by column.
+  const double middle_y = viewport_y_ + viewport_height_ / 2.0;
+  const double middle_x = (classic_ ? grid_.geometry().view_width : geometry_.view_width) / 2.0;
+  const auto   distance = [&](int photo) {
+    const auto tile = TileAt(photo);
+    if (!tile.has_value()) {
+      return std::pair<double, double>{1e300, 1e300};
+    }
+    return std::pair<double, double>{std::abs(tile->y + tile->height / 2.0 - middle_y),
+                                      std::abs(tile->x + tile->width / 2.0 - middle_x)};
+  };
+  std::vector<std::pair<std::pair<double, double>, int>> order;
+  order.reserve(photos.size());
+  for (const int photo : photos) {
+    order.emplace_back(distance(photo), photo);
+  }
+  std::partial_sort(order.begin(), order.begin() + fill_budget_, order.end());
+  photos.clear();
+  for (int i = 0; i < fill_budget_; ++i) {
+    photos.push_back(order[static_cast<size_t>(i)].second);
+  }
+  std::sort(photos.begin(), photos.end());
+  return true;
+}
+
+void LibraryGridLayoutModel::SetSlotsPending(bool value) {
+  if (value == slots_pending_) {
+    return;
+  }
+  slots_pending_ = value;
+  emit slotsPendingChanged();
 }
 
 void LibraryGridLayoutModel::holdSlots() {
@@ -435,21 +478,32 @@ void LibraryGridLayoutModel::holdSlots() {
   emit slotsHeldChanged();
 }
 
-void LibraryGridLayoutModel::releaseSlots() {
+void LibraryGridLayoutModel::releaseSlots(int budget) {
   if (!slots_held_) {
     return;
   }
   const auto change = held_change_;
   const bool reset  = held_reset_;
   DropSlotHold();
+  fill_budget_ = budget;
   if (reset) {
     beginResetModel();
     PlaceWindowInOrder();
     endResetModel();
     emit windowChanged();
-  } else if (change.has_value()) {
-    UpdateWindow(*change);
+  } else if (change.has_value() || slots_pending_) {
+    UpdateWindow(change.value_or(WindowChange::kViewport));
   }
+  fill_budget_ = -1;
+}
+
+void LibraryGridLayoutModel::fillSlots(int budget) {
+  if (!slots_pending_ || slots_held_) {
+    return;
+  }
+  fill_budget_ = std::max(0, budget);
+  UpdateWindow(WindowChange::kViewport);
+  fill_budget_ = -1;
 }
 
 void LibraryGridLayoutModel::DropSlotHold() {
@@ -522,6 +576,15 @@ void LibraryGridLayoutModel::UpdateWindow(WindowChange change) {
     }
   }
   // A photo without a slot takes the lowest empty kept slot, or a new slot after the last one.
+  // Under a fill budget only some of them do; the others wait for fillSlots.
+  std::vector<int> unslotted;
+  for (int photo = new_first; photo < new_first + new_count; ++photo) {
+    if (next_window_slot[static_cast<size_t>(photo - new_first)] < 0 &&
+        wants[static_cast<size_t>(photo - new_first)] != 0) {
+      unslotted.push_back(photo);
+    }
+  }
+  const bool       pending = ChooseSlotPhotos(unslotted);
   std::vector<int> empty_slots;
   for (int slot = 0; slot < kept_slots; ++slot) {
     if (slot_photo_[static_cast<size_t>(slot)] < 0) {
@@ -530,11 +593,8 @@ void LibraryGridLayoutModel::UpdateWindow(WindowChange change) {
   }
   size_t           next_empty = 0;
   std::vector<int> appended;
-  for (int photo = new_first; photo < new_first + new_count; ++photo) {
+  for (const int photo : unslotted) {
     auto& slot = next_window_slot[static_cast<size_t>(photo - new_first)];
-    if (slot >= 0 || wants[static_cast<size_t>(photo - new_first)] == 0) {
-      continue;
-    }
     if (next_empty < empty_slots.size()) {
       slot                                     = empty_slots[next_empty++];
       slot_photo_[static_cast<size_t>(slot)]   = photo;
@@ -589,6 +649,7 @@ void LibraryGridLayoutModel::UpdateWindow(WindowChange change) {
     run_first = slot;
     run       = notify;
   }
+  SetSlotsPending(pending);
   finish();
 }
 
