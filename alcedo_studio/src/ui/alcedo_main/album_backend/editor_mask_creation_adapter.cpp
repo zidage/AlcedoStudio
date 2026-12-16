@@ -1038,8 +1038,9 @@ void EditorMaskCreationAdapter::BeginAnalyticMove(AnalyticMaskHandle handle) {
     const float distance = handle == AnalyticMaskHandle::LinearDirection
                                ? std::max(0.1f, linear->transition_distance)
                                : 0.5f * linear->transition_distance;
-    normalized           = Vector2{linear->origin_x + distance * linear->normal_x / length,
-                         linear->origin_y + distance * linear->normal_y / length};
+    normalized =
+        LinearGradientPointAlongNormal(linear->origin_x, linear->origin_y, linear->normal_x,
+                                       linear->normal_y, ReferenceAspect(), distance);
   } else {
     return;
   }
@@ -1152,7 +1153,8 @@ void EditorMaskCreationAdapter::updateRotation(qreal degrees) {
                                      radial->center_y + radius * std::sin(radians)}));
   } else if (const auto* linear = std::get_if<LinearGradientMaskSource>(&*overlay_source_)) {
     EnqueueAppendSample(MakeNormalizedSample(
-        Vector2{linear->origin_x + std::cos(radians), linear->origin_y + std::sin(radians)}));
+        LinearGradientPointAlongNormal(linear->origin_x, linear->origin_y, std::cos(radians),
+                                       std::sin(radians), ReferenceAspect(), 1.0f)));
   }
 }
 
@@ -1171,9 +1173,9 @@ void EditorMaskCreationAdapter::updateTransition(qreal percent) {
     return;
   }
   const float half = std::max(0.0f, static_cast<float>(percent) / 200.0f);
-  EnqueueAppendSample(
-      MakeNormalizedSample(Vector2{linear->origin_x + half * linear->normal_x / length,
-                                   linear->origin_y + half * linear->normal_y / length}));
+  EnqueueAppendSample(MakeNormalizedSample(
+      LinearGradientPointAlongNormal(linear->origin_x, linear->origin_y, linear->normal_x,
+                                     linear->normal_y, ReferenceAspect(), half)));
 }
 
 void EditorMaskCreationAdapter::finishAnalyticControl() {
@@ -1228,7 +1230,8 @@ void EditorMaskCreationAdapter::EnqueueAppendSample(const MaskCreationSample& sa
   if (creating()) {
     overlay_source_ = source_kind_ == MaskSourceKind::Radial
                           ? MaskSource{RadialFromCenterOut(press_normalized_, sample.normalized)}
-                          : MaskSource{LinearFromEndpoints(press_normalized_, sample.normalized)};
+                          : MaskSource{LinearFromEndpoints(press_normalized_, sample.normalized,
+                                                           sample.reference_aspect)};
   } else if (overlay_source_.has_value() && active_handle_ != AnalyticMaskHandle::None) {
     float unwrapped = 0.0f;
     if (const auto* radial = std::get_if<RadialMaskSource>(&*overlay_source_)) {
@@ -1310,9 +1313,10 @@ auto EditorMaskCreationAdapter::handlePress(qreal x, qreal y, int button) -> boo
   active_handle_          = AnalyticMaskHandle::None;
   open_                   = true;
   open_via_panel_         = false;
-  overlay_source_   = source_kind_ == MaskSourceKind::Radial
-                          ? MaskSource{RadialFromCenterOut(sample->normalized, sample->normalized)}
-                          : MaskSource{LinearFromEndpoints(sample->normalized, sample->normalized)};
+  overlay_source_         = source_kind_ == MaskSourceKind::Radial
+                                ? MaskSource{RadialFromCenterOut(sample->normalized, sample->normalized)}
+                                : MaskSource{LinearFromEndpoints(sample->normalized, sample->normalized,
+                                                                 sample->reference_aspect)};
   PublishOverlay();
   emit maskCreationChanged();
   return true;

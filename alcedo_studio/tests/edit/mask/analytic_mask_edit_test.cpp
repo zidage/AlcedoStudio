@@ -35,7 +35,7 @@ TEST(AnalyticMaskEditTest, CenterOutRadiiStayPositiveAndUnswapped) {
 }
 
 TEST(AnalyticMaskEditTest, LinearEndpointsSetOriginNormalAndWidth) {
-  const auto source = LinearFromEndpoints(Vector2{0.20f, 0.25f}, Vector2{0.80f, 0.25f});
+  const auto source = LinearFromEndpoints(Vector2{0.20f, 0.25f}, Vector2{0.80f, 0.25f}, 1.0f);
   EXPECT_FLOAT_EQ(source.origin_x, 0.50f);
   EXPECT_FLOAT_EQ(source.origin_y, 0.25f);
   EXPECT_FLOAT_EQ(source.normal_x, 1.0f);
@@ -44,7 +44,8 @@ TEST(AnalyticMaskEditTest, LinearEndpointsSetOriginNormalAndWidth) {
   EXPECT_FLOAT_EQ(source.start_value, 1.0f);
   EXPECT_FLOAT_EQ(source.end_value, 0.0f);
   EXPECT_TRUE(LinearCreationIsValid(source));
-  EXPECT_FALSE(LinearCreationIsValid(LinearFromEndpoints(Vector2{0.3f, 0.3f}, Vector2{0.3f, 0.3f})));
+  EXPECT_FALSE(
+      LinearCreationIsValid(LinearFromEndpoints(Vector2{0.3f, 0.3f}, Vector2{0.3f, 0.3f}, 1.0f)));
 }
 
 TEST(AnalyticMaskEditTest, RotationUnwrapsAcrossPi) {
@@ -132,6 +133,49 @@ TEST(AnalyticMaskEditTest, RadialFeatherFallsMonotonicallyWithFlatEnds) {
   // A linear ramp would change by kStep / (kOuter - kInner) here.
   EXPECT_LT(inner_drop, 0.05f * kStep / (kOuter - kInner));
   EXPECT_LT(outer_rise, 0.05f * kStep / (kOuter - kInner));
+}
+
+// A 3:2 ReferenceSpace: the transition keeps its pixel width at every angle (height units), a
+// vertical gradient keeps its old meaning, and the transition is flat at both boundaries.
+TEST(AnalyticMaskEditTest, LinearGradientWidthIsRigidOnANonSquareReference) {
+  constexpr float kWidth    = 300.0f;
+  constexpr float kHeight   = 200.0f;
+  constexpr float kAspect   = kWidth / kHeight;
+  constexpr float kT        = 0.25f;  // 50 px
+  const auto      at_pixels = [&](float px, float py) {
+    return Vector2{0.5f + px / kWidth, 0.5f + py / kHeight};
+  };
+  for (const float angle : {0.0f, 0.5f, 1.5707964f, 2.2f}) {
+    const float c        = std::cos(angle);
+    const float s        = std::sin(angle);
+    const auto  coverage = [&](float along_px) {
+      return LinearGradientSourceCoverageAt(0.5f, 0.5f, c, s, kT, 1.0f, 0.0f, kAspect,
+                                             at_pixels(along_px * c, along_px * s));
+    };
+    EXPECT_NEAR(coverage(-25.0f), 1.0f, 1.0e-5f) << "angle " << angle;
+    EXPECT_NEAR(coverage(0.0f), 0.5f, 1.0e-5f) << "angle " << angle;
+    EXPECT_NEAR(coverage(25.0f), 0.0f, 1.0e-5f) << "angle " << angle;
+    // Flat ends: a linear ramp would move by 1/50 per pixel here.
+    EXPECT_LT(1.0f - coverage(-24.5f), 0.002f) << "angle " << angle;
+    EXPECT_LT(coverage(24.5f), 0.002f) << "angle " << angle;
+    // Lines perpendicular to the normal on the image keep the value.
+    EXPECT_NEAR(
+        LinearGradientSourceCoverageAt(0.5f, 0.5f, c, s, kT, 1.0f, 0.0f, kAspect,
+                                       at_pixels(10.0f * c - 40.0f * s, 10.0f * s + 40.0f * c)),
+        coverage(10.0f), 1.0e-5f)
+        << "angle " << angle;
+
+    const auto from_drag = LinearFromEndpoints(at_pixels(-25.0f * c, -25.0f * s),
+                                               at_pixels(25.0f * c, 25.0f * s), kAspect);
+    EXPECT_NEAR(from_drag.transition_distance, kT, 1.0e-5f) << "angle " << angle;
+    EXPECT_NEAR(from_drag.normal_x, c, 1.0e-5f) << "angle " << angle;
+    EXPECT_NEAR(from_drag.normal_y, s, 1.0e-5f) << "angle " << angle;
+  }
+  // Vertical: the transition is transition_distance * H, as before.
+  const auto vertical = LinearFromEndpoints(Vector2{0.4f, 0.2f}, Vector2{0.4f, 0.6f}, kAspect);
+  EXPECT_NEAR(vertical.transition_distance, 0.4f, 1.0e-6f);
+  EXPECT_FLOAT_EQ(vertical.normal_x, 0.0f);
+  EXPECT_FLOAT_EQ(vertical.normal_y, 1.0f);
 }
 
 }  // namespace

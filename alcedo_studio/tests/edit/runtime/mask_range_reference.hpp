@@ -181,7 +181,8 @@ inline auto ExpectedAnalyticRangedR8(const MaskModel& mask, const ResolvedRender
       source = multi_mask_test::RadialSourceCoverage(*radial, n.x, n.y,
                                                      multi_mask_test::ReferenceAspect(geometry));
     } else if (const auto* gradient = std::get_if<LinearGradientMaskSource>(&mask.source)) {
-      source = multi_mask_test::LinearGradientSourceCoverage(*gradient, n.x, n.y);
+      source = multi_mask_test::LinearGradientSourceCoverage(
+          *gradient, n.x, n.y, multi_mask_test::ReferenceAspect(geometry));
     }
     output[index] = RangedCoverageR8(source, mask, RangeWeight(mask, scene[index]));
   }

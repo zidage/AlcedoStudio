@@ -588,12 +588,18 @@ TEST(MaskOverlayControlTest, GradientControlAxisIsPerpendicularAfterNonSquareMap
   ASSERT_GT(denominator, 1.0e-3);
   EXPECT_NEAR(QPointF::dotProduct(guide, axis) / denominator, 0.0, 1.0e-5);
 
+  // The normal is a pixel-space direction: the visible control axis points along it.
+  const double axis_length = std::hypot(axis.x(), axis.y());
+  EXPECT_NEAR(axis.x() / axis_length, source.normal_x, 1.0e-4);
+  EXPECT_NEAR(axis.y() / axis_length, source.normal_y, 1.0e-4);
+
+  // One height unit along the pixel direction: x back in width units (aspect 3).
   const auto normalized = MapItemPointToLinearDirectionSample(mapping, source, direction->item);
   ASSERT_TRUE(normalized.has_value());
-  const float dx = normalized->x - source.origin_x;
+  const float dx = (normalized->x - source.origin_x) * AspectOf(mapping);
   const float dy = normalized->y - source.origin_y;
-  EXPECT_NEAR(dx, source.normal_x, 1.0e-5f);
-  EXPECT_NEAR(dy, source.normal_y, 1.0e-5f);
+  EXPECT_NEAR(dx, source.normal_x, 1.0e-4f);
+  EXPECT_NEAR(dy, source.normal_y, 1.0e-4f);
 }
 
 TEST(MaskOverlayControlTest, GradientBoundaryGuidesRenderDashedAndOriginStaysSolid) {

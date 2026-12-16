@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "edit/geometry/types.hpp"
+#include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/mask_model.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 
@@ -87,10 +88,14 @@ enum class AnalyticMaskHandle : std::uint8_t {
 /**
  * @brief Linear from press @p a to current @p b in normalized ReferenceSpace.
  *
- * @c origin = (a+b)/2, @c normal = normalize(b-a), @c transition_distance = |b-a|,
- * @c start_value = 1, @c end_value = 0. Degenerate @p a==@p b yields a zero normal.
+ * With @c v = b - a in ReferenceSpace pixels, in height units
+ * (edit/mask/linear_gradient_mask_geometry.hpp): @c origin = (a+b)/2, @c normal = normalize(v),
+ * @c transition_distance = |v|, @c start_value = 1, @c end_value = 0. Degenerate @p a==@p b
+ * yields a zero normal.
+ *
+ * @param aspect Full ReferenceSpace width / height.
  */
-[[nodiscard]] auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized)
+[[nodiscard]] auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized, float aspect)
     -> LinearGradientMaskSource;
 
 /**
@@ -155,11 +160,11 @@ enum class AnalyticMaskHandle : std::uint8_t {
 /**
  * @brief Set Linear normal to the direction from origin to @p normalized.
  *
- * Origin and transition_distance stay fixed. Empty when the direction is degenerate.
+ * The direction is measured in ReferenceSpace pixels. Origin and transition_distance stay
+ * fixed. Empty when the direction is degenerate.
  */
-[[nodiscard]] auto UpdateLinearDirection(const LinearGradientMaskSource& source,
-                                         Vector2 normalized)
-    -> std::optional<LinearGradientMaskSource>;
+[[nodiscard]] auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 normalized,
+                                         float aspect) -> std::optional<LinearGradientMaskSource>;
 
 /**
  * @brief Set transition_distance to twice the projected distance from origin.
@@ -168,7 +173,7 @@ enum class AnalyticMaskHandle : std::uint8_t {
  * Empty when the stored normal is degenerate.
  */
 [[nodiscard]] auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source,
-                                                      Vector2 normalized)
+                                                      Vector2 normalized, float aspect)
     -> std::optional<LinearGradientMaskSource>;
 
 /**
@@ -179,7 +184,7 @@ enum class AnalyticMaskHandle : std::uint8_t {
  * @param handle Selected control. @c None is rejected.
  * @param source Current source. Kind must match @p handle.
  * @param normalized Pointer in normalized ReferenceSpace. Off-image values are allowed.
- * @param aspect Full ReferenceSpace width / height; Radial handles use it.
+ * @param aspect Full ReferenceSpace width / height.
  * @param unwrapped_rotation In/out continuous rotation for @c RadialRotate.
  * @return Updated source, or empty when the handle/kind/sample is invalid.
  */

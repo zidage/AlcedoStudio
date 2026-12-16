@@ -12,12 +12,11 @@
 #include <variant>
 #include <vector>
 
+#include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 
 namespace alcedo {
 namespace {
-
-constexpr float kAnalyticEpsilon = 1.0e-6f;
 
 [[noreturn]] void FailCoverage(std::string_view message) {
   throw std::runtime_error(std::string{message});
@@ -156,15 +155,11 @@ auto GradeMaskCoverage::AnalyticCoverage(const MaskModel& mask, std::uint32_t x,
   if (linear_source == nullptr) {
     FailCoverage("GradeMaskCoverage: Mask source kind is not analytic");
   }
-  const auto& linear        = *linear_source;
-  const float normal_length = std::hypot(linear.normal_x, linear.normal_y);
-  const float normal_x      = linear.normal_x / std::max(normal_length, kAnalyticEpsilon);
-  const float normal_y      = linear.normal_y / std::max(normal_length, kAnalyticEpsilon);
-  const float distance      = (nx - linear.origin_x) * normal_x + (ny - linear.origin_y) * normal_y;
-  const float t =
-      std::clamp(distance / std::max(linear.transition_distance, kAnalyticEpsilon) + 0.5f, 0.0f,
-                 1.0f);
-  return linear.start_value + (linear.end_value - linear.start_value) * t;
+  const auto& linear = *linear_source;
+  return LinearGradientSourceCoverageAt(linear.origin_x, linear.origin_y, linear.normal_x,
+                                        linear.normal_y, linear.transition_distance,
+                                        linear.start_value, linear.end_value,
+                                        RadialReferenceAspect(full_reference_), Vector2{nx, ny});
 }
 
 void GradeMaskCoverage::WriteEffectiveAnalytic(const MaskModel& mask, RectI region,

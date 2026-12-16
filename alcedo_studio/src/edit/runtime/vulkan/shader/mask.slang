@@ -163,12 +163,17 @@ static float AnalyticSourceCoverage(AnalyticPushConstants push, uint2 gid) {
     // Smoothstep feather: no slope kink (Mach band) at either feather boundary.
     return 1.0f - t * t * (3.0f - 2.0f * t);
   }
+  // The gradient of edit/mask/linear_gradient_mask_geometry.hpp: the normal is a pixel-space
+  // direction, distances are in height units.
+  const float aspect        = float(push.reference_width) / float(push.reference_height);
   const float normal_length = sqrt(push.shape[2] * push.shape[2] + push.shape[3] * push.shape[3]);
   const float normal_x      = push.shape[2] / max(normal_length, 1.0e-6f);
   const float normal_y      = push.shape[3] / max(normal_length, 1.0e-6f);
-  const float distance      = (nx - push.shape[0]) * normal_x + (ny - push.shape[1]) * normal_y;
+  const float distance =
+      (nx - push.shape[0]) * aspect * normal_x + (ny - push.shape[1]) * normal_y;
   const float t = min(max(distance / max(push.shape[4], 1.0e-6f) + 0.5f, 0.0f), 1.0f);
-  return push.shape[5] + (push.shape[6] - push.shape[5]) * t;
+  // Smoothstep transition: no slope kink (Mach band) at either transition boundary.
+  return push.shape[5] + (push.shape[6] - push.shape[5]) * (t * t * (3.0f - 2.0f * t));
 }
 
 // The texel (x, y) of the coverage texture, with the coordinates clamped to the edge texels.

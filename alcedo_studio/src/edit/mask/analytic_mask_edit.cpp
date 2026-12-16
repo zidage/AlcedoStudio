@@ -103,12 +103,13 @@ auto RadialFromCenterOut(Vector2 center_normalized, Vector2 current_normalized)
   return source;
 }
 
-auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized)
+auto LinearFromEndpoints(Vector2 a_normalized, Vector2 b_normalized, float aspect)
     -> LinearGradientMaskSource {
   LinearGradientMaskSource source;
   source.origin_x            = 0.5f * (a_normalized.x + b_normalized.x);
   source.origin_y            = 0.5f * (a_normalized.y + b_normalized.y);
-  const float dx             = b_normalized.x - a_normalized.x;
+  // Pixel-space direction and width, in height units (linear_gradient_mask_geometry.hpp).
+  const float dx             = (b_normalized.x - a_normalized.x) * aspect;
   const float dy             = b_normalized.y - a_normalized.y;
   const float length         = std::hypot(dx, dy);
   source.transition_distance = length;
@@ -203,13 +204,14 @@ auto UpdateRadialOuterFeather(const RadialMaskSource& source, Vector2 normalized
   return next;
 }
 
-auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 normalized)
+auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 normalized, float aspect)
     -> std::optional<LinearGradientMaskSource> {
-  if (!IsFiniteLinear(source) || !IsFinite(normalized)) {
+  if (!IsFiniteLinear(source) || !IsFinite(normalized) || !IsUsableAspect(aspect)) {
     return std::nullopt;
   }
-  const float dx     = normalized.x - source.origin_x;
-  const float dy     = normalized.y - source.origin_y;
+  const auto  offset = LinearGradientOffset(source.origin_x, source.origin_y, aspect, normalized);
+  const float dx     = offset.x;
+  const float dy     = offset.y;
   const float length = std::hypot(dx, dy);
   if (!std::isfinite(length) || length <= kAnalyticMaskEpsilon) {
     return std::nullopt;
@@ -220,19 +222,17 @@ auto UpdateLinearDirection(const LinearGradientMaskSource& source, Vector2 norma
   return next;
 }
 
-auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source,
-                                        Vector2 normalized)
-    -> std::optional<LinearGradientMaskSource> {
-  if (!IsFiniteLinear(source) || !IsFinite(normalized)) {
+auto UpdateLinearTransitionFromBoundary(const LinearGradientMaskSource& source, Vector2 normalized,
+                                        float aspect) -> std::optional<LinearGradientMaskSource> {
+  if (!IsFiniteLinear(source) || !IsFinite(normalized) || !IsUsableAspect(aspect)) {
     return std::nullopt;
   }
   const float length = LinearNormalLength(source);
   if (length <= kAnalyticMaskEpsilon) {
     return std::nullopt;
   }
-  const float nx = source.normal_x / length;
-  const float ny = source.normal_y / length;
-  const float d  = (normalized.x - source.origin_x) * nx + (normalized.y - source.origin_y) * ny;
+  const float d = LinearGradientSignedDistance(source.origin_x, source.origin_y, source.normal_x,
+                                               source.normal_y, aspect, normalized);
   if (!std::isfinite(d)) {
     return std::nullopt;
   }
@@ -292,13 +292,13 @@ auto ApplyAnalyticMaskHandle(AnalyticMaskHandle handle, const MaskSource& source
         }
         return TranslateLinearOrigin(*linear, normalized);
       case AnalyticMaskHandle::LinearDirection:
-        if (const auto next = UpdateLinearDirection(*linear, normalized)) {
+        if (const auto next = UpdateLinearDirection(*linear, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;
       case AnalyticMaskHandle::LinearStartBoundary:
       case AnalyticMaskHandle::LinearEndBoundary:
-        if (const auto next = UpdateLinearTransitionFromBoundary(*linear, normalized)) {
+        if (const auto next = UpdateLinearTransitionFromBoundary(*linear, normalized, aspect)) {
           return *next;
         }
         return std::nullopt;

@@ -13,12 +13,11 @@
 #include "edit/geometry/render_request.hpp"
 #include "edit/geometry/source_geometry.hpp"
 #include "edit/geometry/types.hpp"
+#include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 
 namespace alcedo {
 namespace {
-
-constexpr float kAnalyticEpsilon = 1.0e-6f;
 
 [[nodiscard]] auto QuantizeToR8(float coverage) -> std::uint8_t {
   return static_cast<std::uint8_t>(std::clamp(coverage * 255.0f + 0.5f, 0.0f, 255.0f));
@@ -38,16 +37,11 @@ constexpr float kAnalyticEpsilon = 1.0e-6f;
                                 radial.outer_feather, aspect, Vector2{nx, ny});
 }
 
-[[nodiscard]] auto LinearCoverage(const LinearGradientMaskParams& linear, float nx, float ny)
-    -> float {
-  const float normal_length = std::hypot(linear.normal_x, linear.normal_y);
-  const float normal_x      = linear.normal_x / std::max(normal_length, kAnalyticEpsilon);
-  const float normal_y      = linear.normal_y / std::max(normal_length, kAnalyticEpsilon);
-  const float distance      = (nx - linear.origin_x) * normal_x + (ny - linear.origin_y) * normal_y;
-  const float t =
-      std::clamp(distance / std::max(linear.transition_distance, kAnalyticEpsilon) + 0.5f, 0.0f,
-                 1.0f);
-  return linear.start_value + (linear.end_value - linear.start_value) * t;
+[[nodiscard]] auto LinearCoverage(const LinearGradientMaskParams& linear, float nx, float ny,
+                                  float aspect) -> float {
+  return LinearGradientSourceCoverageAt(
+      linear.origin_x, linear.origin_y, linear.normal_x, linear.normal_y,
+      linear.transition_distance, linear.start_value, linear.end_value, aspect, Vector2{nx, ny});
 }
 
 [[nodiscard]] auto LayerCoverage(const MaskThumbnailLayer& layer, float nx, float ny, float aspect)
@@ -56,7 +50,7 @@ constexpr float kAnalyticEpsilon = 1.0e-6f;
     return RadialCoverage(std::get<RadialMaskParams>(layer.params), nx, ny, aspect);
   }
   if (layer.kind == MaskSourceKind::LinearGradient) {
-    return LinearCoverage(std::get<LinearGradientMaskParams>(layer.params), nx, ny);
+    return LinearCoverage(std::get<LinearGradientMaskParams>(layer.params), nx, ny, aspect);
   }
   throw std::runtime_error(
       "RenderMaskThumbnail: Mask thumbnail layers support Radial and Linear "

@@ -122,16 +122,18 @@ auto IndependentPixel(const MaskThumbnailSpec& spec, int x, int y) -> std::uint8
       coverage = IndependentRadialCoverage(std::get<RadialMaskParams>(layer.params), nx, ny,
                                            full_w / full_h);
     } else {
+      // Pixel-space normal, distances in height units, smoothstep transition.
       const auto& linear        = std::get<LinearGradientMaskParams>(layer.params);
       const float normal_length = std::hypot(linear.normal_x, linear.normal_y);
       const float normal_x      = linear.normal_x / std::max(normal_length, kAnalyticEpsilon);
       const float normal_y      = linear.normal_y / std::max(normal_length, kAnalyticEpsilon);
       const float distance =
-          (nx - linear.origin_x) * normal_x + (ny - linear.origin_y) * normal_y;
+          (nx - linear.origin_x) * (full_w / full_h) * normal_x + (ny - linear.origin_y) * normal_y;
       const float t =
           std::clamp(distance / std::max(linear.transition_distance, kAnalyticEpsilon) + 0.5f, 0.0f,
                      1.0f);
-      coverage = linear.start_value + (linear.end_value - linear.start_value) * t;
+      coverage = linear.start_value +
+                 (linear.end_value - linear.start_value) * (t * t * (3.0f - 2.0f * t));
     }
     if (layer.invert) {
       coverage = 1.0f - coverage;

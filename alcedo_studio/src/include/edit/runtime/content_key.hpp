@@ -44,8 +44,8 @@ inline constexpr std::uint32_t kDrtImplementationVersion           = 6;
 /// lab rules inhibition_total_from_image_part and print_slope_match.
 inline constexpr std::uint32_t kFilmPrintImplementationVersion     = 13;
 /// Bumped when mask raster sampling, analytic coverage, or Union key structure changes. Version 3
-/// is per-source Union. Version 4 rotates the Radial ellipse in ReferenceSpace pixels and feathers
-/// it with a smoothstep.
+/// is per-source Union. Version 4 evaluates the Radial and the Linear Gradient in ReferenceSpace
+/// pixels with smoothstep transitions.
 inline constexpr std::uint32_t kMaskImplementationVersion          = 4;
 
 /**

@@ -87,14 +87,16 @@ constexpr float    kAspect = 2.0f;
   return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
+// Independent Linear Gradient coverage: pixel-space normal, distances in height units,
+// smoothstep transition.
 [[nodiscard]] auto IndependentLinearCoverage(const LinearGradientMaskSource& source, Vector2 q)
     -> float {
   const float length = std::hypot(source.normal_x, source.normal_y);
   const float nx     = source.normal_x / std::max(length, 1.0e-6f);
   const float ny     = source.normal_y / std::max(length, 1.0e-6f);
-  const float d      = (q.x - source.origin_x) * nx + (q.y - source.origin_y) * ny;
+  const float d      = (q.x - source.origin_x) * kAspect * nx + (q.y - source.origin_y) * ny;
   const float t = std::clamp(d / std::max(source.transition_distance, 1.0e-6f) + 0.5f, 0.0f, 1.0f);
-  return source.start_value + (source.end_value - source.start_value) * t;
+  return source.start_value + (source.end_value - source.start_value) * (t * t * (3.0f - 2.0f * t));
 }
 
 [[nodiscard]] auto IndependentR8(float coverage) -> std::uint8_t {

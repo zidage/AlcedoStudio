@@ -960,7 +960,8 @@ auto EditorMaskCreationController::BeginMaskInput(MaskCreationSample  sample,
   unwrapped_rotation_ = 0.0f;
   draft_source_       = kind_ == MaskSourceKind::Radial
                             ? MaskSource{RadialFromCenterOut(sample.normalized, sample.normalized)}
-                            : MaskSource{LinearFromEndpoints(sample.normalized, sample.normalized)};
+                            : MaskSource{LinearFromEndpoints(sample.normalized, sample.normalized,
+                                                             sample.reference_aspect)};
   open_               = true;
   terminated_         = false;
   state_              = EditorMaskCreationState::Editing;
@@ -1028,7 +1029,7 @@ auto EditorMaskCreationController::UpdateCreation(const MaskCreationSample& samp
       next = RadialFromCenterOut(press_normalized_, sample.normalized);
       break;
     case MaskSourceKind::LinearGradient:
-      next = LinearFromEndpoints(press_normalized_, sample.normalized);
+      next = LinearFromEndpoints(press_normalized_, sample.normalized, sample.reference_aspect);
       break;
     default:
       return Reject("creation source kind is not drawable");

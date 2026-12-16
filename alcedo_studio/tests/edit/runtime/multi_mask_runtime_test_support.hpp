@@ -69,16 +69,21 @@ inline auto ReferenceAspect(const ResolvedRenderGeometry& geometry) -> float {
          static_cast<float>(geometry.full_reference_extent.height);
 }
 
+/**
+ * @brief Linear Gradient source coverage: the normal is a pixel-space direction, distances are in
+ * height units (@p aspect is the full reference width / height), smoothstep transition.
+ */
 inline auto LinearGradientSourceCoverage(const LinearGradientMaskSource& gradient, float nx,
-                                         float ny) -> float {
+                                         float ny, float aspect) -> float {
   const float length   = std::hypot(gradient.normal_x, gradient.normal_y);
   const float normal_x = gradient.normal_x / std::max(length, 1.0e-6f);
   const float normal_y = gradient.normal_y / std::max(length, 1.0e-6f);
   const float distance =
-      (nx - gradient.origin_x) * normal_x + (ny - gradient.origin_y) * normal_y;
+      (nx - gradient.origin_x) * aspect * normal_x + (ny - gradient.origin_y) * normal_y;
   const float t =
       std::clamp(distance / std::max(gradient.transition_distance, 1.0e-6f) + 0.5f, 0.0f, 1.0f);
-  return gradient.start_value + (gradient.end_value - gradient.start_value) * t;
+  return gradient.start_value +
+         (gradient.end_value - gradient.start_value) * (t * t * (3.0f - 2.0f * t));
 }
 
 inline auto NormalizedReference(const ResolvedRenderGeometry& geometry, std::uint32_t x,
@@ -102,7 +107,7 @@ inline auto EffectiveCoverageAt(const MaskModel& mask,
     source       = RadialSourceCoverage(*radial, n.x, n.y, ReferenceAspect(geometry));
   } else if (const auto* gradient = std::get_if<LinearGradientMaskSource>(&mask.source)) {
     const auto n = NormalizedReference(geometry, x, y);
-    source       = LinearGradientSourceCoverage(*gradient, n.x, n.y);
+    source       = LinearGradientSourceCoverage(*gradient, n.x, n.y, ReferenceAspect(geometry));
   }
   return ApplyInvertAndOpacity(source, mask.invert, mask.opacity);
 }

@@ -12,6 +12,7 @@
 #ifdef ALCEDO_ENABLE_BRUSH_MASK
 #include "edit/mask/brush_stroke.hpp"
 #endif
+#include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 #include "ui/edit_viewer/crop_geometry.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
@@ -153,10 +154,16 @@ void AppendConnector(MaskOverlayDisplay& display, const QPointF& a, const QPoint
   return {source.normal_x / length, source.normal_y / length};
 }
 
-[[nodiscard]] auto LinearLocus(const LinearGradientMaskSource& source, float signed_distance)
+[[nodiscard]] auto MappingAspect(const MaskEditViewMapping& mapping) -> float {
+  return RadialReferenceAspect(mapping.geometry.full_reference_extent);
+}
+
+// Normalized point at @p offset (height units, linear_gradient_mask_geometry.hpp) from the origin.
+[[nodiscard]] auto LinearPointAt(const MaskEditViewMapping&      mapping,
+                                 const LinearGradientMaskSource& source, Vector2 offset)
     -> Vector2 {
-  const Vector2 n = LinearNormal(source);
-  return Vector2{source.origin_x + n.x * signed_distance, source.origin_y + n.y * signed_distance};
+  return LinearGradientNormalizedAt(source.origin_x, source.origin_y, MappingAspect(mapping),
+                                    offset);
 }
 
 [[nodiscard]] auto PerpNormalized(Vector2 n) -> Vector2 { return {-n.y, n.x}; }
@@ -249,11 +256,15 @@ void AppendClippedGuide(MaskOverlayDisplay& display, const MaskEditViewMapping& 
                         const LinearGradientMaskSource& source, float signed_distance,
                         MaskOverlayHandleId id, bool dashed, const MaskOverlayStyle& style,
                         const QRectF& photograph) {
-  const Vector2 n     = LinearNormal(source);
-  const Vector2 perp  = PerpNormalized(n);
-  const Vector2 locus = LinearLocus(source, signed_distance);
-  const Vector2 a{locus.x + perp.x * kGuideSpan, locus.y + perp.y * kGuideSpan};
-  const Vector2 b{locus.x - perp.x * kGuideSpan, locus.y - perp.y * kGuideSpan};
+  // The normal is a pixel-space direction, so the locus is perpendicular to it on the image.
+  const Vector2 n      = LinearNormal(source);
+  const Vector2 perp   = PerpNormalized(n);
+  const Vector2 a      = LinearPointAt(mapping, source,
+                                       Vector2{n.x * signed_distance + perp.x * kGuideSpan,
+                                          n.y * signed_distance + perp.y * kGuideSpan});
+  const Vector2 b      = LinearPointAt(mapping, source,
+                                       Vector2{n.x * signed_distance - perp.x * kGuideSpan,
+                                          n.y * signed_distance - perp.y * kGuideSpan});
   const auto    item_a = MapNormalizedMaskPointToItem(mapping, a);
   const auto    item_b = MapNormalizedMaskPointToItem(mapping, b);
   if (!item_a || !item_b) {
@@ -352,31 +363,10 @@ auto MapLinearLocusNormalPointToItem(const MaskEditViewMapping&      mapping,
   if (!std::isfinite(signed_distance)) {
     return std::nullopt;
   }
-  const Vector2 origin{source.origin_x, source.origin_y};
-  const Vector2 normal      = LinearNormal(source);
-  const Vector2 tangent     = PerpNormalized(normal);
-  const auto    item_origin = MapNormalizedMaskPointToItem(mapping, origin);
-  const auto    item_normal =
-      MapNormalizedMaskPointToItem(mapping, Vector2{origin.x + normal.x, origin.y + normal.y});
-  const auto item_tangent =
-      MapNormalizedMaskPointToItem(mapping, Vector2{origin.x + tangent.x, origin.y + tangent.y});
-  if (!item_origin || !item_normal || !item_tangent) {
-    return std::nullopt;
-  }
-  const QPointF mapped_normal          = *item_normal - *item_origin;
-  const QPointF mapped_tangent         = *item_tangent - *item_origin;
-  const double  tangent_length_squared = QPointF::dotProduct(mapped_tangent, mapped_tangent);
-  if (!std::isfinite(tangent_length_squared) || tangent_length_squared <= kMinRadius) {
-    return std::nullopt;
-  }
-  const double tangent_offset = -static_cast<double>(signed_distance) *
-                                QPointF::dotProduct(mapped_normal, mapped_tangent) /
-                                tangent_length_squared;
+  const Vector2 normal = LinearNormal(source);
   return MapNormalizedMaskPointToItem(
-      mapping,
-      Vector2{
-          origin.x + normal.x * signed_distance + tangent.x * static_cast<float>(tangent_offset),
-          origin.y + normal.y * signed_distance + tangent.y * static_cast<float>(tangent_offset)});
+      mapping, LinearPointAt(mapping, source,
+                             Vector2{normal.x * signed_distance, normal.y * signed_distance}));
 }
 
 auto MapItemPointToLinearDirectionSample(const MaskEditViewMapping&      mapping,
@@ -385,23 +375,21 @@ auto MapItemPointToLinearDirectionSample(const MaskEditViewMapping&      mapping
   if (!std::isfinite(item.x()) || !std::isfinite(item.y())) {
     return std::nullopt;
   }
-  const Vector2 origin{source.origin_x, source.origin_y};
-  const auto    item_origin = MapNormalizedMaskPointToItem(mapping, origin);
-  const auto    item_x = MapNormalizedMaskPointToItem(mapping, Vector2{origin.x + 1.0f, origin.y});
-  const auto    item_y = MapNormalizedMaskPointToItem(mapping, Vector2{origin.x, origin.y + 1.0f});
-  if (!item_origin || !item_x || !item_y) {
+  // The item mapping is a similarity, so the pixel direction from the origin to the pointer is
+  // the visible direction; return one unit (height units) along it.
+  const auto sample = MaskEditGeometry::MapItemToReference(mapping, item, true);
+  if (!sample) {
     return std::nullopt;
   }
-  const QPointF direction = item - *item_origin;
-  const QPointF mapped_x  = *item_x - *item_origin;
-  const QPointF mapped_y  = *item_y - *item_origin;
-  const float   nx        = static_cast<float>(QPointF::dotProduct(mapped_x, direction));
-  const float   ny        = static_cast<float>(QPointF::dotProduct(mapped_y, direction));
-  const float   length    = std::hypot(nx, ny);
+  const float aspect = MappingAspect(mapping);
+  const auto  offset =
+      LinearGradientOffset(source.origin_x, source.origin_y, aspect, sample->normalized);
+  const float length = std::hypot(offset.x, offset.y);
   if (!std::isfinite(length) || length <= kMinRadius) {
     return std::nullopt;
   }
-  return Vector2{origin.x + nx / length, origin.y + ny / length};
+  return LinearGradientNormalizedAt(source.origin_x, source.origin_y, aspect,
+                                    Vector2{offset.x / length, offset.y / length});
 }
 
 auto RadialNormalizedPoint(const RadialMaskSource& source, float rho, float theta_radians,
