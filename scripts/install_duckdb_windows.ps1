@@ -80,6 +80,14 @@ try {
     }
     Copy-Item -LiteralPath $ftsExtension.FullName -Destination (Join-Path $extensionDir 'fts.duckdb_extension') -Force
 
+    # The archives keep their release dates. The build copies duckdb.dll when it is newer than
+    # the copy stamp of a target, so give the installed files the install time.
+    $installTime = Get-Date
+    foreach ($file in $runtimeFiles) {
+        (Get-Item -LiteralPath (Join-Path $Destination $file)).LastWriteTime = $installTime
+    }
+    (Get-Item -LiteralPath (Join-Path $extensionDir 'fts.duckdb_extension')).LastWriteTime = $installTime
+
     # LOAD checks the extension signature and the DuckDB version the extension was built for.
     $installedCli = Join-Path $Destination 'duckdb.exe'
     foreach ($extension in @('vss', 'fts')) {
