@@ -588,9 +588,20 @@ if (WIN32)
     find_path(DUCKDB_INC NAMES duckdb.h PATHS ${ALCEDO_INCLUDE_HINTS})
     find_library(DUCKDB_LIB NAMES duckdb PATHS ${ALCEDO_LIBRARY_HINTS})
     if(DUCKDB_INC AND DUCKDB_LIB)
-        add_library(DuckDB UNKNOWN IMPORTED)
+        # A SHARED target puts duckdb.dll in $<TARGET_RUNTIME_DLLS>, so the runtime copy steps
+        # replace an older duckdb.dll beside the executables after a DuckDB upgrade.
+        get_filename_component(_alcedo_duckdb_lib_dir "${DUCKDB_LIB}" DIRECTORY)
+        find_file(DUCKDB_DLL NAMES duckdb.dll
+                  HINTS "${_alcedo_duckdb_lib_dir}" "${_alcedo_duckdb_lib_dir}/../bin"
+                  NO_DEFAULT_PATH)
+        unset(_alcedo_duckdb_lib_dir)
+        if(NOT DUCKDB_DLL)
+            message(FATAL_ERROR "duckdb.dll not found beside ${DUCKDB_LIB} or in ../bin. Set DUCKDB_DLL, or run scripts/install_duckdb_windows.ps1.")
+        endif()
+        add_library(DuckDB SHARED IMPORTED)
         set_target_properties(DuckDB PROPERTIES
-            IMPORTED_LOCATION "${DUCKDB_LIB}"
+            IMPORTED_LOCATION "${DUCKDB_DLL}"
+            IMPORTED_IMPLIB "${DUCKDB_LIB}"
             INTERFACE_INCLUDE_DIRECTORIES "${DUCKDB_INC}")
     elseif(EXISTS "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/duckdb.lib")
         add_library(DuckDB SHARED IMPORTED)
