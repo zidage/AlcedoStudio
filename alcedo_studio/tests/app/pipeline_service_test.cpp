@@ -599,6 +599,74 @@ TEST_F(PipelineMapperTests, PersistHistoryWritesFailsOnlyTheWritesThatCannotBeSt
   EXPECT_EQ(StoredEditState(project, 763)->materialized_head_commit_hash, std::nullopt);
 }
 
+// #1552: the batch read of committed snapshots gives each image the snapshot of a single
+// acquire: from a matching checkpoint, from a replay when the checkpoint does not match, and the
+// error of an image without a history root for that image only.
+TEST_F(PipelineMapperTests, AcquireCommittedSnapshotsReadsEachImageAsTheSingleAcquire) {
+  ProjectService project(db_path_, meta_path_);
+  {
+    PipelineMgmtService writer(project.GetStorage());
+    for (const sl_element_id_t id : {771u, 772u, 773u}) {
+      InitializeDefaultRoot(writer, id);
+    }
+    // 772: a commit with its checkpoint.
+    const auto  history = writer.LoadHistorySnapshot(772);
+    CommitGraph graph   = *history.graph_;
+    CommitExposure(graph, 2.0f);
+    (void)writer.PersistHistory(history, graph);
+  }
+  // 773: a commit whose stored checkpoint does not match, so the read replays the history.
+  {
+    auto db_guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
+    auto             db_lock  = db_guard.Lock();
+    CommitGraphStore graph_service(db_guard.conn_);
+    auto             graph = graph_service.LoadGraph(773);
+    ASSERT_TRUE(graph.has_value());
+    auto commit = EditCommit::MakePipelineEdit(graph->GetRootId(), std::nullopt,
+                                               MakeExposureBatch(kDefaultPipelineExposureEv, 1.5f));
+    const auto head = commit.GetCommitHash();
+    ASSERT_TRUE(graph->InsertCommit(std::move(commit)));
+    graph->MoveWorkingHead(graph->GetActiveVersionId(), head);
+    graph_service.Materialize(
+        graph->CaptureMaterializationWithSerializedPipelineState(nlohmann::json{{"legacy", true}}));
+  }
+
+  PipelineMgmtService                batch(project.GetStorage());
+  const std::vector<sl_element_id_t> ids{771, 772, 773, 779, 772};
+  const auto                         reads = batch.AcquireCommittedSnapshots(ids);
+  ASSERT_EQ(reads.size(), ids.size());
+
+  PipelineMgmtService single(project.GetStorage());
+  for (std::size_t index = 0; index < 3; ++index) {
+    SCOPED_TRACE(ids[index]);
+    EXPECT_EQ(reads[index].element_id, ids[index]);
+    ASSERT_NE(reads[index].snapshot, nullptr) << reads[index].error;
+    const auto expected = single.AcquireCommittedSnapshot(ids[index]);
+    EXPECT_EQ(reads[index].snapshot->Head(), expected->Head());
+    EXPECT_EQ(reads[index].snapshot->Chain(), expected->Chain());
+    EXPECT_EQ(reads[index].snapshot->Document().ToJson(), expected->Document().ToJson());
+  }
+  EXPECT_FLOAT_EQ(DocumentExposure(reads[1].snapshot->Document()), 2.0f);
+  EXPECT_FLOAT_EQ(DocumentExposure(reads[2].snapshot->Document()), 1.5f);
+
+  EXPECT_EQ(reads[3].snapshot, nullptr);
+  std::string single_error;
+  try {
+    (void)single.AcquireCommittedSnapshot(779);
+  } catch (const std::exception& e) {
+    single_error = e.what();
+  }
+  EXPECT_FALSE(single_error.empty());
+  EXPECT_EQ(reads[3].error, single_error);
+
+  // A repeated id gets the same snapshot.
+  EXPECT_EQ(reads[4].snapshot, reads[1].snapshot);
+  // The next batch read serves the cached snapshots.
+  const auto again = batch.AcquireCommittedSnapshots(std::vector<sl_element_id_t>{771, 772});
+  EXPECT_EQ(again[0].snapshot, reads[0].snapshot);
+  EXPECT_EQ(again[1].snapshot, reads[1].snapshot);
+}
+
 TEST_F(PipelineMapperTests, ReopenWithMatchingCheckpointSkipsReplay) {
   ProjectService      project(db_path_, meta_path_);
   PipelineMgmtService first(project.GetStorage());

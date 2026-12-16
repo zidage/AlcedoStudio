@@ -2793,6 +2793,118 @@ TEST_F(ThumbnailServiceTests, ThumbnailRequestGoesBeforeTheWaitingMasterRenders)
   }
 }
 
+// Issue #1552: the order of the waiting requests. kPrefetchRequests requests of the prefetch rows
+// wait; then one photo goes before them, by a request of a photo in the view or by a raise of the
+// priority of its waiting request. Only the prefetch requests that started their decode before it
+// (one for each decode slot at most) can end first; without the order it would end last.
+class ThumbnailRequestOrderTest : public ThumbnailServiceTests {
+ protected:
+  static constexpr int kPrefetchRequests = 36;
+
+  struct Deliveries {
+    std::mutex                   mutex;
+    std::vector<sl_element_id_t> order;
+    int                          failed = 0;
+  };
+
+  static auto Record(Deliveries& deliveries, sl_element_id_t eid) -> ThumbnailResultCallback {
+    return [&deliveries, eid](ThumbnailRequestResult result) {
+      std::lock_guard lock(deliveries.mutex);
+      deliveries.order.push_back(eid);
+      if (!result.guard) {
+        ++deliveries.failed;
+      }
+    };
+  }
+
+  /// Position of @p eid in the delivery order after all @p count requests ended; -1 on a time
+  /// out.
+  static auto PositionAfterAll(Deliveries& deliveries, sl_element_id_t eid, std::size_t count)
+      -> int {
+    const bool all = WaitUntil(
+        [&deliveries, count] {
+          std::lock_guard lock(deliveries.mutex);
+          return deliveries.order.size() == count;
+        },
+        600s);
+    std::lock_guard lock(deliveries.mutex);
+    if (!all) {
+      return -1;
+    }
+    const auto it = std::find(deliveries.order.begin(), deliveries.order.end(), eid);
+    return it == deliveries.order.end() ? -1
+                                        : static_cast<int>(it - deliveries.order.begin());
+  }
+};
+
+TEST_F(ThumbnailRequestOrderTest, VisibleRequestGoesBeforeTheWaitingPrefetchRequests) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  const auto     ids = ImportCopies(project, raw_path, kPrefetchRequests + 1);
+  ASSERT_EQ(ids.size(), static_cast<std::size_t>(kPrefetchRequests + 1));
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  // No disk cache: each request decodes and renders.
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(),
+                       pipeline_service);
+
+  Deliveries deliveries;
+  for (int i = 0; i < kPrefetchRequests; ++i) {
+    svc.GetThumbnailDetailed(ids[i].first, ids[i].second, Record(deliveries, ids[i].first), true,
+                             nullptr, ThumbnailResolution::k256,
+                             ThumbnailRequestPriority::kPrefetch);
+  }
+  const auto [visible_eid, visible_iid] = ids.back();
+  svc.GetThumbnailDetailed(visible_eid, visible_iid, Record(deliveries, visible_eid), true,
+                           nullptr, ThumbnailResolution::k256,
+                           ThumbnailRequestPriority::kVisible);
+
+  const int position = PositionAfterAll(deliveries, visible_eid, ids.size());
+  ASSERT_GE(position, 0) << "the requests did not all end";
+  EXPECT_LT(position, kPrefetchRequests / 2);
+  EXPECT_EQ(deliveries.failed, 0);
+  for (const auto& [eid, iid] : ids) {
+    (void)iid;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k256});
+  }
+}
+
+TEST_F(ThumbnailRequestOrderTest, RaisedPriorityMovesAWaitingRequestBeforeTheOthers) {
+  const auto raw_path = std::filesystem::path(TEST_IMG_PATH) / "raw" / "linear_dng" / "mfzoty.dng";
+  if (!std::filesystem::exists(raw_path)) {
+    GTEST_SKIP() << "Sample RAW file is missing: " << raw_path.string();
+  }
+  ProjectService project(db_path_, meta_path_);
+  const auto     ids = ImportCopies(project, raw_path, kPrefetchRequests);
+  ASSERT_EQ(ids.size(), static_cast<std::size_t>(kPrefetchRequests));
+  auto pipeline_service = std::make_shared<PipelineMgmtService>(
+      project.GetStorage(), test::kDefaultDocumentRenderBackend);
+  ThumbnailService svc(project.GetSleeveService(), project.GetImagePoolService(),
+                       pipeline_service);
+
+  Deliveries deliveries;
+  for (const auto& [eid, iid] : ids) {
+    svc.GetThumbnailDetailed(eid, iid, Record(deliveries, eid), true, nullptr,
+                             ThumbnailResolution::k256, ThumbnailRequestPriority::kPrefetch);
+  }
+  // The photo of the last request enters the view.
+  const auto last_eid = ids.back().first;
+  svc.SetRequestPriority(ThumbnailCacheKey{last_eid, ThumbnailResolution::k256},
+                         ThumbnailRequestPriority::kVisible);
+
+  const int position = PositionAfterAll(deliveries, last_eid, ids.size());
+  ASSERT_GE(position, 0) << "the requests did not all end";
+  EXPECT_LT(position, kPrefetchRequests / 2);
+  EXPECT_EQ(deliveries.failed, 0);
+  for (const auto& [eid, iid] : ids) {
+    (void)iid;
+    svc.ReleaseThumbnail(ThumbnailCacheKey{eid, ThumbnailResolution::k256});
+  }
+}
+
 // Issue #1548: a master render of a photo without a pin ends without pixels; the photo gets its
 // master with a later delivery.
 TEST_F(ThumbnailServiceTests, MasterRenderOfAPhotoWithoutAPinDoesNotRun) {

@@ -73,6 +73,15 @@ auto ThumbnailDecodeWorkerCount() -> std::size_t {
   return std::clamp<std::size_t>(cores / 2, 2, 6);
 }
 
+/// Lookup workers: the committed snapshot and the disk cache read of each request (#1552). The
+/// storage reads of the snapshots run under the database lock; the parse of the stored documents,
+/// the disk cache read, and its decode run on the workers at once.
+constexpr std::size_t kLookupWorkerCount = 4;
+
+/// Waiting requests that a lookup worker takes at once: their snapshots come from one storage
+/// read (#1552). A wheel scroll at 14 columns pins a row of 14 photos in one pass.
+constexpr std::size_t kLookupBatchSize = 8;
+
 /// The memory limit of the thumbnail pixels (#1549), read one time for the process.
 auto DefaultThumbnailMemoryLimit() -> std::size_t {
   static const std::size_t limit =
@@ -224,6 +233,16 @@ struct RenditionRequest {
                                                            on_pixels;
   std::function<void(ThumbnailRequestStatus, std::string)> on_failure;
   std::atomic<bool>                                        finished{false};
+  /// The ThumbnailRequestPriority of the request (#1552); shared with the later requests of the
+  /// same key, so SetRequestPriority reaches the waiting request. Null: kVisible.
+  std::shared_ptr<std::atomic<std::uint8_t>>               priority;
+  /// Arrival order among the requests of one priority; set when the lookup stage takes it.
+  uint64_t                                                 sequence = 0;
+
+  [[nodiscard]] auto Priority() const -> std::uint8_t {
+    return priority ? priority->load(std::memory_order_relaxed)
+                    : static_cast<std::uint8_t>(ThumbnailRequestPriority::kVisible);
+  }
 
   [[nodiscard]] auto IsCanceled() const -> bool {
     try {
@@ -309,6 +328,56 @@ struct ThumbnailService::State {
   // RAW decode of disk cache misses, ahead of the render workers.
   ThreadPool                                     decode_thread_pool_;
 
+  // ── Waiting work of the lookup and decode stages (#1552); under stage_mutex_ ──
+  // Each queued pool task takes the waiting request of the highest priority (TakeNextLocked), so
+  // the pools run the work in priority order and not in the order of submission.
+  struct DecodeJob {
+    std::shared_ptr<RenditionRequest>            request;
+    std::shared_ptr<const PipelineGraphSnapshot> snapshot;
+    std::optional<ThumbnailDiskCacheKey>         disk_key;
+  };
+  std::mutex                                     stage_mutex_;
+  std::vector<std::shared_ptr<RenditionRequest>> lookup_waiting_;
+  std::vector<DecodeJob>                         decode_waiting_;
+  uint64_t                                       stage_sequence_ = 0;
+
+  /// Index of the entry of @p waiting to take next: the highest priority, then the oldest; -1
+  /// for none. @p request_of gives the request of an entry.
+  template <typename T, typename RequestOf>
+  static auto NextWaitingIndex(const std::vector<T>& waiting, RequestOf request_of)
+      -> std::ptrdiff_t {
+    std::ptrdiff_t best = -1;
+    for (std::size_t i = 0; i < waiting.size(); ++i) {
+      const RenditionRequest& candidate = request_of(waiting[i]);
+      if (best < 0) {
+        best = static_cast<std::ptrdiff_t>(i);
+        continue;
+      }
+      const RenditionRequest& chosen = request_of(waiting[static_cast<std::size_t>(best)]);
+      const auto              p      = candidate.Priority();
+      const auto              q      = chosen.Priority();
+      if (p > q || (p == q && candidate.sequence < chosen.sequence)) {
+        best = static_cast<std::ptrdiff_t>(i);
+      }
+    }
+    return best;
+  }
+
+  /// Remove and return the entry of @p waiting to take next (NextWaitingIndex).
+  template <typename T, typename RequestOf>
+  static auto TakeNextLocked(std::vector<T>& waiting, RequestOf request_of) -> std::optional<T> {
+    const auto index = NextWaitingIndex(waiting, request_of);
+    if (index < 0) {
+      return std::nullopt;
+    }
+    T taken = std::move(waiting[static_cast<std::size_t>(index)]);
+    if (static_cast<std::size_t>(index) + 1 != waiting.size()) {
+      waiting[static_cast<std::size_t>(index)] = std::move(waiting.back());
+    }
+    waiting.pop_back();
+    return taken;
+  }
+
   // Decoded sources from the start of their decode to the end of their render. The limit keeps
   // decode from running far ahead of the render executors and holding many sources in memory.
   std::mutex                                     decode_slot_mutex_;
@@ -377,6 +446,20 @@ struct ThumbnailService::State {
   // does not invalidate the currently visible tier for the same element.
   std::unordered_map<ThumbnailCacheKey, std::shared_ptr<std::atomic<uint64_t>>>
       generation_tokens_{};
+  // The priority of the waiting request of each key (RenditionRequest::priority). Under
+  // cache_lock_.
+  std::unordered_map<ThumbnailCacheKey, std::shared_ptr<std::atomic<std::uint8_t>>>
+      priority_tokens_{};
+
+  auto GetOrCreatePriorityTokenLocked(const ThumbnailCacheKey& key)
+      -> std::shared_ptr<std::atomic<std::uint8_t>> {
+    auto& token = priority_tokens_[key];
+    if (!token) {
+      token = std::make_shared<std::atomic<std::uint8_t>>(
+          static_cast<std::uint8_t>(ThumbnailRequestPriority::kVisible));
+    }
+    return token;
+  }
 
   State(std::shared_ptr<SleeveServiceImpl>   sleeve_service,
         std::shared_ptr<ImagePoolService>    image_pool_service,
@@ -394,7 +477,7 @@ struct ThumbnailService::State {
                    pipeline_service_ ? pipeline_service_->LutResources() : nullptr,
                    pipeline_service_ ? pipeline_service_->MaskAssets() : nullptr),
         render_scheduler_(executors_.Size()),
-        lookup_thread_pool_(2),
+        lookup_thread_pool_(kLookupWorkerCount),
         decode_thread_pool_(ThumbnailDecodeWorkerCount()),
         decode_slot_limit_(ThumbnailDecodeWorkerCount() + 2 * executors_.Size()),
         memory_budget_(std::make_shared<ThumbnailMemoryBudget>(DefaultThumbnailMemoryLimit())) {
@@ -578,9 +661,15 @@ struct ThumbnailService::State {
   /// Queue @p request on a lookup worker.
   static void StartRendition(const std::shared_ptr<State>&     st,
                              std::shared_ptr<RenditionRequest> request);
-  /// Lookup stage: committed snapshot, then the disk cache, then a larger tier, then a render.
-  static void LookUpRendition(const std::shared_ptr<State>&            st,
-                              const std::shared_ptr<RenditionRequest>& request);
+  /// Lookup stage of a batch of waiting requests: their committed snapshots in one storage read
+  /// (PipelineMgmtService::AcquireCommittedSnapshots), then LookUpRendition for each.
+  static void LookUpRenditions(const std::shared_ptr<State>&                  st,
+                               std::vector<std::shared_ptr<RenditionRequest>> batch);
+  /// Lookup stage of one request with its committed snapshot: the disk cache, then a larger
+  /// tier, then a render.
+  static void LookUpRendition(const std::shared_ptr<State>&                st,
+                              const std::shared_ptr<RenditionRequest>&     request,
+                              std::shared_ptr<const PipelineGraphSnapshot> snapshot);
 
   /// Pixels of a stored larger tier scaled to the requested tier, with their encoding.
   struct ScaledTier {
@@ -604,6 +693,9 @@ struct ThumbnailService::State {
                                     const std::shared_ptr<RenditionRequest>&     request,
                                     std::shared_ptr<const PipelineGraphSnapshot> snapshot,
                                     std::optional<ThumbnailDiskCacheKey>         disk_key);
+  /// Decode of a job that a decode worker took with a decode slot (DecodeRenditionSource).
+  static void DecodeTakenJob(const std::shared_ptr<State>& st, DecodeJob job,
+                             std::shared_ptr<void> decode_slot);
   /// Render stage on a render worker and one batch executor of the pool.
   static void ScheduleRenditionRender(const std::shared_ptr<State>&                st,
                                       const std::shared_ptr<RenditionRequest>&     request,
@@ -664,35 +756,86 @@ struct ThumbnailService::State {
 
 void ThumbnailService::State::StartRendition(const std::shared_ptr<State>&     st,
                                              std::shared_ptr<RenditionRequest> request) {
-  st->lookup_thread_pool_.Submit([st, request = std::move(request)] {
+  {
+    std::lock_guard lock(st->stage_mutex_);
+    request->sequence = ++st->stage_sequence_;
+    st->lookup_waiting_.push_back(std::move(request));
+  }
+  // One task for each waiting request. A task takes the requests to run next, which need not be
+  // the one queued here, up to kLookupBatchSize of them (#1552): their committed snapshots come
+  // from one storage read. A task that finds no waiting request ends.
+  st->lookup_thread_pool_.Submit([st] {
+    std::vector<std::shared_ptr<RenditionRequest>> batch;
+    {
+      std::lock_guard lock(st->stage_mutex_);
+      while (batch.size() < kLookupBatchSize) {
+        auto taken = TakeNextLocked(st->lookup_waiting_,
+                                    [](const auto& request) -> const RenditionRequest& {
+                                      return *request;
+                                    });
+        if (!taken.has_value()) {
+          break;
+        }
+        batch.push_back(std::move(*taken));
+      }
+    }
+    LookUpRenditions(st, std::move(batch));
+  });
+}
+
+void ThumbnailService::State::LookUpRenditions(
+    const std::shared_ptr<State>& st, std::vector<std::shared_ptr<RenditionRequest>> batch) {
+  // A canceled request ends here, without a storage read.
+  std::erase_if(batch, [](const std::shared_ptr<RenditionRequest>& request) {
+    if (request->IsCanceled()) {
+      request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
+      return true;
+    }
+    return false;
+  });
+  if (batch.empty()) {
+    return;
+  }
+  for (const auto& request : batch) {
+  }
+  std::vector<sl_element_id_t> ids;
+  ids.reserve(batch.size());
+  for (const auto& request : batch) {
+    ids.push_back(request->element_id);
+  }
+  std::vector<CommittedSnapshotRead> snapshots;
+  try {
+    snapshots = st->pipeline_service_->AcquireCommittedSnapshots(ids);
+  } catch (const std::exception& e) {
+    snapshots.assign(batch.size(), CommittedSnapshotRead{});
+    for (auto& read : snapshots) {
+      read.error = e.what();
+    }
+  }
+  for (std::size_t index = 0; index < batch.size(); ++index) {
+    const auto& request = batch[index];
+    auto&       read    = snapshots[index];
+    if (!read.snapshot) {
+      request->Fail(ThumbnailRequestStatus::kError,
+                    std::format("[ERROR] ThumbnailService: committed state of element {} is not "
+                                "available: {}",
+                                request->element_id, read.error));
+      continue;
+    }
     try {
-      LookUpRendition(st, request);
+      LookUpRendition(st, request, std::move(read.snapshot));
     } catch (const std::exception& e) {
       request->Fail(ThumbnailRequestStatus::kError, e.what());
     } catch (...) {
       request->Fail(ThumbnailRequestStatus::kError,
                     "[ERROR] ThumbnailService: lookup failed with an unknown error.");
     }
-  });
+  }
 }
 
-void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&            st,
-                                              const std::shared_ptr<RenditionRequest>& request) {
-  if (request->IsCanceled()) {
-    request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
-    return;
-  }
-
-  std::shared_ptr<const PipelineGraphSnapshot> snapshot;
-  try {
-    snapshot = st->pipeline_service_->AcquireCommittedSnapshot(request->element_id);
-  } catch (const std::exception& e) {
-    request->Fail(ThumbnailRequestStatus::kError,
-                  std::format("[ERROR] ThumbnailService: committed state of element {} is not "
-                              "available: {}",
-                              request->element_id, e.what()));
-    return;
-  }
+void ThumbnailService::State::LookUpRendition(const std::shared_ptr<State>&                st,
+                                              const std::shared_ptr<RenditionRequest>&     request,
+                                              std::shared_ptr<const PipelineGraphSnapshot> snapshot) {
 
   if (request->build_document) {
     // A preview render: the caller document of the photo, with no disk cache read or write.
@@ -832,22 +975,54 @@ void ThumbnailService::State::DecodeRenditionSource(
     const std::shared_ptr<State>& st, const std::shared_ptr<RenditionRequest>& request,
     std::shared_ptr<const PipelineGraphSnapshot> snapshot,
     std::optional<ThumbnailDiskCacheKey>         disk_key) {
-  st->decode_thread_pool_.Submit([st, request, snapshot = std::move(snapshot),
-                                  disk_key = std::move(disk_key)]() mutable {
-    try {
-      if (request->IsCanceled()) {
-        request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
+  {
+    std::lock_guard lock(st->stage_mutex_);
+    st->decode_waiting_.push_back(DecodeJob{
+        .request = request, .snapshot = std::move(snapshot), .disk_key = std::move(disk_key)});
+  }
+  // One task for each waiting job. The task takes the job to run next when it holds a decode
+  // slot, so a job of a higher priority that arrives while the slots are taken runs first
+  // (#1552). A canceled job ends without a decode, and the task takes the next one.
+  st->decode_thread_pool_.Submit([st] {
+    const auto request_of = [](const DecodeJob& job) -> const RenditionRequest& {
+      return *job.request;
+    };
+    auto decode_slot = AcquireDecodeSlot(st);
+    if (!decode_slot) {
+      std::optional<DecodeJob> job;
+      {
+        std::lock_guard lock(st->stage_mutex_);
+        job = TakeNextLocked(st->decode_waiting_, request_of);
+      }
+      if (job.has_value()) {
+        job->request->Fail(ThumbnailRequestStatus::kCanceled, "Thumbnail service is stopping.");
+      }
+      return;
+    }
+    while (true) {
+      std::optional<DecodeJob> job;
+      {
+        std::lock_guard lock(st->stage_mutex_);
+        job = TakeNextLocked(st->decode_waiting_, request_of);
+      }
+      if (!job.has_value()) {
         return;
       }
-      auto decode_slot = AcquireDecodeSlot(st);
-      if (!decode_slot) {
-        request->Fail(ThumbnailRequestStatus::kCanceled, "Thumbnail service is stopping.");
-        return;
+      if (job->request->IsCanceled()) {
+        job->request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
+        continue;
       }
-      if (request->IsCanceled()) {
-        request->Fail(ThumbnailRequestStatus::kCanceled, "Request was canceled.");
-        return;
-      }
+      DecodeTakenJob(st, std::move(*job), std::move(decode_slot));
+      return;
+    }
+  });
+}
+
+void ThumbnailService::State::DecodeTakenJob(const std::shared_ptr<State>& st, DecodeJob job,
+                                             std::shared_ptr<void> decode_slot) {
+  const auto& request = job.request;
+  try {
+    {
       auto image = st->image_pool_service_->Read<std::shared_ptr<Image>>(
           request->image_id, [](const std::shared_ptr<Image>& img) { return img; });
       if (!image) {
@@ -869,14 +1044,14 @@ void ThumbnailService::State::DecodeRenditionSource(
                              ResolutionToDecodeRes(request->resolution)));
         st->source_decodes_.fetch_add(1, std::memory_order_relaxed);
       }
-      ScheduleRenditionRender(st, request, std::move(snapshot), std::move(disk_key),
+      ScheduleRenditionRender(st, request, std::move(job.snapshot), std::move(job.disk_key),
                               std::move(source), std::move(decode_slot));
-    } catch (const std::exception& e) {
-      request->FailCanceledOr(e.what());
-    } catch (...) {
-      request->FailCanceledOr("[ERROR] ThumbnailService: decode failed with an unknown error.");
     }
-  });
+  } catch (const std::exception& e) {
+    request->FailCanceledOr(e.what());
+  } catch (...) {
+    request->FailCanceledOr("[ERROR] ThumbnailService: decode failed with an unknown error.");
+  }
 }
 
 void ThumbnailService::State::ScheduleRenditionRender(
@@ -1029,6 +1204,8 @@ void ThumbnailService::State::StartMasterRender(const std::shared_ptr<State>& st
   request->image_id      = job.image_id;
   request->resolution    = kThumbnailMasterResolution;
   request->master_render = true;
+  request->priority      = std::make_shared<std::atomic<std::uint8_t>>(
+      static_cast<std::uint8_t>(ThumbnailRequestPriority::kMaster));
   request->canceled      = [st, job] {
     std::unique_lock lock(st->cache_lock_);
     return st->master_stopping_ || job.epoch != st->MasterEpochLocked(job.element_id) ||
@@ -1102,8 +1279,9 @@ void ThumbnailService::GetThumbnail(sl_element_id_t id, image_id_t image_id,
 
 void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image_id,
                                             ThumbnailResultCallback callback, bool pin_if_found,
-                                            CallbackDispatcher  dispatcher,
-                                            ThumbnailResolution resolution) {
+                                            CallbackDispatcher       dispatcher,
+                                            ThumbnailResolution      resolution,
+                                            ThumbnailRequestPriority priority) {
   auto st = state_;
   if (!st || !st->image_pool_service_ || !st->pipeline_service_) {
     throw std::runtime_error("[ERROR] ThumbnailService: Services not initialized.");
@@ -1133,8 +1311,10 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
     return;
   }
 
-  std::shared_ptr<std::atomic<uint64_t>> gen_token;
-  uint64_t                               expected_gen = 0;
+  std::shared_ptr<std::atomic<uint64_t>>     gen_token;
+  uint64_t                                   expected_gen = 0;
+  std::shared_ptr<std::atomic<std::uint8_t>> priority_token;
+  const auto                                 priority_value = static_cast<std::uint8_t>(priority);
   {
     std::unique_lock       lock(st->cache_lock_);
     State::PendingCallback pending_cb{};
@@ -1142,14 +1322,20 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
     pending_cb.dispatcher_ = std::move(dispatcher);
     pending_cb.key_        = cache_key;
     st->NoteRequestChangeLocked();
-    auto it = st->pending_.find(cache_key);
+    priority_token = st->GetOrCreatePriorityTokenLocked(cache_key);
+    auto it        = st->pending_.find(cache_key);
     if (it != st->pending_.end()) {
       it->second.push_back(std::move(pending_cb));
+      // The waiting request serves this caller too: it waits with the higher priority.
+      if (priority_token->load() < priority_value) {
+        priority_token->store(priority_value);
+      }
       return;
     }
     std::vector<State::PendingCallback> pending_callbacks;
     pending_callbacks.push_back(std::move(pending_cb));
     st->pending_.emplace(cache_key, std::move(pending_callbacks));
+    priority_token->store(priority_value);
 
     gen_token    = st->GetOrCreateGenerationToken(cache_key);
     expected_gen = gen_token->load();
@@ -1166,6 +1352,7 @@ void ThumbnailService::GetThumbnailDetailed(sl_element_id_t id, image_id_t image
   request->image_id   = image_id;
   request->resolution = resolution;
   request->canceled   = generation_changed;
+  request->priority   = std::move(priority_token);
 
   request->on_pixels  = [st, cache_key, generation_changed](
                            std::unique_ptr<ImageBuffer> pixels, const ViewerDisplayConfig& encoding,
@@ -1270,6 +1457,19 @@ void ThumbnailService::RenderPreview(ThumbnailPreviewRequest request) {
     }
   };
   State::StartRendition(st, std::move(rendition));
+}
+
+void ThumbnailService::SetRequestPriority(const ThumbnailCacheKey& key,
+                                          ThumbnailRequestPriority priority) {
+  auto st = state_;
+  if (!st) {
+    return;
+  }
+  std::unique_lock lock(st->cache_lock_);
+  if (!st->pending_.contains(key)) {
+    return;
+  }
+  st->GetOrCreatePriorityTokenLocked(key)->store(static_cast<std::uint8_t>(priority));
 }
 
 void ThumbnailService::CancelPending(const ThumbnailCacheKey& key) {

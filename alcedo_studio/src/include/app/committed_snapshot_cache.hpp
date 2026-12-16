@@ -4,9 +4,13 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <mutex>
+#include <span>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "sleeve/storage.hpp"
@@ -28,6 +32,27 @@ namespace alcedo {
  */
 [[nodiscard]] auto LoadCommittedSnapshotFromStorage(Storage& storage, sl_element_id_t element_id)
     -> std::shared_ptr<const PipelineGraphSnapshot>;
+
+/// The committed snapshot of one image of a batch read, or why it could not be built.
+struct CommittedSnapshotRead {
+  sl_element_id_t                              element_id = 0;
+  /// Null when @ref error is set.
+  std::shared_ptr<const PipelineGraphSnapshot> snapshot;
+  /// The message that @ref LoadCommittedSnapshotFromStorage would throw; empty on success.
+  std::string                                  error;
+};
+
+/**
+ * @brief @ref LoadCommittedSnapshotFromStorage for each of @p element_ids (#1552).
+ *
+ * One storage session reads the edit states and the roots of all images with one query each; a
+ * second one reads the histories of the images whose checkpoint does not match. The documents
+ * are parsed and built after the sessions, so the database lock covers the queries only. One
+ * read for each id, in the order of @p element_ids; a failure of one image fails only its read.
+ */
+[[nodiscard]] auto LoadCommittedSnapshotsFromStorage(Storage&                         storage,
+                                                     std::span<const sl_element_id_t> element_ids)
+    -> std::vector<CommittedSnapshotRead>;
 
 /**
  * @brief CPU value cache of committed pipeline graph snapshots, one entry per image.
@@ -61,6 +86,17 @@ class CommittedSnapshotCache {
    */
   [[nodiscard]] auto Acquire(sl_element_id_t element_id, bool editor_holds_image)
       -> std::shared_ptr<const PipelineGraphSnapshot>;
+
+  /**
+   * @brief @ref Acquire for each of @p element_ids, with the storage reads of all of them shared
+   *        (#1552): one query of the materialized labels of the stored entries, and one batch
+   *        load (@ref LoadCommittedSnapshotsFromStorage) of the others.
+   * @param editor_holds_image True for an image whose history the editor session owns.
+   * @return One read for each id, in the order of @p element_ids.
+   */
+  [[nodiscard]] auto AcquireMany(std::span<const sl_element_id_t>             element_ids,
+                                 const std::function<bool(sl_element_id_t)>& editor_holds_image)
+      -> std::vector<CommittedSnapshotRead>;
 
   /**
    * @brief Snapshot of the materialized history state of @p element_id.

@@ -271,6 +271,28 @@ auto CommitGraphStore::GetImageEditState(sl_element_id_t element_id)
   return FromImageEditStateParams(std::move(*row));
 }
 
+auto CommitGraphStore::ListImageEditStates(std::span<const sl_element_id_t> element_ids)
+    -> std::unordered_map<sl_element_id_t, StoredImageEditState> {
+  std::unordered_map<sl_element_id_t, StoredImageEditState> states;
+  if (element_ids.empty()) {
+    return states;
+  }
+  auto where = expr::in_list(expr::col("element_id"), element_ids);
+  for (auto& row : image_edit_state_mapper_.GetWhere(where)) {
+    // The checkpoint text leaves the row before the conversion, which would parse it.
+    std::string checkpoint;
+    if (row.serialized_pipeline_state && *row.serialized_pipeline_state != "null") {
+      checkpoint = std::move(*row.serialized_pipeline_state);
+    }
+    row.serialized_pipeline_state.reset();
+    const auto element_id = static_cast<sl_element_id_t>(row.element_id);
+    states.emplace(element_id,
+                   StoredImageEditState{.state = FromImageEditStateParams(std::move(row)),
+                                        .serialized_pipeline_state = std::move(checkpoint)});
+  }
+  return states;
+}
+
 auto CommitGraphStore::GetMaterializedHistoryLabel(sl_element_id_t element_id)
     -> std::optional<MaterializedHistoryLabel> {
   auto labels = ListMaterializedHistoryLabels(std::span<const sl_element_id_t>(&element_id, 1));

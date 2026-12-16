@@ -57,6 +57,15 @@ struct StoredRootPipelineState {
   std::string     serialized_pipeline_state;
 };
 
+/// The ImageEditState row of one image with its checkpoint document not parsed
+/// (CommitGraphStore::ListImageEditStates).
+struct StoredImageEditState {
+  /// The row without its checkpoint: `serialized_pipeline_state` is empty.
+  ImageEditState state;
+  /// The stored checkpoint document; empty when the row has none.
+  std::string    serialized_pipeline_state;
+};
+
 /**
  * @brief Rows of the immutable history root of one image, encoded without storage access.
  *
@@ -90,6 +99,16 @@ class CommitGraphStore {
   auto GetVersionRef(const version_ref_id_t& version_id) -> std::optional<VersionRef>;
   auto ListVersionRefsForElement(sl_element_id_t element_id) -> std::vector<VersionRef>;
   auto GetImageEditState(sl_element_id_t element_id) -> std::optional<ImageEditState>;
+
+  /**
+   * @brief @ref GetImageEditState for each of @p element_ids in one query (#1552), with the
+   *        checkpoint document as stored text.
+   *
+   * The caller parses the text after the session ends, so the database lock covers the query
+   * only. An image without edit state has no entry.
+   */
+  auto ListImageEditStates(std::span<const sl_element_id_t> element_ids)
+      -> std::unordered_map<sl_element_id_t, StoredImageEditState>;
 
   /**
    * @brief Read only the root id, materialized head, and chain of @p element_id.

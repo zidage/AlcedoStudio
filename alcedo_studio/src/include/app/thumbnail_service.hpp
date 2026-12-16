@@ -57,6 +57,19 @@ enum class ThumbnailRequestStatus {
   kError,
 };
 
+/**
+ * @brief The order of the waiting thumbnail work (#1552).
+ *
+ * The lookup stage and the decode stage start the waiting request of the highest priority first,
+ * and the requests of one priority in the order of their arrival. A master render (#1548) comes
+ * after every thumbnail request.
+ */
+enum class ThumbnailRequestPriority : std::uint8_t {
+  kMaster   = 0,  ///< A master render of the disk cache.
+  kPrefetch = 1,  ///< A photo of the rows ahead of a view or behind it.
+  kVisible  = 2,  ///< A photo that a view shows.
+};
+
 struct ThumbnailRequestResult {
   std::shared_ptr<ThumbnailGuard> guard{};
   ThumbnailRequestStatus          status = ThumbnailRequestStatus::kError;
@@ -137,6 +150,12 @@ struct ThumbnailPreviewRequest {
  * buffer → disk cache write → callback. Each delivered guard reports the output encoding of its
  * pixels (@ref ThumbnailGuard::encoding).
  *
+ * Order (#1552): the lookup stage and the decode stage each keep their waiting requests. A free
+ * worker takes the waiting request of the highest ThumbnailRequestPriority, the oldest first;
+ * the decode stage takes it when a decode slot is free. A canceled request leaves its stage
+ * without a decode. A lookup worker takes up to 8 waiting requests at once and reads their
+ * committed snapshots with one storage read (PipelineMgmtService::AcquireCommittedSnapshots).
+ *
  * A larger tier (#1547): when the memory cache and the disk cache have no entry of the requested
  * tier, the lookup worker looks for the nearest larger tier of the same photo and the same edit
  * version (the history label of the committed snapshot), first in the memory cache, then in the
@@ -196,10 +215,23 @@ class ThumbnailService {
 
   // Request a thumbnail and receive a detailed result that distinguishes cancellation from
   // render/load failures; GetThumbnail keeps the guard/null callback behavior.
+  // @p priority orders the request among the waiting work (ThumbnailRequestPriority). A request
+  // of a key that already waits raises the priority of the waiting request to @p priority when
+  // it is higher.
   void GetThumbnailDetailed(sl_element_id_t id, image_id_t image_id,
                             ThumbnailResultCallback callback, bool pin_if_found = true,
-                            CallbackDispatcher  dispatcher = nullptr,
-                            ThumbnailResolution resolution = ThumbnailResolution::k1024);
+                            CallbackDispatcher       dispatcher = nullptr,
+                            ThumbnailResolution      resolution = ThumbnailResolution::k1024,
+                            ThumbnailRequestPriority priority   = ThumbnailRequestPriority::kVisible);
+
+  /**
+   * @brief Change the priority of the waiting request of @p key (#1552).
+   *
+   * A request that has not started its lookup or its decode takes its place among the waiting
+   * work by @p priority. A key without a waiting request changes nothing.
+   * @thread Any thread.
+   */
+  void SetRequestPriority(const ThumbnailCacheKey& key, ThumbnailRequestPriority priority);
 
   /**
    * @brief Render a caller document of one photo and hand the pixels to the caller.
