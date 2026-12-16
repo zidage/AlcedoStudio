@@ -713,6 +713,15 @@ alcedo_register_test_target(LibraryBehaviorPreferencesTest ui)
 def_ui_test(AlbumBackendLibraryQueryTest album_backend_library_query_test.cpp)
 alcedo_register_test_target(AlbumBackendLibraryQueryTest ui)
 
+# Benchmark only (#1580): reads ALCEDO_LIBRARY_PAGE_BENCH_FILE and is not registered with ctest.
+# Run it in the Release build.
+add_executable(LibraryPageReadBenchmark ${ALCEDO_TEST_ROOT}/ui/library_page_read_benchmark.cpp)
+target_include_directories(LibraryPageReadBenchmark
+    PUBLIC ${ALCEDO_INCLUDE_DIR} PRIVATE ${ALCEDO_TEST_DIR})
+target_link_libraries(LibraryPageReadBenchmark
+    PRIVATE AlcedoInProcessTestMain AlbumBackendLib GTest::gtest Qt6::Core)
+alcedo_register_test_target(LibraryPageReadBenchmark ui)
+
 def_ui_test(AlbumBackendI18nTest album_backend_i18n_test.cpp)
 alcedo_register_test_target(AlbumBackendI18nTest ui)
 
