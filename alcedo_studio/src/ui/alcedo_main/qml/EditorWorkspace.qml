@@ -158,6 +158,7 @@ Item {
                 interactionPolicy: root.interactionPolicy
                 viewInteraction: editorInteraction
                 comparison: root.comparison
+                inspectPeer: adjustmentStack.dockedCardsItem
                 adjustmentTransfer: appModules.adjustmentTransfer
                 recoveryPending: root.recoveryPending
                 blurSource: root.blurSource
@@ -1311,7 +1312,7 @@ Item {
                 }
             }
 
-            // Right: histogram/waveform + adjustment navbar + panel stack.
+            // Right: docked Inspect cards (#1588) + adjustment navbar + panel stack.
             EditorAdjustmentStack {
                 id: adjustmentStack
                 Layout.fillHeight: true
@@ -1320,6 +1321,7 @@ Item {
                 interaction: editorInteraction
                 nodeController: historyVersionsRail.nodeController
                 comparison: root.comparison
+                inspectPeer: historyVersionsRail.inspectCardsItem
                 host: root.host
                 aiDenoise: root.aiDenoise
                 controlsEnabled: root.editorEditControlsEnabled

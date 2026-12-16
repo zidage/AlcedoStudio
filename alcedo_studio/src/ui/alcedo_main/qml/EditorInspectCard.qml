@@ -34,8 +34,10 @@ Rectangle {
     // shows now (EditorInspectCardsModel roles source and scopeSlot).
     property string source: "b"
     property int scopeSlot: 0
-    // Vertical offset of a grip drag in flight; the card area resets it.
+    // Vertical offset of a grip drag in flight; the card area sets and resets it.
     property real dragOffset: 0
+    // A grip drag that left the card area (#1588): a ghost follows the pointer, the card dims.
+    property bool dragOutside: false
     readonly property bool dragging: gripDrag.active
     readonly property int headerHeight: appTheme.editorInspectHeaderHeight
     readonly property bool scopeCard: root.cardType === "histogram"
@@ -61,7 +63,9 @@ Rectangle {
     // Name of a card type; the card area gives its function (EditorInspectCards.typeLabel).
     property var typeLabel: function (type) { return type }
 
-    signal dragMoved(real offset)
+    // A grip drag: the vertical offset, kept inside the column of cards, and the pointer in
+    // scene coordinates, which the card area tests against the other dock (#1588).
+    signal dragMoved(real offset, point scenePosition)
     signal dragReleased()
 
     // A grip drag keeps the card inside the column of cards that holds it.
@@ -78,6 +82,7 @@ Rectangle {
     border.width: 1
     border.color: root.dragging ? root.colMuted : root.colCardBorder
     z: root.dragging ? 2 : 0
+    opacity: root.dragOutside ? 0.4 : 1
     transform: Translate { y: root.dragOffset }
 
     Accessible.role: Accessible.Grouping
@@ -120,14 +125,12 @@ Rectangle {
             DragHandler {
                 id: gripDrag
                 target: null
-                xAxis.enabled: false
                 grabPermissions: PointerHandler.TakeOverForbidden
                 cursorShape: Qt.ClosedHandCursor
                 onTranslationChanged: {
-                    if (active) {
-                        root.dragOffset = root.clampedDragOffset(translation.y)
-                        root.dragMoved(root.clampedDragOffset(translation.y))
-                    }
+                    if (active)
+                        root.dragMoved(root.clampedDragOffset(translation.y),
+                                       centroid.scenePosition)
                 }
                 onActiveChanged: {
                     if (!active)

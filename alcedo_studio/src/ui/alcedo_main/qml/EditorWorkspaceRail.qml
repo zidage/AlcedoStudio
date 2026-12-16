@@ -31,6 +31,10 @@ Item {
     // The viewport's EditorInteractionController and the comparison, for the Navigator card.
     property var viewInteraction: null
     property var comparison: null
+    // The Inspect cards at the top of the adjustment panel (#1588): a card dragged there
+    // from this panel docks there, and back.
+    property Item inspectPeer: null
+    readonly property Item inspectCardsItem: inspectCardsArea
     property var adjustmentTransfer: (typeof appModules !== "undefined" && appModules)
                                       ? appModules.adjustmentTransfer : null
     property bool recoveryPending: false
@@ -491,6 +495,8 @@ Item {
                 viewInteraction: root.viewInteraction
                 comparison: root.comparison
                 shown: root._shownInspect && root.layoutExpanded
+                dock: "rail"
+                peer: root.inspectPeer
             }
 
             Rectangle {

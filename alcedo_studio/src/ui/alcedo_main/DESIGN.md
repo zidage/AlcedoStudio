@@ -985,9 +985,11 @@ collapse it. It stays outside the scrolling column, so the cards and the page pa
 
 The top of the editor's left panel holds up to three Inspect cards (`EditorInspectCards.qml`,
 `EditorInspectCard.qml`); the selected page (History, Versions, Nodes, Mask Groups, LUTs) is
-under them. The layout is `EditorInspectCardsModel` (`editorSession.inspectCards`), a global
-setting in QSettings `editor/inspectCards` (JSON: version, visible, cards with type, collapsed,
-gain, and source). The default is Navigator + Histogram with the card area on.
+under them. Up to two cards can dock at the top of the adjustment panel instead (#1588). The
+layout is `EditorInspectCardsModel` (`editorSession.inspectCards`), a global setting in
+QSettings `editor/inspectCards` (JSON: version, visible, cards with type, collapsed, gain,
+source, and dock `rail` or `adjustments`; a card without a dock is in the rail). The default is
+Navigator + Histogram in the rail with the card area on.
 
 | Item | Rule |
 | --- | --- |
@@ -1000,6 +1002,8 @@ gain, and source). The default is Navigator + Histogram with the card area on.
 | Type menu | `AppContextMenu`; the available types, the shown type checked, the types open on other cards disabled |
 | Add row | `editorInspectHeaderHeight`, dashed `textMutedColor` outline at 50 percent alpha, plus icon and "Add"; shown while fewer than three cards are open and a type is left |
 | Reorder | Drag the grip: the card follows the pointer with a `textMutedColor` border, a 2 px `textColor` line shows where it lands |
+| Dock (#1588) | Past the side of its area, the card stays in place at 40 percent opacity and a ghost follows the pointer: the card header row (grip and name in `textColor`, `cardSurfaceColor`, 1 px `textMutedColor` border, `panelRadius`) in the window overlay. Over the other area the 2 px line shows where the card lands; an empty area shows a drop slot, the dashed outline of the Add row (`textColor` outline and `buttonHoveredFillColor` fill while the pointer is over it). A release there moves the card. The left area takes at most three cards, the adjustment panel at most two; a full area takes none. The left area takes a card only while it is shown |
+| Docked cards | The first item of the adjustment panel column, above the node header, `spaceMd` from it; the same cards and header as in the left panel, at the panel width (the Vectorscope well stays square and the Navigator keeps the image aspect when the panel is resized). Add is in the left area only. With no docked card the area takes no space |
 | Heights | Scope well `editorInspectScopeHeight`; the Vectorscope well is square (the card body width), so the plot circle spans the card; the Navigator well takes the image aspect up to `editorInspectNavigatorHeightMax`. Nothing shrinks: the page is as high as the scrolling column, so at the bottom it fills the panel |
 | Scroll | The cards and the page scroll as one column with an `AlcedoScrollBar`, by the wheel and touch only (a mouse drag keeps the meaning of the card or the page under it). A page list scrolls first |
 | Scroll to Page | A round button, `editorInspectJumpButtonSize`, `spaceLg` above the bottom of the panel and centered: `buttonIdleFillColor` (hover and press fills of the theme), a 1 px white border at 16 percent alpha, `arrow-bar-to-down.svg` in `textColor`. Shown while the cards and a page are both open and more than `editorInspectJumpHideDistance` is left to scroll; it fades in and out. A click scrolls to the bottom with the fold-open motion |
@@ -1011,8 +1015,10 @@ Rules:
 
 - Each type is on one card only. The types are Navigator, Histogram, Waveform, RGB Parade,
   and Vectorscope; a type the backend cannot compute is not in the menus.
-- The scope computes the union of the expanded scope cards (one analysis pass). A collapsed or
-  closed card computes nothing, and with the card area off or the panel folded the scope stops.
+- The scope computes the union of the expanded scope cards of the areas on screen (one analysis
+  pass): the left cards while the left card area is shown, the docked cards while the adjustment
+  panel is unfolded. A collapsed or closed card computes nothing, and with both areas off screen
+  the scope stops.
 - In a comparison each side has its own scope tap: side A computes the union of the expanded
   cards that show A (and the Navigator), side B that of the cards that show B. A side that no
   card shows computes nothing; side B then frees its device memory.
