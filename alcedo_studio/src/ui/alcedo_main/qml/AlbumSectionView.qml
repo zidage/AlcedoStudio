@@ -1,9 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 import Alcedo.Main 1.0
-import "ThumbnailTier.js" as ThumbnailTier
 
 // Grouped Library photo area. One vertical ListView over LibraryModule.sectionModel: each
 // logical row is a full-width group header or one line of at most `columnCount` photo cells.
@@ -12,6 +10,12 @@ import "ThumbnailTier.js" as ThumbnailTier
 // (librarySectionHeaderHeight and the zoom-derived photo row height), so scroll positions
 // follow AlbumSectionModel.RowOffset exactly. The view emits the same selection, focus,
 // context-menu, and zoom signals as ThumbnailGridView, so LibraryWorkspace handles both alike.
+//
+// One LibraryTileLayer (#1550) draws the card and the photo of every cell and owns the thumbnail
+// pins of the cells; each photo row registers its occurrences with it. A cell (PhotoCell) holds
+// the caption, the stars, the color label dots, the edit mark, and the stack control; the hit
+// area of its row takes the pointer input. A zoom level without text (14 columns) makes a cell
+// only for an occurrence with a QML mark (an edit mark, a stack control, a source-changed mark).
 //
 // Folder section (issue #1009): the child folders of the shown folder (folderSectionRows) stand
 // in a LibraryFolderSection above the first group, outside every group. The list scrolls from
@@ -82,6 +86,11 @@ Item {
     readonly property int photoRowHeight: Math.max(64, Math.round(
         (cellWidth - cardInset * 2) * 2 / 3 + textAreaHeight + cardInset * 2 + cellGap))
     readonly property int headerHeight: appTheme.librarySectionHeaderHeight
+    // A zoom level without text makes a cell only for an occurrence with a QML mark.
+    readonly property bool markedCellsOnly: visualColumns >= 14
+    // Occurrence under the pointer, or -1: the tile layer draws its hover fill.
+    property int hoveredOccurrence: -1
+    readonly property alias tileLayer: tileLayer
 
     // Keyboard focus and range anchor are occurrence positions in the section stream.
     property int focusOccurrence: -1
@@ -160,39 +169,29 @@ Item {
             layoutZoomLevel = target
             return
         }
+        const focusOccurrence = tileLayer.nearestIndex(focusX, focusY)
+        const focusRect = focusOccurrence >= 0 ? tileLayer.drawnRect(focusOccurrence) : null
+        const fraction = focusRect && focusRect.height > 0
+                         ? Math.max(0, Math.min(1, (focusY - focusRect.y) / focusRect.height)) : 0
+        const fallbackAnchor = scrollAnchor()
         const before = changeEntries()
         const byKey = {}
-        let focus = null
-        let focusDistance = -1
         for (let i = 0; i < before.length; ++i) {
             const entry = before[i]
             byKey[entry.key] = entry
             entry.onScreen = entry.y + entry.h > 0 && entry.y < list.height
-            if (entry.header) {
-                continue
-            }
-            const dx = focusX < entry.x ? entry.x - focusX
-                                        : (focusX > entry.x + entry.w ? focusX - entry.x - entry.w : 0)
-            const dy = focusY < entry.y ? entry.y - focusY
-                                        : (focusY > entry.y + entry.h ? focusY - entry.y - entry.h : 0)
-            const distance = dy * 100000 + dx
-            if (focusDistance < 0 || distance < focusDistance) {
-                focus = entry
-                focusDistance = distance
-            }
         }
-        const fraction = focus && focus.h > 0
-                         ? Math.max(0, Math.min(1, (focusY - focus.y) / focus.h)) : 0
-        const fallbackAnchor = scrollAnchor()
 
+        // The tile layer records the drawn cards of this moment; a running transition ends there.
+        tileLayer.captureTiles()
         finishChangeAnimations()
         zoomTransitioning = true
         layoutZoomLevel = target
         sections.SetColumnCount(columnCount)
         list.forceLayout()
         let anchored = false
-        if (focus && focus.occurrence >= 0) {
-            const row = sections.RowForOccurrence(focus.occurrence)
+        if (focusOccurrence >= 0) {
+            const row = sections.RowForOccurrence(focusOccurrence)
             if (row >= 0) {
                 list.positionViewAtIndex(row, ListView.Beginning)
                 list.forceLayout()
@@ -214,13 +213,14 @@ Item {
         zoomTransitioning = false
         trackScrollAnchor()
         visibleRowsTimer.restart()
+        tileLayer.startTransition(true)
 
         const after = changeEntries()
         const shown = {}
         for (let j = 0; j < after.length; ++j) {
             const entry = after[j]
             shown[entry.key] = true
-            const old = byKey[entry.key]
+            const old = byKey[entry.key] || recordedCellEntry(entry.key)
             const onScreen = entry.y + entry.h > 0 && entry.y < list.height
             if (old) {
                 if (onScreen || old.onScreen) {
@@ -232,15 +232,12 @@ Item {
                 entry.target.startFlip(0, 0, 0)
             }
         }
+        // Headers that leave the view fade out; the tile layer moves the photos that leave.
         for (let k = 0; k < before.length; ++k) {
             const entry = before[k]
-            if (entry.onScreen && !shown[entry.key]) {
+            if (entry.header && entry.onScreen && !shown[entry.key]) {
                 changeGhostComponent.createObject(ghostLayer, {
-                    x: entry.header ? entry.x : entry.x + entry.gapX,
-                    y: entry.header ? entry.y : entry.y + entry.gapY,
-                    width: entry.header ? entry.w : entry.w - entry.gapX * 2,
-                    height: entry.header ? entry.h : entry.h - entry.gapY * 2,
-                    source: entry.thumb, title: entry.text
+                    x: entry.x, y: entry.y, width: entry.w, height: entry.h, title: entry.text
                 })
             }
         }
@@ -251,13 +248,7 @@ Item {
             return null
         }
         const row = photos.rowByElementId(fileId)
-        if (row < 0) {
-            return null
-        }
-        const photo = photos.getItemAt(row)
-        const states = photos.getThumbnailStatesInRange(row, row)
-        photo.thumbUrl = states.length > 0 && states[0].thumbUrl ? String(states[0].thumbUrl) : ""
-        return photo
+        return row >= 0 ? photos.getItemAt(row) : null
     }
 
     function selectionItem(photo) {
@@ -422,7 +413,7 @@ Item {
         return rows
     }
 
-    // Headers and loaded cells of the created rows in visual order, with viewport positions.
+    // Headers and cells of the created rows in visual order, with viewport positions.
     function changeEntries() {
         const entries = []
         const rows = createdRows()
@@ -434,7 +425,7 @@ Item {
                 entries.push({ key: "h|" + groupKey, header: true, target: row,
                                title: row.groupTitle, unknown: row.groupUnknown, fileId: 0,
                                occurrence: -1, x: 0, y: rowTop, w: row.width, h: row.height,
-                               rowTop: rowTop, thumb: "",
+                               rowTop: rowTop,
                                text: root.groupTitleText(row.groupTitle, row.groupUnknown) })
                 continue
             }
@@ -447,15 +438,28 @@ Item {
                 const p = cell.mapToItem(list, 0, 0)
                 entries.push({ key: cell.occurrenceKey, header: false,
                                target: cell, title: row.groupTitle, unknown: row.groupUnknown,
-                               fileId: cell.fileId, occurrenceKey: cell.occurrenceKey, occurrence: cell.occurrence, x: p.x, y: p.y,
+                               fileId: cell.fileId, occurrenceKey: cell.occurrenceKey,
+                               occurrence: cell.occurrence, x: p.x, y: p.y,
                                disclosureFocused: cell.stackDisclosureControl.controlFocused,
                                w: cell.width * cell.flipScaleX, h: cell.height * cell.flipScaleY,
-                               gapX: cellGap / 2 * cell.flipScaleX,
-                               gapY: cellGap / 2 * cell.flipScaleY, rowTop: rowTop,
-                               thumb: cell.liveThumbUrl, text: "" })
+                               rowTop: rowTop, text: "" })
             }
         }
         return entries
+    }
+
+    // The cell rectangle of the card that the tile layer recorded for @p key, as a change entry;
+    // null when the layer recorded no card for it.
+    function recordedCellEntry(key) {
+        const card = key ? tileLayer.capturedRect(key) : undefined
+        if (card === undefined) {
+            return null
+        }
+        const margin = cellGap / 2
+        const entry = { x: card.x - margin, y: card.y - margin, w: card.width + cellGap,
+                        h: card.height + cellGap }
+        entry.onScreen = entry.y + entry.h > 0 && entry.y < list.height
+        return entry
     }
 
     function finishChangeAnimations() {
@@ -466,6 +470,7 @@ Item {
         for (let g = ghostLayer.children.length - 1; g >= 0; --g) {
             ghostLayer.children[g].destroy()
         }
+        tileLayer.finishTransition()
     }
 
     function captureChange() {
@@ -475,14 +480,35 @@ Item {
             return
         }
         finishChangeAnimations()
+        tileLayer.captureTiles()
         const entries = changeEntries()
         const byKey = {}
+        for (let i = 0; i < entries.length; ++i) {
+            byKey[entries[i].key] = entries[i]
+        }
+        // The photos without a cell (a zoom level without text): their cards as the tile layer
+        // recorded them.
+        const margin = cellGap / 2
+        const tiles = tileLayer.recordedTiles()
+        for (let t = 0; t < tiles.length; ++t) {
+            const tile = tiles[t]
+            if (byKey[tile.key]) {
+                continue
+            }
+            const entry = { key: tile.key, header: false, target: null, title: "",
+                            unknown: false, fileId: tile.elementId, occurrenceKey: tile.key,
+                            occurrence: tile.index, x: tile.x - margin, y: tile.y - margin,
+                            w: tile.width + cellGap, h: tile.height + cellGap,
+                            disclosureFocused: false, rowTop: tile.y - margin, text: "" }
+            entries.push(entry)
+            byKey[entry.key] = entry
+        }
+        entries.sort(function(a, b) { return a.y !== b.y ? a.y - b.y : a.x - b.x })
         let focusEntry = null
         let rangeEntry = null
         for (let i = 0; i < entries.length; ++i) {
             const entry = entries[i]
             entry.onScreen = entry.y + entry.h > 0 && entry.y < list.height
-            byKey[entry.key] = entry
             if (!entry.header && entry.occurrence === focusOccurrence) {
                 focusEntry = entry
             }
@@ -496,15 +522,11 @@ Item {
 
     // Row that shows a recorded entry after the change; -1 when its photo or group left.
     function rowOfEntry(entry) {
-        const group = sections.GroupIndexForTitle(entry.title, entry.unknown)
-        if (group < 0) {
-            return -1
-        }
         if (entry.header) {
-            return sections.GroupHeaderRow(group)
+            const group = sections.GroupIndexForTitle(entry.title, entry.unknown)
+            return group >= 0 ? sections.GroupHeaderRow(group) : -1
         }
-        let occurrence = entry.occurrenceKey ? library.displayModel.rowByKey(entry.occurrenceKey) : -1
-        if (occurrence < 0) occurrence = sections.LoadedOccurrenceOf(entry.fileId, group)
+        const occurrence = occurrenceOfEntry(entry)
         return occurrence >= 0 ? sections.RowForOccurrence(occurrence) : -1
     }
 
@@ -512,10 +534,12 @@ Item {
         if (!entry) {
             return -1
         }
-        const group = sections.GroupIndexForTitle(entry.title, entry.unknown)
         const occurrence = entry.occurrenceKey ? library.displayModel.rowByKey(entry.occurrenceKey) : -1
-        return occurrence >= 0 ? occurrence
-            : (group >= 0 ? Number(sections.LoadedOccurrenceOf(entry.fileId, group)) : -1)
+        if (occurrence >= 0 || entry.title === "" && !entry.unknown) {
+            return occurrence
+        }
+        const group = sections.GroupIndexForTitle(entry.title, entry.unknown)
+        return group >= 0 ? Number(sections.LoadedOccurrenceOf(entry.fileId, group)) : -1
     }
 
     function keepChangeAnchor(entries) {
@@ -566,9 +590,12 @@ Item {
             if (!entry.header && entry.key === capture.focusedDisclosureKey)
                 entry.target.stackDisclosureControl.focusControl()
         }
+        // The tile layer moves the photos; too many appearing and leaving photos show the change
+        // at once.
+        if (!tileLayer.startTransition(false)) {
+            return
+        }
         const shown = {}
-        const moves = []
-        const fades = []
         for (let i = 0; i < after.length; ++i) {
             const entry = after[i]
             shown[entry.key] = true
@@ -578,37 +605,19 @@ Item {
                 const dx = before.x - entry.x
                 const dy = before.y - entry.y
                 if ((onScreen || before.onScreen) && (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5)) {
-                    moves.push({ target: entry.target, dx: dx, dy: dy })
+                    entry.target.startFlip(dx, dy, 1)
                 }
             } else if (onScreen) {
-                fades.push(entry.target)
+                entry.target.startFlip(0, 0, 0)
             }
         }
-        const ghosts = []
         for (let j = 0; j < capture.entries.length; ++j) {
             const entry = capture.entries[j]
-            if (entry.onScreen && !shown[entry.key]) {
-                ghosts.push(entry)
+            if (entry.header && entry.onScreen && !shown[entry.key]) {
+                changeGhostComponent.createObject(ghostLayer, {
+                    x: entry.x, y: entry.y, width: entry.w, height: entry.h, title: entry.text
+                })
             }
-        }
-        if (fades.length + ghosts.length > changeAnimationLimit) {
-            return
-        }
-        for (let m = 0; m < moves.length; ++m) {
-            moves[m].target.startFlip(moves[m].dx, moves[m].dy, 1)
-        }
-        for (let f = 0; f < fades.length; ++f) {
-            fades[f].startFlip(0, 0, 0)
-        }
-        for (let g = 0; g < ghosts.length; ++g) {
-            const entry = ghosts[g]
-            changeGhostComponent.createObject(ghostLayer, {
-                x: entry.header ? entry.x : entry.x + entry.gapX,
-                y: entry.header ? entry.y : entry.y + entry.gapY,
-                width: entry.header ? entry.w : entry.w - entry.gapX * 2,
-                height: entry.header ? entry.h : entry.h - entry.gapY * 2,
-                source: entry.thumb, title: entry.text
-            })
         }
     }
 
@@ -832,8 +841,16 @@ Item {
         }
     }
 
-    // One photo occurrence: reads its photo from the thumbnail model by file id and pins the
-    // thumbnail through LibraryModule for (group, file) while its row is in use.
+    // The occurrences of row @p first .. first + count - 1 that get a cell at a zoom level that
+    // makes cells only for marked occurrences.
+    function markedOffsetsOf(first, count) {
+        const revision = root.photoRevision + library.displayModel.pageRevision
+        return tileLayer.markedOffsets(first, count, root.sourceChangedEntries)
+    }
+
+    // The caption, the edit mark, the stack control, and the source-changed mark of one photo
+    // occurrence. The tile layer draws its card and its photo; the hit area of its row takes the
+    // pointer input.
     component PhotoCell: Item {
         id: cell
         objectName: "albumSectionPhotoCell"
@@ -841,7 +858,6 @@ Item {
         property int fileId: 0
         property string groupTitle: ""
         property bool groupUnknown: false
-        property bool rowInUse: true
         // The stack values change only with the pages, not with a thumbnail of the photo.
         readonly property var stackItem: { const revision = library.displayModel.pageRevision; return library.displayModel.getStackAt(occurrence) }
         readonly property string occurrenceKey: stackItem.occurrenceKey || ""
@@ -854,11 +870,9 @@ Item {
         readonly property bool edited: photo ? photo.isEdited === true : false
         readonly property int colorLabels: photo ? Number(photo.colorLabels) : 0
         readonly property bool deleteMark: photo ? photo.deleteMark === true : false
-        readonly property bool hovered: cellHover.hovered || cellStars.pointerInside
-        property string liveThumbUrl: photo ? photo.thumbUrl : ""
-        property int pinnedFileId: 0
-        property int pinnedImageId: 0
-        property int pinnedMaxEdge: 0
+        readonly property real aspectRatio: photo ? Number(photo.aspectRatio || 0) : 0
+        readonly property bool hovered: root.hoveredOccurrence === occurrence
+                                        || cellStars.pointerInside
         // In-place change and zoom: offset from the new cell to the old one, and the old size as
         // a scale of the new size from the top-left corner.
         property real flipX: 0
@@ -927,119 +941,37 @@ Item {
                 parts.push(cellLabelDots.Accessible.name)
             }
             if (deleteMark) {
-                parts.push(cellDeleteMark.Accessible.name)
+                parts.push(qsTranslate("ThumbnailDeleteMark", "Marked for deletion"))
             }
             return parts.join(", ")
         }
         Accessible.selected: selected
 
-        HoverHandler {
-            id: cellHover
-        }
-
-        function releasePin() {
-            if (pinnedFileId > 0 && pinnedImageId > 0) {
-                root.library.SetOccurrenceThumbnailVisible(groupTitle, groupUnknown, pinnedFileId,
-                                                           pinnedImageId, false, pinnedMaxEdge)
-            }
-            pinnedFileId = 0
-            pinnedImageId = 0
-            pinnedMaxEdge = 0
-        }
-        property bool alive: true
-        function bindPin() {
-            if (!alive) {
-                return
-            }
-            const want = rowInUse && fileId > 0 && imageId > 0
-            if (want && pinnedFileId === fileId && pinnedImageId === imageId
-                    && (pinnedMaxEdge === root.desiredMaxEdge
-                        || ThumbnailTier.keepsLargerTier(pinnedMaxEdge, root.desiredMaxEdge,
-                                                         liveThumbUrl, ""))) {
-                // The same tier, or a smaller tier while the cell already shows a larger
-                // thumbnail: the cell keeps its pin and requests no render.
-                return
-            }
-            releasePin()
-            if (want) {
-                pinnedFileId = fileId
-                pinnedImageId = imageId
-                pinnedMaxEdge = root.desiredMaxEdge
-                root.library.SetOccurrenceThumbnailVisible(groupTitle, groupUnknown, fileId,
-                                                           imageId, true, pinnedMaxEdge)
-            }
-        }
-        // Pinning requests a thumbnail, which updates the thumbnail model at once; bind after
-        // the current binding update so the cell does not re-enter its own photo binding.
-        onFileIdChanged: Qt.callLater(cell.bindPin)
-        onImageIdChanged: Qt.callLater(cell.bindPin)
-        onRowInUseChanged: Qt.callLater(cell.bindPin)
-        onPhotoChanged: liveThumbUrl = photo ? photo.thumbUrl : ""
-        Component.onCompleted: Qt.callLater(cell.bindPin)
-        Component.onDestruction: {
-            alive = false
-            releasePin()
-        }
-        Connections {
-            target: root
-            function onDesiredMaxEdgeChanged() { Qt.callLater(cell.bindPin) }
-        }
-        Connections {
-            target: root.library
-            function onThumbnailUpdated(elementId, url, loading, missingSource, errorText) {
-                if (elementId === cell.fileId) {
-                    cell.liveThumbUrl = url
-                }
-            }
-        }
-
-        Rectangle {
-            // Above cellHit, so the star control takes its own clicks; the rest of the card
-            // takes no pointer input and cellHit gets it.
-            z: 1
+        // The card, as the tile layer draws it.
+        Item {
             anchors.fill: parent
             anchors.margins: root.cellGap / 2
-            radius: appTheme.panelRadius
-            color: cell.hovered ? appTheme.hoverColor : appTheme.cardSurfaceColor
-            // Monochrome selection: a neutral text-color outline, never an accent frame.
-            border.width: cell.selected ? 2 : (cell.focused ? 1 : 0)
-            border.color: cell.selected ? appTheme.textColor : appTheme.textMutedColor
 
-            Rectangle {
+            Item {
                 id: thumbWell
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: root.cardInset
                 height: Math.max(32, parent.height - root.textAreaHeight - root.cardInset * 2)
-                radius: appTheme.badgeRadius
-                color: appTheme.bgBaseColor
-                clip: true
 
-                Image {
-                    id: cellImage
+                // The photo frame, 2 px inside the well; the painted size is the photo fitted
+                // into it.
+                Item {
+                    id: photoFrame
                     anchors.fill: parent
                     anchors.margins: 2
-                    source: cell.liveThumbUrl
-                    asynchronous: true
-                    // A new tier keeps the shown thumbnail until the new image is ready.
-                    retainWhileLoading: true
-                    fillMode: Image.PreserveAspectFit
-                    visible: cell.liveThumbUrl.length > 0
-                    layer.enabled: cell.deleteMark
-                    layer.effect: MultiEffect {
-                        saturation: cellDeleteMark.photoSaturation
-                    }
-                }
-
-                // Delete mark: the scrim over the photo well, below the edit mark.
-                ThumbnailDeleteMark {
-                    id: cellDeleteMark
-                    objectName: "albumSectionDeleteMark"
-                    anchors.fill: parent
-                    radius: thumbWell.radius
-                    marked: cell.deleteMark
-                    compact: root.compactText
+                    readonly property bool wider: cell.aspectRatio > 0 && width > 0 && height > 0
+                                                  && width / height > cell.aspectRatio
+                    readonly property real paintedWidth: cell.aspectRatio > 0 && wider
+                                                         ? height * cell.aspectRatio : width
+                    readonly property real paintedHeight: cell.aspectRatio > 0 && !wider
+                                                          ? width / cell.aspectRatio : height
                 }
 
                 SourceChangedThumbnailIcon {
@@ -1050,7 +982,7 @@ Item {
                 }
                 // Edit mark: a chip on the top-right corner of the photo.
                 ThumbnailEditMark {
-                    image: cellImage
+                    image: photoFrame
                     compact: root.compactText
                     edited: cell.edited
                     editedAt: cell.photo ? cell.photo.editedAt : undefined
@@ -1180,84 +1112,6 @@ Item {
             interactive: !library.queryUpdating
             onToggled: { root.captureChange(); library.ToggleStack(occurrenceKey) }
         }
-
-        MouseArea {
-            id: cellHit
-            anchors.fill: parent
-            hoverEnabled: true
-            acceptedButtons: Qt.LeftButton | Qt.RightButton
-            cursorShape: cell.photo ? Qt.PointingHandCursor : Qt.ArrowCursor
-            onPressed: function(mouse) {
-                root.forceActiveFocus()
-                const item = root.occurrenceItem(cell.photo, cell.occurrenceKey)
-                if (!item) {
-                    return
-                }
-                if (mouse.button === Qt.RightButton) {
-                    root.imageFocused(item, root.photos.rowByElementId(item.elementId))
-                    const scenePoint = cellHit.mapToItem(null, mouse.x, mouse.y)
-                    root.contextMenuRequested(item, scenePoint.x, scenePoint.y)
-                }
-            }
-            onClicked: function(mouse) {
-                if (mouse.button !== Qt.LeftButton) {
-                    return
-                }
-                const item = root.occurrenceItem(cell.photo, cell.occurrenceKey)
-                if (!item) {
-                    return
-                }
-                root.focusOccurrence = cell.occurrence
-                root.imageFocused(item, root.photos.rowByElementId(item.elementId))
-                if (ShortcutRegistry.modifierMatches("library.extendSelection", mouse.modifiers)
-                        && root.anchorOccurrence >= 0) {
-                    root.selectRange(root.anchorOccurrence, cell.occurrence,
-                                     ShortcutRegistry.modifierMatches("library.toggleSelection",
-                                                                      mouse.modifiers))
-                } else if (ShortcutRegistry.modifierMatches("library.toggleSelection",
-                                                            mouse.modifiers)) {
-                    root.imageSelectionChanged(item.elementId, item.imageId, item.fileName,
-                                               item.isHdr === true, !cell.selected)
-                    root.anchorOccurrence = cell.occurrence
-                } else {
-                    root.replaceSelection([item])
-                    root.anchorOccurrence = cell.occurrence
-                }
-            }
-            onDoubleClicked: function(mouse) {
-                const item = root.occurrenceItem(cell.photo, cell.occurrenceKey)
-                if (item && mouse.button === Qt.LeftButton) {
-                    appModules.workspaceRouter.openEditor(item.elementId, item.imageId)
-                }
-            }
-            onWheel: function(wheel) {
-                // A zoom step needs one wheel notch (120); a touchpad sends smaller steps,
-                // which add up. The cell under the pointer keeps its place. Wheel forward shows
-                // fewer, larger photos (a lower zoom level), as in the editor viewport.
-                if (wheel.modifiers & Qt.ControlModifier) {
-                    const angle = wheel.angleDelta.y
-                    if (angle !== 0 && (root.zoomWheelAngle > 0) !== (angle > 0)) {
-                        root.zoomWheelAngle = 0
-                    }
-                    root.zoomWheelAngle += angle
-                    let level = root.zoomLevel
-                    while (Math.abs(root.zoomWheelAngle) >= 120) {
-                        const notch = root.zoomWheelAngle > 0 ? 1 : -1
-                        root.zoomWheelAngle -= notch * 120
-                        level = Math.max(0, Math.min(root.zoomColumns.length - 1, level - notch))
-                    }
-                    if (level !== root.zoomLevel) {
-                        const p = cellHit.mapToItem(list, wheel.x, wheel.y)
-                        root.zoomFocusX = p.x
-                        root.zoomFocusY = p.y
-                        root.zoomChanged(level)
-                    }
-                    wheel.accepted = true
-                    return
-                }
-                wheel.accepted = false
-            }
-        }
     }
 
     ColumnLayout {
@@ -1297,6 +1151,38 @@ Item {
             // Room for the folder section above the first row; the rows keep their offsets.
             topMargin: root.topInset
             ScrollBar.vertical: AlcedoScrollBar {}
+
+            // The cards and the photos of every cell, below the rows (#1550). A child declared in
+            // a ListView stays on the view: the layer covers the viewport.
+            LibraryPhotoTileLayer {
+                id: tileLayer
+                objectName: "albumSectionTileLayer"
+                z: -1
+                anchors.fill: parent
+                sectionRows: true
+                contentY: list.contentY
+                cellWidth: root.cellWidth
+                cellHeight: root.photoRowHeight
+                cellMargin: root.cellGap / 2
+                pinMaxEdge: root.desiredMaxEdge
+                hoveredIndex: root.hoveredOccurrence
+                focusedIndex: root.activeFocus ? root.focusOccurrence : -1
+                transitionDuration: appTheme.reduceMotion ? 0 : root.changeAnimationDuration
+                changeTransitionLimit: root.changeAnimationLimit
+                cardMode: true
+                fitPhoto: true
+                wellInset: root.cardInset
+                textHeight: root.textAreaHeight
+                textGap: 0
+                minWellHeight: 32
+                photoInset: 2
+                cardRadius: appTheme.panelRadius
+                wellRadius: appTheme.badgeRadius
+                wellBorderWidth: 0
+                photoRadius: 0
+                compactMarks: root.compactText
+                missingIconSize: root.visualColumns >= 11 ? 18 : 24
+            }
 
             // In the content of the list, above the first row: it scrolls with the rows. The
             // tiles take their own presses; a wheel over the section scrolls the list.
@@ -1340,6 +1226,11 @@ Item {
                 required property var occurrenceCount
                 required property var fileIds
                 property bool inUse: true
+                // A zoom level without text: the offsets of the occurrences that get a cell.
+                readonly property var markedOffsets: root.markedCellsOnly && rowKind === 1
+                                                     ? root.markedOffsetsOf(Number(firstOccurrence),
+                                                                            Number(occurrenceCount))
+                                                     : []
                 // In-place change of a header row (photo rows move their cells instead).
                 property real flipX: 0
                 property real flipY: 0
@@ -1353,6 +1244,29 @@ Item {
                     finishFlips()
                 }
                 ListView.onReused: inUse = true
+
+                // The tile layer draws the cells of the photo rows in use.
+                function registerTiles() {
+                    if (!tileLayer) {
+                        return
+                    }
+                    if (rowKind === 1 && inUse) {
+                        tileLayer.setSectionRow(rowItem, Number(firstOccurrence),
+                                                Number(occurrenceCount))
+                    } else {
+                        tileLayer.removeSectionRow(rowItem)
+                    }
+                }
+                onRowKindChanged: registerTiles()
+                onFirstOccurrenceChanged: registerTiles()
+                onOccurrenceCountChanged: registerTiles()
+                onInUseChanged: registerTiles()
+                Component.onCompleted: registerTiles()
+                Component.onDestruction: {
+                    if (tileLayer) {
+                        tileLayer.removeSectionRow(rowItem)
+                    }
+                }
 
                 function cellCount() {
                     return rowKind === 1 ? cellRepeater.count : 0
@@ -1470,20 +1384,143 @@ Item {
                     }
                 }
 
-                // Photo row: at most columnCount cells.
-                Row {
+                // Photo row: the pointer input of its cells, and at most columnCount cells.
+                MouseArea {
+                    id: rowHit
+                    anchors.fill: parent
+                    visible: rowItem.rowKind === 1
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    cursorShape: occurrenceAt(mouseX) >= 0 ? Qt.PointingHandCursor
+                                                           : Qt.ArrowCursor
+
+                    // Occurrence of the cell under @p x, or -1.
+                    function occurrenceAt(x) {
+                        const column = Math.floor(x / root.cellWidth)
+                        return column >= 0 && column < Number(rowItem.occurrenceCount)
+                               ? Number(rowItem.firstOccurrence) + column : -1
+                    }
+                    function fileIdAt(occurrence) {
+                        const column = occurrence - Number(rowItem.firstOccurrence)
+                        return rowItem.fileIds && column >= 0 && column < rowItem.fileIds.length
+                               ? Number(rowItem.fileIds[column]) : 0
+                    }
+                    // Selection item of the occurrence under @p x; null for a photo that is not
+                    // loaded.
+                    function itemAt(x) {
+                        const occurrence = occurrenceAt(x)
+                        if (occurrence < 0) {
+                            return null
+                        }
+                        const photo = root.photoFor(fileIdAt(occurrence), root.photoRevision)
+                        const stack = library.displayModel.getStackAt(occurrence)
+                        return root.occurrenceItem(photo, stack.occurrenceKey || "")
+                    }
+
+                    onPositionChanged: function(mouse) {
+                        root.hoveredOccurrence = occurrenceAt(mouse.x)
+                    }
+                    onExited: {
+                        const first = Number(rowItem.firstOccurrence)
+                        if (root.hoveredOccurrence >= first
+                                && root.hoveredOccurrence < first + Number(rowItem.occurrenceCount)) {
+                            root.hoveredOccurrence = -1
+                        }
+                    }
+                    onPressed: function(mouse) {
+                        root.forceActiveFocus()
+                        const item = itemAt(mouse.x)
+                        if (!item) {
+                            return
+                        }
+                        if (mouse.button === Qt.RightButton) {
+                            root.imageFocused(item, root.photos.rowByElementId(item.elementId))
+                            const scenePoint = rowHit.mapToItem(null, mouse.x, mouse.y)
+                            root.contextMenuRequested(item, scenePoint.x, scenePoint.y)
+                        }
+                    }
+                    onClicked: function(mouse) {
+                        if (mouse.button !== Qt.LeftButton) {
+                            return
+                        }
+                        const occurrence = occurrenceAt(mouse.x)
+                        const item = itemAt(mouse.x)
+                        if (!item) {
+                            return
+                        }
+                        root.focusOccurrence = occurrence
+                        root.imageFocused(item, root.photos.rowByElementId(item.elementId))
+                        if (ShortcutRegistry.modifierMatches("library.extendSelection",
+                                                             mouse.modifiers)
+                                && root.anchorOccurrence >= 0) {
+                            root.selectRange(root.anchorOccurrence, occurrence,
+                                             ShortcutRegistry.modifierMatches(
+                                                 "library.toggleSelection", mouse.modifiers))
+                        } else if (ShortcutRegistry.modifierMatches("library.toggleSelection",
+                                                                    mouse.modifiers)) {
+                            root.imageSelectionChanged(item.elementId, item.imageId,
+                                                       item.fileName, item.isHdr === true,
+                                                       !root.isSelected(item.elementId))
+                            root.anchorOccurrence = occurrence
+                        } else {
+                            root.replaceSelection([item])
+                            root.anchorOccurrence = occurrence
+                        }
+                    }
+                    onDoubleClicked: function(mouse) {
+                        const item = itemAt(mouse.x)
+                        if (item && mouse.button === Qt.LeftButton) {
+                            appModules.workspaceRouter.openEditor(item.elementId, item.imageId)
+                        }
+                    }
+                    onWheel: function(wheel) {
+                        // A zoom step needs one wheel notch (120); a touchpad sends smaller
+                        // steps, which add up. The cell under the pointer keeps its place. Wheel
+                        // forward shows fewer, larger photos (a lower zoom level), as in the
+                        // editor viewport.
+                        if (wheel.modifiers & Qt.ControlModifier) {
+                            const angle = wheel.angleDelta.y
+                            if (angle !== 0 && (root.zoomWheelAngle > 0) !== (angle > 0)) {
+                                root.zoomWheelAngle = 0
+                            }
+                            root.zoomWheelAngle += angle
+                            let level = root.zoomLevel
+                            while (Math.abs(root.zoomWheelAngle) >= 120) {
+                                const notch = root.zoomWheelAngle > 0 ? 1 : -1
+                                root.zoomWheelAngle -= notch * 120
+                                level = Math.max(0, Math.min(root.zoomColumns.length - 1,
+                                                             level - notch))
+                            }
+                            if (level !== root.zoomLevel) {
+                                const p = rowHit.mapToItem(list, wheel.x, wheel.y)
+                                root.zoomFocusX = p.x
+                                root.zoomFocusY = p.y
+                                root.zoomChanged(level)
+                            }
+                            wheel.accepted = true
+                            return
+                        }
+                        wheel.accepted = false
+                    }
+                }
+
+                Item {
                     visible: rowItem.rowKind === 1
                     Repeater {
                         id: cellRepeater
-                        model: rowItem.rowKind === 1 ? Number(rowItem.occurrenceCount) : 0
+                        model: rowItem.rowKind !== 1 ? 0
+                               : (root.markedCellsOnly ? rowItem.markedOffsets
+                                                       : Number(rowItem.occurrenceCount))
                         delegate: PhotoCell {
-                            required property int index
-                            occurrence: Number(rowItem.firstOccurrence) + index
-                            fileId: rowItem.fileIds && index < rowItem.fileIds.length
-                                    ? Number(rowItem.fileIds[index]) : 0
+                            required property var modelData
+                            // Column of the cell in the row (the offset of its occurrence).
+                            readonly property int column: Number(modelData)
+                            x: column * root.cellWidth
+                            occurrence: Number(rowItem.firstOccurrence) + column
+                            fileId: rowItem.fileIds && column < rowItem.fileIds.length
+                                    ? Number(rowItem.fileIds[column]) : 0
                             groupTitle: rowItem.groupTitle
                             groupUnknown: rowItem.groupUnknown
-                            rowInUse: rowItem.inUse
                         }
                     }
                 }
@@ -1491,8 +1528,8 @@ Item {
         }
     }
 
-    // Removed photos and headers of an in-place change fade out here, over the list, at their
-    // old viewport positions.
+    // Removed headers of an in-place change or a zoom fade out here, over the list, at their old
+    // viewport positions; the tile layer fades out the removed photos.
     Item {
         id: ghostLayer
         objectName: "albumSectionChangeGhosts"
@@ -1507,24 +1544,13 @@ Item {
 
     Component {
         id: changeGhostComponent
-        Rectangle {
+        Item {
             id: ghost
-            property string source: ""
             property string title: ""
-            radius: title.length > 0 ? 0 : appTheme.panelRadius
-            color: title.length > 0 ? "transparent" : appTheme.cardSurfaceColor
-            Image {
-                anchors.fill: parent
-                anchors.margins: root.cardInset
-                visible: ghost.title.length === 0 && ghost.source.length > 0
-                source: ghost.source
-                fillMode: Image.PreserveAspectFit
-            }
             Label {
                 anchors.left: parent.left
                 anchors.leftMargin: appTheme.spaceSm * 2 + appTheme.inspectorHeaderActionSize
                 anchors.verticalCenter: parent.verticalCenter
-                visible: ghost.title.length > 0
                 text: ghost.title
                 color: appTheme.textColor
                 font.family: appTheme.uiFontFamily

@@ -23,8 +23,9 @@ Rectangle {
     property string versionName: ""
     property bool compact: false
     property bool pointerOver: false
-    // Image whose painted top-right corner holds the chip, and the insets from that corner.
-    property Image image: null
+    // Image (or an item with paintedWidth and paintedHeight) whose painted top-right corner holds
+    // the chip, and the insets from that corner.
+    property Item image: null
     property real inset: compact ? 3 : appTheme.spaceXs
     property real rightInset: inset
     readonly property int iconSize: compact ? 10 : 12

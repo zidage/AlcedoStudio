@@ -215,8 +215,8 @@ auto AlbumWarnings(const std::vector<std::string>& warnings) -> std::vector<std:
          {"AlbumSectionView.qml", "InspectorFieldActions.qml", "InspectorSection.qml",
           "AlbumInspectorPanel.qml", "StatsCard.qml", "DateFilterSection.qml",
           "StarRatingFilter.qml", "ThumbnailGridView.qml", "ThumbnailStarRating.qml",
-          "ThumbnailEditMark.qml", "JustifiedThumbnailTile.qml", "ThumbnailPinBinding.qml",
-          "ThumbnailLayoutAnimation.qml", "ThumbnailColorLabelDots.qml", "ThumbnailDeleteMark.qml",
+          "ThumbnailEditMark.qml", "JustifiedThumbnailTile.qml", "ClassicThumbnailCard.qml",
+          "ThumbnailLayoutAnimation.qml", "ThumbnailColorLabelDots.qml", "LibraryPhotoTileLayer.qml",
           "ColorLabelFilterChips.qml", "StaggeredGridMark.qml"}) {
       if (warning.find(file) != std::string::npos) {
         out.push_back(warning);
@@ -327,6 +327,80 @@ auto GridCard(QQuickWindow* window, sl_element_id_t element_id) -> QQuickItem* {
       },
       cards);
   return cards.empty() ? nullptr : cards.front();
+}
+
+/// The tile layer (#1550) of a loaded ThumbnailGridView or AlbumSectionView.
+auto TileLayer(LoadedComponent& view) -> QObject* {
+  auto* layer = view.Find("thumbnailGridView_tileLayer");
+  return layer != nullptr ? layer : view.Find("albumSectionTileLayer");
+}
+
+/// Tier that the tile layer pins for @p element_id; 0 when it holds no pin.
+auto LayerPinnedTier(QObject* layer, sl_element_id_t element_id) -> int {
+  int tier = 0;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "pinnedTier", Q_RETURN_ARG(int, tier),
+                              Q_ARG(uint, static_cast<uint>(element_id)));
+  }
+  return tier;
+}
+
+/// Pin generation of the pin that the tile layer holds for @p element_id; -1 without a pin.
+auto LayerPinnedGeneration(QObject* layer, sl_element_id_t element_id) -> int {
+  int generation = -1;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "pinnedGeneration", Q_RETURN_ARG(int, generation),
+                              Q_ARG(uint, static_cast<uint>(element_id)));
+  }
+  return generation;
+}
+
+/// Indices of the tiles that the tile layer draws in the view.
+auto LayerShownIndices(QObject* layer) -> std::vector<int> {
+  QVariantList list;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "shownIndices", Q_RETURN_ARG(QVariantList, list));
+  }
+  std::vector<int> out;
+  for (const auto& value : list) {
+    out.push_back(value.toInt());
+  }
+  return out;
+}
+
+auto LayerTileStateAt(QObject* layer, int index) -> QVariantMap {
+  QVariantMap state;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "tileState", Q_RETURN_ARG(QVariantMap, state),
+                              Q_ARG(int, index));
+  }
+  return state;
+}
+
+/// What the tile layer draws for @p element_id in the view (LibraryTileLayer::tileState); empty
+/// when no drawn tile shows the photo.
+auto LayerTileState(QObject* layer, sl_element_id_t element_id) -> QVariantMap {
+  for (const int index : LayerShownIndices(layer)) {
+    auto state = LayerTileStateAt(layer, index);
+    if (state.value(QStringLiteral("elementId")).toUInt() == element_id) {
+      return state;
+    }
+  }
+  return {};
+}
+
+/// Max edge of the thumbnail that the tile layer draws for @p element_id, or 0.
+auto LayerShownTier(QObject* layer, sl_element_id_t element_id) -> uint32_t {
+  return LayerTileState(layer, element_id).value(QStringLiteral("tier")).toUInt();
+}
+
+/// Rectangle of the tile of @p index as the layer draws it now (LibraryTileLayer::drawnRect).
+auto LayerDrawnRect(QObject* layer, int index) -> QRectF {
+  QRectF rect;
+  if (layer != nullptr) {
+    QMetaObject::invokeMethod(layer, "drawnRect", Q_RETURN_ARG(QRectF, rect), Q_ARG(int, index));
+  }
+  return rect;
 }
 
 /// Drawn rectangle of @p item in the coordinates of @p view, with its transforms (the zoom
@@ -610,7 +684,7 @@ TEST_F(AlbumSectionQmlTests, InspectorFieldActionsApplyOneSortAndOneGroupWithout
       << Joined(AlbumWarnings(inspector.warnings()));
 }
 
-TEST_F(AlbumSectionQmlTests, SectionViewShowsGroupRowsAndReleasesOccurrencePinsOnTeardown) {
+TEST_F(AlbumSectionQmlTests, SectionViewShowsGroupRowsAndReleasesThePinsOnTeardown) {
   ApplicationModuleHost backend;
   const auto            packed = CreatePopulatedPackedProject(temp_dir_, {}, 0, SixPhotoSpecs());
   ASSERT_TRUE(packed.has_value());
@@ -641,10 +715,13 @@ TEST_F(AlbumSectionQmlTests, SectionViewShowsGroupRowsAndReleasesOccurrencePinsO
       << " content height " << list->property("contentHeight").toReal() << "\n"
       << Joined(view.warnings());
 
-  // Every visible cell pinned its photo once for its group.
+  // The tile layer pins the photo of every visible cell.
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
   for (const auto& image : packed->images_) {
     EXPECT_TRUE(WaitUntil([&]() {
-      return library->thumbs().VisibleOccurrenceCount(image.file_id_) == 1u;
+      return LayerPinnedTier(layer, image.file_id_) > 0 &&
+             library->thumbs().IsThumbnailPinned(image.file_id_);
     })) << image.file_id_;
   }
 
@@ -657,11 +734,10 @@ TEST_F(AlbumSectionQmlTests, SectionViewShowsGroupRowsAndReleasesOccurrencePinsO
 
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 
-  // Tearing the view down releases every occurrence pin.
+  // Tearing the view down releases every pin of the tile layer.
   view.window()->setProperty("loaderActive", false);
   ProcessEvents(200);
   for (const auto& image : packed->images_) {
-    EXPECT_EQ(library->thumbs().VisibleOccurrenceCount(image.file_id_), 0u) << image.file_id_;
     EXPECT_FALSE(library->thumbs().IsThumbnailPinned(image.file_id_)) << image.file_id_;
   }
 }
@@ -889,14 +965,11 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomOutKeepsTheLargerThumbnailOfACardThatSh
   view.loaded()->setProperty("zoomLevel", 2);
   auto* window = qobject_cast<QQuickWindow*>(view.window());
   ASSERT_NE(window, nullptr);
-  const auto pin_of = [&](sl_element_id_t id) -> QObject* {
-    auto* card = GridCard(window, id);
-    return card ? card->findChild<QObject*>(QStringLiteral("thumbnailPinBinding")) : nullptr;
-  };
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
   ASSERT_TRUE(WaitUntil([&]() {
     for (const auto& key : keys) {
-      auto* pin = pin_of(key.file_id_);
-      if (pin == nullptr || pin->property("pinnedMaxEdge").toInt() != 1024) return false;
+      if (LayerPinnedTier(layer, key.file_id_) != 1024) return false;
     }
     return view.loaded()->property("desiredMaxEdge").toInt() == 1024;
   })) << Joined(view.warnings());
@@ -904,21 +977,25 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomOutKeepsTheLargerThumbnailOfACardThatSh
   // sets the shown state of two cards.
   ASSERT_TRUE(WaitUntil([&]() {
     for (const auto& key : keys) {
-      auto* card = GridCard(window, key.file_id_);
-      if (card == nullptr || card->property("thumbnailLoadingState").toBool()) return false;
+      const auto state = LayerTileState(layer, key.file_id_);
+      if (state.isEmpty() || state.value(QStringLiteral("loading")).toBool()) return false;
     }
     return true;
   }));
   ProcessEvents(300);
 
-  auto*         library    = backend.library();
-  const QString shown_url  = QStringLiteral("image://alcedo-thumb/%1/1024/7").arg(keys[0].file_id_);
+  auto*         library   = backend.library();
+  const QString shown_url = QStringLiteral("image://alcedo-thumb/%1/1024/7").arg(keys[0].file_id_);
   library->thumbs().UpdateThumbnailState(keys[0].file_id_, shown_url, false, false);
   library->thumbs().UpdateThumbnailState(keys[1].file_id_, QString(), false, false);
-  ASSERT_TRUE(WaitUntil([&]() {
-    auto* card = GridCard(window, keys[0].file_id_);
-    return card != nullptr && card->property("liveThumbUrl").toString() == shown_url;
-  }));
+  const auto url_of = [&](sl_element_id_t id) {
+    const auto row = library->model().rowByElementId(id);
+    return row < 0 ? QString()
+                   : library->model()
+                         .data(library->model().index(row, 0), AlbumThumbnailModel::ThumbUrl)
+                         .toString();
+  };
+  ASSERT_EQ(url_of(keys[0].file_id_), shown_url);
 
   // 8 columns: the 256 tier.
   view.loaded()->setProperty("zoomLevel", 5);
@@ -929,21 +1006,10 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomOutKeepsTheLargerThumbnailOfACardThatSh
   })) << Joined(view.warnings());
   ProcessEvents(500);
 
-  auto* shown_pin = pin_of(keys[0].file_id_);
-  ASSERT_NE(shown_pin, nullptr);
-  EXPECT_EQ(shown_pin->property("pinnedMaxEdge").toInt(), 1024);
-  EXPECT_EQ(GridCard(window, keys[0].file_id_)->property("liveThumbUrl").toString(), shown_url);
-  auto* empty_pin = pin_of(keys[1].file_id_);
-  ASSERT_NE(empty_pin, nullptr);
-  EXPECT_EQ(empty_pin->property("pinnedMaxEdge").toInt(), 256);
-  // The set URL has no pixels in the image store, so its Image warns; nothing else may.
-  std::vector<std::string> warnings;
-  for (const auto& warning : AlbumWarnings(view.warnings())) {
-    if (warning.find(shown_url.toStdString()) == std::string::npos) {
-      warnings.push_back(warning);
-    }
-  }
-  EXPECT_TRUE(warnings.empty()) << Joined(warnings);
+  EXPECT_EQ(LayerPinnedTier(layer, keys[0].file_id_), 1024);
+  EXPECT_EQ(url_of(keys[0].file_id_), shown_url);
+  EXPECT_EQ(LayerPinnedTier(layer, keys[1].file_id_), 256);
+  EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 
 // Issue #589, Library at 4 columns: the edit mark shows only on the edited photo; the stars
@@ -1487,8 +1553,8 @@ TEST_F(AlbumSectionQmlTests, FlatGridScrollBarDragShowsAndLoadsTheLastPhotos) {
 }
 
 // A rubber band drag over the flat grid selects the photos that it covers, also after a zoom
-// change while scrolled, which moves the origin of the grid content away from 0.
-TEST_F(AlbumSectionQmlTests, FlatGridRubberBandSelectsTheCoveredPhotosAfterTheOriginMoved) {
+// change while scrolled.
+TEST_F(AlbumSectionQmlTests, FlatGridRubberBandSelectsTheCoveredPhotosAfterAZoomWhileScrolled) {
   ApplicationModuleHost backend;
   const auto            packed = CreatePopulatedPackedProject(temp_dir_, {}, 300);
   ASSERT_TRUE(packed.has_value());
@@ -1553,10 +1619,8 @@ TEST_F(AlbumSectionQmlTests, FlatGridRubberBandSelectsTheCoveredPhotosAfterTheOr
   ProcessEvents(800);
   columns = 4;
   ASSERT_TRUE(WaitUntil([&]() { return GridCard(window, keys[0].file_id_) != nullptr; }));
-  const auto origin_y = grid->property("originY").toReal();
-  EXPECT_NE(origin_y, 0.0) << "the zoom change did not move the content origin";
   EXPECT_EQ(drag(0, static_cast<size_t>(columns) + 1), expected(0, columns))
-      << "originY " << origin_y << " contentY " << grid->property("contentY").toReal();
+      << "contentY " << grid->property("contentY").toReal();
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 
@@ -1969,6 +2033,7 @@ auto ShownPhotoItems(QQuickItem* root) -> std::map<uint, QQuickItem*> {
 /// Zoom steps from the slider (the view centre is the focus) deep in a long result: after each
 /// step and its settle timers, the photo nearest the view centre is drawn with the same point
 /// (the centre, or the nearest edge when the centre is in a gap) at the same viewport height.
+/// The tile layer draws the photos; at 14 columns an unmarked photo has no delegate.
 void ExpectSliderZoomKeepsTheCentrePhoto(ApplicationModuleHost& backend, const char* layout,
                                          const std::filesystem::path& dir) {
   UseTestSettings(dir);
@@ -1988,6 +2053,9 @@ void ExpectSliderZoomKeepsTheCentrePhoto(ApplicationModuleHost& backend, const c
   ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "restoreContentY", Q_ARG(QVariant, 6000.0)));
   ProcessEvents(500);
 
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
+  // The layer and the shown view fill the grid view; their coordinates are the same.
   const QPointF centre(shown_view->width() / 2.0, shown_view->height() / 2.0);
   for (const int level : {3, 2, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4}) {
     // The photo that the view anchors: the photo nearest the centre.
@@ -1995,25 +2063,25 @@ void ExpectSliderZoomKeepsTheCentrePhoto(ApplicationModuleHost& backend, const c
     ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "nearestCardIndexAt",
                                           Q_RETURN_ARG(QVariant, focus_index),
                                           Q_ARG(QVariant, centre.x()), Q_ARG(QVariant, centre.y())));
-    uint   focus_id = 0;
-    double fraction = 0.0;
-    double anchor_y = 0.0;  // Viewport height of the anchored point of that photo.
-    for (const auto& [id, item] : ShownPhotoItems(shown_view)) {
-      if (item->property("cardIndex").toInt() != focus_index.toInt()) {
-        continue;
-      }
-      const auto rect = DrawnRect(item, shown_view);
-      focus_id        = id;
-      fraction        = std::clamp((centre.y() - rect.top()) / rect.height(), 0.0, 1.0);
-      anchor_y        = rect.top() + fraction * rect.height();
-    }
-    ASSERT_NE(focus_id, 0U) << layout << " level " << level << ": no photo at the centre";
+    const auto focus_rect = LayerDrawnRect(layer, focus_index.toInt());
+    ASSERT_FALSE(focus_rect.isEmpty()) << layout << " level " << level << ": no photo at the centre";
+    const auto focus_id = LayerTileStateAt(layer, focus_index.toInt())
+                              .value(QStringLiteral("elementId"))
+                              .toUInt();
+    const double fraction =
+        std::clamp((centre.y() - focus_rect.top()) / focus_rect.height(), 0.0, 1.0);
+    // Viewport height of the anchored point of that photo.
+    const double anchor_y = focus_rect.top() + fraction * focus_rect.height();
     view.loaded()->setProperty("zoomLevel", level);
     ProcessEvents(900);
-    const auto items = ShownPhotoItems(shown_view);
-    const auto it    = items.find(focus_id);
-    ASSERT_NE(it, items.end()) << layout << " level " << level << ": the centre photo left";
-    const auto rect = DrawnRect(it->second, shown_view);
+    int focus_after = -1;
+    for (const int index : LayerShownIndices(layer)) {
+      if (LayerTileStateAt(layer, index).value(QStringLiteral("elementId")).toUInt() == focus_id) {
+        focus_after = index;
+      }
+    }
+    ASSERT_GE(focus_after, 0) << layout << " level " << level << ": the centre photo left";
+    const auto rect = LayerDrawnRect(layer, focus_after);
     EXPECT_NEAR(rect.top() + fraction * rect.height(), anchor_y, 1.0)
         << layout << " level " << level << " contentY "
         << view.loaded()->property("contentY").toReal();
@@ -2100,9 +2168,8 @@ void ExpectALensFilterResultShowsFromTheTop(ApplicationModuleHost& backend, cons
   EXPECT_TRUE(in_view.contains(static_cast<uint>(packed->images_[0].file_id_)));
   for (const auto& [id, item] : in_view) {
     EXPECT_TRUE(lens_a.contains(id)) << "photo " << id << " is not a Lens A photo";
-    auto* pin = item->findChild<QObject*>(QStringLiteral("thumbnailPinBinding"));
-    ASSERT_NE(pin, nullptr);
-    EXPECT_EQ(pin->property("pinnedElementId").toUInt(), id);
+    EXPECT_TRUE(WaitUntil([&]() { return LayerPinnedTier(TileLayer(view), id) > 0; }))
+        << "photo " << id;
     EXPECT_TRUE(library->thumbs().IsThumbnailPinned(id)) << "photo " << id;
   }
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
@@ -2328,6 +2395,8 @@ TEST_F(AlbumSectionQmlTests, ClassicCardsShowTheLabelDotsAfterTheNameAndTheDelet
   };
   ASSERT_TRUE(wait_for_columns(2, 4)) << Joined(view.warnings());
   ProcessEvents(1000);
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
 
   const auto& theme = AppTheme::Instance();
   for (size_t index = 0; index < keys.size(); ++index) {
@@ -2345,22 +2414,11 @@ TEST_F(AlbumSectionQmlTests, ClassicCardsShowTheLabelDotsAfterTheNameAndTheDelet
       ExpectNameThenDotsInside(name, dots, card, where);
     }
     const bool deleted = specs[index].delete_mark_;
-    EXPECT_EQ(VisibleCount(card, QStringLiteral("thumbnailGridDeleteMark")), deleted ? 1 : 0)
+    // The tile layer draws the Delete mark.
+    EXPECT_EQ(LayerTileState(layer, keys[index].file_id_).value(QStringLiteral("deleteMark")),
+              QVariant(deleted))
         << where;
     EXPECT_EQ(ColorOf(name), deleted ? theme.textMutedColor() : theme.textColor()) << where;
-    if (deleted) {
-      auto* badge = FirstItem(card, QStringLiteral("thumbnailDeleteMarkBadge"));
-      ASSERT_NE(badge, nullptr) << where;
-      EXPECT_DOUBLE_EQ(badge->width(), 34.0) << where;
-      auto*      scrim       = FirstItem(card, QStringLiteral("thumbnailGridDeleteMark"));
-      const auto scrim_color = ColorOf(scrim);
-      EXPECT_EQ(scrim_color.red(), 6) << where;
-      EXPECT_EQ(scrim_color.green(), 6) << where;
-      EXPECT_EQ(scrim_color.blue(), 6) << where;
-      EXPECT_NEAR(scrim_color.alphaF(), 0.72, 0.005) << where;
-      // The scrim covers the photo box.
-      EXPECT_EQ(SceneRect(scrim), SceneRect(scrim->parentItem())) << where;
-    }
   }
   // The long name elides; all seven dots stay.
   auto* long_name = FirstItem(GridCard(window, keys[2].file_id_), "thumbnailGridName");
@@ -2391,12 +2449,9 @@ TEST_F(AlbumSectionQmlTests, ClassicCardsShowTheLabelDotsAfterTheNameAndTheDelet
         EXPECT_LE(SceneRect(dots).right(), SceneRect(stars).left() + 0.5) << where;
       }
     }
-    if (specs[index].delete_mark_) {
-      auto* badge = FirstItem(card, QStringLiteral("thumbnailDeleteMarkBadge"));
-      ASSERT_NE(badge, nullptr) << where;
-      EXPECT_TRUE(badge->isVisible()) << where;
-      EXPECT_DOUBLE_EQ(badge->width(), 24.0) << where;
-    }
+    EXPECT_EQ(LayerTileState(layer, keys[index].file_id_).value(QStringLiteral("deleteMark")),
+              QVariant(specs[index].delete_mark_))
+        << where;
   }
 
   // A mark change updates the drawn card: no model reset, the same delegate, no scroll move.
@@ -2412,7 +2467,7 @@ TEST_F(AlbumSectionQmlTests, ClassicCardsShowTheLabelDotsAfterTheNameAndTheDelet
     return card != nullptr &&
            ShownDotCodes(FirstItem(card, QStringLiteral("thumbnailGridCompactLabelDots"))) ==
                ColorLabelBit(ColorLabel::kYellow) &&
-           VisibleCount(card, QStringLiteral("thumbnailGridDeleteMark")) == 1;
+           LayerTileState(layer, keys[4].file_id_).value(QStringLiteral("deleteMark")).toBool();
   }));
   ProcessEvents(300);
   EXPECT_EQ(resets.count(), 0);
@@ -2447,6 +2502,8 @@ TEST_F(AlbumSectionQmlTests, JustifiedTilesShowTheLabelDotsAfterTheNameAndTheDel
     return true;
   })) << Joined(view.warnings());
   ProcessEvents(400);
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
 
   const auto& theme = AppTheme::Instance();
   for (size_t index = 0; index < keys.size(); ++index) {
@@ -2463,18 +2520,10 @@ TEST_F(AlbumSectionQmlTests, JustifiedTilesShowTheLabelDotsAfterTheNameAndTheDel
       EXPECT_EQ(dots->property("ringColor").value<QColor>(), theme.glassPanelColor()) << where;
     }
     const bool deleted = specs[index].delete_mark_;
-    EXPECT_EQ(VisibleCount(tile, QStringLiteral("justifiedThumbnailTile_deleteMark")),
-              deleted ? 1 : 0)
-        << where;
-    EXPECT_EQ(VisibleCount(tile, QStringLiteral("thumbnailDeleteMarkBadge")), deleted ? 1 : 0)
+    EXPECT_EQ(LayerTileState(layer, keys[index].file_id_).value(QStringLiteral("deleteMark")),
+              QVariant(deleted))
         << where;
     EXPECT_EQ(ColorOf(name), deleted ? theme.textMutedColor() : theme.textColor()) << where;
-    if (deleted) {
-      auto* scrim = FirstItem(tile, QStringLiteral("justifiedThumbnailTile_deleteMark"));
-      auto* photo = FirstItem(tile, QStringLiteral("justifiedThumbnailTile_photo"));
-      ASSERT_NE(photo, nullptr) << where;
-      EXPECT_EQ(SceneRect(scrim), SceneRect(photo)) << where;
-    }
   }
   auto* long_name = FirstItem(TileByElement(flick, keys[2].file_id_),
                               QStringLiteral("justifiedThumbnailTile_name"));
@@ -2491,7 +2540,7 @@ TEST_F(AlbumSectionQmlTests, JustifiedTilesShowTheLabelDotsAfterTheNameAndTheDel
     return tile != nullptr &&
            ShownDotCodes(FirstItem(tile, QStringLiteral("justifiedThumbnailTile_labelDots"))) ==
                ColorLabelBit(ColorLabel::kYellow) &&
-           VisibleCount(tile, QStringLiteral("justifiedThumbnailTile_deleteMark")) == 1;
+           LayerTileState(layer, keys[4].file_id_).value(QStringLiteral("deleteMark")).toBool();
   }));
   ProcessEvents(300);
   EXPECT_EQ(resets.count(), 0);
@@ -2534,6 +2583,8 @@ TEST_F(AlbumSectionQmlTests, SectionCellsShowTheLabelDotsAndTheDeleteScrim) {
     return view.loaded()->property("visualColumns").toInt() == 4;
   })) << Joined(view.warnings());
   ProcessEvents(1000);
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
 
   for (size_t index = 0; index < keys.size(); ++index) {
     const auto where = "photo " + std::to_string(index);
@@ -2546,8 +2597,8 @@ TEST_F(AlbumSectionQmlTests, SectionCellsShowTheLabelDotsAndTheDeleteScrim) {
       ExpectNameThenDotsInside(FirstItem(cell, QStringLiteral("albumSectionName")), dots, cell,
                                where);
     }
-    EXPECT_EQ(VisibleCount(cell, QStringLiteral("albumSectionDeleteMark")),
-              specs[index].delete_mark_ ? 1 : 0)
+    EXPECT_EQ(LayerTileState(layer, keys[index].file_id_).value(QStringLiteral("deleteMark")),
+              QVariant(specs[index].delete_mark_))
         << where;
   }
 
@@ -2557,7 +2608,7 @@ TEST_F(AlbumSectionQmlTests, SectionCellsShowTheLabelDotsAndTheDeleteScrim) {
     return cell != nullptr &&
            ShownDotCodes(FirstItem(cell, QStringLiteral("albumSectionLabelDots"))) ==
                ColorLabelBit(ColorLabel::kYellow) &&
-           VisibleCount(cell, QStringLiteral("albumSectionDeleteMark")) == 1;
+           LayerTileState(layer, keys[4].file_id_).value(QStringLiteral("deleteMark")).toBool();
   }));
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
@@ -2773,8 +2824,11 @@ void ExpectAThumbnailUpdateReadsNoStackState(const std::filesystem::path& dir,
   const QString url = QStringLiteral("image://alcedo-thumb/%1/256/7").arg(keys[3].file_id_);
   library->thumbs().UpdateThumbnailState(keys[3].file_id_, url, false, false);
   ASSERT_TRUE(WaitUntil([&]() {
-    auto* card = card_of(keys[3].file_id_);
-    return card != nullptr && card->property("liveThumbUrl").toString() == url;
+    const auto row = library->model().rowByElementId(keys[3].file_id_);
+    return card_of(keys[3].file_id_) != nullptr && row >= 0 &&
+           library->model()
+                   .data(library->model().index(row, 0), AlbumThumbnailModel::ThumbUrl)
+                   .toString() == url;
   }));
   ProcessEvents(100);
   EXPECT_EQ(display->StackReadCount(), reads);
@@ -2791,13 +2845,7 @@ void ExpectAThumbnailUpdateReadsNoStackState(const std::filesystem::path& dir,
            card_of(keys[1].file_id_) != nullptr;
   })) << Joined(view.warnings());
   EXPECT_GT(display->StackReadCount(), reads);
-
-  // The set URL has no pixels in the image store, so its Image warns; nothing else may.
-  std::vector<std::string> warnings;
-  for (const auto& warning : AlbumWarnings(view.warnings())) {
-    if (warning.find(url.toStdString()) == std::string::npos) warnings.push_back(warning);
-  }
-  EXPECT_TRUE(warnings.empty()) << Joined(warnings);
+  EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 
 }  // namespace
@@ -2843,16 +2891,6 @@ auto ImportPngLibrary(ApplicationModuleHost& backend, const std::filesystem::pat
   return grid;
 }
 
-/// Max edge of the thumbnail that @p card shows, or 0.
-auto ShownTier(QQuickItem* card) -> uint32_t {
-  uint32_t edge = 0;
-  return card != nullptr && !card->property("thumbnailLoadingState").toBool() &&
-                 ThumbnailImageStore::ParseUrl(card->property("liveThumbUrl").toString(),
-                                               nullptr, &edge, nullptr)
-             ? edge
-             : 0;
-}
-
 }  // namespace
 
 // A zoom from 6 columns to 14 and back to 6 shows the 512 tier of the shown photos from the
@@ -2869,15 +2907,15 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomTo14ColumnsAndBackShowsThe512TierFromTh
 
   LoadedComponent view(backend, "ThumbnailGridView.qml", 1000);
   ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
-  auto* window = qobject_cast<QQuickWindow*>(view.window());
-  ASSERT_NE(window, nullptr);
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
   const auto settled_at = [&](int columns) {
     return view.loaded()->property("columns").toInt() == columns &&
            !view.loaded()->property("thumbnailBindingSuspended").toBool();
   };
   const auto every_card_shows = [&](uint32_t edge) {
     for (const auto id : library.ids) {
-      if (ShownTier(GridCard(window, id)) != edge) return false;
+      if (LayerShownTier(layer, id) != edge) return false;
     }
     return true;
   };
@@ -2885,6 +2923,10 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomTo14ColumnsAndBackShowsThe512TierFromTh
   view.loaded()->setProperty("zoomLevel", 4);
   ASSERT_TRUE(WaitUntil([&]() { return settled_at(6) && every_card_shows(512); }, 120000))
       << Joined(view.warnings());
+  ProcessEvents(300);
+  // The idle 1024 master renders of the shown photos (#1548) end before the zoom: they are
+  // not work of the zoom.
+  ASSERT_TRUE(WaitUntil([&]() { return library.service->GetWaitingMasterRenders() == 0; }, 120000));
   ProcessEvents(300);
   const auto work = library.service->GetRenditionWorkCounts();
 
@@ -2897,8 +2939,10 @@ TEST_F(AlbumSectionQmlTests, FlatGridZoomTo14ColumnsAndBackShowsThe512TierFromTh
       << Joined(view.warnings());
   ProcessEvents(300);
   const auto after = library.service->GetRenditionWorkCounts();
-  EXPECT_EQ(after.source_decodes, work.source_decodes);
-  EXPECT_EQ(after.pipeline_renders, work.pipeline_renders);
+  EXPECT_EQ(after.source_decodes, work.source_decodes)
+      << "master renders " << after.master_renders - work.master_renders;
+  EXPECT_EQ(after.pipeline_renders, work.pipeline_renders)
+      << "master renders " << after.master_renders - work.master_renders;
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 
@@ -2917,13 +2961,13 @@ TEST_F(AlbumSectionQmlTests, FlatGridSearchThatKeepsAShownPhotoStartsNoRequestFo
 
   LoadedComponent view(backend, "ThumbnailGridView.qml", 1000);
   ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
-  auto* window = qobject_cast<QQuickWindow*>(view.window());
-  ASSERT_NE(window, nullptr);
+  auto* layer = TileLayer(view);
+  ASSERT_NE(layer, nullptr);
   view.loaded()->setProperty("zoomLevel", 4);
   ASSERT_TRUE(WaitUntil(
       [&]() {
         for (const auto id : library.ids) {
-          if (ShownTier(GridCard(window, id)) != 512) return false;
+          if (LayerShownTier(layer, id) != 512) return false;
         }
         return true;
       },
@@ -2951,15 +2995,11 @@ TEST_F(AlbumSectionQmlTests, FlatGridSearchThatKeepsAShownPhotoStartsNoRequestFo
   ASSERT_TRUE(WaitForLibraryQuery(backend));
   ASSERT_EQ(module->ShownCount(), 4);
   const auto pinned_in_this_generation = [&](sl_element_id_t id) {
-    auto* card = GridCard(window, id);
-    auto* pin  = card ? card->findChild<QObject*>(QStringLiteral("thumbnailPinBinding")) : nullptr;
-    return pin != nullptr && pin->property("pinnedElementId").toUInt() == id &&
-           pin->property("pinnedGeneration").toInt() ==
-               module->property("thumbnailPinGeneration").toInt();
+    return LayerPinnedGeneration(layer, id) == module->property("thumbnailPinGeneration").toInt();
   };
   ASSERT_TRUE(WaitUntil([&]() {
     for (const auto id : kept) {
-      if (ShownTier(GridCard(window, id)) != 512 || !pinned_in_this_generation(id)) return false;
+      if (LayerShownTier(layer, id) != 512 || !pinned_in_this_generation(id)) return false;
     }
     return true;
   })) << Joined(view.warnings());
@@ -2971,6 +3011,196 @@ TEST_F(AlbumSectionQmlTests, FlatGridSearchThatKeepsAShownPhotoStartsNoRequestFo
   EXPECT_EQ(module->thumbs().CarriedTierCount(), 0u);
   EXPECT_EQ(library.service->GetMemoryCacheStats().requests, requests);
   EXPECT_TRUE(loaded_again.empty());
+  EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
+}
+
+// ── Tile layer (#1550) ──────────────────────────────────────────────────────
+
+namespace {
+
+auto LayoutTileRect(QObject* layout, int index) -> QRectF {
+  QRectF rect;
+  QMetaObject::invokeMethod(layout, "tileRect", Q_RETURN_ARG(QRectF, rect), Q_ARG(int, index));
+  return rect;
+}
+
+auto LayerTileRect(QObject* layer, int index) -> QRectF {
+  QRectF rect;
+  QMetaObject::invokeMethod(layer, "tileRect", Q_RETURN_ARG(QRectF, rect), Q_ARG(int, index));
+  return rect;
+}
+
+/// Indices [first, last] of the layout rows that meet the content band [y0, y1).
+auto LayoutIndexRange(QObject* layout, qreal y0, qreal y1) -> std::pair<int, int> {
+  QVariantMap range;
+  QMetaObject::invokeMethod(layout, "indexRangeForY", Q_RETURN_ARG(QVariantMap, range),
+                            Q_ARG(qreal, y0), Q_ARG(qreal, y1));
+  return {range.value(QStringLiteral("first")).toInt(), range.value(QStringLiteral("last")).toInt()};
+}
+
+/// The tile layer draws each tile at the rectangle of the layout model, moved by the scroll
+/// position, and it draws exactly the tiles that meet the view.
+void ExpectLayerRectsMatchTheLayout(ApplicationModuleHost& backend, const char* layout_name,
+                                    const std::filesystem::path& dir) {
+  UseTestSettings(dir);
+  ASSERT_TRUE(backend.library_view()->setGridLayout(QString::fromLatin1(layout_name)));
+  const auto packed = CreatePopulatedPackedProject(dir, {}, 0, MixedSizePhotoSpecs(300));
+  ASSERT_TRUE(packed.has_value());
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+
+  LoadedComponent view(backend, "ThumbnailGridView.qml", 1000);
+  ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
+  auto* layer  = TileLayer(view);
+  auto* layout = view.Find("thumbnailGridView_layoutModel");
+  auto* shown  = qobject_cast<QQuickItem*>(view.Find(std::string(layout_name) == "justified"
+                                                         ? "thumbnailGridView_justified"
+                                                         : "thumbnailGridView_grid"));
+  ASSERT_NE(layer, nullptr);
+  ASSERT_NE(layout, nullptr);
+  ASSERT_NE(shown, nullptr);
+  ASSERT_TRUE(WaitUntil([&]() { return LayerShownIndices(layer).size() > 6; }))
+      << Joined(view.warnings());
+
+  for (const qreal y : {0.0, 1234.0, 3000.0}) {
+    ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "restoreContentY", Q_ARG(QVariant, y)));
+    ProcessEvents(300);
+    const auto content_x = shown->property("contentX").toReal();
+    const auto content_y = shown->property("contentY").toReal();
+    const auto where     = std::string(layout_name) + " contentY " + std::to_string(content_y);
+    const auto indices   = LayerShownIndices(layer);
+    ASSERT_FALSE(indices.empty()) << where;
+    for (const int index : indices) {
+      const auto expected = LayoutTileRect(layout, index).translated(-content_x, -content_y);
+      const auto drawn    = LayerTileRect(layer, index);
+      EXPECT_NEAR(drawn.x(), expected.x(), 1e-6) << where << " index " << index;
+      EXPECT_NEAR(drawn.y(), expected.y(), 1e-6) << where << " index " << index;
+      EXPECT_NEAR(drawn.width(), expected.width(), 1e-6) << where << " index " << index;
+      EXPECT_NEAR(drawn.height(), expected.height(), 1e-6) << where << " index " << index;
+      EXPECT_TRUE(drawn.intersects(QRectF(0, 0, shown->width(), shown->height())))
+          << where << " index " << index;
+    }
+    // Every layout tile that meets the view is drawn.
+    const auto [first, last] = LayoutIndexRange(layout, content_y, content_y + shown->height());
+    std::set<int> drawn_set(indices.begin(), indices.end());
+    for (int index = first; index <= last; ++index) {
+      const auto rect = LayoutTileRect(layout, index).translated(-content_x, -content_y);
+      if (rect.intersects(QRectF(0, 0, shown->width(), shown->height()))) {
+        EXPECT_TRUE(drawn_set.contains(index)) << where << " index " << index;
+      }
+    }
+  }
+  EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
+}
+
+}  // namespace
+
+TEST_F(AlbumSectionQmlTests, TileLayerDrawsTheClassicTilesAtTheLayoutRectangles) {
+  ApplicationModuleHost backend;
+  ExpectLayerRectsMatchTheLayout(backend, "classic", temp_dir_);
+}
+
+TEST_F(AlbumSectionQmlTests, TileLayerDrawsTheJustifiedTilesAtTheLayoutRectangles) {
+  ApplicationModuleHost backend;
+  ExpectLayerRectsMatchTheLayout(backend, "justified", temp_dir_);
+}
+
+// 14 columns: a scroll over 20 screens of unmarked photos makes no QML delegate, and the tile
+// layer pins a photo only while its tile is in the view or in the prefetch row above or below it.
+TEST_F(AlbumSectionQmlTests, FourteenColumnScrollMakesNoDelegateAndPinsOnlyTheRowsNearTheView) {
+  UseTestSettings(temp_dir_);
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(backend.library_view()->setGridLayout(QStringLiteral("classic")));
+  const auto packed = CreatePopulatedPackedProject(temp_dir_, {}, 4200);
+  ASSERT_TRUE(packed.has_value());
+  ASSERT_TRUE(LoadPackedProject(backend, packed->packed_path_));
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  auto* library = backend.library();
+
+  LoadedComponent view(backend, "ThumbnailGridView.qml", 1000);
+  ASSERT_TRUE(WaitUntil([&]() { return view.loaded() != nullptr; })) << Joined(view.warnings());
+  view.loaded()->setProperty("zoomLevel", 7);
+  auto* window = qobject_cast<QQuickWindow*>(view.window());
+  auto* layer  = TileLayer(view);
+  auto* layout = view.Find("thumbnailGridView_layoutModel");
+  auto* grid   = qobject_cast<QQuickItem*>(view.Find("thumbnailGridView_grid"));
+  ASSERT_NE(window, nullptr);
+  ASSERT_NE(layer, nullptr);
+  ASSERT_NE(layout, nullptr);
+  ASSERT_NE(grid, nullptr);
+  auto* slot_model = qobject_cast<QAbstractItemModel*>(layout);
+  ASSERT_NE(slot_model, nullptr);
+  ASSERT_TRUE(WaitUntil([&]() {
+    return view.loaded()->property("columns").toInt() == 14 &&
+           !view.loaded()->property("thumbnailBindingSuspended").toBool() &&
+           !LayerShownIndices(layer).empty();
+  })) << Joined(view.warnings());
+  ProcessEvents(500);
+
+  const auto delegates = [&]() {
+    std::vector<QQuickItem*> items;
+    CollectItems(
+        window->contentItem(),
+        [](QQuickItem* item) {
+          const auto name = item->objectName();
+          return name == QStringLiteral("thumbnailGridView_firstCard") ||
+                 name.startsWith(QStringLiteral("thumbnailGridView_card_"));
+        },
+        items);
+    return items.size();
+  };
+  const auto pitch  = grid->property("cellHeight").toReal();
+  const auto screen = grid->height();
+  ASSERT_GT(pitch, 0.0);
+  ASSERT_GE(grid->property("contentHeight").toReal(), 21.0 * screen)
+      << "the result is shorter than 20 screens";
+
+  size_t max_pins = 0;
+  for (int step = 0; step <= 20; ++step) {
+    ASSERT_TRUE(QMetaObject::invokeMethod(view.loaded(), "restoreContentY",
+                                          Q_ARG(QVariant, step * screen)));
+    // The pages near the view load, and the layer pins their photos.
+    const auto content_y = grid->property("contentY").toReal();
+    const auto in_view   = LayoutIndexRange(layout, content_y, content_y + screen);
+    const auto [near_first, near_last] =
+        LayoutIndexRange(layout, content_y - pitch, content_y + screen + pitch);
+    std::string missing;
+    const auto  in_view_pinned = [&]() {
+      for (int index = in_view.first; index <= in_view.second; ++index) {
+        const auto file_id = library->display_model()->FileIdAt(index);
+        const auto* item   = file_id != 0 ? library->model().itemByFile(file_id) : nullptr;
+        if (item == nullptr || LayerPinnedTier(layer, item->element_id) != 256) {
+          missing = "index " + std::to_string(index) + " file " + std::to_string(file_id) +
+                    " row " + std::to_string(item != nullptr) + " pinned " +
+                    std::to_string(item != nullptr ? LayerPinnedTier(layer, item->element_id) : 0);
+          return false;
+        }
+      }
+      return true;
+    };
+    ASSERT_TRUE(WaitUntil(in_view_pinned))
+        << "step " << step << " contentY " << content_y << " range " << in_view.first << ".."
+        << in_view.second << " shown " << library->ShownCount() << ": " << missing;
+    ProcessEvents(50);
+
+    EXPECT_EQ(slot_model->rowCount(), 0) << "step " << step;
+    EXPECT_EQ(delegates(), 0u) << "step " << step;
+    std::set<uint> near_view;
+    for (int index = near_first; index <= near_last; ++index) {
+      const auto file_id = library->display_model()->FileIdAt(index);
+      if (const auto* item = file_id != 0 ? library->model().itemByFile(file_id) : nullptr) {
+        near_view.insert(static_cast<uint>(item->element_id));
+      }
+    }
+    QVariantList pinned;
+    ASSERT_TRUE(
+        QMetaObject::invokeMethod(layer, "pinnedElementIds", Q_RETURN_ARG(QVariantList, pinned)));
+    max_pins = std::max(max_pins, static_cast<size_t>(pinned.size()));
+    for (const auto& id : pinned) {
+      EXPECT_TRUE(near_view.contains(id.toUInt())) << "step " << step << " photo " << id.toUInt();
+    }
+  }
+  RecordProperty("max_pins", static_cast<int>(max_pins));
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 

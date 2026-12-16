@@ -742,7 +742,7 @@ void ThumbnailManager::ReleaseConsumerThumbnailPins(ThumbnailConsumer consumer,
 void ThumbnailManager::AdvancePinGeneration(ThumbnailConsumer consumer) {
   ++pin_generations_[static_cast<size_t>(consumer)];
   if (consumer == ThumbnailConsumer::kLibrary) {
-    // Read by the tiles of the Library grid (ThumbnailPinBinding.qml).
+    // Read by the tile layers of the Library grid (LibraryTileLayer).
     library_.NotifyThumbnailPinGenerationChanged();
   }
 }

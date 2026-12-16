@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <vector>
 
-#include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/library_grid_layout_model.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
@@ -222,7 +222,7 @@ TEST(LibraryStackGeometryTest,
   display.Install(1, {{0, {cover}}});
   display.EndReplace();
   const auto           key = display.getItemAt(0).value("occurrenceKey");
-  JustifiedLayoutModel layout;
+  LibraryGridLayoutModel layout;
   layout.setGeometry(1000, 200, 8, 22);
   layout.setViewportHeight(600);
   layout.setSource(&display);
@@ -240,7 +240,7 @@ TEST_F(LibraryStackLayoutTest, JustifiedExpansionPreservesTopFragmentAndShowsOnl
   host->stats()->ToggleStatsFilter("camera", "Nikon");
   ASSERT_TRUE(WaitForLibraryQuery(*host));
   const auto           key = Key();
-  JustifiedLayoutModel layout;
+  LibraryGridLayoutModel layout;
   layout.setGeometry(700, 180, 8, 22);
   layout.setViewportHeight(300);
   layout.setSource(host->library_display());
@@ -292,7 +292,7 @@ TEST(LibraryStackGeometryTest,
   display.BeginReplace();
   display.Install(4, {{0, {first}}});
   display.EndReplace();
-  JustifiedLayoutModel layout;
+  LibraryGridLayoutModel layout;
   layout.setGeometry(700, 180, 8, 22);
   layout.setViewportHeight(600);
   layout.setSource(&display);
@@ -324,7 +324,7 @@ TEST(LibraryStackGeometryTest,
   display.Install(3, {{0, {representative, last, after}}});
   display.EndReplace();
   const auto           key = display.getItemAt(1).value("occurrenceKey").toString();
-  JustifiedLayoutModel layout;
+  LibraryGridLayoutModel layout;
   layout.setGeometry(300, 160, 8, 22);
   layout.setViewportHeight(180);
   layout.setSource(&display);

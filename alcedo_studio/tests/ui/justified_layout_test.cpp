@@ -2,17 +2,19 @@
 //  SPDX-License-Identifier: Apache-2.0
 
 // Justified-rows Library layout (issue 745): the row geometry of JustifiedRowLayout, the window
-// of JustifiedLayoutModel over an AlbumThumbnailModel, and the stored layout choice of
+// of LibraryGridLayoutModel over an AlbumThumbnailModel, and the stored layout choice of
 // LibraryViewPreferences. Also the color label names of LibraryViewPreferences (issue 770).
 
 #include <gtest/gtest.h>
 
 #include <QCoreApplication>
+#include <QRectF>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTranslator>
+#include <QVariantMap>
 #include <algorithm>
 #include <cmath>
 #include <unordered_map>
@@ -20,7 +22,7 @@
 
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
-#include "ui/alcedo_main/album_backend/justified_layout_model.hpp"
+#include "ui/alcedo_main/album_backend/library_grid_layout_model.hpp"
 #include "ui/alcedo_main/album_backend/justified_row_layout.hpp"
 #include "ui/alcedo_main/album_backend/library_view_preferences.hpp"
 #include "ui/alcedo_main/i18n.hpp"
@@ -217,7 +219,7 @@ TEST(JustifiedRowLayoutTest, EstimatedHeightCoversThePhotosThatAreNotLoaded) {
   EXPECT_EQ(layout.EstimatedIndexAtY(loaded + kSpacing + pitch + 1), 53);
 }
 
-class JustifiedLayoutModelTest : public ::testing::Test {
+class LibraryGridLayoutModelTest : public ::testing::Test {
  protected:
   void SetUp() override {
     model_.setSource(&source_);
@@ -226,10 +228,10 @@ class JustifiedLayoutModelTest : public ::testing::Test {
   }
 
   AlbumThumbnailModel  source_;
-  JustifiedLayoutModel model_;
+  LibraryGridLayoutModel model_;
 };
 
-TEST_F(JustifiedLayoutModelTest, WindowHoldsTheRowsNearTheViewportAndForwardsPhotoRoles) {
+TEST_F(LibraryGridLayoutModelTest, WindowHoldsTheRowsNearTheViewportAndForwardsPhotoRoles) {
   source_.resetModel(Items(MixedAspectRatios(200)), 200);
   ASSERT_GT(model_.count(), 0);
   EXPECT_EQ(model_.firstIndex(), 0);
@@ -239,22 +241,22 @@ TEST_F(JustifiedLayoutModelTest, WindowHoldsTheRowsNearTheViewportAndForwardsPho
 
   const auto roles = model_.roleNames();
   EXPECT_EQ(roles.value(AlbumThumbnailModel::FileName), QByteArray("fileName"));
-  EXPECT_EQ(roles.value(JustifiedLayoutModel::TileWidth), QByteArray("tileWidth"));
+  EXPECT_EQ(roles.value(LibraryGridLayoutModel::TileWidth), QByteArray("tileWidth"));
   const auto index = model_.index(3, 0);
   EXPECT_EQ(model_.data(index, AlbumThumbnailModel::FileName).toString(),
             QStringLiteral("photo-4.dng"));
-  EXPECT_EQ(model_.data(index, JustifiedLayoutModel::PhotoIndex).toInt(), 3);
-  EXPECT_DOUBLE_EQ(model_.data(index, JustifiedLayoutModel::TileWidth).toDouble(),
+  EXPECT_EQ(model_.data(index, LibraryGridLayoutModel::PhotoIndex).toInt(), 3);
+  EXPECT_DOUBLE_EQ(model_.data(index, LibraryGridLayoutModel::TileWidth).toDouble(),
                    layout.TileRect(3)->width);
   EXPECT_DOUBLE_EQ(model_.contentHeight(), layout.LoadedHeight());
 }
 
 /// Every photo of the window is in slot photo % rowCount, and every other slot is empty.
-void ExpectSlotsHoldTheWindow(const JustifiedLayoutModel& model) {
+void ExpectSlotsHoldTheWindow(const LibraryGridLayoutModel& model) {
   ASSERT_GE(model.rowCount(), model.count());
   int shown = 0;
   for (int slot = 0; slot < model.rowCount(); ++slot) {
-    const int photo = model.data(model.index(slot, 0), JustifiedLayoutModel::PhotoIndex).toInt();
+    const int photo = model.data(model.index(slot, 0), LibraryGridLayoutModel::PhotoIndex).toInt();
     if (photo < 0) {
       continue;
     }
@@ -268,7 +270,7 @@ void ExpectSlotsHoldTheWindow(const JustifiedLayoutModel& model) {
 
 // Issue 836: a scroll gives the slots of the photos that leave to the photos that enter; a photo
 // that stays keeps its slot and its delegate gets no notification.
-TEST_F(JustifiedLayoutModelTest, ScrollKeepsTheSlotOfAPhotoThatStays) {
+TEST_F(LibraryGridLayoutModelTest, ScrollKeepsTheSlotOfAPhotoThatStays) {
   source_.resetModel(Items(MixedAspectRatios(300)), 300);
   QSignalSpy  resets(&model_, &QAbstractItemModel::modelReset);
   QSignalSpy  removed(&model_, &QAbstractItemModel::rowsRemoved);
@@ -299,7 +301,7 @@ TEST_F(JustifiedLayoutModelTest, ScrollKeepsTheSlotOfAPhotoThatStays) {
 
 // Issue 836: a window with fewer photos than slots leaves slots empty; an empty slot has no
 // photo, a null tile, and typed role values, so that its delegate stays valid.
-TEST_F(JustifiedLayoutModelTest, EmptySlotHasNoPhotoAndTheValuesOfADefaultItem) {
+TEST_F(LibraryGridLayoutModelTest, EmptySlotHasNoPhotoAndTheValuesOfADefaultItem) {
   source_.resetModel(Items(MixedAspectRatios(300)), 300);
   const int slot_total = model_.rowCount();
   model_.setViewportHeight(150);
@@ -308,13 +310,13 @@ TEST_F(JustifiedLayoutModelTest, EmptySlotHasNoPhotoAndTheValuesOfADefaultItem) 
   ExpectSlotsHoldTheWindow(model_);
   int empty = -1;
   for (int slot = 0; slot < model_.rowCount() && empty < 0; ++slot) {
-    if (model_.data(model_.index(slot, 0), JustifiedLayoutModel::PhotoIndex).toInt() < 0) {
+    if (model_.data(model_.index(slot, 0), LibraryGridLayoutModel::PhotoIndex).toInt() < 0) {
       empty = slot;
     }
   }
   ASSERT_GE(empty, 0);
   const auto index = model_.index(empty, 0);
-  EXPECT_DOUBLE_EQ(model_.data(index, JustifiedLayoutModel::TileWidth).toDouble(), 0.0);
+  EXPECT_DOUBLE_EQ(model_.data(index, LibraryGridLayoutModel::TileWidth).toDouble(), 0.0);
   const auto element = model_.data(index, AlbumThumbnailModel::ElementId);
   EXPECT_TRUE(element.metaType() == QMetaType::fromType<uint>());
   EXPECT_EQ(element.toUInt(), 0U);
@@ -324,7 +326,7 @@ TEST_F(JustifiedLayoutModelTest, EmptySlotHasNoPhotoAndTheValuesOfADefaultItem) 
 
 // Issue 836: a layout change that leaves fewer than half of the slots in use removes the extra
 // slots; a scroll never removes slots.
-TEST_F(JustifiedLayoutModelTest, LayoutChangeShrinksTheSlotsToTheWindow) {
+TEST_F(LibraryGridLayoutModelTest, LayoutChangeShrinksTheSlotsToTheWindow) {
   source_.resetModel(Items(MixedAspectRatios(300)), 300);
   model_.setGeometry(kWidth, 60, kSpacing, kCaption);
   const int        many = model_.rowCount();
@@ -348,7 +350,7 @@ TEST_F(JustifiedLayoutModelTest, LayoutChangeShrinksTheSlotsToTheWindow) {
   }
 }
 
-TEST_F(JustifiedLayoutModelTest, AnchoredZoomKeepsThePointOfTheAnchorTileAtItsViewportHeight) {
+TEST_F(LibraryGridLayoutModelTest, AnchoredZoomKeepsThePointOfTheAnchorTileAtItsViewportHeight) {
   source_.resetModel(Items(MixedAspectRatios(300)), 300);
   model_.setViewportY(900);
   const int  anchor = model_.indexAt(400, 900 + 250);
@@ -368,7 +370,7 @@ TEST_F(JustifiedLayoutModelTest, AnchoredZoomKeepsThePointOfTheAnchorTileAtItsVi
 
 // A source insert inside the window: every index after it names the next photo, so each slot
 // shows the photo of its index, with no reset.
-TEST_F(JustifiedLayoutModelTest, SourceInsertInsideTheWindowShowsThePhotoOfEachIndex) {
+TEST_F(LibraryGridLayoutModelTest, SourceInsertInsideTheWindowShowsThePhotoOfEachIndex) {
   source_.resetModel(Items(MixedAspectRatios(100)), 100);
   const int  count_before = model_.count();
   const auto third        = source_.data(source_.index(2, 0), AlbumThumbnailModel::ElementId);
@@ -396,7 +398,49 @@ TEST_F(JustifiedLayoutModelTest, SourceInsertInsideTheWindowShowsThePhotoOfEachI
   ExpectSlotsHoldTheWindow(model_);
 }
 
-TEST_F(JustifiedLayoutModelTest, AppendedPageExtendsTheLayoutAndTheEstimate) {
+// Classic grid (#1550): the tile of photo i is the cell (i % columns, i / columns) less the gap on
+// its right and bottom; a point in a gap hits no tile.
+TEST_F(LibraryGridLayoutModelTest, ClassicGeometryPutsEachTileInItsCellLessTheGap) {
+  source_.resetModel(Items(MixedAspectRatios(30)), 30);
+  model_.setClassic(true);
+  model_.setClassicGeometry(kWidth, 200, 150, kSpacing);
+  EXPECT_EQ(model_.classicColumnCount(), 5);
+  EXPECT_EQ(model_.tileRect(7), QRectF(2 * 200, 150, 200 - kSpacing, 150 - kSpacing));
+  EXPECT_DOUBLE_EQ(model_.contentHeight(), 6 * 150.0);
+  EXPECT_EQ(model_.indexAt(2 * 200 + 10, 150 + 10), 7);
+  EXPECT_EQ(model_.indexAt(2 * 200 + 196, 150 + 10), -1);
+  // The window holds the rows near the viewport and a slot for each of their photos.
+  EXPECT_EQ(model_.firstIndex(), 0);
+  EXPECT_GE(model_.count(), 20);
+  ExpectSlotsHoldTheWindow(model_);
+}
+
+// 14 columns (#1550): with markedPhotosOnly only the marked photos of the window get a slot (a
+// delegate); the other photos of the window have none.
+TEST_F(LibraryGridLayoutModelTest, MarkedPhotosOnlyGivesSlotsOnlyToTheMarkedPhotos) {
+  source_.resetModel(Items(MixedAspectRatios(60)), 60);
+  model_.setClassic(true);
+  model_.setClassicGeometry(kWidth, 100, 80, 4);
+  // Photos 2 and 9 (element ids 3 and 10) carry a QML mark.
+  model_.setMarkedElementIds(QVariantMap{{QStringLiteral("3"), true}, {QStringLiteral("10"), true}});
+  model_.setMarkedPhotosOnly(true);
+  ASSERT_GT(model_.count(), 10);
+  EXPECT_EQ(model_.rowCount(), 2);
+  EXPECT_GE(model_.slotOfIndex(2), 0);
+  EXPECT_GE(model_.slotOfIndex(9), 0);
+  EXPECT_EQ(model_.slotOfIndex(0), -1);
+  EXPECT_EQ(model_.slotOfIndex(5), -1);
+  EXPECT_EQ(model_.data(model_.index(model_.slotOfIndex(9), 0), AlbumThumbnailModel::ElementId)
+                .toUInt(),
+            10U);
+
+  // Every photo of the window gets a slot again.
+  model_.setMarkedPhotosOnly(false);
+  ExpectSlotsHoldTheWindow(model_);
+  EXPECT_GE(model_.slotOfIndex(0), 0);
+}
+
+TEST_F(LibraryGridLayoutModelTest, AppendedPageExtendsTheLayoutAndTheEstimate) {
   source_.resetModel(Items(MixedAspectRatios(40)), 120);
   const double estimated = model_.contentHeight();
   EXPECT_GT(estimated, model_.loadedHeight());

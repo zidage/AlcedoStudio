@@ -32,9 +32,7 @@ TestCase {
     readonly property int tailMs: 300
     property var mainWindow: null
     property var pacing: null
-    // The Image of each card that the checks found (card -> Image), and the check time of the
-    // running operation.
-    property var imageOfCard: new Map()
+    // The check time of the running operation.
     property real checkMs: 0
 
     // Animates on every frame while it exists, so the render loop prepares a frame for every
@@ -62,17 +60,6 @@ TestCase {
 
     function configInt(key, fallback) {
         return parseInt(configText(key, String(fallback)), 10)
-    }
-
-    // Max edge of a thumbnail URL: image://alcedo-thumb/<element id>/<max edge>/<revision>.
-    function urlMaxEdge(url) {
-        const prefix = "image://alcedo-thumb/"
-        const text = String(url || "")
-        if (!text.startsWith(prefix)) {
-            return 0
-        }
-        const edge = parseInt(text.substring(prefix.length).split("/")[1], 10)
-        return isNaN(edge) ? 0 : edge
     }
 
     function now() {
@@ -111,56 +98,27 @@ TestCase {
         return view
     }
 
+    // The tiles on the screen, as the tile layer draws them (#1550): the photo index and the
+    // element id of each.
     function onScreenCards(view) {
-        const cards = view.photoDelegates()
+        const layer = view.tileLayer
+        const indices = layer.shownIndices()
         const shown = []
-        for (let i = 0; i < cards.length; ++i) {
-            const r = view.drawnViewportRect(cards[i])
-            if (r.y + r.h > 0 && r.y < view.view.height && r.x + r.w > 0 && r.x < view.view.width) {
-                shown.push(cards[i])
-            }
+        for (let i = 0; i < indices.length; ++i) {
+            shown.push({ view: view, index: indices[i],
+                         elementId: layer.tileState(indices[i]).elementId })
         }
         return shown
     }
 
-    // The Image of @p item (a card or a tile) that loads @p url.
-    function findImage(item, url) {
-        const children = item.children
-        for (let i = 0; i < children.length; ++i) {
-            const child = children[i]
-            if (child.status !== undefined && child.sourceSize !== undefined
-                    && String(child.source) === url) {
-                return child
-            }
-            const found = findImage(child, url)
-            if (found !== null) {
-                return found
-            }
-        }
-        return null
-    }
-
-    // The card shows a thumbnail of at least @p minEdge px, loaded. A photo without a thumbnail
-    // (a missing source or an error) counts as shown: no thumbnail comes for it.
+    // The tile draws a thumbnail of at least @p minEdge px. A photo without a thumbnail (a
+    // missing source or an error) counts as shown: no thumbnail comes for it.
     function cardShowsTier(card, minEdge) {
-        if (card.thumbnailProblemState) {
+        const state = card.view.tileLayer.tileState(card.index)
+        if (state.missing || state.error) {
             return true
         }
-        const url = String(card.liveThumbUrl || "")
-        if (url.length === 0 || urlMaxEdge(url) < minEdge) {
-            return false
-        }
-        // The thumbnail Image of a card binds its source to liveThumbUrl: it is the same object
-        // for each later photo and tier of the card.
-        let image = imageOfCard.get(card)
-        if (image === undefined || String(image.source) !== url) {
-            image = findImage(card, url)
-            if (image === null) {
-                return false
-            }
-            imageOfCard.set(card, image)
-        }
-        return image.status === Image.Ready
+        return state.tier > 0 && state.tier >= minEdge
     }
 
     function screenShowsTier(view, minEdge) {
@@ -183,11 +141,10 @@ TestCase {
             if (cardShowsTier(card, minEdge)) {
                 continue
             }
-            const url = String(card.liveThumbUrl || "")
-            const image = url.length > 0 ? findImage(card, url) : null
-            missing.push("element " + card.elementId + " index " + card.cardIndex
-                         + " url '" + url + "' loading " + card.thumbnailLoadingState
-                         + " image " + (image ? image.status : "none"))
+            const state = view.tileLayer.tileState(card.index)
+            missing.push("element " + card.elementId + " index " + card.index
+                         + " tier " + state.tier + " loading " + state.loading
+                         + " pinned " + view.tileLayer.pinnedTier(card.elementId))
         }
         return "view " + view + " cards on screen " + cards.length + ", not shown "
                 + missing.length + ": " + missing.slice(0, 8).join("; ")
@@ -249,7 +206,6 @@ TestCase {
     }
 
     function beginOperation(name, conditions) {
-        imageOfCard = new Map()
         checkMs = 0
         frameRecorder.beginOperation(name, conditions)
     }
@@ -417,19 +373,23 @@ TestCase {
         // The card nearest the middle of the viewport. The tiles of the justified rows come in
         // the order of their slots, not of the screen.
         let card = cards[0]
+        let centre = null
         let nearest = Number.MAX_VALUE
         for (let i = 0; i < cards.length; ++i) {
-            const r = view.drawnViewportRect(cards[i])
-            const dx = r.x + r.w / 2 - view.view.width / 2
-            const dy = r.y + r.h / 2 - view.view.height / 2
+            // The tile layer and the input overlay fill the grid view.
+            const r = view.tileLayer.drawnRect(cards[i].index)
+            const cx = r.x + r.width / 2
+            const cy = r.y + r.height / 2
+            const dx = cx - view.view.width / 2
+            const dy = cy - view.view.height / 2
             if (dx * dx + dy * dy < nearest) {
                 nearest = dx * dx + dy * dy
                 card = cards[i]
+                centre = Qt.point(cx, cy)
             }
         }
-        // The switch replaces the Library result, which can destroy the card.
         const elementId = card.elementId
-        mouseDoubleClickSequence(card, card.width / 2, card.height / 2)
+        mouseDoubleClickSequence(view.inputOverlay, centre.x, centre.y)
         waitUntil(function() { return workspaceShown("editor") }, 60000, function() {
             return workspaceState("editor")() + " after a double click on element " + elementId
         })

@@ -577,7 +577,7 @@ edit state and the rating. The shared parts are `ThumbnailEditMark.qml` and
   animation starts from the drawn rectangles of that moment. The thumbnail of a
   larger tier replaces the shown one when it is ready. A card that already shows
   a thumbnail larger than a smaller new tier keeps it and its pin, and requests
-  no render (`ThumbnailTier.js`); a card without a thumbnail requests the new
+  no render (`LibraryTileLayer`); a card without a thumbnail requests the new
   tier. The grouped view uses the same rules (260 ms).
 
 ### Library photo stacks
@@ -655,16 +655,29 @@ always use the classic cells.
 A scroll or a zoom at the smallest level shows about 200 photos at once, so the
 Library keeps the work per photo small:
 
-- **Reuse:** a justified tile is a slot of `JustifiedLayoutModel`; a scroll gives
-  the slot of a photo that leaves to a photo that enters. The classic grid reuses
-  its cards (`reuseItems`). A reused delegate pins its new photo once, after the
-  model has written every role of the change.
+- **Reuse:** a classic card and a justified tile are slots of
+  `LibraryGridLayoutModel`; a scroll gives the slot of a photo that leaves to a
+  photo that enters.
+- **Photos in one item (#1550):** one `LibraryTileLayer` scene graph item draws
+  the card fill, the photo, the loading mark, the missing-source icon, the
+  problem dot, the Delete mark, and the selection and focus outlines of every
+  visible tile, in the classic grid, the justified rows, and the grouped view.
+  One material draws all of them; the tiles of one texture are one draw. The
+  256 px thumbnails share 2048 px atlas pages; a larger tier is one texture per
+  photo. The layer pins the thumbnails of the tiles in view and of one row
+  before and after the view, and it shows a new tier only when its pixels are
+  ready. The delegates keep the caption, the stars, the color label dots, the
+  edit mark, and the stack control.
+- **14 columns:** no caption, so a tile gets a delegate only for an edit mark,
+  a stack control, or a source-changed mark. A scroll over unmarked photos makes
+  no delegate.
 - **Parts made when shown:** the hover details of a tile (made on the first
   hover), the text of a thumbnail problem, and the classic caption of the shown
   zoom level (none at 14 columns, one line at 8 and 11, three lines at 2 to 6;
   made between frames).
-- **Thumbnail state:** a delegate reads the thumbnail URL and state from the
-  roles of its model row.
+- **Software renderer:** the layer draws nothing under the software scene graph
+  (offscreen tests); it still pins the thumbnails and reads their pixels, and
+  tests read the drawn tiles from it (`tileRect`, `shownTier`, `tileState`).
 
 ### Library sort, group, and sections
 
@@ -758,12 +771,12 @@ dots stay whole. At 8 and 11 columns the line is the name, the dots, and the
 filled stars. A photo without codes shows no dots. The accessible name of the
 card lists the names of its codes.
 
-**Delete mark** (`ThumbnailDeleteMark.qml`, #771): the photo box (the photo
-area of a justified tile) is covered by a `rgba(6,6,6,0.72)` scrim with a round
-trash badge in the centre: 34 px (24 px at 8 and 11 columns), `bgDeepColor`
-fill, 1 px `controlBorderColor` hairline, `panel_icons/trash.svg` in
-`textColor` at 16 px (12 px). The photo under it is desaturated (MultiEffect
-saturation -0.65). The edit mark chip and the justified hover details stay above
+**Delete mark** (#771, drawn by `LibraryTileLayer` since #1550): the photo box
+(the photo area of a justified tile) is covered by a `rgba(6,6,6,0.72)` scrim
+with a round trash badge in the centre: 34 px (24 px at 8 and 11 columns),
+`bgDeepColor` fill, 1 px `controlBorderColor` hairline, `panel_icons/trash.svg`
+in `textColor` at 16 px (12 px). The photo under it is desaturated (saturation
+-0.65). The edit mark chip and the justified hover details stay above
 the scrim. The file name turns `textMutedColor`. The mark takes no pointer
 input: the photo stays selectable and editable. A change of the marks updates
 the shown cards in place (`AlbumThumbnailModel::updateMarks`), without a

@@ -927,6 +927,32 @@ target_compile_definitions(AlbumSectionQmlTest
 alcedo_ui_gtest_discover_tests(AlbumSectionQmlTest TEST_PREFIX "AlbumSectionQmlTest.")
 alcedo_register_test_target(AlbumSectionQmlTest ui)
 
+# Library tile layer (#1550): a frame on a real graphics device shows the rounded corners, the
+# selection outline, and the Delete mark. The test has its own main: the offscreen plugin gives
+# the software scene graph, which draws no custom material. It never shows a window.
+add_executable(LibraryTileLayerRenderTest
+    ${ALCEDO_TEST_ROOT}/ui/library_tile_layer_render_test.cpp
+)
+target_include_directories(LibraryTileLayerRenderTest
+    PUBLIC ${ALCEDO_INCLUDE_DIR}
+    PRIVATE ${ALCEDO_TEST_DIR}
+)
+target_link_libraries(LibraryTileLayerRenderTest
+    PRIVATE
+        AlbumBackendLib
+        GTest::gtest
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Quick
+        Qt6::Test
+        Qt6::Widgets
+)
+alcedo_ui_gtest_discover_tests(LibraryTileLayerRenderTest
+    TEST_PREFIX "LibraryTileLayerRenderTest."
+    PROPERTIES LABELS "workspace_qml;library_grid")
+alcedo_register_test_target(LibraryTileLayerRenderTest ui)
+
 # Library inspector button row QML (#731): Add to Export Queue opens the Export tab.
 add_executable(LibraryInspectorActionsQmlTest
     ${ALCEDO_TEST_ROOT}/ui/library_inspector_actions_qml_test.cpp
