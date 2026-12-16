@@ -259,8 +259,8 @@ TEST_F(StorageMaintenanceTest, SnapshotHoldsTheRowsOfTheSourceDatabase) {
 
   EXPECT_EQ(CountAttachedSnapshots(*storage_), 0);
   const auto source_summary = storage_->Maintenance().ReadDataSummary();
-  Storage    snapshot(snapshot_path);
-  const auto snapshot_summary = snapshot.Maintenance().ReadDataSummary();
+  RunSql(*storage_, "INSERT INTO Image (id) VALUES (99)");
+  const auto snapshot_summary = StorageMaintenance::ReadSnapshotDataSummary(snapshot_path);
   ASSERT_EQ(snapshot_summary.size(), source_summary.size());
   for (std::size_t index = 0; index < source_summary.size(); ++index) {
     EXPECT_EQ(snapshot_summary[index].table, source_summary[index].table);
@@ -271,6 +271,12 @@ TEST_F(StorageMaintenanceTest, SnapshotHoldsTheRowsOfTheSourceDatabase) {
     EXPECT_EQ(snapshot_summary[index].max_key, source_summary[index].max_key)
         << source_summary[index].table;
   }
+}
+
+TEST_F(StorageMaintenanceTest, ReadingAMissingSnapshotDoesNotCreateADatabase) {
+  const auto snapshot_path = root_ / "missing.db";
+  EXPECT_THROW((void)StorageMaintenance::ReadSnapshotDataSummary(snapshot_path), std::runtime_error);
+  EXPECT_FALSE(std::filesystem::exists(snapshot_path));
 }
 
 TEST_F(StorageMaintenanceTest, SnapshotFailureKeepsSourceDatabase) {

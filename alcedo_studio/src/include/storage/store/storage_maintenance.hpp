@@ -56,6 +56,10 @@ class StorageMaintenance {
    */
   [[nodiscard]] auto ReadDataSummary() -> std::vector<StorageTableSummary>;
 
+  /// Open the staged database read-only and summarize its project tables.
+  [[nodiscard]] static auto ReadSnapshotDataSummary(const std::filesystem::path& snapshot_path)
+      -> std::vector<StorageTableSummary>;
+
   /// Flush committed database changes to its file under the database lock before packaging.
   void               Checkpoint();
 
