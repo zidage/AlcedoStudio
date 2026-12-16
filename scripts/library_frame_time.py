@@ -32,7 +32,12 @@ the Editor or after a replacement of the Library result, also during a zoom.
 The runs scroll_bar_drag_6 and scroll_bar_drag_14 are checks as well (#1552): they fail when a
 drag of the scroll bar from the top to the end requests more thumbnails than the photos that the
 grid pins at the stop position. A wheel scroll with a warm disk cache fails when a tile that enters
-the view shows the loading mark.
+the view shows the loading mark, except a tile of a photo whose thumbnail request fails (a render
+error or a missing source file): such a photo has no stored tier (#1579). The fill run lists these
+photos beside its disk cache (failed_thumbnails.json) for the warm run. The scroll table counts
+the loading marks of tiles whose photo page was not read yet, of tiles whose photo had no pin of
+the tile layer yet, and of tiles whose thumbnail failed; the row of a warm run names the photos
+of the other loading marks (loadingMarkWaitIds).
 
 The zoom table also gives the zoom end of each step (#1555): the frames from the end of the pin
 suspension, when the grid pins the tier of the new level, until the end of the step. The tile layer
@@ -326,6 +331,8 @@ def report(rows: list[dict]) -> None:
             row["wheelHandlerMs"].get("max"), row["wheelHandlerMs"].get("p50"),
             row.get("screens"), row.get("scrollMs"), row.get("scrollPipelineRenders"),
             row.get("lastScreenShownMs"), row.get("waitingTiles"), row.get("loadingMarkTiles"),
+            row.get("loadingMarkPageTiles"), row.get("loadingMarkUnpinnedTiles"),
+            row.get("loadingMarkFailedTiles"),
             row.get("sourceDecodes"), row.get("pipelineRenders"), row.get("tierScales")])
     scroll_lines.sort(key=lambda line: (line[0], line[1]))
     if scroll_lines:
@@ -335,6 +342,8 @@ def report(rows: list[dict]) -> None:
               + ["Wheel handler max (ms)", "Wheel handler p50 (ms)", "Screens", "Scroll (ms)",
                  "Renders while scrolling", "Last screen shown after (ms)",
                  "Tiles that entered without their photo", "Of them with the loading mark",
+                 "Loading mark: photo page not read", "Loading mark: no pin yet",
+                 "Loading mark: thumbnail failed",
                  "Decodes", "Renders", "Scaled from a larger tier"],
               scroll_lines)
 

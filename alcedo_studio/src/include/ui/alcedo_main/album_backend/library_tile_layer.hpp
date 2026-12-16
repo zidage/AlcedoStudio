@@ -340,8 +340,10 @@ class LibraryTileLayer : public QQuickItem {
   /// Rectangle of the tile of @p index as it is drawn now, with a running transition; a null
   /// rectangle when the tile has no rectangle.
   [[nodiscard]] Q_INVOKABLE QRectF       drawnRect(int index) const;
-  /// What the tile of @p index draws: `{elementId, photo, tier, loading, missing, error,
-  /// deleteMark, selected}` (the photo, booleans, and the max edge of the drawn photo).
+  /// What the tile of @p index draws: `{elementId, itemLoaded, photo, tier, loading, missing,
+  /// error, deleteMark, selected}` (the photo, booleans, and the max edge of the drawn photo).
+  /// `itemLoaded` is false while the photo page of the tile is not read: the tile shows the
+  /// loading mark.
   [[nodiscard]] Q_INVOKABLE QVariantMap  tileState(int index) const;
 
   /// Grouped view: photo row @p row shows the occurrences [@p firstOccurrence,

@@ -600,15 +600,32 @@ TestCase {
     function test_fillScrollCache() {
         const view = grid()
         const edge = zoomEdges[view.zoomLevel]
+        // The photos without a thumbnail have no stored tier; the warm runs read their list
+        // (#1579). Each screen settles here, so each of their requests ends with its failure.
+        frameRecorder.trackFailedThumbnails()
+        const failed = []
+        const noteFailed = function() {
+            const cards = onScreenCards(view)
+            for (let k = 0; k < cards.length; ++k) {
+                const state = view.tileLayer.tileState(cards[k].index)
+                if (state.error || state.missing) {
+                    failed.push(state.elementId)
+                }
+            }
+        }
         waitForThumbnails(view, edge, 180000, "the first screen shows its thumbnails")
+        noteFailed()
         for (let i = 0; i <= scrollScreenCount; ++i) {
             scrollScreens(view, 1)
             waitForThumbnails(view, edge, 180000, "screen " + (i + 1) + " shows its thumbnails")
+            noteFailed()
             // The photos of the prefetch rows below the screen.
             pause(200)
         }
         // The disk cache writer stores the last photos.
         pause(2000)
+        verify(frameRecorder.saveFailedThumbnails(failed), "the list of the photos without a "
+               + "thumbnail is stored")
     }
 
     function test_scroll() {
@@ -630,7 +647,12 @@ TestCase {
         // tiles in the view that wait for their photo (the loading mark or an empty well). The
         // first screen shows all its photos, so each of them entered during the scroll.
         const waiting = {}
+        // Index -> element id of the tiles with the loading mark.
         const loadingMarks = {}
+        // The tiles with the loading mark whose photo page was not read yet when they entered.
+        const pageWaits = {}
+        // The tiles with the loading mark whose photo had no pin of the tile layer yet.
+        const unpinned = {}
         let checksWithWaiting = 0
         const checkEntering = function() {
             const checkStart = now()
@@ -640,8 +662,15 @@ TestCase {
             }
             for (let k = 0; k < indices.length; ++k) {
                 waiting[indices[k]] = true
-                if (view.tileLayer.tileState(indices[k]).loading) {
-                    loadingMarks[indices[k]] = true
+                const tileState = view.tileLayer.tileState(indices[k])
+                if (tileState.loading) {
+                    loadingMarks[indices[k]] = tileState.elementId
+                    if (!tileState.itemLoaded) {
+                        pageWaits[indices[k]] = true
+                    }
+                    if (view.tileLayer.pinnedTier(tileState.elementId) === 0) {
+                        unpinned[indices[k]] = true
+                    }
                 }
             }
             checkMs += now() - checkStart
@@ -673,13 +702,32 @@ TestCase {
         values.lastScreenShownMs = lastScreenMs
         values.waitingTiles = Object.keys(waiting).length
         values.loadingMarkTiles = Object.keys(loadingMarks).length
+        values.loadingMarkPageTiles = Object.keys(pageWaits).length
+        values.loadingMarkUnpinnedTiles = Object.keys(unpinned).length
+        // A photo whose thumbnail request fails (a render error or a missing source file) has
+        // no stored tier: it shows the loading mark until the failure in each run (#1579). The
+        // fill run of the disk cache lists them; this run adds the ones that failed here.
+        const failed = {}
+        const failedIds = frameRecorder.storedFailedThumbnails().concat(
+                    frameRecorder.failedThumbnails())
+        for (let k = 0; k < failedIds.length; ++k) {
+            failed[failedIds[k]] = true
+        }
+        values.loadingMarkFailedTiles = Object.keys(loadingMarks).filter(
+                    index => failed[loadingMarks[index]] === true).length
+        if (cache === "warm") {
+            // The photos of the tiles that the check below counts.
+            values.loadingMarkWaitIds = Object.keys(loadingMarks).filter(
+                        index => failed[loadingMarks[index]] !== true).map(
+                        index => loadingMarks[index])
+        }
         values.checksWithWaiting = checksWithWaiting
         endOperation(values)
         // With a warm disk cache the photos of the rows ahead of the view arrive before the rows
-        // enter it (#1552).
+        // enter it (#1552), except the photos without a thumbnail.
         if (cache === "warm") {
-            compare(values.loadingMarkTiles, 0,
-                    "no tile that enters the view shows the loading mark")
+            compare(values.loadingMarkTiles - values.loadingMarkFailedTiles, 0,
+                    "no tile of a photo with a thumbnail shows the loading mark when it enters")
         }
     }
 

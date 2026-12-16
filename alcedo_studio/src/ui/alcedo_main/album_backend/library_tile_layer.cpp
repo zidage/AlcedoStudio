@@ -1490,6 +1490,7 @@ QVariantMap LibraryTileLayer::tileState(int index) const {
   const bool  photo   = tier > 0;
   const bool  loading = item == nullptr || (!photo && item->thumb_loading);
   state.insert(QStringLiteral("elementId"), static_cast<uint>(element));
+  state.insert(QStringLiteral("itemLoaded"), item != nullptr);
   state.insert(QStringLiteral("photo"), photo);
   state.insert(QStringLiteral("tier"), tier);
   state.insert(QStringLiteral("loading"), loading);

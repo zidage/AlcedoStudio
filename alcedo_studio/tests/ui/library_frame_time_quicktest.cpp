@@ -53,6 +53,7 @@
 #include <QQuickWindow>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QSet>
 #include <QSettings>
 #include <QThread>
 #include <QTimer>
@@ -395,6 +396,60 @@ class FrameTimeRecorder : public QObject {
     conditions_      = conditions;
     operation_begin_ = NowNs();
     phase_marks_.clear();
+    trackFailedThumbnails();
+  }
+
+  /// Start a new list of the photos whose thumbnail request ends without a thumbnail (#1579): a
+  /// render error or a missing source file. beginOperation starts one too.
+  Q_INVOKABLE void trackFailedThumbnails() {
+    failed_thumbnails_.clear();
+    QObject::disconnect(failed_thumbnail_connection_);
+    failed_thumbnail_connection_ = QObject::connect(
+        &host_->library()->model(), &AlbumThumbnailModel::thumbnailUpdated, this,
+        [this](uint elementId, const QString& /*thumbUrl*/, bool loading, bool missingSource,
+               const QString& errorText) {
+          if (!loading && (missingSource || !errorText.isEmpty())) {
+            failed_thumbnails_.insert(elementId);
+          }
+        });
+  }
+
+  /// The element ids of the list of trackFailedThumbnails. Such a photo has no stored tier, so
+  /// it waits for its request in each run. A request that is canceled first reports nothing.
+  Q_INVOKABLE QVariantList failedThumbnails() const {
+    QVariantList out;
+    for (const auto element : failed_thumbnails_) {
+      out.push_back(element);
+    }
+    return out;
+  }
+
+  /// Store failedThumbnails and @p more (element ids) beside the disk cache of the run
+  /// (ALCEDO_FRAME_TIME_CACHE_ROOT), for the later runs with that disk cache.
+  Q_INVOKABLE bool saveFailedThumbnails(const QVariantList& more) const {
+    auto all = failed_thumbnails_;
+    for (const auto& element : more) {
+      all.insert(element.toUInt());
+    }
+    QJsonArray ids;
+    for (const auto element : all) {
+      ids.append(static_cast<qint64>(element));
+    }
+    QFile file(FailedThumbnailsPath());
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+      return false;
+    }
+    file.write(QJsonDocument(ids).toJson(QJsonDocument::Compact));
+    return true;
+  }
+
+  /// The list of saveFailedThumbnails of an earlier run with this disk cache; empty without one.
+  Q_INVOKABLE QVariantList storedFailedThumbnails() const {
+    QFile file(FailedThumbnailsPath());
+    if (!file.open(QIODevice::ReadOnly)) {
+      return {};
+    }
+    return QJsonDocument::fromJson(file.readAll()).array().toVariantList();
   }
 
   /// Start the phase @p name of the operation now. The row gets the frame values of each phase,
@@ -681,6 +736,13 @@ class FrameTimeRecorder : public QObject {
   QVariantMap                               conditions_;
   qint64                                    operation_begin_ = 0;
   QMap<QString, qint64>                     phase_marks_;
+  static auto FailedThumbnailsPath() -> QString {
+    return QDir(EnvPath("ALCEDO_FRAME_TIME_CACHE_ROOT"))
+        .filePath(QStringLiteral("failed_thumbnails.json"));
+  }
+
+  QSet<uint>                                failed_thumbnails_;
+  QMetaObject::Connection                   failed_thumbnail_connection_;
   std::vector<std::vector<sl_element_id_t>> pending_stacks_;
   QJsonArray                                stack_ids_;
 };
