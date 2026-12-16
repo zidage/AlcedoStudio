@@ -914,7 +914,7 @@ class LibraryReferenceModelTest : public ::testing::TestWithParam<uint64_t> {
   }
 
   /// Change one image in the pool and write it, as ImageController does (Write_NoSync, then one
-  /// SyncWithStorage). ImagePoolService::Write is not used: it fails on every call (#811).
+  /// SyncWithStorage).
   void WriteImage(image_id_t image_id, std::function<void(std::shared_ptr<Image>)> change) {
     auto image_pool = project_->GetImagePoolService();
     image_pool->Write_NoSync<void>(image_id, std::move(change));

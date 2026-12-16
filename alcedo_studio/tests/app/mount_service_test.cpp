@@ -245,7 +245,7 @@ class MountServiceTest : public ::testing::Test {
   }
 
   void SetRating(sl_element_id_t file_id, int rating) {
-    // Write_NoSync and a sync: ImagePoolService::Write locks the pool mutex twice (#811).
+    // Write_NoSync and a sync, as ImageController does.
     auto& pool = *project_->GetImagePoolService();
     pool.Write_NoSync<void>(
         LocationOf(file_id).image_id,
