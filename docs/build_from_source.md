@@ -70,6 +70,24 @@ LUT 包解压依赖带 LZMA（7z）支持的 libarchive，经典模式 vcpkg 需
 .\vcpkg\vcpkg.exe install "libarchive[lzma]:x64-windows"
 ```
 
+Windows builds link the DuckDB release in `alcedo_studio/third_party/libduckdb-windows`. Install
+the pinned release (v1.5.6, the same release as macOS CI and the Linux AppImage setup):
+Windows 构建链接 `alcedo_studio/third_party/libduckdb-windows` 中的 DuckDB 发布版。安装固定版本
+（v1.5.6，与 macOS CI 和 Linux AppImage 环境相同）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/install_duckdb_windows.ps1
+```
+
+The script checks the SHA-256 of the release archives. It installs `duckdb.dll`, `duckdb.lib`,
+the headers, the `duckdb` CLI, and the FTS extension. The VSS extension is in Git. The script loads
+both extensions with the pinned CLI. Run the script again after a change of the pinned version,
+then rebuild. Project saves write DuckDB storage version v1.5.0, so configure stops when
+`duckdb.hpp` reports a version earlier than 1.5.0.
+脚本校验发布包的 SHA-256，安装 `duckdb.dll`、`duckdb.lib`、头文件、`duckdb` 命令行程序和 FTS 扩展。
+VSS 扩展在 Git 中。脚本用固定版本的命令行程序加载这两个扩展。固定版本变更后重新运行脚本，然后重新构建。
+项目保存写入 DuckDB 存储版本 v1.5.0，因此 `duckdb.hpp` 报告的版本低于 1.5.0 时，配置步骤停止。
+
 ### 3.2 Debug build (`win_debug`) / 调试构建（`win_debug`）
 
 ```powershell
@@ -92,18 +110,13 @@ cmd /c scripts\msvc_env.cmd --build --preset win_release --parallel 8
 cmd /c scripts\msvc_env.cmd --install build/release --prefix build/install
 ```
 
-DuckDB FTS is packaged from a local extension install, not from Git. If CMake
-cannot find `fts.duckdb_extension`, install it locally with:
-
-```powershell
-duckdb -c "INSTALL fts;"
-```
-
-Then either reconfigure, or pass the matching extension path explicitly:
+DuckDB FTS is packaged from a local extension install, not from Git.
+`scripts/install_duckdb_windows.ps1` (section 3.1) installs it. To use another install of the
+same DuckDB version, pass its path explicitly:
 
 ```powershell
 cmd /c scripts\msvc_env.cmd --preset win_release `
-  -DALCEDO_DUCKDB_FTS_EXTENSION="$env:USERPROFILE\.duckdb\extensions\v1.2.1\windows_amd64\fts.duckdb_extension"
+  -DALCEDO_DUCKDB_FTS_EXTENSION="$env:USERPROFILE\.duckdb\extensions\v1.5.6\windows_amd64\fts.duckdb_extension"
 ```
 
 The Windows packaging script can prepare the extension automatically when the
