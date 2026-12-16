@@ -369,6 +369,8 @@ class EditorMaskCreationAdapter : public QObject {
   void               BeginMaskField(std::string_view field_key);
   [[nodiscard]] auto SelectedMask() const -> const MaskModel*;
   [[nodiscard]] auto ReferenceShorterEdgePx() const -> float;
+  /// Full ReferenceSpace width / height of the mask mapping; 1 without a mapping.
+  [[nodiscard]] auto        ReferenceAspect() const -> float;
   [[nodiscard]] auto CurrentGradeId() const -> NodeId;
   [[nodiscard]] auto CanAuthorMasks() const -> bool;
   [[nodiscard]] auto CanAuthorMasksFor(const NodeId& grade_id) const -> bool;

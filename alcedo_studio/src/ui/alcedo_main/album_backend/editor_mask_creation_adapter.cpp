@@ -471,6 +471,7 @@ auto EditorMaskCreationAdapter::beginMaskNudge() -> bool {
   sample.normalized        = normalized;
   sample.reference_pixels  = reference;
   sample.inside_photograph = true;
+  sample.reference_aspect  = RadialReferenceAspect(extent);
 
   EditorMaskCreationCommand select;
   select.kind    = EditorMaskCreationCommandKind::SelectMask;
@@ -514,6 +515,7 @@ void EditorMaskCreationAdapter::nudgeMaskBy(qreal dx_px, qreal dy_px) {
   sample.reference_pixels =
       Vector2{nudge_base_reference_.x + nudge_offset_.x, nudge_base_reference_.y + nudge_offset_.y};
   sample.inside_photograph = true;
+  sample.reference_aspect  = RadialReferenceAspect(extent);
   EnqueueAppendSample(sample);
 }
 
@@ -885,6 +887,13 @@ auto EditorMaskCreationAdapter::DocumentContainsMask(const MaskId& mask_id) cons
   return grade != nullptr && grade->FindMask(mask_id) != nullptr;
 }
 
+auto EditorMaskCreationAdapter::ReferenceAspect() const -> float {
+  if (interaction_ == nullptr) {
+    return 1.0f;
+  }
+  return RadialReferenceAspect(interaction_->maskEditViewMapping().geometry.full_reference_extent);
+}
+
 auto EditorMaskCreationAdapter::MakeSample(qreal x, qreal y, bool allow_outside) const
     -> std::optional<MaskCreationSample> {
   if (interaction_ == nullptr) {
@@ -898,6 +907,7 @@ auto EditorMaskCreationAdapter::MakeSample(qreal x, qreal y, bool allow_outside)
   sample.normalized        = mapped->normalized;
   sample.reference_pixels  = mapped->reference_pixels;
   sample.inside_photograph = mapped->inside_photograph;
+  sample.reference_aspect  = ReferenceAspect();
   return sample;
 }
 
@@ -911,6 +921,7 @@ auto EditorMaskCreationAdapter::MakeNormalizedSample(Vector2 normalized) const
     if (!mapping.geometry.full_reference_extent.Empty()) {
       sample.reference_pixels = MaskEditGeometry::ReferencePixelsFromNormalized(
           normalized, mapping.geometry.full_reference_extent);
+      sample.reference_aspect = RadialReferenceAspect(mapping.geometry.full_reference_extent);
     }
   }
   return sample;
@@ -1013,7 +1024,7 @@ void EditorMaskCreationAdapter::BeginAnalyticMove(AnalyticMaskHandle handle) {
     } else if (handle == AnalyticMaskHandle::RadialOuterFeather) {
       rho = 1.0f + std::max(0.0f, radial->outer_feather);
     }
-    normalized = RadialNormalizedPoint(*radial, rho, theta);
+    normalized = RadialNormalizedPoint(*radial, rho, theta, ReferenceAspect());
   } else if (const auto* linear = std::get_if<LinearGradientMaskSource>(&*overlay_source_)) {
     if (handle != AnalyticMaskHandle::LinearDirection &&
         handle != AnalyticMaskHandle::LinearStartBoundary &&
@@ -1077,7 +1088,8 @@ void EditorMaskCreationAdapter::UpdateFeatherPercent(AnalyticMaskHandle handle, 
   const float rho     = handle == AnalyticMaskHandle::RadialInnerFeather
                             ? std::max(0.0f, 1.0f - clamped)
                             : 1.0f + clamped;
-  EnqueueAppendSample(MakeNormalizedSample(RadialNormalizedPoint(*radial, rho, 0.0f)));
+  EnqueueAppendSample(
+      MakeNormalizedSample(RadialNormalizedPoint(*radial, rho, 0.0f, ReferenceAspect())));
 }
 
 void EditorMaskCreationAdapter::updateInnerFeather(qreal percent) {
@@ -1106,10 +1118,12 @@ void EditorMaskCreationAdapter::UpdateRadialRadiusPercent(AnalyticMaskHandle han
   const float radius = std::max(kAnalyticCreationMinRadius, static_cast<float>(percent) / 100.0f);
   if (handle == AnalyticMaskHandle::RadialMajor) {
     next.major_radius = radius;
-    EnqueueAppendSample(MakeNormalizedSample(RadialNormalizedPoint(next, 1.0f, 0.0f)));
+    EnqueueAppendSample(
+        MakeNormalizedSample(RadialNormalizedPoint(next, 1.0f, 0.0f, ReferenceAspect())));
   } else if (handle == AnalyticMaskHandle::RadialMinor) {
     next.minor_radius = radius;
-    EnqueueAppendSample(MakeNormalizedSample(RadialNormalizedPoint(next, 1.0f, kPi * 0.5f)));
+    EnqueueAppendSample(
+        MakeNormalizedSample(RadialNormalizedPoint(next, 1.0f, kPi * 0.5f, ReferenceAspect())));
   }
 }
 
@@ -1221,7 +1235,7 @@ void EditorMaskCreationAdapter::EnqueueAppendSample(const MaskCreationSample& sa
       unwrapped = radial->rotation;
     }
     if (auto next = ApplyAnalyticMaskHandle(active_handle_, *overlay_source_, sample.normalized,
-                                            unwrapped)) {
+                                            sample.reference_aspect, unwrapped)) {
       overlay_source_ = std::move(*next);
     }
   }

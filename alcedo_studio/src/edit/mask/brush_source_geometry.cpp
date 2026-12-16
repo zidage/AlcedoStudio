@@ -10,6 +10,8 @@
 #include <string_view>
 #include <variant>
 
+#include "edit/mask/radial_mask_geometry.hpp"
+
 namespace alcedo {
 namespace {
 
@@ -194,8 +196,13 @@ auto EffectiveMaskTexelSupport(const MaskModel& mask, Extent2D raster, Extent2D 
   const float outer  = 1.0f + radial.outer_feather;
   const float c      = std::cos(radial.rotation);
   const float s      = std::sin(radial.rotation);
-  const float x_ext  = outer * std::hypot(radial.major_radius * c, radial.minor_radius * s);
-  const float y_ext  = outer * std::hypot(radial.major_radius * s, radial.minor_radius * c);
+  // The rotated ellipse of radial_mask_geometry.hpp: semi-axes in width units, y back to
+  // normalized height units.
+  const float aspect = RadialReferenceAspect(full_reference);
+  const float major  = radial.major_radius;
+  const float minor  = radial.minor_radius / aspect;
+  const float x_ext  = outer * std::hypot(major * c, minor * s);
+  const float y_ext  = outer * std::hypot(major * s, minor * c) * aspect;
   const float nx0    = radial.center_x - x_ext;
   const float ny0    = radial.center_y - y_ext;
   const float nx1    = radial.center_x + x_ext;

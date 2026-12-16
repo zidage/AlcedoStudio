@@ -43,8 +43,10 @@ inline constexpr std::uint32_t kDrtImplementationVersion           = 6;
 /// Version 9 applies the reference gamut compression at the entry, and reads the resources with the
 /// lab rules inhibition_total_from_image_part and print_slope_match.
 inline constexpr std::uint32_t kFilmPrintImplementationVersion     = 13;
-/// Bumped when mask raster sampling or Union key structure changes. Version 3 is per-source Union.
-inline constexpr std::uint32_t kMaskImplementationVersion          = 3;
+/// Bumped when mask raster sampling, analytic coverage, or Union key structure changes. Version 3
+/// is per-source Union. Version 4 rotates the Radial ellipse in ReferenceSpace pixels and feathers
+/// it with a smoothstep.
+inline constexpr std::uint32_t kMaskImplementationVersion          = 4;
 
 /**
  * @brief Content identity of a cached GPU image result.

@@ -65,7 +65,7 @@ TEST(BrushSourceFormatBoundary, CurrentHistoryIdentitiesMatchPublishedConstants)
   EXPECT_EQ(kBrushRasterAlgorithmVersion, 1u);
   EXPECT_EQ(kProjectMaskCacheFormatVersion, 1u);
   EXPECT_EQ(kBrushDabSpacingRadiusFraction, 0.25f);
-  EXPECT_EQ(kMaskImplementationVersion, 3u);
+  EXPECT_EQ(kMaskImplementationVersion, 4u);
   EXPECT_EQ(static_cast<std::uint8_t>(BrushStrokeMode::Paint), 0);
   EXPECT_EQ(static_cast<std::uint8_t>(BrushStrokeMode::Erase), 1);
 }

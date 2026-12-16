@@ -27,7 +27,8 @@ constexpr std::string_view kAiMaskIdPrefix = "mask.ai.";
 
 [[nodiscard]] auto FiniteSample(const MaskCreationSample& sample) -> bool {
   return std::isfinite(sample.normalized.x) && std::isfinite(sample.normalized.y) &&
-         std::isfinite(sample.reference_pixels.x) && std::isfinite(sample.reference_pixels.y);
+         std::isfinite(sample.reference_pixels.x) && std::isfinite(sample.reference_pixels.y) &&
+         std::isfinite(sample.reference_aspect) && sample.reference_aspect > 0.0f;
 }
 
 [[nodiscard]] auto HandleMatchesKind(AnalyticMaskHandle handle, MaskSourceKind kind) -> bool {
@@ -1059,8 +1060,8 @@ auto EditorMaskCreationController::UpdateExisting(const MaskCreationSample& samp
   if (mask == nullptr) {
     return Reject("Mask is missing");
   }
-  auto next =
-      ApplyAnalyticMaskHandle(handle_, mask->source, sample.normalized, unwrapped_rotation_);
+  auto next = ApplyAnalyticMaskHandle(handle_, mask->source, sample.normalized,
+                                      sample.reference_aspect, unwrapped_rotation_);
   if (!next) {
     return Reject("analytic handle update is not valid");
   }

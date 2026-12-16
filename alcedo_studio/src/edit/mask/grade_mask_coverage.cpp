@@ -12,6 +12,8 @@
 #include <variant>
 #include <vector>
 
+#include "edit/mask/radial_mask_geometry.hpp"
+
 namespace alcedo {
 namespace {
 
@@ -140,16 +142,10 @@ auto GradeMaskCoverage::AnalyticCoverage(const MaskModel& mask, std::uint32_t x,
   const float nx = center.x / static_cast<float>(full_reference_.width);
   const float ny = center.y / static_cast<float>(full_reference_.height);
   if (const auto* radial = std::get_if<RadialMaskSource>(&mask.source)) {
-    const float c      = std::cos(radial->rotation);
-    const float s      = std::sin(radial->rotation);
-    const float dx     = nx - radial->center_x;
-    const float dy     = ny - radial->center_y;
-    const float rx     = (c * dx + s * dy) / std::max(radial->major_radius, kAnalyticEpsilon);
-    const float ry     = (-s * dx + c * dy) / std::max(radial->minor_radius, kAnalyticEpsilon);
-    const float rho    = std::sqrt(rx * rx + ry * ry);
-    const float inner  = std::max(0.0f, 1.0f - radial->inner_feather);
-    const float outer  = 1.0f + radial->outer_feather;
-    return 1.0f - std::clamp((rho - inner) / std::max(outer - inner, kAnalyticEpsilon), 0.0f, 1.0f);
+    return RadialSourceCoverageAt(radial->center_x, radial->center_y, radial->major_radius,
+                                  radial->minor_radius, radial->rotation, radial->inner_feather,
+                                  radial->outer_feather, RadialReferenceAspect(full_reference_),
+                                  Vector2{nx, ny});
   }
   if (std::holds_alternative<AiSegmentationMaskSource>(mask.source)) {
     FailCoverage(

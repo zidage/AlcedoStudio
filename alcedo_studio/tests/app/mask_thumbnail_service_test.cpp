@@ -64,17 +64,20 @@ void RunInline(MaskThumbnailService* service) {
   service->SetResultDispatcher([](QObject*, std::function<void()> fn) { fn(); });
 }
 
-auto IndependentRadialCoverage(const RadialMaskParams& radial, float nx, float ny) -> float {
+// The ellipse rotated in ReferenceSpace pixels (aspect = full width / height), smoothstep feather.
+auto IndependentRadialCoverage(const RadialMaskParams& radial, float nx, float ny, float aspect)
+    -> float {
   const float c     = std::cos(radial.rotation);
   const float s     = std::sin(radial.rotation);
   const float dx    = nx - radial.center_x;
-  const float dy    = ny - radial.center_y;
+  const float dy    = (ny - radial.center_y) / aspect;
   const float rx    = (c * dx + s * dy) / std::max(radial.major_radius, kAnalyticEpsilon);
-  const float ry    = (-s * dx + c * dy) / std::max(radial.minor_radius, kAnalyticEpsilon);
+  const float ry    = (-s * dx + c * dy) * aspect / std::max(radial.minor_radius, kAnalyticEpsilon);
   const float rho   = std::sqrt(rx * rx + ry * ry);
   const float inner = std::max(0.0f, 1.0f - radial.inner_feather);
   const float outer = 1.0f + radial.outer_feather;
-  return 1.0f - std::clamp((rho - inner) / std::max(outer - inner, kAnalyticEpsilon), 0.0f, 1.0f);
+  const float t = std::clamp((rho - inner) / std::max(outer - inner, kAnalyticEpsilon), 0.0f, 1.0f);
+  return 1.0f - t * t * (3.0f - 2.0f * t);
 }
 
 auto QuantizeToR8(float coverage) -> std::uint8_t {
@@ -116,7 +119,8 @@ auto IndependentPixel(const MaskThumbnailSpec& spec, int x, int y) -> std::uint8
     }
     float coverage = 0.0f;
     if (layer.kind == MaskSourceKind::Radial) {
-      coverage = IndependentRadialCoverage(std::get<RadialMaskParams>(layer.params), nx, ny);
+      coverage = IndependentRadialCoverage(std::get<RadialMaskParams>(layer.params), nx, ny,
+                                           full_w / full_h);
     } else {
       const auto& linear        = std::get<LinearGradientMaskParams>(layer.params);
       const float normal_length = std::hypot(linear.normal_x, linear.normal_y);

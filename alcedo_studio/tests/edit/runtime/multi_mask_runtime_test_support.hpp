@@ -45,17 +45,28 @@ inline auto Transform(const Matrix3x3& matrix, float x, float y) -> Vector2 {
           matrix.m[3] * x + matrix.m[4] * y + matrix.m[5]};
 }
 
-inline auto RadialSourceCoverage(const RadialMaskSource& radial, float nx, float ny) -> float {
+/**
+ * @brief Radial source coverage: the ellipse rotated in ReferenceSpace pixels (@p aspect is the
+ * full reference width / height), with the smoothstep feather.
+ */
+inline auto RadialSourceCoverage(const RadialMaskSource& radial, float nx, float ny, float aspect)
+    -> float {
   const float c      = std::cos(radial.rotation);
   const float s      = std::sin(radial.rotation);
   const float dx     = nx - radial.center_x;
-  const float dy     = ny - radial.center_y;
+  const float dy     = (ny - radial.center_y) / aspect;
   const float rx     = (c * dx + s * dy) / std::max(radial.major_radius, 1.0e-6f);
-  const float ry     = (-s * dx + c * dy) / std::max(radial.minor_radius, 1.0e-6f);
+  const float ry     = (-s * dx + c * dy) * aspect / std::max(radial.minor_radius, 1.0e-6f);
   const float radius = std::sqrt(rx * rx + ry * ry);
   const float inner  = std::max(0.0f, 1.0f - radial.inner_feather);
   const float outer  = 1.0f + radial.outer_feather;
-  return 1.0f - std::clamp((radius - inner) / std::max(outer - inner, 1.0e-6f), 0.0f, 1.0f);
+  const float t      = std::clamp((radius - inner) / std::max(outer - inner, 1.0e-6f), 0.0f, 1.0f);
+  return 1.0f - t * t * (3.0f - 2.0f * t);
+}
+
+inline auto ReferenceAspect(const ResolvedRenderGeometry& geometry) -> float {
+  return static_cast<float>(geometry.full_reference_extent.width) /
+         static_cast<float>(geometry.full_reference_extent.height);
 }
 
 inline auto LinearGradientSourceCoverage(const LinearGradientMaskSource& gradient, float nx,
@@ -88,7 +99,7 @@ inline auto EffectiveCoverageAt(const MaskModel& mask,
   float source = 0.0f;
   if (const auto* radial = std::get_if<RadialMaskSource>(&mask.source)) {
     const auto n = NormalizedReference(geometry, x, y);
-    source       = RadialSourceCoverage(*radial, n.x, n.y);
+    source       = RadialSourceCoverage(*radial, n.x, n.y, ReferenceAspect(geometry));
   } else if (const auto* gradient = std::get_if<LinearGradientMaskSource>(&mask.source)) {
     const auto n = NormalizedReference(geometry, x, y);
     source       = LinearGradientSourceCoverage(*gradient, n.x, n.y);

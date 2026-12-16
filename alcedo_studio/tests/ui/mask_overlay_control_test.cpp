@@ -65,26 +65,33 @@ namespace {
   return source;
 }
 
-// Independent inverse of the native Radial evaluator (not the overlay layout helper).
-[[nodiscard]] auto IndependentRadialNormalized(const RadialMaskSource& source, float rho,
-                                               float theta) -> Vector2 {
-  const float c  = std::cos(source.rotation);
-  const float s  = std::sin(source.rotation);
-  const float u  = rho * std::cos(theta);
-  const float v  = rho * std::sin(theta);
-  const float dx = c * (u * source.major_radius) - s * (v * source.minor_radius);
-  const float dy = s * (u * source.major_radius) + c * (v * source.minor_radius);
-  return Vector2{source.center_x + dx, source.center_y + dy};
+// Full ReferenceSpace width / height of @p mapping.
+[[nodiscard]] auto AspectOf(const MaskEditViewMapping& mapping) -> float {
+  return static_cast<float>(mapping.geometry.full_reference_extent.width) /
+         static_cast<float>(mapping.geometry.full_reference_extent.height);
 }
 
-[[nodiscard]] auto IndependentRadialTheta(const RadialMaskSource& source, Vector2 normalized)
-    -> float {
+// Independent inverse of the native Radial evaluator (not the overlay layout helper): the ellipse
+// is rotated in ReferenceSpace pixels, with semi-axes major * W and minor * H.
+[[nodiscard]] auto IndependentRadialNormalized(const RadialMaskSource& source, float rho,
+                                               float theta, float aspect) -> Vector2 {
+  const float c  = std::cos(source.rotation);
+  const float s  = std::sin(source.rotation);
+  const float u  = rho * std::cos(theta) * source.major_radius;
+  const float v  = rho * std::sin(theta) * source.minor_radius / aspect;
+  const float dx = c * u - s * v;
+  const float dy = s * u + c * v;
+  return Vector2{source.center_x + dx, source.center_y + dy * aspect};
+}
+
+[[nodiscard]] auto IndependentRadialTheta(const RadialMaskSource& source, Vector2 normalized,
+                                          float aspect) -> float {
   const float c  = std::cos(source.rotation);
   const float s  = std::sin(source.rotation);
   const float dx = normalized.x - source.center_x;
-  const float dy = normalized.y - source.center_y;
+  const float dy = (normalized.y - source.center_y) / aspect;
   const float u  = (c * dx + s * dy) / std::max(source.major_radius, 1.0e-6f);
-  const float v  = (-s * dx + c * dy) / std::max(source.minor_radius, 1.0e-6f);
+  const float v  = (-s * dx + c * dy) * aspect / std::max(source.minor_radius, 1.0e-6f);
   return std::atan2(v, u);
 }
 
@@ -220,8 +227,8 @@ TEST(MaskOverlayControlTest, ExistingMaskEditHasControlsAndNoCoverageFill) {
 #endif
   EXPECT_EQ(linear_scene.coverage_fill_vertex_count, 0);
 
-  const auto interior =
-      IndependentMapNormalized(mapping, IndependentRadialNormalized(SampleRadial(), 0.40f, 1.05f));
+  const auto interior = IndependentMapNormalized(
+      mapping, IndependentRadialNormalized(SampleRadial(), 0.40f, 1.05f, AspectOf(mapping)));
   EXPECT_FALSE(OverlayCoversPoint(radial_scene, interior))
       << "existing Radial overlay filled coverage at " << interior.x() << "," << interior.y();
 
@@ -409,8 +416,10 @@ TEST(MaskOverlayControlTest, RadialCreationOutlineStaysWithinChordTolerance) {
     const QPointF a = outline[i];
     const QPointF b = outline[(i + 1) % outline.size()];
     const QPointF chord(0.5 * (a.x() + b.x()), 0.5 * (a.y() + b.y()));
-    const float   t0 = IndependentRadialTheta(source, IndependentItemToNormalized(mapping, a));
-    const float   t1 = IndependentRadialTheta(source, IndependentItemToNormalized(mapping, b));
+    const float   t0 =
+        IndependentRadialTheta(source, IndependentItemToNormalized(mapping, a), AspectOf(mapping));
+    const float t1 =
+        IndependentRadialTheta(source, IndependentItemToNormalized(mapping, b), AspectOf(mapping));
     float         dt = t1 - t0;
     while (dt > kPi) {
       dt -= 2.0f * kPi;
@@ -419,7 +428,7 @@ TEST(MaskOverlayControlTest, RadialCreationOutlineStaysWithinChordTolerance) {
       dt += 2.0f * kPi;
     }
     const QPointF truth = IndependentMapNormalized(
-        mapping, IndependentRadialNormalized(source, 1.0f, t0 + 0.5f * dt));
+        mapping, IndependentRadialNormalized(source, 1.0f, t0 + 0.5f * dt, AspectOf(mapping)));
     max_error = std::max(
         max_error, static_cast<float>(std::hypot(truth.x() - chord.x(), truth.y() - chord.y())));
   }
@@ -470,8 +479,8 @@ TEST(MaskOverlayControlTest, RadialSelectionShowsEllipseAndBothFeatherBoundaries
   EXPECT_GT(scene.selected_guide_segment_count, 0);
   EXPECT_EQ(scene.coverage_fill_vertex_count, 0);
   EXPECT_EQ(scene.closed_polygon_edge_count, 0);
-  const auto interior =
-      IndependentMapNormalized(mapping, IndependentRadialNormalized(source, 0.40f, 1.05f));
+  const auto interior = IndependentMapNormalized(
+      mapping, IndependentRadialNormalized(source, 0.40f, 1.05f, AspectOf(mapping)));
   EXPECT_FALSE(OverlayCoversPoint(scene, interior));
 }
 
@@ -513,8 +522,8 @@ TEST(MaskOverlayControlTest, RadialFeatherContoursRenderDashedWithArcLengthGaps)
   constexpr float kTwoPi    = 6.28318530718f;
   for (int i = 0; i < 720; ++i) {
     const float   theta = (static_cast<float>(i) / 720.0f) * kTwoPi;
-    const QPointF sample =
-        IndependentMapNormalized(mapping, IndependentRadialNormalized(source, inner_rho, theta));
+    const QPointF sample = IndependentMapNormalized(
+        mapping, IndependentRadialNormalized(source, inner_rho, theta, AspectOf(mapping)));
     if (VerticesCoverPoint(scene.selected_guides, sample)) {
       ++covered_count;
     } else {

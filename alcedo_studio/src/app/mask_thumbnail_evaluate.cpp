@@ -13,6 +13,7 @@
 #include "edit/geometry/render_request.hpp"
 #include "edit/geometry/source_geometry.hpp"
 #include "edit/geometry/types.hpp"
+#include "edit/mask/radial_mask_geometry.hpp"
 
 namespace alcedo {
 namespace {
@@ -30,17 +31,11 @@ constexpr float kAnalyticEpsilon = 1.0e-6f;
   return QuantizeToR8(std::clamp(coverage * opacity, 0.0f, 1.0f));
 }
 
-[[nodiscard]] auto RadialCoverage(const RadialMaskParams& radial, float nx, float ny) -> float {
-  const float c     = std::cos(radial.rotation);
-  const float s     = std::sin(radial.rotation);
-  const float dx    = nx - radial.center_x;
-  const float dy    = ny - radial.center_y;
-  const float rx    = (c * dx + s * dy) / std::max(radial.major_radius, kAnalyticEpsilon);
-  const float ry    = (-s * dx + c * dy) / std::max(radial.minor_radius, kAnalyticEpsilon);
-  const float rho   = std::sqrt(rx * rx + ry * ry);
-  const float inner = std::max(0.0f, 1.0f - radial.inner_feather);
-  const float outer = 1.0f + radial.outer_feather;
-  return 1.0f - std::clamp((rho - inner) / std::max(outer - inner, kAnalyticEpsilon), 0.0f, 1.0f);
+[[nodiscard]] auto RadialCoverage(const RadialMaskParams& radial, float nx, float ny, float aspect)
+    -> float {
+  return RadialSourceCoverageAt(radial.center_x, radial.center_y, radial.major_radius,
+                                radial.minor_radius, radial.rotation, radial.inner_feather,
+                                radial.outer_feather, aspect, Vector2{nx, ny});
 }
 
 [[nodiscard]] auto LinearCoverage(const LinearGradientMaskParams& linear, float nx, float ny)
@@ -55,9 +50,10 @@ constexpr float kAnalyticEpsilon = 1.0e-6f;
   return linear.start_value + (linear.end_value - linear.start_value) * t;
 }
 
-[[nodiscard]] auto LayerCoverage(const MaskThumbnailLayer& layer, float nx, float ny) -> float {
+[[nodiscard]] auto LayerCoverage(const MaskThumbnailLayer& layer, float nx, float ny, float aspect)
+    -> float {
   if (layer.kind == MaskSourceKind::Radial) {
-    return RadialCoverage(std::get<RadialMaskParams>(layer.params), nx, ny);
+    return RadialCoverage(std::get<RadialMaskParams>(layer.params), nx, ny, aspect);
   }
   if (layer.kind == MaskSourceKind::LinearGradient) {
     return LinearCoverage(std::get<LinearGradientMaskParams>(layer.params), nx, ny);
@@ -102,6 +98,7 @@ auto RenderMaskThumbnail(const MaskThumbnailSpec& spec) -> QImage {
   const int  origin_y  = (static_cast<int>(kMaskThumbnailSize) - content_h) / 2;
   const float full_w   = static_cast<float>(spec.geometry.full_reference.width);
   const float full_h   = static_cast<float>(spec.geometry.full_reference.height);
+  const float aspect    = RadialReferenceAspect(spec.geometry.full_reference);
 
   for (int y = 0; y < content_h; ++y) {
     auto* row = image_out.scanLine(origin_y + y);
@@ -121,14 +118,15 @@ auto RenderMaskThumbnail(const MaskThumbnailSpec& spec) -> QImage {
         }
         const auto& layer = spec.layers.front();
         if (layer.enabled) {
-          mix = ApplyInvertOpacity(LayerCoverage(layer, nx, ny), layer.invert, layer.opacity);
+          mix =
+              ApplyInvertOpacity(LayerCoverage(layer, nx, ny, aspect), layer.invert, layer.opacity);
         }
       } else {
         for (const auto& layer : spec.layers) {
           if (!layer.enabled) {
             continue;
           }
-          mix = std::max(mix, ApplyInvertOpacity(LayerCoverage(layer, nx, ny), layer.invert,
+          mix = std::max(mix, ApplyInvertOpacity(LayerCoverage(layer, nx, ny, aspect), layer.invert,
                                                  layer.opacity));
         }
       }

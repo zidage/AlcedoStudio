@@ -12,6 +12,7 @@
 #ifdef ALCEDO_ENABLE_BRUSH_MASK
 #include "edit/mask/brush_stroke.hpp"
 #endif
+#include "edit/mask/radial_mask_geometry.hpp"
 #include "ui/edit_viewer/crop_geometry.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
@@ -118,7 +119,10 @@ void AppendConnector(MaskOverlayDisplay& display, const QPointF& a, const QPoint
 
 [[nodiscard]] auto MapRho(const MaskEditViewMapping& mapping, const RadialMaskSource& source,
                           float rho, float theta) -> std::optional<QPointF> {
-  return MapNormalizedMaskPointToItem(mapping, RadialNormalizedPoint(source, rho, theta));
+  return MapNormalizedMaskPointToItem(
+      mapping,
+      RadialNormalizedPoint(source, rho, theta,
+                            RadialReferenceAspect(mapping.geometry.full_reference_extent)));
 }
 
 [[nodiscard]] auto InnerRho(const RadialMaskSource& source) -> float {
@@ -400,15 +404,13 @@ auto MapItemPointToLinearDirectionSample(const MaskEditViewMapping&      mapping
   return Vector2{origin.x + nx / length, origin.y + ny / length};
 }
 
-auto RadialNormalizedPoint(const RadialMaskSource& source, float rho, float theta_radians)
-    -> Vector2 {
-  const float c  = std::cos(source.rotation);
-  const float s  = std::sin(source.rotation);
-  const float u  = rho * std::cos(theta_radians);
-  const float v  = rho * std::sin(theta_radians);
-  const float dx = c * (u * source.major_radius) - s * (v * source.minor_radius);
-  const float dy = s * (u * source.major_radius) + c * (v * source.minor_radius);
-  return Vector2{source.center_x + dx, source.center_y + dy};
+auto RadialNormalizedPoint(const RadialMaskSource& source, float rho, float theta_radians,
+                           float aspect) -> Vector2 {
+  const float u = rho * std::cos(theta_radians);
+  const float v = rho * std::sin(theta_radians);
+  return RadialNormalizedFromLocal(
+      source.center_x, source.center_y, source.rotation, aspect,
+      Vector2{u * source.major_radius, v * source.minor_radius / aspect});
 }
 
 auto TessellateRadialBoundaryItemPolyline(const MaskEditViewMapping& mapping,

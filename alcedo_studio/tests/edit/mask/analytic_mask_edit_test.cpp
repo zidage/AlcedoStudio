@@ -27,7 +27,7 @@ TEST(AnalyticMaskEditTest, CenterOutRadiiStayPositiveAndUnswapped) {
   tall.center_y     = 0.50f;
   tall.major_radius = 0.20f;
   tall.minor_radius = 0.08f;
-  const auto across = UpdateRadialMajorRadius(tall, Vector2{0.50f - 0.05f, 0.50f});
+  const auto across = UpdateRadialMajorRadius(tall, Vector2{0.50f - 0.05f, 0.50f}, 1.0f);
   ASSERT_TRUE(across.has_value());
   EXPECT_FLOAT_EQ(across->major_radius, 0.05f);
   EXPECT_FLOAT_EQ(across->minor_radius, 0.08f);
@@ -57,12 +57,81 @@ TEST(AnalyticMaskEditTest, RotationUnwrapsAcrossPi) {
   source.rotation     = unwrapped;
   const float wrapped = -3.0f;
   const auto  next    = UpdateRadialRotation(
-      source, Vector2{0.50f + std::cos(wrapped) * 0.2f, 0.50f + std::sin(wrapped) * 0.2f},
+      source, Vector2{0.50f + std::cos(wrapped) * 0.2f, 0.50f + std::sin(wrapped) * 0.2f}, 1.0f,
       unwrapped);
   ASSERT_TRUE(next.has_value());
   EXPECT_NEAR(unwrapped, 3.0f + (wrapped - 3.0f + 2.0f * 3.14159265358979323846f), 1.0e-4f);
   EXPECT_FLOAT_EQ(next->rotation, unwrapped);
   EXPECT_GT(unwrapped, 3.0f);
+}
+
+// A 3:2 ReferenceSpace: the ellipse keeps its pixel semi-axes (major * W, minor * H) at every
+// rotation, and the handles read the pixel angle and the pixel radii back.
+TEST(AnalyticMaskEditTest, RadialRotationIsRigidOnANonSquareReference) {
+  constexpr float  kWidth  = 300.0f;
+  constexpr float  kHeight = 200.0f;
+  constexpr float  kAspect = kWidth / kHeight;
+  RadialMaskSource source;
+  source.center_x      = 0.45f;
+  source.center_y      = 0.55f;
+  source.major_radius  = 0.20f;  // 60 px
+  source.minor_radius  = 0.15f;  // 30 px
+  const auto at_pixels = [&](float px, float py) {
+    return Vector2{source.center_x + px / kWidth, source.center_y + py / kHeight};
+  };
+  for (const float rotation : {0.0f, 0.4f, 1.1f, 1.5707964f, 2.6f}) {
+    source.rotation       = rotation;
+    const float c         = std::cos(rotation);
+    const float s         = std::sin(rotation);
+    const auto  major_end = at_pixels(60.0f * c, 60.0f * s);
+    const auto  minor_end = at_pixels(-30.0f * s, 30.0f * c);
+    const auto  major_rho = RadialRho(source, major_end, kAspect);
+    const auto  minor_rho = RadialRho(source, minor_end, kAspect);
+    ASSERT_TRUE(major_rho.has_value());
+    ASSERT_TRUE(minor_rho.has_value());
+    EXPECT_NEAR(*major_rho, 1.0f, 1.0e-5f) << "rotation " << rotation;
+    EXPECT_NEAR(*minor_rho, 1.0f, 1.0e-5f) << "rotation " << rotation;
+
+    const auto major = UpdateRadialMajorRadius(source, major_end, kAspect);
+    const auto minor = UpdateRadialMinorRadius(source, minor_end, kAspect);
+    ASSERT_TRUE(major.has_value());
+    ASSERT_TRUE(minor.has_value());
+    EXPECT_NEAR(major->major_radius, 0.20f, 1.0e-5f) << "rotation " << rotation;
+    EXPECT_NEAR(minor->minor_radius, 0.15f, 1.0e-5f) << "rotation " << rotation;
+
+    float      unwrapped = rotation;
+    const auto rotated   = UpdateRadialRotation(source, major_end, kAspect, unwrapped);
+    ASSERT_TRUE(rotated.has_value());
+    EXPECT_NEAR(rotated->rotation, rotation, 1.0e-5f);
+  }
+}
+
+// The feather falls monotonically from 1 to 0 between the feather boundaries, with zero slope at
+// both boundaries, so the ACEScc mix shows no Mach band at either edge.
+TEST(AnalyticMaskEditTest, RadialFeatherFallsMonotonicallyWithFlatEnds) {
+  constexpr float kInnerFeather = 0.4f;
+  constexpr float kOuterFeather = 0.3f;
+  constexpr float kInner        = 1.0f - kInnerFeather;
+  constexpr float kOuter        = 1.0f + kOuterFeather;
+  EXPECT_FLOAT_EQ(RadialFeatherCoverage(0.0f, kInnerFeather, kOuterFeather), 1.0f);
+  EXPECT_FLOAT_EQ(RadialFeatherCoverage(kInner, kInnerFeather, kOuterFeather), 1.0f);
+  EXPECT_FLOAT_EQ(RadialFeatherCoverage(kOuter, kInnerFeather, kOuterFeather), 0.0f);
+  EXPECT_NEAR(RadialFeatherCoverage(0.5f * (kInner + kOuter), kInnerFeather, kOuterFeather), 0.5f,
+              1.0e-6f);
+  float previous = 1.0f;
+  for (int step = 0; step <= 400; ++step) {
+    const float rho      = 1.6f * static_cast<float>(step) / 400.0f;
+    const float coverage = RadialFeatherCoverage(rho, kInnerFeather, kOuterFeather);
+    EXPECT_LE(coverage, previous + 1.0e-7f) << "rho " << rho;
+    previous = coverage;
+  }
+  constexpr float kStep = 1.0e-3f;
+  const float     inner_drop =
+      1.0f - RadialFeatherCoverage(kInner + kStep, kInnerFeather, kOuterFeather);
+  const float outer_rise = RadialFeatherCoverage(kOuter - kStep, kInnerFeather, kOuterFeather);
+  // A linear ramp would change by kStep / (kOuter - kInner) here.
+  EXPECT_LT(inner_drop, 0.05f * kStep / (kOuter - kInner));
+  EXPECT_LT(outer_rise, 0.05f * kStep / (kOuter - kInner));
 }
 
 }  // namespace

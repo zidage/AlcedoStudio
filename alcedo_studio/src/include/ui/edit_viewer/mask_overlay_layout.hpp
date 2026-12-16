@@ -27,10 +27,11 @@ namespace alcedo {
  * @brief Normalized Radial boundary point at @p rho and angle @p theta_radians.
  *
  * Inverse of the native Radial evaluator's local (u, v) frame:
- * @c u = rho * cos(theta), @c v = rho * sin(theta).
+ * @c u = rho * cos(theta), @c v = rho * sin(theta). @p aspect is the full ReferenceSpace
+ * width / height (edit/mask/radial_mask_geometry.hpp).
  */
 [[nodiscard]] auto RadialNormalizedPoint(const RadialMaskSource& source, float rho,
-                                         float theta_radians) -> Vector2;
+                                         float theta_radians, float aspect) -> Vector2;
 
 /**
  * @brief Map the item-space perpendicular foot on one Linear Gradient locus.
