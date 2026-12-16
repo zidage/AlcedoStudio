@@ -32,7 +32,6 @@ auto QStringToFsPath(const QString& text) -> std::filesystem::path;
 auto DateFromTimeT(std::time_t value) -> QDate;
 auto DateFromExifString(const std::string& value) -> QDate;
 
-auto ExtensionUpper(const std::filesystem::path& path) -> QString;
 auto ExtensionFromFileName(const QString& name) -> QString;
 
 auto DataUrlFromImage(const QImage& image) -> QString;

@@ -18,6 +18,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/duckorm/duckdb_select.hpp"
+#include "storage/store/sleeve/album_photo_display.hpp"
 #include "storage/store/sleeve/album_query_rows.hpp"
 #include "storage/store/sleeve/album_query_sql.hpp"
 #include "storage/store/sleeve/photo_stack_store.hpp"
@@ -354,6 +355,12 @@ void ReadDisplay(duckorm::Connection connection, const AlbumScope& scope,
     output.photo.edit_version_name_ = std::move(row.version).value_or(std::string{});
     result.display_rows.push_back(std::move(output));
   }
+  std::vector<AlbumQueryRow*> page_rows;
+  page_rows.reserve(result.display_rows.size());
+  for (auto& row : result.display_rows) {
+    page_rows.push_back(&row.photo);
+  }
+  album_photo_display::ReadDisplayValues(connection, model, page_rows);
 }
 
 auto ReadPosition(duckorm::Connection connection, const AlbumScope& scope,

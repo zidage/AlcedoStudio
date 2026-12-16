@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "app/album_browse_service.hpp"
-#include "app/image_pool_service.hpp"
 #include "app/sleeve_filter_service.hpp"
 #include "sleeve/album_query.hpp"
 #include "sleeve/storage.hpp"
@@ -74,9 +73,7 @@ struct LibraryQueryInput {
   int64_t                              page_size_ = 0;
   std::shared_ptr<AlbumBrowseService>  browse_{};
   std::shared_ptr<SleeveFilterService> filter_service_{};
-  /// Read on the query worker for the display values of each row (see LibraryQueryOutput).
-  std::shared_ptr<ImagePoolService>    image_pool_{};
-  std::shared_ptr<Storage>             storage_{};
+  /// Language of the label text of each row (see LibraryQueryOutput::row_display_).
   SemanticLabelLanguage                label_language_ = SemanticLabelLanguage::kEnglish;
 
   /// The photos that the reads of this input cover.
@@ -94,10 +91,10 @@ struct LibraryQueryOutput {
   /// natural-language text, else the accepted embedding of the input. Empty for other searches.
   std::optional<SemanticQueryEmbedding> semantic_query_{};
   QString                   error_{};
-  /// Display values of result_.display_rows (same order) that SQL does not return: extension, ISO,
-  /// aperture, focal length, HDR flag (from the image pool) and the semantic label text. The
-  /// query worker reads them, so publishing a page runs no per-row database read on the UI
-  /// thread.
+  /// Card values of result_.display_rows (same order) that are not SearchResultRow columns: ISO,
+  /// aperture, focal length, HDR flag, aspect ratio, and the semantic label text. The query
+  /// worker converts them from AlbumQueryRow::display_, which the page read returns (#1580), so
+  /// publishing a page does no per-row read or formatting on the UI thread.
   std::vector<AlbumItem>    row_display_{};
 };
 

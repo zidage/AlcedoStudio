@@ -183,8 +183,6 @@ auto LibraryModule::PhotoReadInput(const LibraryQueryInput& query, AlbumQueryRea
   input->read_.expanded_fragments.clear();
   input->browse_         = proj->GetAlbumBrowseService();
   input->filter_service_ = proj->GetSleeveFilterService();
-  input->image_pool_     = proj->GetImagePoolService();
-  input->storage_        = proj->GetStorage();
   input->label_language_ = CurrentUiSemanticLabelLanguage();
   if (!input->browse_) {
     return nullptr;
@@ -714,47 +712,26 @@ void NormalizePhotoResult(const LibraryQueryInput& input, AlbumQueryResult& resu
   result.rows_.clear();
 }
 
-/// Fill output.row_display_ for the rows of output.result_ on the query worker: the image pool
-/// fields that SQL does not return and the semantic label text. A cold image pool reads each
-/// Image from the database, so doing this on the UI thread stalled the window for large folders.
-void ReadRowDisplayValues(const LibraryQueryInput& input, LibraryQueryOutput& output) {
+/// Fill output.row_display_ for the rows of output.result_ on the query worker from the card
+/// values that the page read returned (AlbumQueryRow::display_). No database read: the label
+/// text is formatted here so that publishing a page does no per-row work beyond a copy.
+void FillRowDisplayValues(const LibraryQueryInput& input, LibraryQueryOutput& output) {
   const auto& rows = output.result_.display_rows;
   output.row_display_.assign(rows.size(), AlbumItem{});
   for (std::size_t i = 0; i < rows.size(); ++i) {
-    const auto& row     = rows[i].photo.photo_;
+    const auto& values  = rows[i].photo.display_;
     auto&       display = output.row_display_[i];
-    if (row.file_id_ == 0 || row.image_id_ == 0) {
-      continue;
+    display.iso          = static_cast<int>(values.iso_);
+    display.aperture     = static_cast<double>(values.aperture_);
+    display.focal_length = static_cast<double>(values.focal_length_);
+    display.is_hdr       = values.is_hdr_;
+    if (values.width_ > 0 && values.height_ > 0) {
+      display.aspect_ratio =
+          static_cast<double>(values.width_) / static_cast<double>(values.height_);
     }
-    if (input.image_pool_) {
-      try {
-        input.image_pool_->Read<void>(row.image_id_, [&display](std::shared_ptr<Image> image) {
-          if (!image) return;
-          if (!image->image_path_.empty()) {
-            display.extension = ExtensionUpper(image->image_path_);
-          }
-          const auto& exif     = image->exif_display_;
-          display.iso          = static_cast<int>(exif.iso_);
-          display.aperture     = static_cast<double>(exif.aperture_);
-          display.focal_length = static_cast<double>(exif.focal_);
-          display.is_hdr       = exif.is_hdr_;
-          // The stored dimensions are those of the oriented image (see
-          // SetDisplayDimensionsFromLibRaw and PopulateRasterDimensionsFromHeader).
-          if (exif.width_ > 0 && exif.height_ > 0) {
-            display.aspect_ratio =
-                static_cast<double>(exif.width_) / static_cast<double>(exif.height_);
-          }
-        });
-      } catch (...) {
-      }
-    }
-    if (input.storage_ && !input.active_model_key_.empty()) {
-      try {
-        display.tags = ReadSemanticLabelDisplayText(*input.storage_, row.file_id_,
-                                                    input.active_model_key_,
+    if (!values.label_.empty() || !values.label_top_scores_json_.empty()) {
+      display.tags = FormatSemanticLabelDisplayText(values.label_, values.label_top_scores_json_,
                                                     input.label_language_);
-      } catch (...) {
-      }
     }
   }
 }
@@ -786,7 +763,7 @@ auto RunLibraryQuery(const LibraryQueryInput& input) -> LibraryQueryOutput {
         input.Scope(), MergeFilterNodes(input.stats_filter_, output.search_filter_), input.options_,
         input.active_model_key_, input.read_, output.semantic_query_);
     NormalizePhotoResult(input, output.result_);
-    ReadRowDisplayValues(input, output);
+    FillRowDisplayValues(input, output);
   } catch (const std::exception& e) {
     output.error_ = QString::fromUtf8(e.what());
   } catch (...) {
@@ -1125,8 +1102,6 @@ void LibraryModule::SubmitPendingRefresh() {
                                 .read_match_file_ids_ = !stack_display_enabled_};
   input->browse_         = std::move(browse);
   input->filter_service_ = proj->GetSleeveFilterService();
-  input->image_pool_     = proj->GetImagePoolService();
-  input->storage_        = proj->GetStorage();
   input->label_language_ = CurrentUiSemanticLabelLanguage();
 
   // In place only for the same query: the same scope, presentation, and semantic model, no
@@ -1219,8 +1194,7 @@ auto LibraryModule::ItemFromRow(const AlbumQueryRow& query_row, const AlbumItem&
   item.scope_type                = scope_type;
   item.file_path_                = folder_path / file_name;
   item.accent                    = AccentForIndex(static_cast<size_t>(row.file_id_));
-  // The query worker read these from the image pool and the label store (row_display_).
-  item.extension    = display.extension;
+  // The query worker took these from the card values of the page read (row_display_).
   item.iso          = display.iso;
   item.aperture     = display.aperture;
   item.focal_length = display.focal_length;
@@ -1243,9 +1217,7 @@ auto LibraryModule::ItemFromRow(const AlbumQueryRow& query_row, const AlbumItem&
       row.added_time_.has_value()
           ? QDateTime::fromSecsSinceEpoch(*row.added_time_, QTimeZone::utc()).toLocalTime().date()
           : QDate{};
-  if (item.extension.isEmpty()) {
-    item.extension = ExtensionFromFileName(item.file_name);
-  }
+  item.extension = ExtensionFromFileName(item.file_name);
   return item;
 }
 
@@ -1611,8 +1583,6 @@ auto LibraryModule::AcceptedReadInput(AlbumQueryRead read) const
   }
   input->browse_         = proj->GetAlbumBrowseService();
   input->filter_service_ = proj->GetSleeveFilterService();
-  input->image_pool_     = proj->GetImagePoolService();
-  input->storage_        = proj->GetStorage();
   input->label_language_ = CurrentUiSemanticLabelLanguage();
   if (!input->browse_) {
     return nullptr;

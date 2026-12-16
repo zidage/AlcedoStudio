@@ -235,9 +235,14 @@ class SemanticGenerationController final : public QObject {
 /// Semantic label display language of the current UI language setting.
 auto CurrentUiSemanticLabelLanguage() -> SemanticLabelLanguage;
 
-/// Display text of the semantic labels stored for @p file_id under @p model_key: the stored top
-/// labels joined by ", ", or empty when there is no label. Reads only @p storage, so the library
-/// query worker calls it for the rows it reads.
+/// Display text of one stored image label: the labels of @p top_scores_json (the stored top
+/// scores) joined by ", ", or the display text of @p label when that list names none. No storage
+/// read: the library query worker formats the labels that its page read returns.
+auto FormatSemanticLabelDisplayText(const std::string& label, const std::string& top_scores_json,
+                                    SemanticLabelLanguage language) -> QString;
+
+/// FormatSemanticLabelDisplayText of the label stored for @p file_id under @p model_key; empty when
+/// there is no label. Reads only @p storage.
 auto ReadSemanticLabelDisplayText(Storage& storage, sl_element_id_t file_id,
                                   const std::string& model_key, SemanticLabelLanguage language)
     -> QString;

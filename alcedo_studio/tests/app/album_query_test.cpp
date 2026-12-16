@@ -1187,9 +1187,10 @@ TEST_F(AlbumQueryTest, AlbumQueryFailureReportsDuckDbError) {
         << error.what();
   }
 
-  // The failed reads released the database lock and the match set: another thread reads.
+  // The failed reads released the database lock and the match set: another thread reads. It
+  // names no model, because the page rows read the labels of the read's model (#1580).
   auto other_thread = std::async(std::launch::async, [&store] {
-    return store.ReadAlbumQuery(0, std::nullopt, AlbumQueryOptions{}, kActiveModel,
+    return store.ReadAlbumQuery(0, std::nullopt, AlbumQueryOptions{}, std::string{},
                                 AlbumQueryRead{.offset_ = 0, .limit_ = 10, .read_groups_ = true});
   });
   ASSERT_EQ(other_thread.wait_for(std::chrono::seconds(30)), std::future_status::ready);

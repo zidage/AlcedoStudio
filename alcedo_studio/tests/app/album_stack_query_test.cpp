@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -234,6 +236,86 @@ TEST_F(AlbumStackQueryTest, PredicateRunsOnceAndReadsKeepStoredOrganizationAndMe
   EXPECT_EQ(filtered.display_rows[0].identity, identity);
   EXPECT_THROW(Read({}, {}, scope, -1), std::invalid_argument);
   EXPECT_THROW(Read({}, {}, scope, 0, 1001), std::invalid_argument);
+}
+
+// #1580: a page read returns the card values of its rows, from the Image metadata and from the
+// label of the read's model, in the photo mode and in the display mode with a stack.
+TEST_F(AlbumStackQueryTest, PageRowsCarryTheCardValuesOfTheirImageAndLabel) {
+  const auto photos = project->GetAlbumBrowseService()->ReadAlbumFileRows(Files({0, 4}));
+  ASSERT_EQ(photos.size(), 2u);
+  const auto set_exif = [&](image_id_t image_id, uint32_t iso, float aperture, float focal,
+                            uint32_t width, uint32_t height, bool is_hdr) {
+    project->GetImagePoolService()->Write_NoSync<void>(image_id, [&](std::shared_ptr<Image> image) {
+      auto metadata     = image->exif_display_;
+      metadata.iso_     = iso;
+      metadata.aperture_ = aperture;
+      metadata.focal_   = focal;
+      metadata.width_   = width;
+      metadata.height_  = height;
+      metadata.is_hdr_  = is_hdr;
+      image->SetExifDisplayMetaData(std::move(metadata));
+    });
+  };
+  const auto image_of = [&](sl_element_id_t file_id) {
+    const auto it = std::find_if(photos.begin(), photos.end(),
+                                 [&](const auto& photo) { return photo.file_id_ == file_id; });
+    EXPECT_NE(it, photos.end());
+    return it == photos.end() ? image_id_t{0} : it->image_id_;
+  };
+  set_exif(image_of(files[0]), 400, 2.8F, 85.0F, 6000, 4000, false);
+  set_exif(image_of(files[4]), 100, 8.0F, 24.0F, 3000, 4000, true);
+  ASSERT_TRUE(project->GetImagePoolService()->SyncWithStorage().failed_images_.empty());
+  const std::string top_scores =
+      R"([{"label":"bird","score":0.9},{"label":"flight","score":0.4}])";
+  Execute(std::format("UPDATE SemanticImageLabel SET top_scores = '{}' WHERE file_id = {} AND "
+                      "model_key = '{}'",
+                      top_scores, files[0], model));
+
+  const auto expect_values = [&](const AlbumQueryRow& row) {
+    const auto& values = row.display_;
+    if (row.photo_.file_id_ == files[0]) {
+      EXPECT_EQ(values.iso_, 400u);
+      EXPECT_FLOAT_EQ(values.aperture_, 2.8F);
+      EXPECT_FLOAT_EQ(values.focal_length_, 85.0F);
+      EXPECT_EQ(values.width_, 6000u);
+      EXPECT_EQ(values.height_, 4000u);
+      EXPECT_FALSE(values.is_hdr_);
+      EXPECT_EQ(values.label_, "bird");
+      EXPECT_EQ(values.label_top_scores_json_, top_scores);
+    } else if (row.photo_.file_id_ == files[4]) {
+      EXPECT_EQ(values.iso_, 100u);
+      EXPECT_EQ(values.width_, 3000u);
+      EXPECT_EQ(values.height_, 4000u);
+      EXPECT_TRUE(values.is_hdr_);
+      EXPECT_EQ(values.label_, "portrait");
+      EXPECT_TRUE(values.label_top_scores_json_.empty());
+    } else {
+      // No metadata values; file 3 has a label of another model only.
+      EXPECT_EQ(values.iso_, 0u) << row.photo_.file_id_;
+      EXPECT_EQ(values.width_, 0u) << row.photo_.file_id_;
+      if (row.photo_.file_id_ == files[3] || row.photo_.file_id_ == files[5]) {
+        EXPECT_TRUE(values.label_.empty()) << row.photo_.file_id_;
+      }
+    }
+  };
+
+  const auto photo_page = project->GetAlbumBrowseService()->ReadAlbumQuery(
+      0, {}, {}, model, {.limit_ = 1000});
+  ASSERT_EQ(photo_page.rows_.size(), files.size());
+  for (const auto& row : photo_page.rows_) expect_values(row);
+
+  // The stack shows its saved cover, file 0.
+  const auto display_page = Read();
+  ASSERT_EQ(DisplayIds(display_page), Files({0, 4, 5}));
+  for (const auto& row : display_page.display_rows) expect_values(row.photo);
+
+  // A read without a model returns no label.
+  const auto unlabeled = project->GetAlbumBrowseService()->ReadAlbumQuery(
+      0, {}, {}, std::string{}, {.limit_ = 1000});
+  ASSERT_EQ(unlabeled.rows_.size(), files.size());
+  for (const auto& row : unlabeled.rows_) {
+    EXPECT_TRUE(row.display_.label_.empty()) << row.photo_.file_id_;
+  }
 }
 }  // namespace
 }  // namespace alcedo
