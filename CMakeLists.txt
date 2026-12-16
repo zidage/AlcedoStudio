@@ -599,7 +599,7 @@ if (WIN32)
             IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/duckdb.lib"
             INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
     else()
-        message(FATAL_ERROR "DuckDB not found. Install vcpkg package `duckdb` or provide alcedo_studio/third_party/libduckdb-windows.")
+        message(FATAL_ERROR "DuckDB not found. Run scripts/install_duckdb_windows.ps1 to install the pinned release into alcedo_studio/third_party/libduckdb-windows.")
     endif()
 else()        
   find_path(DUCKDB_INC NAMES duckdb.h PATHS ${ALCEDO_INCLUDE_HINTS})
@@ -612,6 +612,41 @@ else()
   endif()
 endif()
 
+# Project saves attach the package database with STORAGE_VERSION 'v1.5.0'
+# (docs/roadmap/alcedo_studio/storage/project_database_compression_design.md). An older runtime
+# builds, but every save fails, so stop here. duckdb.hpp holds the release version.
+set(ALCEDO_DUCKDB_MIN_VERSION "1.5.0")
+get_target_property(_alcedo_duckdb_include_dirs DuckDB INTERFACE_INCLUDE_DIRECTORIES)
+set(_alcedo_duckdb_version "")
+foreach(_alcedo_duckdb_include_dir IN LISTS _alcedo_duckdb_include_dirs)
+    if(EXISTS "${_alcedo_duckdb_include_dir}/duckdb.hpp")
+        file(STRINGS "${_alcedo_duckdb_include_dir}/duckdb.hpp" _alcedo_duckdb_version_line
+             LIMIT_COUNT 1 REGEX "^#define DUCKDB_VERSION \"v[0-9]+\\.[0-9]+\\.[0-9]+")
+        string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" _alcedo_duckdb_version
+               "${_alcedo_duckdb_version_line}")
+        break()
+    endif()
+endforeach()
+if(NOT _alcedo_duckdb_version)
+    message(STATUS "DuckDB: release version not found in duckdb.hpp; the minimum ${ALCEDO_DUCKDB_MIN_VERSION} is not checked")
+elseif(_alcedo_duckdb_version VERSION_LESS ALCEDO_DUCKDB_MIN_VERSION)
+    if(WIN32)
+        set(_alcedo_duckdb_upgrade_hint "Run scripts/install_duckdb_windows.ps1, then rebuild.")
+    else()
+        set(_alcedo_duckdb_upgrade_hint "Point DUCKDB_INC and DUCKDB_LIB at a newer DuckDB release.")
+    endif()
+    message(FATAL_ERROR
+        "DuckDB ${_alcedo_duckdb_version} in ${_alcedo_duckdb_include_dirs} is older than "
+        "${ALCEDO_DUCKDB_MIN_VERSION}; project saves need DuckDB storage version v1.5.0. "
+        "${_alcedo_duckdb_upgrade_hint}")
+else()
+    message(STATUS "DuckDB: ${_alcedo_duckdb_version}")
+endif()
+unset(_alcedo_duckdb_include_dirs)
+unset(_alcedo_duckdb_version)
+unset(_alcedo_duckdb_version_line)
+unset(_alcedo_duckdb_upgrade_hint)
+
 set(ALCEDO_DUCKDB_VSS_EXTENSION ""
     CACHE FILEPATH "DuckDB VSS extension matching the bundled DuckDB runtime.")
 set(ALCEDO_DUCKDB_FTS_EXTENSION ""
@@ -622,7 +657,10 @@ option(ALCEDO_DUCKDB_AUTO_INSTALL_EXTENSIONS
        "Use the duckdb CLI to install required DuckDB extensions into the build tree when they are not already cached."
        ON)
 
-find_program(ALCEDO_DUCKDB_CLI NAMES duckdb)
+# Windows: prefer the CLI that scripts/install_duckdb_windows.ps1 installs next to the runtime, so
+# extension installs match the runtime version.
+find_program(ALCEDO_DUCKDB_CLI NAMES duckdb
+             HINTS "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
 
 if(ALCEDO_DUCKDB_CLI)
     execute_process(
