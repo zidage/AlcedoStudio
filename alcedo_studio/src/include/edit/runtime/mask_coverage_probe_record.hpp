@@ -32,7 +32,8 @@ struct MaskCoverageProbeRecord {
  *        frame was presented.
  *
  * With a written target: FramePresenter<Backend>::PresentMaskCoverage with @p presentation (the
- * identity and the geometry of the presented photo frame). Without one: IMaskCoverageSink::
+ * identity and the geometry of the presented photo frame) and @p region, the part of the target
+ * that the photo frame presents (ExecutionPlan::output_region). Without one: IMaskCoverageSink::
  * ClearCoverage, so the viewport shows no coverage of an older render.
  *
  * @pre The recorded work of the render is submitted (EndRender). Thread: the render thread.
@@ -41,14 +42,15 @@ struct MaskCoverageProbeRecord {
  */
 template <class Backend, class Device>
 auto PublishMaskCoverageProbe(Device& device, const MaskCoverageProbeRecord<Backend>& record,
-                              const MaskCoveragePresentation& presentation, IMaskCoverageSink& sink)
+                              const MaskCoveragePresentation& presentation, IMaskCoverageSink& sink,
+                              const std::optional<RectI>& region = std::nullopt)
     -> MaskCoverageProbeOutcome {
   if (record.target == nullptr) {
     sink.ClearCoverage();
     return MaskCoverageProbeOutcome::NotEvaluated;
   }
-  const auto publication =
-      FramePresenter<Backend>::PresentMaskCoverage(device, *record.target, presentation, sink);
+  const auto publication = FramePresenter<Backend>::PresentMaskCoverage(device, *record.target,
+                                                                        presentation, sink, region);
   return publication == MaskCoveragePublication::Published
              ? MaskCoverageProbeOutcome::Published
              : MaskCoverageProbeOutcome::DiscardedForImageChange;

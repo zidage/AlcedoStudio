@@ -26,6 +26,7 @@
 
 #include "app/editor_adjustment_context.hpp"
 #include "app/editor_adjustment_pipeline.hpp"
+#include "app/editor_detail_fields.hpp"
 #include "app/editor_parameter_write.hpp"
 #include "app/film_stock_presentation.hpp"
 #include "edit/geometry/crop_frame.hpp"
@@ -46,15 +47,27 @@ namespace {
 
 constexpr double kRoundTripTolerance = 1e-6;
 
-/// The Model value that a parsed write carries: the scalar, or the Sharpen amount.
-auto WrittenModelValue(const EditorParameterWrite& write) -> double {
+/// The Model value that a parsed write of @p field carries: the scalar, or the value of a Clarity
+/// or Sharpen update that the field names.
+auto WrittenModelValue(std::string_view field, const EditorParameterWrite& write) -> double {
   if (const auto* scalar = std::get_if<EditorScalarWrite>(&write)) {
     return scalar->value;
   }
-  if (const auto* sharpen = std::get_if<SharpenUpdate>(&write)) {
-    return sharpen->amount.value_or(-1.0f);
+  const auto* detail = FindEditorDetailField(field);
+  // A value that the update does not give reads as -1, outside every range.
+  if (const auto* update = std::get_if<ClarityUpdate>(&write); detail != nullptr && update) {
+    const ClarityPayload given{update->amount.value_or(-1.0f), update->scale.value_or(-1.0f),
+                               update->midtone_emphasis.value_or(-1.0f),
+                               update->edge_protection.value_or(-1.0f)};
+    return EditorDetailValueOf(given, detail->property);
   }
-  ADD_FAILURE() << "write is not a scalar or Sharpen operation";
+  if (const auto* update = std::get_if<SharpenUpdate>(&write); detail != nullptr && update) {
+    const SharpenPayload given{update->amount.value_or(-1.0f), update->radius.value_or(-1.0f),
+                               update->threshold.value_or(-1.0f), update->detail.value_or(-1.0f),
+                               update->edge_masking.value_or(-1.0f)};
+    return EditorDetailValueOf(given, detail->property);
+  }
+  ADD_FAILURE() << field << ": write is not a scalar or a Clarity or Sharpen operation";
   return 0.0;
 }
 
@@ -107,7 +120,14 @@ TEST(EditorParameterCatalogTest, EveryScalarFieldIsAKnownFieldKey) {
       "clarity", "sharpen", "diffusion", "film_grain", "halation",
       // The 7 ALDRT values (ALDRT plan, phase AL3).
       "aldrt_contrast", "aldrt_mid_grey", "aldrt_purity", "aldrt_rolloff", "aldrt_coupling",
-      "aldrt_hue_flow", "aldrt_gamut_hue_flow"};
+      "aldrt_hue_flow", "aldrt_gamut_hue_flow",
+      // The other Clarity and Sharpen values of the DRT/Post finish, and those of a Color Grade
+      // (#1494).
+      "clarity_scale", "clarity_midtone_emphasis", "clarity_edge_protection", "sharpen_radius",
+      "sharpen_threshold", "sharpen_detail", "sharpen_edge_masking", "grade_clarity",
+      "grade_clarity_scale", "grade_clarity_midtone_emphasis", "grade_clarity_edge_protection",
+      "grade_sharpen", "grade_sharpen_radius", "grade_sharpen_threshold", "grade_sharpen_detail",
+      "grade_sharpen_edge_masking"};
   std::set<std::string> listed;
   for (const auto& entry : EditorParameterCatalog::Entries()) {
     if (!IsScalar(entry)) {
@@ -286,7 +306,7 @@ TEST(EditorParameterCatalogTest, ModelJsonParsesThroughParameterWriteParser) {
       ASSERT_TRUE(model.has_value()) << entry.field << ": " << error;
       const auto write = ParseEditorParameterWrite(entry.field, *model, &error);
       ASSERT_TRUE(write.has_value()) << entry.field << " " << model->dump() << ": " << error;
-      EXPECT_NEAR(WrittenModelValue(*write),
+      EXPECT_NEAR(WrittenModelValue(entry.field, *write),
                   EditorParameterCatalog::ScalarUiToModel(entry, ui_value), 1e-5)
           << entry.field;
     }
@@ -317,7 +337,7 @@ TEST(EditorParameterCatalogTest, ConversionsMatchPreviousPanelUnits) {
 
   const auto sharpen_json = UiToModelJson("sharpen", 65.0);
   ASSERT_TRUE(sharpen_json.has_value());
-  EXPECT_EQ(*sharpen_json, (nlohmann::json{{"offset", 65.0}}));
+  EXPECT_EQ(*sharpen_json, (nlohmann::json{{"amount", 65.0}}));
   const auto exposure_json = UiToModelJson("exposure", 1.25);
   ASSERT_TRUE(exposure_json.has_value());
   EXPECT_EQ(*exposure_json, (nlohmann::json{{"exposure_ev", 1.25}}));
@@ -337,8 +357,8 @@ TEST(EditorParameterCatalogTest, UiValueReadsPanelProjectionForms) {
                                             &error);
   ASSERT_TRUE(value.has_value()) << error;
   EXPECT_NEAR(value->get<double>(), 35.0, kRoundTripTolerance);
-  // Nested offset: {"sharpen": {"offset": 65}}.
-  value = EditorParameterCatalog::ToUiValue("sharpen", {{"sharpen", {{"offset", 65.0}}}}, &error);
+  // The Sharpen amount under its Model key, as the panel projection gives it: {"amount": 65}.
+  value = EditorParameterCatalog::ToUiValue("sharpen", {{"amount", 65.0}}, &error);
   ASSERT_TRUE(value.has_value()) << error;
   EXPECT_DOUBLE_EQ(value->get<double>(), 65.0);
   // The alias resolves to the same entry: {"value": 12}.

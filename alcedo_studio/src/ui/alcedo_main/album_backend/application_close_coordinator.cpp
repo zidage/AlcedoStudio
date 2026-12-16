@@ -52,7 +52,8 @@ void ApplicationCloseCoordinator::BindMountScans(MountScanCoordinator* mount_sca
 }
 
 bool ApplicationCloseCoordinator::CloseNeedsConfirmation() const {
-  if (waiting()) {
+  if ((project_ && (project_->HasUnsavedStackChanges() || project_->StackCommandBusy())) ||
+      waiting()) {
     return true;
   }
   if (editor_session_ == nullptr) {
@@ -73,6 +74,17 @@ void ApplicationCloseCoordinator::BeginSave() {
   if (waiting()) {
     return;
   }
+  if (project_ && project_->StackCommandBusy()) {
+    const auto reason = tr("A photo stack command is running.");
+    if (session_shutdown_completion_) {
+      auto complete = std::exchange(session_shutdown_completion_, {});
+      complete(false, reason);
+    } else {
+      emit ApplicationCloseAborted(reason);
+    }
+    return;
+  }
+  application_save_ = true;
   // Application exit seals the editor session. Ordinary workspace routing keeps it alive.
   Start(Mode::kApplicationExit, /*awaiting_seal=*/true);
   SealEditorWhenReady(true);
@@ -93,6 +105,16 @@ bool ApplicationCloseCoordinator::RequestSessionShutdown(ProjectModule::SaveComp
 
 void ApplicationCloseCoordinator::BeginDiscard() {
   if (waiting()) {
+    return;
+  }
+  if (project_ && project_->StackCommandBusy()) {
+    emit ApplicationCloseAborted(tr("A photo stack command is running."));
+    return;
+  }
+  application_save_ = false;
+  if (editor_session_ == nullptr) {
+    Start(Mode::kApplicationExit, /*awaiting_seal=*/false);
+    EvaluateEditorClose();
     return;
   }
   Start(Mode::kApplicationExit, /*awaiting_seal=*/true);
@@ -235,8 +257,11 @@ void ApplicationCloseCoordinator::Finish() {
   }
   final_save_pending_ = true;
   QPointer<ApplicationCloseCoordinator> self(this);
-  project_->RequestCloseProject(mode_ == Mode::kApplicationExit || project_close_persist_,
-                                [self](bool closed, const QString& error) {
+  // Discarding a pending stack save keeps the last published package.
+  const bool persist = mode_ == Mode::kApplicationExit
+                           ? application_save_ || !project_->HasUnsavedStackChanges()
+                           : project_close_persist_;
+  project_->RequestCloseProject(persist, [self](bool closed, const QString& error) {
     if (!self) {
       return;
     }

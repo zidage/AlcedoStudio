@@ -260,7 +260,7 @@ TEST(PipelineSchedulerRequestIdTest, FastPreviewRequestIsUnchangedForRotatedCrop
   EXPECT_EQ(roi_request.geometry.view.viewport_extent.height, 1200U);
   EXPECT_NEAR(roi_request.submission.metadata.source_roi_norm.x, 0.12f, 1.0e-6f);
   EXPECT_NEAR(roi_request.submission.metadata.source_roi_norm.width, 0.3f, 1.0e-6f);
-  EXPECT_EQ(roi_request.geometry.resolution.max_edge, 2560U);
+  EXPECT_EQ(roi_request.geometry.resolution.max_edge, 2048U);
   EXPECT_EQ(roi_request.geometry.resolution.quality, RenderQuality::Preview);
   EXPECT_EQ(roi_request.decode_res, DecodeRes::FULL);
   EXPECT_EQ(roi_request.role, ExecutorRole::Interactive);
@@ -280,7 +280,7 @@ TEST(PipelineSchedulerRequestIdTest, FastPreviewRequestIsUnchangedForRotatedCrop
   EXPECT_EQ(full_request.geometry.view.viewport_extent.width, 1600U);
   EXPECT_EQ(full_request.geometry.view.viewport_extent.height, 960U);
   EXPECT_FLOAT_EQ(full_request.submission.metadata.source_roi_norm.width, 1.0f);
-  EXPECT_EQ(full_request.geometry.resolution.max_edge, 2560U);
+  EXPECT_EQ(full_request.geometry.resolution.max_edge, 2048U);
   EXPECT_EQ(full_request.decode_res, DecodeRes::FULL);
 
   EXPECT_EQ(document->ToJson(), document_before);

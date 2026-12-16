@@ -16,10 +16,13 @@
 #include <QTimer>
 #include <QUrl>
 #include <algorithm>
+#include <string>
 #include <utility>
 
 #include "app/project_package_backend.hpp"
 #include "app/project_package_service.hpp"
+#include "app/project_service.hpp"
+#include "app/sleeve_service.hpp"
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
@@ -401,7 +404,12 @@ auto ProjectModule::ProjectCloseBlockReason() const -> QString {
   if (!handler_.project()) {
     return PL_TEXT("No project is loaded yet.").Render();
   }
-  return ProjectSwitchBlockReason();
+  if (project_save_pending_) {
+    return PL_TEXT("A project save is already in progress.").Render();
+  }
+  return lifecycle_hooks_.project_switch_block_reason
+             ? lifecycle_hooks_.project_switch_block_reason()
+             : QString{};
 }
 
 void ProjectModule::RequestCloseProject(bool persist, SaveCompletion completion) {
@@ -443,6 +451,7 @@ bool ProjectModule::CloseProjectWithoutSaving() {
 
 void ProjectModule::CompleteProjectClose() {
   handler_.CloseProject();
+  SetStackSaveState(false);
   welcome_project_path_.clear();
   preview_error_message_.clear();
   SetServiceState(false, PL_TEXT("Project closed."));
@@ -547,6 +556,38 @@ bool ProjectModule::CreateProjectInFolderNamed(const QString& folderUrlOrPath,
   return started;
 }
 
+bool ProjectModule::StackCommandBusy() const {
+  return lifecycle_hooks_.stack_command_busy && lifecycle_hooks_.stack_command_busy();
+}
+
+void ProjectModule::SetStackSaveState(bool pending, const QString& diagnostic) {
+  if (pending == unsaved_stack_changes_ && diagnostic == stack_save_error_) return;
+  unsaved_stack_changes_ = pending;
+  stack_save_error_      = pending ? diagnostic : QString{};
+  emit StackSaveStateChanged();
+  emit stackSaveStateChanged();
+}
+
+bool ProjectModule::RetryStackSave() {
+  if (StackCommandBusy() || project_save_pending_ || handler_.project_loading() ||
+      !handler_.project()) {
+    return false;
+  }
+  QString error;
+  if (!handler_.MakeSaveAndPackageJob()(&error)) {
+    SetStackSaveState(true, error);
+    SetServiceMessageForCurrentProject(
+        PL_TEXT("Stack changed, but project save failed: %1", error));
+    return false;
+  }
+  SetStackSaveState(false);
+  return true;
+}
+
+void ProjectModule::NoteProjectSaved() {
+  if (!StackCommandBusy()) SetStackSaveState(false);
+}
+
 bool ProjectModule::SaveProject() {
   return RequestSaveProject([this](bool saved, const QString& message) {
     emit projectSaveFinished(saved, message);
@@ -554,6 +595,10 @@ bool ProjectModule::SaveProject() {
 }
 
 bool ProjectModule::RequestSaveProject(SaveCompletion completion) {
+  if (StackCommandBusy()) {
+    SetServiceMessageForCurrentProject(PL_TEXT("A photo stack command is running."));
+    return false;
+  }
   if (handler_.project_loading()) {
     SetServiceMessageForCurrentProject(PL_TEXT("Please wait until project loading finishes."));
     return false;
@@ -613,6 +658,9 @@ void ProjectModule::SaveOnWriter(bool closing, SaveCompletion completion) {
                                     result = std::move(result)] {
       if (self) {
         self->project_save_pending_ = false;
+        if (result.succeeded()) {
+          self->NoteProjectSaved();
+        }
         completion(result.succeeded(), result.error);
       }
     }, Qt::QueuedConnection);
@@ -620,6 +668,9 @@ void ProjectModule::SaveOnWriter(bool closing, SaveCompletion completion) {
 }
 
 void ProjectModule::ReportSaveFailure(const QString& error) {
+  if (HasUnsavedStackChanges()) {
+    SetStackSaveState(true, error);
+  }
   SetServiceMessageForCurrentProject(error.isEmpty() ? PL_TEXT("Project save failed.")
                                                      : PL_TEXT("%1", error));
   SetTaskState(PL_TEXT("Project save failed."), 0, false);
@@ -675,6 +726,31 @@ void ProjectModule::HandleProjectOpened() {
   }
 }
 
+void ProjectModule::ReportDamagedRowsOfOpenedProject() {
+  const auto project = handler_.project();
+  if (error_records_ == nullptr || !project || !project->GetSleeveService()) {
+    return;
+  }
+  std::string detail;
+  const auto  add_line = [&detail](const std::string& line) {
+    if (!detail.empty()) {
+      detail += '\n';
+    }
+    detail += line;
+  };
+  for (const auto& row : project->GetSleeveService()->DamagedFolderRows()) {
+    add_line("Folder " + std::to_string(row.folder_id) + ": " + row.cause);
+  }
+  // #1535: the members of a damaged stack stay in the library as ordinary photos.
+  for (const auto& stack : project->DamagedPhotoStacksAtOpen()) {
+    add_line("Photo stack " + stack.stack_id + ": " + stack.cause);
+  }
+  if (detail.empty()) {
+    return;
+  }
+  error_records_->Report(MakeErrorRecord(ErrorCategory::ProjectRowsSkipped, std::move(detail)));
+}
+
 void ProjectModule::ClearProjectUiState() {
   if (lifecycle_hooks_.clear_project_ui_state) {
     lifecycle_hooks_.clear_project_ui_state();
@@ -684,6 +760,12 @@ void ProjectModule::ClearProjectUiState() {
 auto ProjectModule::ProjectSwitchBlockReason() const -> QString {
   if (project_save_pending_) {
     return PL_TEXT("A project save is already in progress.").Render();
+  }
+  if (HasUnsavedStackChanges()) {
+    return PL_TEXT(
+               "Save pending photo stack changes or explicitly close the project with Discard "
+               "before replacing it.")
+        .Render();
   }
   return lifecycle_hooks_.project_switch_block_reason
              ? lifecycle_hooks_.project_switch_block_reason()

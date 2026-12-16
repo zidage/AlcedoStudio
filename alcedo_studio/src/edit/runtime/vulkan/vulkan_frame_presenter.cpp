@@ -37,17 +37,52 @@ auto VulkanTargetOf(const FrameWriteMapping& mapping) -> const vulkan::VulkanPre
   return static_cast<const vulkan::VulkanPresentTarget*>(mapping.image_array);
 }
 
+/**
+ * @brief @p texture, or a copy of its @p region in a texture of the workspace pool held by
+ *        @p crop, when the region is a part of it (#1492).
+ *
+ * The copy is recorded into the open recording; the present or download that follows submits it.
+ * @p texture_of gives the source texture. It is called again after the pool acquisition, which can
+ * move the textures of the pool.
+ */
+template <class TextureOf>
+auto RegionTexture(VulkanRenderDevice& device, TextureOf&& texture_of,
+                   const std::optional<RectI>& region, ResourceLease<VulkanBackend>& crop)
+    -> const VulkanBackend::Texture2D& {
+  const auto& whole  = texture_of();
+  const auto  width  = whole.Width();
+  const auto  height = whole.Height();
+  const auto  format = whole.Format();
+  if (!region.has_value() ||
+      (region->x == 0 && region->y == 0 && static_cast<std::uint32_t>(region->width) == width &&
+       static_cast<std::uint32_t>(region->height) == height)) {
+    return whole;
+  }
+  if (region->width <= 0 || region->height <= 0) {
+    throw std::runtime_error("VulkanRenderer: the output region is empty");
+  }
+  crop =
+      device.Workspace().Textures().Acquire({static_cast<std::uint32_t>(region->width),
+                                             static_cast<std::uint32_t>(region->height), format});
+  device.Workspace().Device().CopyTexture2DRegion(texture_of(), *region, crop.Texture(),
+                                                  device.CommandContext());
+  return crop.Texture();
+}
+
 }  // namespace
 
 void FramePresenter<VulkanBackend>::Present(VulkanRenderDevice& device,
                                             const GraphValueId& output_id, IFrameSink& sink,
                                             const FrameCompletionSubmission& submission,
-                                            const ViewerDisplayConfig&       display_config) {
+                                            const ViewerDisplayConfig&       display_config,
+                                            const std::optional<RectI>&      region) {
   auto* lease = device.Workspace().Images().Find(output_id);
   if (lease == nullptr || lease->Empty()) {
     throw std::runtime_error("VulkanRenderer: DRT output is missing");
   }
-  const auto& texture = lease->Texture();
+  ResourceLease<VulkanBackend> crop;
+  const auto&                  texture =
+      RegionTexture(device, [lease]() -> const auto& { return lease->Texture(); }, region, crop);
   if (texture.Format() != TextureFormat::Rgba32f) {
     throw std::runtime_error("VulkanRenderer: DRT output is not an RGBA32F image");
   }
@@ -168,9 +203,11 @@ void FramePresenter<VulkanBackend>::Present(VulkanRenderDevice& device,
 
 auto FramePresenter<VulkanBackend>::PresentMaskCoverage(
     VulkanRenderDevice& device, const MaskCoverageDisplayTarget<VulkanBackend>& target,
-    const MaskCoveragePresentation& presentation, IMaskCoverageSink& sink)
-    -> MaskCoveragePublication {
-  const auto& texture = target.texture;
+    const MaskCoveragePresentation& presentation, IMaskCoverageSink& sink,
+    const std::optional<RectI>& region) -> MaskCoveragePublication {
+  ResourceLease<VulkanBackend> crop;
+  const auto&                  texture =
+      RegionTexture(device, [&target]() -> const auto& { return target.texture; }, region, crop);
   const auto  mapping =
       sink.MapCoverageTarget(presentation, static_cast<int>(texture.Width()),
                              static_cast<int>(texture.Height()), FrameMemoryDomain::VulkanDevice);
@@ -199,14 +236,17 @@ auto FramePresenter<VulkanBackend>::PresentMaskCoverage(
   return sink.PublishCoverage();
 }
 
-auto FramePresenter<VulkanBackend>::Download(VulkanRenderDevice& device,
-                                             const GraphValueId& output_id)
+auto FramePresenter<VulkanBackend>::Download(VulkanRenderDevice&         device,
+                                             const GraphValueId&         output_id,
+                                             const std::optional<RectI>& region)
     -> std::shared_ptr<ImageBuffer> {
   auto* lease = device.Workspace().Images().Find(output_id);
   if (lease == nullptr || lease->Empty()) {
     throw std::runtime_error("VulkanRenderer: cannot download a missing DRT output");
   }
-  const auto& texture = lease->Texture();
+  ResourceLease<VulkanBackend> crop;
+  const auto&                  texture =
+      RegionTexture(device, [lease]() -> const auto& { return lease->Texture(); }, region, crop);
   if (texture.Format() != TextureFormat::Rgba32f) {
     throw std::runtime_error("VulkanRenderer: the DRT output is not an RGBA32F image");
   }

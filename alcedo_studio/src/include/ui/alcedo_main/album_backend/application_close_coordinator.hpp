@@ -114,6 +114,7 @@ class ApplicationCloseCoordinator final : public QObject {
   bool                              persist_editor_ = true;
   bool                              final_save_pending_ = false;
   ProjectModule::SaveCompletion     session_shutdown_completion_;
+  bool                              application_save_      = true;
   std::function<void()>             begin_project_close_;
   std::function<bool()>             project_work_busy_;
 };

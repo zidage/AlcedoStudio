@@ -73,6 +73,7 @@
     <file>panel_icons/layout-sidebar-right-inactive.svg</file>
     <file>panel_icons/list.svg</file>
     <file>panel_icons/image.svg</file>
+    <file>panel_icons/photo-stack.svg</file>
     <file>panel_icons/hdr.svg</file>
     <file>panel_icons/sdr.svg</file>
     <file>panel_icons/edit.svg</file>
@@ -118,6 +119,7 @@
     <file>panel_icons/inspect.svg</file>
     <file>panel_icons/arrow-bar-to-down.svg</file>
     <file>panel_icons/grip-vertical.svg</file>
+    <file>panel_icons/details.svg</file>
     <file>panel_icons/lock.svg</file>
     <file>panel_icons/eye.svg</file>
     <file>panel_icons/eye-off.svg</file>

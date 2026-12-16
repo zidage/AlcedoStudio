@@ -119,6 +119,8 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
   std::array<PhotoSlotState, kViewportPhotoSlotCount> slots_{};
   // Copied from EditorViewportItem::photoSlotLayout in synchronize().
   ViewportSlotLayout                   slot_layout_{};
+  // Copied from EditorViewportItem::standaloneDetail in synchronize().
+  bool                                 standalone_detail_ = false;
   // Coverage presentation channel (SM8.5) of slot 0: the viewport coverage input of the
   // composite. Its frames never enter the photo layers.
   std::shared_ptr<DirectPresentQueue>                   coverage_queue_;

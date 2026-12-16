@@ -51,12 +51,17 @@ void ProjectPackageWriter::RequestSave(Publication publication, Prepare prepare,
   ready_.notify_one();
 }
 
-auto ProjectPackageWriter::SaveAndWait(Publication publication, Prepare prepare)
-    -> ProjectSaveResult {
+auto ProjectPackageWriter::SaveAndWait(Publication publication, Prepare prepare,
+                                       std::function<void()> on_saved) -> ProjectSaveResult {
   auto completion = std::make_shared<std::promise<ProjectSaveResult>>();
   auto result     = completion->get_future();
   RequestSave(publication, std::move(prepare),
-              [completion](ProjectSaveResult save) { completion->set_value(std::move(save)); });
+              [completion, on_saved = std::move(on_saved)](ProjectSaveResult save) {
+                if (save.succeeded() && on_saved) {
+                  on_saved();
+                }
+                completion->set_value(std::move(save));
+              });
   return result.get();
 }
 

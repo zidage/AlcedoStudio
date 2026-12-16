@@ -50,8 +50,9 @@ class ProjectPackageWriter {
   /// exception stops the save and is returned with the failed step.
   void               RequestSave(Publication publication, Prepare prepare, Completion completion);
   /// Waits for the same worker from an existing immediate caller. Never call on the writer.
-  [[nodiscard]] auto SaveAndWait(Publication publication, Prepare prepare = {})
-      -> ProjectSaveResult;
+  /// Calls @p on_saved on the writer before the next request starts.
+  [[nodiscard]] auto SaveAndWait(Publication publication, Prepare prepare = {},
+                                 std::function<void()> on_saved = {}) -> ProjectSaveResult;
 
  private:
   struct Request {

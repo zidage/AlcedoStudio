@@ -68,7 +68,7 @@ class ProjectHandler {
   /// - Running kPreview load: changes the load to kEnter; the completion enters the project.
   /// Returns false and changes nothing in every other state.
   bool RequestEnterLoadedProject();
-  bool PersistCurrentProjectState();
+  bool PersistCurrentProjectState(QString* error = nullptr);
   /// Queue an explicit or final save on the writer. Completion runs on the writer thread.
   /// A final save for an unentered project only flushes its thumbnail cache.
   void RequestSave(bool closing, ProjectPackageWriter::Completion completion);

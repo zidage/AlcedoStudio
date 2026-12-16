@@ -161,8 +161,9 @@ TEST_F(VulkanBackendErrorTest, SmallestPreviewOutOfDeviceMemoryTwiceGivesABacken
   EXPECT_FALSE(record.retry_possible);
 }
 
-// A kernel folder without one module: the inventory lists the kernels of the demosaic_lmmse group
-// (the Bayer default of Vulkan), and its module file is absent (a package without its shaders).
+// A kernel folder without one module: the inventory lists lmmse_encode_cfa of the demosaic_lmmse
+// group (the Bayer default of Vulkan), and its module file is absent (a package without one
+// shader).
 class VulkanMissingKernelTest : public vulkan::test_support::VulkanContextTestBase {
  protected:
   void SetUp() override {
@@ -175,7 +176,7 @@ class VulkanMissingKernelTest : public vulkan::test_support::VulkanContextTestBa
                                    std::filesystem::copy_options::overwrite_existing);
       }
     }
-    ASSERT_TRUE(std::filesystem::remove(folder_.Path() / "demosaic_lmmse.spv"));
+    ASSERT_TRUE(std::filesystem::remove(folder_.Path() / "lmmse_encode_cfa.spv"));
     auto options           = vulkan::test_support::OptionsOfThisRun();
     options.kernel_folders = vulkan::VulkanKernelFolderCandidates{{}, folder_.Path()};
     vulkan::VulkanContext::Create(options);
@@ -190,7 +191,7 @@ TEST_F(VulkanMissingKernelTest, RenderGivesTheKernelMissingBackendRecord) {
   const auto record = RecordOfFailedRender(renderer, input, PreviewRequest(DecodeRes::FULL));
   EXPECT_EQ(record.category, ErrorCategory::KernelMissing) << record.detail;
   EXPECT_EQ(record.scope, ErrorScope::Backend);
-  EXPECT_NE(record.detail.find("demosaic_lmmse.spv"), std::string::npos) << record.detail;
+  EXPECT_NE(record.detail.find("lmmse_encode_cfa.spv"), std::string::npos) << record.detail;
 }
 
 }  // namespace

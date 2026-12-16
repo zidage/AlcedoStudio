@@ -255,6 +255,52 @@ auto AlbumBrowseService::ReadAlbumFileIds(
                                 active_semantic_model_key, begin, end, semantic_relevance);
 }
 
+auto AlbumBrowseService::ReadAlbumDisplayPosition(
+    const AlbumScope& scope, const std::optional<FilterNode>& filter,
+    const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
+    std::span<const AlbumStackFragmentKey> expanded_fragments, sl_element_id_t file_id,
+    const std::optional<AlbumGroupKey>&          preferred_group,
+    const std::optional<SemanticQueryEmbedding>& semantic_relevance) const
+    -> std::optional<AlbumDisplayPosition> {
+  return ElementStoreForRead("ReadAlbumDisplayPosition")
+      .ReadAlbumDisplayPosition(scope, CompileFilterPredicate(filter), options,
+                                active_semantic_model_key, expanded_fragments, file_id,
+                                preferred_group, semantic_relevance);
+}
+
+auto AlbumBrowseService::ReadAlbumDisplayFileIds(
+    const AlbumScope& scope, const std::optional<FilterNode>& filter,
+    const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
+    std::span<const AlbumStackFragmentKey> expanded_fragments, int64_t display_begin,
+    int64_t display_end, const std::optional<SemanticQueryEmbedding>& semantic_relevance) const
+    -> std::vector<sl_element_id_t> {
+  return ElementStoreForRead("ReadAlbumDisplayFileIds")
+      .ReadAlbumDisplayFileIds(scope, CompileFilterPredicate(filter), options,
+                               active_semantic_model_key, expanded_fragments, display_begin,
+                               display_end, semantic_relevance);
+}
+
+auto AlbumBrowseService::ReadAlbumStackFragmentKeys(
+    const AlbumScope& scope, const std::optional<FilterNode>& filter,
+    const AlbumQueryOptions& options, const std::string& model,
+    const std::optional<SemanticQueryEmbedding>& relevance) const
+    -> std::vector<AlbumStackFragmentKey> {
+  return ElementStoreForRead("ReadAlbumStackFragmentKeys")
+      .ReadAlbumStackFragmentKeys(scope, CompileFilterPredicate(filter), options, model,
+                                  relevance);
+}
+
+auto AlbumBrowseService::ReadAlbumMatchingFragmentIds(
+    const AlbumScope& scope, const std::optional<FilterNode>& filter,
+    const AlbumQueryOptions& options, const std::string& active_semantic_model_key,
+    const AlbumStackFragmentKey&                 fragment,
+    const std::optional<SemanticQueryEmbedding>& semantic_relevance) const
+    -> std::vector<sl_element_id_t> {
+  return ElementStoreForRead("ReadAlbumMatchingFragmentIds")
+      .ReadAlbumMatchingFragmentIds(scope, CompileFilterPredicate(filter), options,
+                                    active_semantic_model_key, fragment, semantic_relevance);
+}
+
 auto AlbumBrowseService::ReadAlbumFileRows(std::span<const sl_element_id_t> file_ids) const
     -> std::vector<SearchResultRow> {
   auto& store = ElementStoreForRead("ReadAlbumFileRows");

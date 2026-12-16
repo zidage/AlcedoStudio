@@ -38,6 +38,8 @@ class FileSystem {
   NodeStorageHandler                   storage_handler_;
   PathResolver                         resolver_;
   ///@}
+  /// The folder rows that InitRoot skipped (#1526). Set once by InitRoot.
+  std::vector<DamagedFolderRow>        damaged_folder_rows_;
 
   /// The live folder @p folder_id; throws std::runtime_error otherwise.
   auto LiveFolder(sl_element_id_t folder_id) -> std::shared_ptr<SleeveFolder>;
@@ -54,11 +56,20 @@ class FileSystem {
 
   /**
    * @brief Puts the root into the node cache. For a stored root, loads every folder with one
-   *        NodeStorageHandler::LoadFolderTree call; a new root has no stored folder.
-   * @throws std::runtime_error when the root is already set, and the store error of the folder
-   *         tree read (NodeStorageHandler::LoadFolderTree logs it).
+   *        NodeStorageHandler::LoadFolderTree call; without a root row the root is new and has
+   *        no stored folder.
+   * @details A damaged folder row other than the root is skipped (#1526): DamagedFolderRows
+   * lists it. Each photo has its link in the root, so the root row has no such isolation.
+   * @throws std::runtime_error when the root is already set, when the root row does not decode
+   *         or is not a folder, and the store error of the folder tree read
+   *         (NodeStorageHandler::LoadFolderTree logs it).
    */
   auto InitRoot() -> bool;
+
+  /// The folder rows that InitRoot skipped because they do not decode, in id order (#1526).
+  [[nodiscard]] auto DamagedFolderRows() const -> const std::vector<DamagedFolderRow>& {
+    return damaged_folder_rows_;
+  }
 
   /**
    * @brief Creates an element named @p filename in the folder at @p dest. A folder gets the
@@ -235,6 +246,11 @@ class FileSystem {
    * @pre Each element of @p written is in the node cache. Call only after the commit.
    */
   void MarkWritten(std::span<const std::shared_ptr<SleeveElement>> written);
+
+  /// Restores committed fields and child folders of the affected cache entries in place after a
+  /// failed sync. Discards newly created elements and preserves allocated IDs. Throws if the
+  /// restore fails. The caller holds the SleeveService lock.
+  void RestoreAfterFailedSync(std::span<const std::shared_ptr<SleeveElement>> affected);
 
   auto Tree(const std::filesystem::path& path) -> std::wstring;
 };

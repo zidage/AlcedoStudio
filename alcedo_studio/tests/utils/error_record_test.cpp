@@ -158,7 +158,8 @@ TEST(ErrorRecordTest, CategoryTokensAreStableAndRoundTrip) {
                               ErrorCategory::MountFolderUnreachable,
                               ErrorCategory::MountOperationRefused,
                               ErrorCategory::StorageFailed,
-                              ErrorCategory::ProjectFileUnreadable}) {
+                              ErrorCategory::ProjectFileUnreadable,
+                              ErrorCategory::ProjectRowsSkipped}) {
     EXPECT_EQ(ErrorCategoryFromToken(ErrorCategoryToken(category)), category);
   }
   EXPECT_FALSE(ErrorCategoryFromToken("no_such_category").has_value());

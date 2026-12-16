@@ -390,11 +390,12 @@ ProjectService::ProjectService(const std::filesystem::path& db_path,
     : db_path_(db_path), meta_path_(meta_path) {
   const auto create_new_project = [this]() {
     storage_ = std::make_shared<Storage>(db_path_);
+    pool_service_ = std::make_shared<ImagePoolService>(storage_, 0);
     RecreateSleeveService(0);
-    pool_service_   = std::make_shared<ImagePoolService>(storage_, 0);
     filter_service_ = std::make_shared<SleeveFilterService>(storage_);
     RegisterSemanticSearchProvider();
     browse_service_  = std::make_shared<AlbumBrowseService>(sleeve_service_, filter_service_);
+    photo_stack_service_ = std::make_shared<PhotoStackService>(storage_);
     package_service_ = std::make_shared<ProjectPackageService>();
     mount_service_   = std::make_shared<MountService>(storage_, sleeve_service_, pool_service_);
 
@@ -438,6 +439,7 @@ void ProjectService::StopAiSidecarRuntime() {
 
 ProjectService::~ProjectService() {
   mount_service_.reset();
+  photo_stack_service_.reset();
   package_service_.reset();
   StopAiSidecarRuntime();
   browse_service_.reset();
@@ -566,6 +568,15 @@ void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
 
   storage_ = std::make_shared<Storage>(db_path_);
 
+  // #1535: a damaged photo stack does not stop the open. Library reads show its members as
+  // ordinary photos; ProjectModule reports the stacks in the project_rows_skipped record.
+  damaged_photo_stacks_ = storage_->GetPhotoStackStore().FindDamagedStacks();
+  for (const auto& stack : damaged_photo_stacks_) {
+    qCWarning(diag::projectLog).noquote()
+        << QStringLiteral("project.open.photo_stack_skipped stack=%1 cause=%2")
+               .arg(QString::fromStdString(stack.stack_id), QString::fromStdString(stack.cause));
+  }
+
   // #1015: the metadata start ids are the values of the last save. A database that was written
   // after that save (a mount scan, then an exit without a save) holds larger ids. Each generator
   // starts at the larger value, so a new element or image never takes an id that a row holds.
@@ -638,11 +649,12 @@ void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
     }
   }
 
+  pool_service_ = std::make_shared<ImagePoolService>(storage_, image_pool_start_id);
   RecreateSleeveService(start_id);
-  pool_service_   = std::make_shared<ImagePoolService>(storage_, image_pool_start_id);
   filter_service_ = std::make_shared<SleeveFilterService>(storage_);
   RegisterSemanticSearchProvider();
   browse_service_  = std::make_shared<AlbumBrowseService>(sleeve_service_, filter_service_);
+  photo_stack_service_ = std::make_shared<PhotoStackService>(storage_);
   package_service_ = std::make_shared<ProjectPackageService>();
   mount_service_   = std::make_shared<MountService>(storage_, sleeve_service_, pool_service_);
 }
@@ -651,7 +663,8 @@ void ProjectService::RecreateSleeveService(sl_element_id_t start_id) {
   if (!storage_) {
     throw std::runtime_error("Storage is not initialized");
   }
-  sleeve_service_ = std::make_shared<SleeveServiceImpl>(storage_, db_path_, start_id);
+  sleeve_service_ =
+      std::make_shared<SleeveServiceImpl>(storage_, pool_service_, db_path_, start_id);
 }
 
 void ProjectService::RegisterSemanticSearchProvider() {

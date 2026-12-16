@@ -308,7 +308,14 @@ struct ExecutionPlan {
   GraphValueId                   geometry_output{NodeId{"geometry"}, PortId{"scene_source"}};
   GraphValueId                   develop_output{NodeId{"develop"}, PortId{"image"}};
   DevelopCompileSource           source{};
+  /// The geometry that the passes render: @ref output_geometry, enlarged around a region by the
+  /// support of its neighborhood operations (GraphCompiler::BindFrameGeometry, #1492).
   ResolvedRenderGeometry         geometry{};
+  /// The geometry of the requested render, which the frame presents and returns.
+  ResolvedRenderGeometry         output_geometry{};
+  /// @ref output_geometry in render pixels of @ref geometry: the part of the display output that
+  /// the frame presents and returns. The whole render when @ref geometry is not enlarged.
+  RectI                          output_region{};
   bool                           encode_geometry_resample = false;
   std::size_t                    peak_transient_bytes     = 0;
   std::vector<CompiledGradeNode> grade_nodes;

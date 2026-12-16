@@ -4,7 +4,6 @@
 #include "storage/store/image/image_store.hpp"
 
 #include <cstdint>
-#include <format>
 #include <span>
 #include <string>
 #include <vector>
@@ -72,14 +71,13 @@ void ImageStore::AddImages(std::span<const std::shared_ptr<Image>> images) {
  *
  * @param remove_id
  */
-void ImageStore::RemoveImageById(uint32_t remove_id) {
-  auto db_lock = guard_.Lock();
-  image_mapper_.RemoveById(remove_id);
+void ImageStore::RemoveImageById(image_id_t remove_id) {
+  RemoveImagesByIds(std::span(&remove_id, 1));
 }
 
 void ImageStore::RemoveImagesByIds(std::span<const image_id_t> remove_ids) {
   auto db_lock = guard_.Lock();
-  image_mapper_.RemoveByIds(remove_ids);
+  RemoveUnreferencedImagesInTransaction(guard_.conn_, remove_ids);
 }
 
 void ImageStore::RemoveImagesWithoutFileBinding() {
@@ -88,17 +86,37 @@ void ImageStore::RemoveImagesWithoutFileBinding() {
       duckorm::expr::raw("NOT EXISTS (SELECT 1 FROM FileImage fi WHERE fi.image_id = Image.id)"));
 }
 
+void ImageStore::InsertImagesInTransaction(duckdb_connection&                      connection,
+                                           std::span<const std::shared_ptr<Image>> images) {
+  if (images.empty()) {
+    return;
+  }
+  ImageMapper(connection).InsertBatch(images);
+}
+
 void ImageStore::RemoveUnreferencedImagesInTransaction(duckdb_connection&          connection,
                                                        std::span<const image_id_t> ids) {
-  for (auto id : ids) {
-    if (duckorm::select_int64(
-            connection,
-            duckorm::expr::raw(std::format("SELECT count(*) FROM FileImage WHERE image_id={}", id)))
-            .value() != 0) {
-      continue;
-    }
-    ImageMapper(connection).RemoveById(id);
+  if (ids.empty()) {
+    return;
   }
+  auto where = duckorm::expr::in_list(duckorm::expr::col("id"), ids);
+  where.append(duckorm::expr::raw(
+      " AND NOT EXISTS (SELECT 1 FROM FileImage fi WHERE fi.image_id = Image.id)"));
+  ImageMapper(connection).RemoveWhere(where);
+}
+
+void ImageStore::RemoveImagesOfRemovedFilesInTransaction(
+    duckdb_connection& connection, std::span<const sl_element_id_t> file_ids) {
+  if (file_ids.empty()) {
+    return;
+  }
+  auto where = duckorm::expr::raw("id IN (SELECT image_id FROM FileImage WHERE ");
+  where.append(duckorm::expr::in_list(duckorm::expr::raw("file_id"), file_ids));
+  where.append(duckorm::expr::raw(
+      ") AND NOT EXISTS (SELECT 1 FROM FileImage fi WHERE fi.image_id = Image.id AND NOT ("));
+  where.append(duckorm::expr::in_list(duckorm::expr::raw("fi.file_id"), file_ids));
+  where.append(duckorm::expr::raw("))"));
+  ImageMapper(connection).RemoveWhere(where);
 }
 
 /**

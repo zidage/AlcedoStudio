@@ -21,7 +21,7 @@
 #include "process_memory_test_support.hpp"
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "sleeve/sleeve_filesystem.hpp"
-#include "storage/store/sleeve/element_store.hpp"
+#include "sleeve/storage.hpp"
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
@@ -144,7 +144,7 @@ TEST_F(LibraryBuildMemoryTest, DISABLED_ReportsPrivateBytesOfEachSleeveSyncStep)
   ProjectService project(work_dir_ / "steps.db", work_dir_ / "steps.json");
   const auto     specs         = LibrarySpecs(kBatchSize * kBatchCount);
   auto           image_pool    = project.GetImagePoolService();
-  auto&          element_store = project.GetStorage()->GetElementStore();
+  auto           storage       = project.GetStorage();
   std::cout << std::format("{:>5} {:>9} {:>9} {:>9} {:>9} {:>9} {:>9}\n", "batch", "pool", "fs",
                            "add", "update", "gc", "total");
   for (size_t batch = 0; batch < kBatchCount; ++batch) {
@@ -176,9 +176,9 @@ TEST_F(LibraryBuildMemoryTest, DISABLED_ReportsPrivateBytesOfEachSleeveSyncStep)
       for (const auto& element : dirty) {
         (element->SyncState() == SyncFlag::UNSYNC ? inserts : updates).push_back(element);
       }
-      element_store.WriteSync(inserts, {}, {});
+      storage->OpenSession().WriteLibrarySync({}, inserts, {}, {});
       after_add = PrivateBytes();
-      element_store.WriteSync({}, updates, {});
+      storage->OpenSession().WriteLibrarySync({}, {}, updates, {});
       after_update = PrivateBytes();
       fs.MarkWritten(dirty);
       after_gc = PrivateBytes();

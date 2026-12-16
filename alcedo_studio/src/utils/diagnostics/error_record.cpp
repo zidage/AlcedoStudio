@@ -67,6 +67,8 @@ constexpr std::array kCategoryRows{
     CategoryRow{ErrorCategory::StorageFailed, "storage_failed", ErrorScope::Function, true},
     CategoryRow{ErrorCategory::ProjectFileUnreadable, "project_file_unreadable",
                 ErrorScope::Function, false},
+    CategoryRow{ErrorCategory::ProjectRowsSkipped, "project_rows_skipped", ErrorScope::Function,
+                false},
 };
 
 auto RowOf(ErrorCategory category) -> const CategoryRow& {

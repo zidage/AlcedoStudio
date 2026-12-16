@@ -310,6 +310,8 @@ bool ProjectHandler::StartProjectLoad(
                         : PL_TEXT("Loaded packed project: %1 (DB temp: %2)",
                                   album_util::PathToQString(ph.project_package_path_),
                                   album_util::PathToQString(ph.db_path_)));
+          // After the loaded message, so the service message shows the skipped rows (#1526).
+          self->ReportDamagedRowsOfOpenedProject();
           if (ph.project_entered_) {
             self->RegisterRecentProject(ph.recent_project_path_);
           }
@@ -382,7 +384,7 @@ bool ProjectHandler::PurgeUninstalledSemanticModels() {
   return changed;
 }
 
-bool ProjectHandler::PersistCurrentProjectState() {
+bool ProjectHandler::PersistCurrentProjectState(QString* error) {
   try {
     if (pipeline_service_) {
       pipeline_service_->Sync();
@@ -401,7 +403,11 @@ bool ProjectHandler::PersistCurrentProjectState() {
       }
     }
     return true;
+  } catch (const std::exception& failure) {
+    if (error) *error = QString::fromUtf8(failure.what());
+    return false;
   } catch (...) {
+    if (error) *error = QStringLiteral("Unknown project save failure.");
     return false;
   }
 }
@@ -502,14 +508,28 @@ bool ProjectHandler::PackageCurrentProjectFiles(QString* errorOut) const {
 
 auto ProjectHandler::MakeSaveAndPackageJob(bool require_current_package) const
     -> std::function<bool(QString*)> {
-  return [writer = std::weak_ptr(package_writer_), require_current_package](QString* errorOut) {
+  return [writer = std::weak_ptr(package_writer_), require_current_package,
+          owner = QPointer<ProjectModule>(&project_module_)](QString* errorOut) {
     const auto active = writer.lock();
     if (!active) {
       return false;
     }
     const auto result = active->SaveAndWait(
         require_current_package ? ProjectPackageWriter::Publication::kRequireCurrent
-                                : ProjectPackageWriter::Publication::kReplace);
+                                : ProjectPackageWriter::Publication::kReplace,
+        {}, [owner, writer] {
+          if (owner) {
+            QMetaObject::invokeMethod(
+                owner,
+                [owner, writer] {
+                  if (const auto current = writer.lock();
+                      owner && current && current == owner->handler().package_writer_) {
+                    owner->NoteProjectSaved();
+                  }
+                },
+                Qt::QueuedConnection);
+          }
+        });
     if (result.package_conflict) {
       std::rethrow_exception(result.package_conflict);
     }

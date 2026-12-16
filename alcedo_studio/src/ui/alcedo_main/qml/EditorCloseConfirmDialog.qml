@@ -18,6 +18,8 @@ Popup {
     property bool busy: false
     property bool savingProject: false
     property string saveFailure: ""
+    property bool pendingStackSave: false
+    property string stackSaveError: ""
 
     signal saveRequested()
     signal discardRequested()
@@ -103,7 +105,9 @@ Popup {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: root.saveFailure ? qsTr("Save Failed")
-                                   : (root.savingProject ? qsTr("Saving Project") : qsTr("Unsaved Edits"))
+                  : root.savingProject ? qsTr("Saving Project")
+                  : root.pendingStackSave ? qsTr("Unsaved Project Changes")
+                  : qsTr("Unsaved Edits")
             font.family: root.theme ? root.theme.headlineFontFamily : appTheme.headlineFontFamily
             font.pixelSize: appTheme.fontSizeSection
             font.weight: appTheme.fontWeightHeading
@@ -115,10 +119,19 @@ Popup {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: root.busy ? qsTr("Saving current edits…")
-                            : (root.saveFailure || qsTr("Save edits for the current image before quitting, or discard them."))
+                  : root.saveFailure ? root.saveFailure
+                  : root.pendingStackSave
+                    ? qsTr("Save the project before quitting, or discard all changes since the last project save.")
+                    : qsTr("Save edits for the current image before quitting, or discard them.")
             color: root.theme ? root.theme.colTextMuted : appTheme.textMutedColor
             font.pixelSize: appTheme.fontSizeBody
             font.family: root.theme ? root.theme.uiFontFamily : appTheme.uiFontFamily
+        }
+
+        AlertBadge {
+            objectName: "editorCloseStackSaveError"
+            Layout.fillWidth: true
+            text: root.pendingStackSave && !root.saveFailure ? root.stackSaveError : ""
         }
 
         RowLayout {
@@ -148,7 +161,7 @@ Popup {
 
             DialogActionButton {
                 objectName: "editorCloseDiscardButton"
-                visible: !root.savingProject && !root.saveFailure
+                visible: root.pendingStackSave || (!root.savingProject && !root.saveFailure)
                 text: qsTr("Discard")
                 kind: "danger"
                 enabled: !root.busy
@@ -167,7 +180,8 @@ Popup {
             DialogActionButton {
                 objectName: "editorCloseSaveButton"
                 visible: !root.savingProject || !!root.saveFailure
-                text: root.saveFailure ? qsTr("Retry") : qsTr("Save")
+                text: root.saveFailure ? qsTr("Retry")
+                      : root.pendingStackSave ? qsTr("Retry Save") : qsTr("Save")
                 kind: "accent"
                 enabled: !root.busy
                 buttonWidth: appTheme.spaceXl * 4

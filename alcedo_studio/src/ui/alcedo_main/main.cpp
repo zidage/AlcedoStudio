@@ -361,6 +361,7 @@ int main(int argc, char* argv[]) {
   bool scene_graph_failed = false;
   {
     alcedo::ui::ApplicationModuleHost app_modules;
+    app_modules.library()->SetStackDisplayEnabled(true);
     app_modules.project()->SetRuntimeAcceleratorPreference(
         alcedo::AcceleratorBackendPreference::Vulkan);
     app_modules.project()->SetAcceleratorStartInfo(

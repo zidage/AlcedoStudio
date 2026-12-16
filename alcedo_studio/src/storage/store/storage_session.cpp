@@ -15,6 +15,8 @@
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
+#include "storage/store/image/image_store.hpp"
+#include "storage/store/sleeve/element_store.hpp"
 #include "utils/string/convert.hpp"
 
 namespace alcedo {
@@ -75,6 +77,19 @@ void StorageSession::InsertImageRoots(std::span<const EncodedRootPipeline> roots
   commit_graph_.InsertRootPipelines(roots, [&pipeline_rows, &pipeline_mapper]() {
     pipeline_mapper.UpsertParamsRows(pipeline_rows);
   });
+}
+
+void StorageSession::WriteLibrarySync(std::span<const std::shared_ptr<Image>>         new_images,
+                                      std::span<const std::shared_ptr<SleeveElement>> inserts,
+                                      std::span<const std::shared_ptr<SleeveElement>> updates,
+                                      std::span<const std::shared_ptr<SleeveElement>> deletes) {
+  if (new_images.empty() && inserts.empty() && updates.empty() && deletes.empty()) {
+    return;
+  }
+  duckorm::Transaction transaction(guard_.conn_);
+  ImageStore::InsertImagesInTransaction(guard_.conn_, new_images);
+  ElementStore::WriteSyncInTransaction(guard_.conn_, inserts, updates, deletes);
+  transaction.commit();
 }
 
 }  // namespace alcedo

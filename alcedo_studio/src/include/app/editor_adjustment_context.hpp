@@ -32,6 +32,9 @@ inline constexpr std::string_view kAdjustmentPanelGeometry = "geometry";
 inline constexpr std::string_view kAdjustmentPanelDisplay  = "display";
 /// Post Processing page. Its fields write the document DRT node from any Grade or DRT selection.
 inline constexpr std::string_view kAdjustmentPanelPost     = "post";
+/// Detail page (#1490): the edited photo at 100 %. It shows the whole pipeline, so every node
+/// kind keeps its selection on it.
+inline constexpr std::string_view kAdjustmentPanelDetail   = "detail";
 
 /**
  * @brief Image-owned EXIF fields shown in the adjustment header.

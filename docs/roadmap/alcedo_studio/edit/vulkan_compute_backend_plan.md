@@ -580,12 +580,17 @@ VulkanContext                      process owner of instance, pipeline device, d
 ### 4.3 Kernel build
 
 ```text
-<group>.slang  --slangc (build time)-->  <group>.spv   one module, one entry point for each kernel
+<group>.slang  --slangc (build time)-->  <kernel>.spv   one module with one entry point for each kernel
         --spirv-val (build time)
-        -> build tree  shaders/vulkan/<group>.spv
-        -> install     <bin>/vulkan/<group>.spv  with an asset inventory and checksums
-        -> VulkanShaderModuleRegistry::Module(group name), entry point = kernel name
+        -> build tree  shaders/vulkan/<kernel>.spv
+        -> install     <bin>/vulkan/<kernel>.spv  with an asset inventory and checksums
+        -> VulkanShaderModuleRegistry::Module(kernel name), entry point = kernel name
 ```
+
+A module has one entry point since #1519. The first form of this rule wrote one module
+`<group>.spv` with one entry point for each kernel. The AMD Legacy driver (RDNA1, RDNA2) compiled
+`camera_color_acescc` of the two-entry module `geometry_camera.spv` to a load from address zero,
+and to the correct address in a module of its own.
 
 `slangc` arguments (VX1): `-target spirv -profile spirv_1_6 -fvk-use-scalar-layout
 -fvk-use-entrypoint-name -O2`, and `-I alcedo_studio/src/include` for the shared headers.

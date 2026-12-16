@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <list>
 #include <map>
 #include <stdexcept>
 #include <utility>
@@ -27,6 +29,11 @@ namespace alcedo {
  * @ref BindValidResult, and @ref PublishSuccessfulSubmission. A matching
  * ResourceId is allocation reuse, not a content hit. Not thread-safe. One
  * in-flight submission.
+ *
+ * A render for another result view (another display target, #1498) sets the results that it
+ * cannot reuse aside with @ref SetAsideForView in place of a drop, and @ref ReturnFromView makes
+ * them current again when their view renders next. A view keeps one set, and at most
+ * @ref kMaxSetAsideViews sets are kept.
  *
  * Callers drop published results that this frame cannot reuse. Stale published
  * results are dropped after collecting each frame's required revisions. Idle
@@ -317,6 +324,81 @@ class GraphImageCache {
   void Clear() {
     write_slots_.clear();
     published_.clear();
+    set_aside_.clear();
+  }
+
+  /// Result views whose results are kept while another view renders.
+  static constexpr std::size_t kMaxSetAsideViews = 3;
+
+  /**
+   * @brief Move each published result for which @p is_usable is false to the set of @p view.
+   *
+   * @p is_usable receives (id, published revision, published representation). The set replaces
+   * an earlier set of @p view. When more than @ref kMaxSetAsideViews sets exist, the set that
+   * was set aside first is dropped. GPU last-use of the moved results must be complete.
+   */
+  template <class IsUsable>
+  void SetAsideForView(std::uint64_t view, IsUsable&& is_usable) {
+    std::map<GraphValueId, PublishedResult> moved;
+    for (auto it = published_.begin(); it != published_.end();) {
+      if (is_usable(it->first, it->second.revision, it->second.representation)) {
+        ++it;
+        continue;
+      }
+      moved.insert_or_assign(it->first, std::move(it->second));
+      it = published_.erase(it);
+    }
+    std::erase_if(set_aside_, [view](const SetAsideView& set) { return set.view == view; });
+    if (moved.empty()) {
+      return;
+    }
+    set_aside_.emplace_back();
+    set_aside_.back().view    = view;
+    set_aside_.back().results = std::move(moved);
+    if (set_aside_.size() > kMaxSetAsideViews) {
+      set_aside_.pop_front();
+    }
+  }
+
+  /**
+   * @brief Make the results that were set aside for @p view current again.
+   *
+   * A value that has a published result keeps it. The set of @p view is removed.
+   */
+  void ReturnFromView(std::uint64_t view) {
+    const auto found = std::find_if(set_aside_.begin(), set_aside_.end(),
+                                    [view](const SetAsideView& set) { return set.view == view; });
+    if (found == set_aside_.end()) {
+      return;
+    }
+    for (auto& [id, result] : found->results) {
+      published_.try_emplace(id, std::move(result));
+    }
+    set_aside_.erase(found);
+  }
+
+  /**
+   * @brief Drop the results that are set aside and for which @p is_current is false.
+   *
+   * @p is_current receives (id, revision). A set with no result left is removed.
+   */
+  template <class IsCurrent>
+  void DropStaleSetAside(IsCurrent&& is_current) {
+    for (auto& set : set_aside_) {
+      std::erase_if(set.results, [&](const auto& entry) {
+        return !is_current(entry.first, entry.second.revision);
+      });
+    }
+    std::erase_if(set_aside_, [](const SetAsideView& set) { return set.results.empty(); });
+  }
+
+  /// Count of results that are set aside, over all views.
+  [[nodiscard]] auto SetAsideCount() const -> std::size_t {
+    std::size_t count = 0;
+    for (const auto& set : set_aside_) {
+      count += set.results.size();
+    }
+    return count;
   }
 
   /**
@@ -396,8 +478,15 @@ class GraphImageCache {
     return it == published_.end() ? nullptr : &it->second;
   }
 
+  struct SetAsideView {
+    std::uint64_t                           view = 0;
+    std::map<GraphValueId, PublishedResult> results;
+  };
+
   std::map<GraphValueId, WriteSlot>       write_slots_;
   std::map<GraphValueId, PublishedResult> published_;
+  /// Results of the views that do not render now, oldest set first.
+  std::list<SetAsideView>                 set_aside_;
   std::uint64_t                           lookups_               = 0;
   std::uint64_t                           content_hits_          = 0;
   std::uint64_t                           missing_misses_        = 0;
