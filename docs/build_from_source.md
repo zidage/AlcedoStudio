@@ -9,6 +9,7 @@ This guide is synced with the current top-level `CMakeLists.txt` and `CMakePrese
 | --- | --- |
 | Windows 10/11 x64 (MSVC), macOS 13.3+ on Apple Silicon, or Linux. Each platform builds the Vulkan backend, the only GPU backend. | Windows 10/11 x64（MSVC）、Apple Silicon 上的 macOS 13.3+ 或 Linux。每个平台都构建 Vulkan 后端，这是唯一的 GPU 后端。 |
 | Vulkan tools: Slang (`slangc`), `spirv-val`, volk, and VulkanMemoryAllocator. Windows gets them from vcpkg; macOS and Linux from `scripts/install_vulkan_tools_macos.sh` or `scripts/install_vulkan_tools_linux.sh` and `ALCEDO_VULKAN_TOOLS_DIR`. | Vulkan 工具：Slang（`slangc`）、`spirv-val`、volk 和 VulkanMemoryAllocator。Windows 从 vcpkg 获取；macOS 和 Linux 使用 `scripts/install_vulkan_tools_macos.sh` 或 `scripts/install_vulkan_tools_linux.sh`，并设置 `ALCEDO_VULKAN_TOOLS_DIR`。 |
+| Python 3. The kernel build checks each SPIR-V module with `scripts/vulkan/spirv_vendor_lint.py` (section 5.2). | Python 3。内核构建用 `scripts/vulkan/spirv_vendor_lint.py` 检查每个 SPIR-V 模块（见 5.2 节）。 |
 | CMake 3.21+ (preset minimum). | CMake 3.21+（preset 最低要求）。 |
 | Ninja and Git. | Ninja 和 Git。 |
 | Qt 6.3+ with deployment tools (`qt_generate_deploy_qml_app_script`). | Qt 6.3+，并且包含部署工具（`qt_generate_deploy_qml_app_script`）。 |
@@ -354,15 +355,31 @@ cmake --preset macos_release -DALCEDO_QT_PREFIX=/path/to/Qt/6.x/macos
 | --- | --- |
 | AMD's Windows Vulkan driver (`amdvlk64.dll`) creates null devices when `AMDVLK_NULL_GPU` is set. After changing a `.slang` kernel, and before a release, create the compute pipeline of each catalog kernel with the pipeline compiler of the AMD driver. No AMD GPU is needed. | 设置 `AMDVLK_NULL_GPU` 后，AMD 的 Windows Vulkan 驱动（`amdvlk64.dll`）会创建空设备。修改 `.slang` 内核后以及发布前，用 AMD 驱动的管线编译器为内核目录中的每个内核创建计算管线。不需要 AMD 显卡。 |
 | A null device compiles pipelines and cannot run a render: the check finds compiler crashes and pipeline errors, not wrong pixels. `alcedo-vulkan-pipeline-probe` creates the pipelines with the shader module registry and the pipeline cache of the product. The script starts it again after a crash and reports the kernel. | 空设备可以编译管线，但不能渲染：这项检查能发现编译器崩溃和管线错误，不能发现像素错误。`alcedo-vulkan-pipeline-probe` 使用产品的着色器模块注册表和管线缓存创建管线。编译器崩溃后，脚本会重新启动它并报告出错的内核。 |
-| `fetch` downloads an Adrenalin driver package (about 1.6 GB) to `.amd_opencl/installers/`, and `extract` puts its Vulkan driver in `.amd_opencl/vulkan/`. The folder is at the repository root and is gitignored. Needs 7-Zip and Visual Studio. The package has two driver branches: `<version>` (RDNA3, RDNA4, current Ryzen iGPUs) and `<version>-legacy` (RDNA1, RDNA2, older Ryzen iGPUs). | `fetch` 把 Adrenalin 驱动包（约 1.6 GB）下载到 `.amd_opencl/installers/`，`extract` 把其中的 Vulkan 驱动解压到 `.amd_opencl/vulkan/`。该目录位于仓库根目录，已加入 gitignore。需要 7-Zip 和 Visual Studio。驱动包含两个驱动分支：`<version>`（RDNA3、RDNA4、当前的 Ryzen 核显）和 `<version>-legacy`（RDNA1、RDNA2、较早的 Ryzen 核显）。 |
+| `fetch` downloads an Adrenalin driver package (about 1.6 GB) to `.amd_opencl/installers/`, and `extract` puts its Vulkan driver in `.amd_opencl/vulkan/`. The folder is at the repository root and is gitignored. Needs 7-Zip and Visual Studio. The package has two driver branches: `<version>` (RDNA3, RDNA4, current Ryzen iGPUs) and `<version>-legacy` (RDNA1, RDNA2, older Ryzen iGPUs). Since 26.12.1 the Polaris and Vega GPUs (GCN, also the Vega iGPUs of Ryzen APUs) have a package of their own (about 650 MB): `fetch <version>-pv` and `extract <version>-pv` put its driver in `.amd_opencl/vulkan/<version>-pv/`, and `check` then covers the null devices `POLARIS*`, `VEGA*`, `RAVEN*`, and `RENOIR`. | `fetch` 把 Adrenalin 驱动包（约 1.6 GB）下载到 `.amd_opencl/installers/`，`extract` 把其中的 Vulkan 驱动解压到 `.amd_opencl/vulkan/`。该目录位于仓库根目录，已加入 gitignore。需要 7-Zip 和 Visual Studio。驱动包含两个驱动分支：`<version>`（RDNA3、RDNA4、当前的 Ryzen 核显）和 `<version>-legacy`（RDNA1、RDNA2、较早的 Ryzen 核显）。自 26.12.1 起，Polaris 和 Vega 显卡（GCN，包括 Ryzen APU 的 Vega 核显）使用单独的驱动包（约 650 MB）：`fetch <version>-pv` 和 `extract <version>-pv` 把其中的驱动放到 `.amd_opencl/vulkan/<version>-pv/`，之后 `check` 会检查空设备 `POLARIS*`、`VEGA*`、`RAVEN*` 和 `RENOIR`。 |
 
 ```powershell
 python scripts\amd_opencl\amd_vulkan_check.py fetch 26.10.2     # download an Adrenalin package once
 python scripts\amd_opencl\amd_vulkan_check.py extract 26.10.2   # amdvlk64.dll of both driver branches
+python scripts\amd_opencl\amd_vulkan_check.py fetch 26.12.1-pv   # the Polaris/Vega package
+python scripts\amd_opencl\amd_vulkan_check.py extract 26.12.1-pv
 cmd /c scripts\msvc_env.cmd --build build/release --target alcedo_vulkan_pipeline_probe
 python scripts\amd_opencl\amd_vulkan_check.py check             # each null device x each catalog kernel
 python scripts\amd_opencl\amd_vulkan_check.py check --kernels build\install\bin\vulkan   # the installed kernel folder
 python scripts\amd_opencl\amd_vulkan_check.py check --device NAVI48 PHOENIX1              # some devices only
+```
+
+### 5.2 Vendor compiler linter of the kernels / 内核的厂商编译器检查
+
+| English | 中文 |
+| --- | --- |
+| Some vendor Vulkan compilers miscompile valid SPIR-V. `scripts/vulkan/spirv_vendor_lint.py` finds these forms in the kernel modules. Each rule has the SPIR-V form, its safe form, the affected driver, and the record (issue). The safe form is valid on every GPU, so a kernel uses it everywhere. | 一些厂商的 Vulkan 编译器会把有效的 SPIR-V 编译错。`scripts/vulkan/spirv_vendor_lint.py` 在内核模块中查找这些形式。每条规则包含 SPIR-V 形式、安全形式、受影响的驱动和记录（issue）。安全形式在所有显卡上都有效，因此内核在所有平台上都使用安全形式。 |
+| The kernel build runs the linter on each module after `spirv-val`. A finding stops the build, and the module stays out of the kernel folder. CI runs the unit test of the linter and checks the kernel folder of the macOS build. | 内核构建在 `spirv-val` 之后对每个模块运行该检查。发现问题时构建停止，模块也不会进入内核目录。CI 运行该检查的单元测试，并检查 macOS 构建的内核目录。 |
+| The rule table is `RULES` in the script. A new driver defect adds a rule and its check. A module that needs the form of a rule gets an entry in the `exceptions` of that rule, with the reason. | 规则表是脚本中的 `RULES`。新的驱动缺陷对应新增一条规则及其检查。确实需要某条规则所述形式的模块，在该规则的 `exceptions` 中登记，并写明原因。 |
+
+```powershell
+python scripts\vulkan\spirv_vendor_lint.py --rules                     # the rule table
+python scripts\vulkan\spirv_vendor_lint.py build\debug\shaders\vulkan   # every module of a kernel folder
+python -m unittest scripts/tests/spirv_vendor_lint_test.py
 ```
 
 ## 6) Formatting and Tidy / 格式化与静态检查

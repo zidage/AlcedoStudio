@@ -10,11 +10,15 @@
 #       [OUTPUT_DIR <dir>])
 #
 # alcedo_add_slang_kernels compiles each kernel of one group to its own SPIR-V module with one entry
-# point (the entry point name is the kernel name), validates each module with spirv-val, and writes
+# point (the entry point name is the kernel name), validates each module with spirv-val, checks it
+# with the vendor compiler linter scripts/vulkan/spirv_vendor_lint.py, and writes
 # <OUTPUT_DIR>/<kernel>.spv for each kernel and the kernel inventory <OUTPUT_DIR>/<group>.kernels.
 # Each line of the inventory is "<kernel><TAB><kernel>.spv<TAB><SHA-256 of the module>".
-# VulkanShaderModuleRegistry reads the inventory. A slangc or spirv-val error stops the build;
-# slangc reports the error with the file and the line.
+# VulkanShaderModuleRegistry reads the inventory. A slangc or spirv-val error or a linter finding
+# stops the build; slangc reports the error with the file and the line.
+#
+# The linter finds valid SPIR-V forms that a vendor Vulkan compiler miscompiles (#1593): its rule
+# table has the form, the safe form, the driver, and the record of each one.
 #
 # A module has one entry point because of #1519: the AMD Legacy driver (RDNA1, RDNA2) compiled
 # camera_color_acescc in a module with two entry points to a load from address zero, and to the
@@ -27,9 +31,11 @@
 # (alcedo_install_vulkan_kernels in the root CMakeLists.txt).
 
 set(_ALCEDO_SLANG_KERNELS_DIR "${CMAKE_CURRENT_LIST_DIR}")
+get_filename_component(_ALCEDO_SPIRV_VENDOR_LINT
+    "${CMAKE_CURRENT_LIST_DIR}/../../../scripts/vulkan/spirv_vendor_lint.py" ABSOLUTE)
 
-# Finds slangc and spirv-val of the Vulkan SDK (VX1: slangc 2025.17.2). Stops the configure when
-# one is absent.
+# Finds slangc and spirv-val of the Vulkan SDK (VX1: slangc 2025.17.2) and the Python 3 interpreter of
+# the vendor compiler linter. Stops the configure when one is absent.
 function(alcedo_find_slang_tools)
     set(_hints "")
     if(DEFINED ENV{VULKAN_SDK})
@@ -50,6 +56,15 @@ function(alcedo_find_slang_tools)
         OUTPUT_VARIABLE _version ERROR_VARIABLE _version_error
         OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_STRIP_TRAILING_WHITESPACE)
     message(STATUS "[alcedo] slangc ${_version}${_version_error}: ${ALCEDO_SLANGC_EXECUTABLE}")
+
+    find_package(Python3 COMPONENTS Interpreter)
+    if(NOT Python3_Interpreter_FOUND)
+        message(FATAL_ERROR
+            "[alcedo] ALCEDO_ENABLE_VULKAN needs Python 3 for the kernel linter "
+            "scripts/vulkan/spirv_vendor_lint.py. Install Python 3, or set Python3_EXECUTABLE.")
+    endif()
+    set(ALCEDO_SPIRV_LINT_PYTHON "${Python3_EXECUTABLE}" CACHE INTERNAL
+        "Python 3 interpreter of the Vulkan kernel linter")
 endfunction()
 
 function(alcedo_add_slang_kernels target)
@@ -60,7 +75,7 @@ function(alcedo_add_slang_kernels target)
     if(ARG_UNPARSED_ARGUMENTS)
         message(FATAL_ERROR "alcedo_add_slang_kernels(${target}): unknown arguments ${ARG_UNPARSED_ARGUMENTS}.")
     endif()
-    if(NOT ALCEDO_SLANGC_EXECUTABLE OR NOT ALCEDO_SPIRV_VAL_EXECUTABLE)
+    if(NOT ALCEDO_SLANGC_EXECUTABLE OR NOT ALCEDO_SPIRV_VAL_EXECUTABLE OR NOT ALCEDO_SPIRV_LINT_PYTHON)
         message(FATAL_ERROR "alcedo_add_slang_kernels(${target}): call alcedo_find_slang_tools() first.")
     endif()
     if(NOT ARG_GROUP MATCHES "^[A-Za-z0-9_]+$")
@@ -82,7 +97,7 @@ function(alcedo_add_slang_kernels target)
     get_filename_component(_source "${ARG_SOURCE}" ABSOLUTE)
 
     # slangc writes into an intermediate folder. A module goes to the output folder only after
-    # spirv-val accepts it, so an invalid module never reaches the kernel folder.
+    # spirv-val and the linter accept it, so an invalid module never reaches the kernel folder.
     set(_work_dir "${CMAKE_CURRENT_BINARY_DIR}/slang_kernels/${ARG_GROUP}")
     set(_inventory "${_output_dir}/${ARG_GROUP}.kernels")
 
@@ -110,12 +125,14 @@ function(alcedo_add_slang_kernels target)
                     -o "${_work_module}" -depfile "${_depfile}"
             COMMAND "${ALCEDO_SPIRV_VAL_EXECUTABLE}" --target-env vulkan1.3 --scalar-block-layout
                     "${_work_module}"
+            COMMAND "${ALCEDO_SPIRV_LINT_PYTHON}" "${_ALCEDO_SPIRV_VENDOR_LINT}" --quiet "${_work_module}"
             COMMAND "${CMAKE_COMMAND}"
                     "-DALCEDO_SLANG_MODULE=${_work_module}"
                     "-DALCEDO_SLANG_OUTPUT_MODULE=${_module}"
                     "-DALCEDO_SLANG_DEPFILE=${_depfile}"
                     -P "${_ALCEDO_SLANG_KERNELS_DIR}/copy_slang_kernel_module.cmake"
             DEPENDS "${_source}" "${_ALCEDO_SLANG_KERNELS_DIR}/copy_slang_kernel_module.cmake"
+                    "${_ALCEDO_SPIRV_VENDOR_LINT}"
             DEPFILE "${_depfile}"
             COMMENT "slangc ${ARG_GROUP}: ${_kernel}"
             VERBATIM)
