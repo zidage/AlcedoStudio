@@ -36,8 +36,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  storage-boundary:
-    name: Storage boundary check
+  # Checks of the source code and the tests of the check scripts. None of them builds the code.
+  code-checks:
+    name: Code checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -68,8 +69,9 @@ jobs:
       - name: Check std::jthread
         run: python3 scripts/check_std_jthread.py
 
-      # The vendor compiler linter of the Vulkan kernel modules (#1593) on the slangc test modules
-      # of scripts/tests/data/spirv_vendor_lint. The kernel build runs the linter on each module.
+      # The tests of the vendor compiler linter of the Vulkan kernel modules (#1593), on the slangc
+      # test modules of scripts/tests/data/spirv_vendor_lint. The linter itself runs in the kernel
+      # build on each module, and in the macos-arm-vulkan job on the kernel folder.
       - name: Test the SPIR-V vendor linter
         run: python3 -m unittest scripts/tests/spirv_vendor_lint_test.py
 
