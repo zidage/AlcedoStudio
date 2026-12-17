@@ -262,6 +262,8 @@ class IScopeAnalyzer {
  public:
   virtual ~IScopeAnalyzer() = default;
 
+  /// Analyzes @p frame, a frame that StageFrame returned, for the plots of @p request. The newest
+  /// staged frame can be submitted again with another request; that analysis is a new output.
   virtual void SubmitFrame(const FinalDisplayFrameView& frame, const ScopeRequest& request) = 0;
 
   virtual auto GetLatestOutput() -> ScopeOutputSet                                          = 0;

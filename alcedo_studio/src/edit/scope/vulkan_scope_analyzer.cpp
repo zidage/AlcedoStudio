@@ -231,7 +231,19 @@ class VulkanScopeAnalyzerImpl final : public IScopeAnalyzer {
     }
     std::lock_guard<std::mutex> lock(mutex_);
     ScopeSlot&                  slot = slots_[static_cast<std::size_t>(signal->slot_index)];
-    if (slot.phase != ScopeSlot::Phase::Staged || slot.ready.get() != signal || !backend_) {
+    if (slot.ready.get() != signal || !backend_ || slot.staged.Empty()) {
+      return;
+    }
+    if (slot.phase == ScopeSlot::Phase::Done) {
+      // The newest staged frame again, with another request: a plot joined the mask of an
+      // Inspect card. The editor renders no frame for that, so the staged frame is analyzed
+      // again (#1599). A later staged frame makes this one stale. The analysis takes a new
+      // generation, so the output is newer than the output of the earlier request.
+      if (slot.generation + 1 != next_generation_) {
+        return;
+      }
+      slot.generation = next_generation_++;
+    } else if (slot.phase != ScopeSlot::Phase::Staged) {
       return;
     }
     const int width       = static_cast<int>(slot.staged.Width());

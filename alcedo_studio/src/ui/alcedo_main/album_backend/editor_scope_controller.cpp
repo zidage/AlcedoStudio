@@ -109,6 +109,7 @@ void EditorScopeController::Shutdown() {
   SlotTap& comparison = taps_[kComparisonSlot];
   if (comparison.request.enabled_mask == 0U && !probe_reads_slot(kComparisonSlot) &&
       comparison.analyzer) {
+    comparison.frame_tap->DropScopeFrame();
     try {
       comparison.analyzer->ReleaseResources();
     } catch (...) {
@@ -383,8 +384,9 @@ void EditorScopeController::releaseComparisonAnalyzerIfIdle() {
   if (tap.request.enabled_mask != 0U || probe_reads_slot(kComparisonSlot) || !tap.analyzer) {
     return;
   }
-  // A frame that the tap staged before the release is rejected by the analyzer at its next
-  // submission or probe read.
+  // The analyzer cannot analyze the staged frame after the release: a card that follows side B
+  // again asks for a frame (#1599).
+  tap.frame_tap->DropScopeFrame();
   const auto analyzer = tap.analyzer;
   scope_pool_.start([analyzer]() {
     try {

@@ -91,6 +91,12 @@ auto FinalDisplayFrameTapSink::HasUnstagedScopeFrame() const -> bool {
   return unstaged_scope_frame_;
 }
 
+void FinalDisplayFrameTapSink::DropScopeFrame() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  scope_frame_          = {};
+  unstaged_scope_frame_ = false;
+}
+
 void FinalDisplayFrameTapSink::SetScopeAnalysisDeferred(bool deferred) {
   std::lock_guard<std::mutex> lock(mutex_);
   scope_analysis_deferred_ = deferred;
