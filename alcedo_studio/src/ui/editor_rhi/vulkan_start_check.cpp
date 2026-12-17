@@ -46,6 +46,7 @@ constexpr auto kElapsedKey        = "gpu/vulkanStartCheck/elapsedMs";
 
 constexpr std::string_view kPassLinePrefix = "gpu.start_check.ok=vulkan";
 constexpr std::string_view kDeviceLinePrefix = "Vulkan device=";
+constexpr std::string_view kDevelopLinePrefix = "Vulkan develop=";
 
 auto ReadString(QSettings& settings, const char* key) -> std::string {
   return settings.value(QLatin1String(key)).toString().toStdString();
@@ -389,9 +390,13 @@ auto EvaluateVulkanStartCheckRun(const ChildProcessRun& run, const std::filesyst
   result.elapsed_ms = run.elapsed_ms;
   ReadDeviceLine(run.output, result.device, result.driver);
   std::string_view pass_line;
+  std::string_view develop;
   for (const auto line : Lines(run.output)) {
     if (line.rfind(kPassLinePrefix, 0) == 0) {
       pass_line = line;
+    }
+    if (line.rfind(kDevelopLinePrefix, 0) == 0) {
+      develop = line.substr(kDevelopLinePrefix.size());
     }
   }
 
@@ -415,7 +420,8 @@ auto EvaluateVulkanStartCheckRun(const ChildProcessRun& run, const std::filesyst
       break;
   }
   if (result.reason.empty()) {
-    result.state = VulkanStartCheckResult::State::Passed;
+    result.state   = VulkanStartCheckResult::State::Passed;
+    result.develop = std::string(develop);
     if (const std::string device = QuotedField(pass_line, "device"); !device.empty()) {
       result.device = device;
     }
@@ -547,6 +553,9 @@ auto VulkanStartCheckLogLine(const VulkanStartCheckResult& result,
   std::string line = std::string("vulkan.start_check result=") + state + " gpu=\"" +
                      (result.device.empty() ? std::string(driver_identity) : result.device) +
                      "\" driver=\"" + result.driver + "\" ms=" + std::to_string(result.elapsed_ms);
+  if (!result.develop.empty()) {
+    line += " develop=\"" + result.develop + "\"";
+  }
   if (result.state == VulkanStartCheckResult::State::Failed) {
     line += " reason=\"" + result.reason + "\"";
   }

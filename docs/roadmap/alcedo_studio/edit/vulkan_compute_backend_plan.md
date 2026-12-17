@@ -261,6 +261,12 @@ the mean in the highlight band within a factor of 2, with the clipped samples at
 and on Iris Xe the means are equal: ramp 0.1340, 0.2679, 0.1786 against 0.1375, 0.2750, 0.1833
 (2.6 % below in each channel), band 0.2313, 0.4610, 0.3056 against 0.2323, 0.3814, 0.2806.
 
+2026-12-17: the image test is removed. On an AMD GCN GPU the means were outside these limits and
+the start ended, so the user could not open the application. The check now renders the image and
+writes the means, the expected values, and the count of values that are not finite to the log
+line (`develop="..."`); only a crash, the time limit, or an error of the child ends the start. The
+test fault `wrong_image` is removed with the test.
+
 Start times, release build, headless session start until the session is ready, with a warm driver
 cache and a pipeline cache file present (2026-12-01):
 
@@ -6266,7 +6272,7 @@ Remaining defects or unavailable platforms:
 | `gpu/vulkanStartCheck/driverIdentity`, `appVersion`, `device`, `driver`, `elapsedMs` | QSettings keys of the saved pass of the Vulkan start check (#1302); a start with the same driver identity and application version runs no child | written by a passed check; removed by a failed one | #1302 |
 | Start check time limit | The longest wait of the start for the check child; then the child is stopped | 30 s | #1302: all pipelines compiled in less than 1 s on the RTX 3080 with a cold driver cache; the limit must hold for a slow integrated GPU |
 | Start check image | The built-in image of the check | 256 x 256 RGGB Bayer: a ramp, a band at 0.25 with a disc clipped in each channel and one clipped in green | #1302: small for each GPU, large enough for the 2x2 cells and the highlight regions |
-| `ALCEDO_VULKAN_START_CHECK_TEST_FAULT` | Environment variable. Test switch of the check child | `crash`, `hang`, `wrong_image` | #1302 |
+| `ALCEDO_VULKAN_START_CHECK_TEST_FAULT` | Environment variable. Test switch of the check child | `crash`, `hang` (`wrong_image` removed 2026-12-17) | #1302 |
 | `gpu/vulkanSessionMarker/driverIdentity`, `appVersion`, `startedAt`, `processId` | QSettings keys of the Vulkan session marker (#1303): the driver identity and application version that end it, and the start time (ISO 8601 UTC) and process id of the session for the record detail | written by a GUI start on Vulkan before the Vulkan context; removed at the first editor frame, at a clean exit without a photo, and by the next start | #1303; removed at the start (#1410) |
 | `gpu/vulkanDefaultApplied` | QSettings key of VK19: the saved value `opencl` was moved to `vulkan`. No build reads it after #1284 | `true` after the first start of a VK19 build | VK19 |
 | `bin/vulkan/runtime-assets.sha256` | Asset list of the installed kernel folder; its presence makes the folder the only kernel source | written by the install | VK19 |

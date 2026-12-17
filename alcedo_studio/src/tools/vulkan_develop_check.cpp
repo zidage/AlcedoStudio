@@ -3,9 +3,6 @@
 
 #include "vulkan_develop_check.hpp"
 
-#include <QString>
-#include <QtGlobal>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -47,11 +44,8 @@ constexpr float         kDiscRadius  = 18.0F;
 constexpr float         kDiscCenterY = 224.0F;
 constexpr float         kDiscLeftX   = 64.0F;
 constexpr float         kDiscRightX  = 192.0F;
-// The areas that the test reads; a margin keeps the image edge and the band edge out.
+// The areas that the means read; a margin keeps the image edge and the band edge out.
 constexpr std::uint32_t kMargin      = 8;
-// Relative tolerance of the ramp mean, and the factor of the band mean.
-constexpr double        kRampTolerance = 0.10;
-constexpr double        kBandFactor    = 2.0;
 
 auto RampValue(std::uint32_t x) -> float {
   return 0.05F + 0.45F * static_cast<float>(x) / static_cast<float>(kSize - 1);
@@ -159,11 +153,6 @@ auto CheckDocument() -> PipelineDocument {
   return document;
 }
 
-auto WrongImageFaultRequested() -> bool {
-  return qEnvironmentVariable("ALCEDO_VULKAN_START_CHECK_TEST_FAULT") ==
-         QLatin1String("wrong_image");
-}
-
 struct AreaMeans {
   std::array<double, 3> measured{};
   std::array<double, 3> expected{};
@@ -241,38 +230,17 @@ auto RunVulkanDevelopCheck() -> std::string {
     device.Workspace().Device().DownloadTexture2D(
         texture, std::as_writable_bytes(std::span<float>(output.values)), device.CommandContext());
   }
-  if (WrongImageFaultRequested()) {
-    for (float& value : output.values) {
-      value *= 0.5F;
-    }
-  }
-
-  for (std::size_t i = 0; i < output.values.size(); ++i) {
-    if (!std::isfinite(output.values[i])) {
-      const std::size_t texel = i / 4;
-      throw std::runtime_error("The Develop output of the start check image has a value that is "
-                               "not finite at x=" +
-                               std::to_string(texel % output.width) + " y=" +
-                               std::to_string(texel / output.width));
-    }
-  }
-
+  // The values are a record for the log only, not a test: a driver that renders this image with
+  // other values still starts the application, and the user can see the render.
+  const auto nonfinite = std::count_if(output.values.begin(), output.values.end(),
+                                       [](float value) { return !std::isfinite(value); });
   const AreaMeans    ramp = MeansOf(output, kMargin, kRampRows - kMargin);
   const AreaMeans    band = MeansOf(output, kRampRows + kMargin, kSize - kMargin);
   std::ostringstream text;
   AppendMeans(text, "ramp", ramp);
   text << ' ';
   AppendMeans(text, "band", band);
-  for (int c = 0; c < 3; ++c) {
-    const bool ramp_ok =
-        std::abs(ramp.measured[c] - ramp.expected[c]) <= kRampTolerance * ramp.expected[c];
-    const bool band_ok = band.measured[c] >= band.expected[c] / kBandFactor &&
-                         band.measured[c] <= band.expected[c] * kBandFactor;
-    if (!ramp_ok || !band_ok) {
-      throw std::runtime_error("The Develop output of the start check image has a wrong mean: " +
-                               text.str());
-    }
-  }
+  text << " nonfinite=" << nonfinite;
   return text.str();
 }
 

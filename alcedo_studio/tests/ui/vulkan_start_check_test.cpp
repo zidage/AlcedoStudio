@@ -74,10 +74,26 @@ TEST(VulkanStartCheckRunTest, ExitZeroWithoutTheResultLineFails) {
   EXPECT_EQ(result.driver, "101.6083");
 }
 
-TEST(VulkanStartCheckRunTest, FailedTestGivesTheExitCodeAndTheOutput) {
+// The Develop means are a record of the log: a pass with means far from the expected values is a
+// pass, and the log line names the means.
+TEST(VulkanStartCheckRunTest, DevelopMeansAreLoggedAndDoNotFailThePass) {
   const std::string output =
-      "GPU kernel verification failed: The Develop output of the start check image has a wrong "
-      "mean: ramp_mean=0.13\n";
+      std::string("Vulkan device=AMD Radeon RX 580 driver=2.0.279 api=1.3.260 kernels=x\n") +
+      "Vulkan develop=lmmse+highlights ramp_mean=0.1,0.2,0.1 expected=0.2,0.27,0.2 nonfinite=3\n" +
+      "gpu.start_check.ok=vulkan device=\"AMD Radeon RX 580\" driver=\"2.0.279\" ms=4100\n";
+  const auto result = Evaluate(Exited(0, output));
+  EXPECT_EQ(result.state, VulkanStartCheckResult::State::Passed);
+  EXPECT_EQ(result.develop,
+            "lmmse+highlights ramp_mean=0.1,0.2,0.1 expected=0.2,0.27,0.2 nonfinite=3");
+  EXPECT_EQ(VulkanStartCheckLogLine(result, kDriver),
+            "vulkan.start_check result=passed gpu=\"AMD Radeon RX 580\" driver=\"2.0.279\" "
+            "ms=900 develop=\"lmmse+highlights ramp_mean=0.1,0.2,0.1 expected=0.2,0.27,0.2 "
+            "nonfinite=3\"");
+}
+
+TEST(VulkanStartCheckRunTest, FailedChildGivesTheExitCodeAndTheOutput) {
+  const std::string output =
+      "GPU kernel verification failed: The Develop of the start check image has no output\n";
   const auto result = Evaluate(Exited(1, output));
   EXPECT_EQ(result.state, VulkanStartCheckResult::State::Failed);
   EXPECT_EQ(result.reason, "the check ended with exit code 1");

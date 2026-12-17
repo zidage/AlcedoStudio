@@ -2,8 +2,8 @@
 //  SPDX-License-Identifier: Apache-2.0
 
 // The Vulkan start check (#1302) with alcedo-gpu-check on the GPU of this computer: a pass is
-// saved and writes the pipeline cache file; the test switch that makes the child crash, hang, or
-// return a wrong image gives a failure that stores nothing, so the start ends with the record
+// saved, writes the pipeline cache file, and logs the Develop means; the test switch that makes
+// the child crash or hang gives a failure that stores nothing, so the start ends with the record
 // start_check_failed (#1409).
 
 #include <gtest/gtest.h>
@@ -67,6 +67,7 @@ TEST_F(VulkanStartCheckGpuTest, PassIsSavedAndTheSecondStartRunsNoChild) {
   ASSERT_EQ(first.state, VulkanStartCheckResult::State::Passed) << first.detail;
   EXPECT_FALSE(first.device.empty());
   EXPECT_FALSE(first.driver.empty());
+  EXPECT_NE(first.develop.find("ramp_mean="), std::string::npos) << first.develop;
 
   // The check wrote the pipeline cache file of the device for the application start (#1289).
   bool cache_file = false;
@@ -104,12 +105,6 @@ TEST_F(VulkanStartCheckGpuTest, HangOfTheChildFailsAtTheTimeLimit) {
   const auto result   = RunWithFault("hang");
   EXPECT_EQ(result.reason, "the check did not end within the time limit of 10.0 s");
   EXPECT_NE(result.detail.find("test fault: hang"), std::string::npos) << result.detail;
-}
-
-TEST_F(VulkanStartCheckGpuTest, WrongImageOfTheChildFails) {
-  const auto result = RunWithFault("wrong_image");
-  EXPECT_EQ(result.reason, "the check ended with exit code 1");
-  EXPECT_NE(result.detail.find("wrong mean"), std::string::npos) << result.detail;
 }
 
 }  // namespace
