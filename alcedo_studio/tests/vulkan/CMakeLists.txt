@@ -74,10 +74,12 @@ add_dependencies(VulkanNnBenchmark AlcedoVulkanKernels)
 alcedo_register_test_target(VulkanNnBenchmark gpu)
 
 # The Slang build rule (AlcedoSlangKernels.cmake) on a project with no compiler: a Slang error
-# stops the build with the file and the line; a valid group writes its module and inventory; a
-# header change builds the module again. Needs no GPU.
+# stops the build with the file and the line; a finding of the vendor compiler linter (#1593)
+# stops the build; a valid group writes its module and inventory; a header change builds the
+# module again. Needs no GPU.
 foreach(_case IN ITEMS
         SlangErrorStopsTheBuildWithTheFileAndTheLine
+        LinterFindingStopsTheBuild
         ValidGroupWritesTheModuleAndOneInventoryLineForEachKernel
         HeaderChangeBuildsTheModuleAgain)
     add_test(NAME VulkanSlangBuildRuleTest.${_case}
@@ -86,6 +88,7 @@ foreach(_case IN ITEMS
             "-DALCEDO_SRC_ROOT=${ALCEDO_SRC_DIR}"
             "-DALCEDO_SLANGC_EXECUTABLE=${ALCEDO_SLANGC_EXECUTABLE}"
             "-DALCEDO_SPIRV_VAL_EXECUTABLE=${ALCEDO_SPIRV_VAL_EXECUTABLE}"
+            "-DALCEDO_SPIRV_LINT_PYTHON=${ALCEDO_SPIRV_LINT_PYTHON}"
             "-DCHECK_GENERATOR=${CMAKE_GENERATOR}"
             "-DCHECK_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
             "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/slang_build_rule"

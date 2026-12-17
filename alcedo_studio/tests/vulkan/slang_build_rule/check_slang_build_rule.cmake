@@ -2,11 +2,14 @@
 # rule of the application, and checks the result.
 #
 # cmake -DCASE=<case> -DALCEDO_SRC_ROOT=... -DALCEDO_SLANGC_EXECUTABLE=... \
-#       -DALCEDO_SPIRV_VAL_EXECUTABLE=... -DCHECK_GENERATOR=... -DCHECK_MAKE_PROGRAM=... \
-#       -DWORK_DIR=... -P check_slang_build_rule.cmake
+#       -DALCEDO_SPIRV_VAL_EXECUTABLE=... -DALCEDO_SPIRV_LINT_PYTHON=... -DCHECK_GENERATOR=... \
+#       -DCHECK_MAKE_PROGRAM=... -DWORK_DIR=... -P check_slang_build_rule.cmake
 #
 # CASE SlangErrorStopsTheBuildWithTheFileAndTheLine: the build of kernel_with_undefined_name.slang
 #   fails, the output names the file and line 7, and no module or inventory is written.
+# CASE LinterFindingStopsTheBuild: the build of record_array_index.slang (`record->colors[i]`)
+#   fails, the output names rule V1 of scripts/vulkan/spirv_vendor_lint.py and the kernel, and no
+#   module or inventory is written.
 # CASE ValidGroupWritesTheModuleAndOneInventoryLineForEachKernel: the build of
 #   fill_with_header.slang writes one module for each kernel, no module of the group, and one
 #   inventory line for each kernel with the SHA-256 of its module.
@@ -14,7 +17,7 @@
 #   each module with another SHA-256 and an inventory with the new values.
 
 foreach(_input IN ITEMS CASE ALCEDO_SRC_ROOT ALCEDO_SLANGC_EXECUTABLE ALCEDO_SPIRV_VAL_EXECUTABLE
-                        CHECK_GENERATOR WORK_DIR)
+                        ALCEDO_SPIRV_LINT_PYTHON CHECK_GENERATOR WORK_DIR)
     if(NOT ${_input})
         message(FATAL_ERROR "check_slang_build_rule.cmake: ${_input} is not set.")
     endif()
@@ -28,12 +31,15 @@ file(REMOVE_RECURSE "${_case_dir}")
 file(MAKE_DIRECTORY "${_source_dir}")
 # The test changes the header in a copy, never in the source tree.
 file(COPY "${_project_dir}/fill_with_header.slang" "${_project_dir}/fill_value.slangh"
-          "${_project_dir}/kernel_with_undefined_name.slang"
+          "${_project_dir}/kernel_with_undefined_name.slang" "${_project_dir}/record_array_index.slang"
      DESTINATION "${_source_dir}")
 
 if(CASE STREQUAL "SlangErrorStopsTheBuildWithTheFileAndTheLine")
     set(_group "kernel_with_undefined_name")
     set(_kernels "kernel_with_undefined_name")
+elseif(CASE STREQUAL "LinterFindingStopsTheBuild")
+    set(_group "record_array_index")
+    set(_kernels "record_array_index")
 else()
     set(_group "fill_with_header")
     set(_kernels "fill_header_value,fill_header_value_twice")
@@ -50,6 +56,7 @@ function(_check_configure)
                 "-DALCEDO_SRC_ROOT=${ALCEDO_SRC_ROOT}"
                 "-DALCEDO_SLANGC_EXECUTABLE=${ALCEDO_SLANGC_EXECUTABLE}"
                 "-DALCEDO_SPIRV_VAL_EXECUTABLE=${ALCEDO_SPIRV_VAL_EXECUTABLE}"
+                "-DALCEDO_SPIRV_LINT_PYTHON=${ALCEDO_SPIRV_LINT_PYTHON}"
                 "-DCHECK_GROUP=${_group}"
                 "-DCHECK_SOURCE=${_source_dir}/${_group}.slang"
                 "-DCHECK_KERNELS=${_kernels}"
@@ -112,6 +119,21 @@ if(CASE STREQUAL "SlangErrorStopsTheBuildWithTheFileAndTheLine")
         message(FATAL_ERROR "The failed build wrote a module or an inventory.")
     endif()
     message(STATUS "PASS: the build stopped with kernel_with_undefined_name.slang(7).")
+    return()
+endif()
+
+if(CASE STREQUAL "LinterFindingStopsTheBuild")
+    if(_build_result EQUAL 0)
+        message(FATAL_ERROR "The build of a kernel with a linter finding did not fail:\n${_build_output}")
+    endif()
+    if(NOT _build_output MATCHES "record_array_index\\.spv: error V1:"
+       OR NOT _build_output MATCHES "entry point: record_array_index")
+        message(FATAL_ERROR "The build output does not name rule V1 and the kernel:\n${_build_output}")
+    endif()
+    if(EXISTS "${_build_dir}/kernels/${_group}.spv" OR EXISTS "${_build_dir}/kernels/${_group}.kernels")
+        message(FATAL_ERROR "The failed build wrote a module or an inventory.")
+    endif()
+    message(STATUS "PASS: the linter stopped the build with V1 in record_array_index.")
     return()
 endif()
 

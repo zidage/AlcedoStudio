@@ -68,6 +68,11 @@ jobs:
       - name: Check std::jthread
         run: python3 scripts/check_std_jthread.py
 
+      # The vendor compiler linter of the Vulkan kernel modules (#1593) on the slangc test modules
+      # of scripts/tests/data/spirv_vendor_lint. The kernel build runs the linter on each module.
+      - name: Test the SPIR-V vendor linter
+        run: python3 -m unittest scripts/tests/spirv_vendor_lint_test.py
+
   macos-arm-vulkan:
     name: macOS arm64 Vulkan
     runs-on: macos-15
@@ -206,6 +211,13 @@ jobs:
       - name: Build CI targets
         id: build
         run: cmake --build --preset macos_arm_vulkan_ci --parallel 4
+
+      # The build checks each kernel module as slangc writes it. This lists the rules and checks
+      # the whole kernel folder once more, so the job log shows the result for every module.
+      - name: Check the Vulkan kernels for vendor compiler forms
+        run: |
+          python3 scripts/vulkan/spirv_vendor_lint.py --rules
+          python3 scripts/vulkan/spirv_vendor_lint.py build/macos-arm-vulkan-ci/shaders/vulkan
 
       - name: Record test start time
         # Crash reports written after this file are the reports of the test step.
