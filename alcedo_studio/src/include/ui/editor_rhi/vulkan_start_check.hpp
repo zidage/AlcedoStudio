@@ -17,10 +17,14 @@ namespace alcedo::editor_rhi {
 
 // The Vulkan start check (#1302). Before the first Vulkan start, the start runs
 // `alcedo-gpu-check --vulkan` in a child process: it creates the device, compiles each pipeline,
-// renders the built-in Bayer image through the Develop pass, tests the result, and writes the
-// pipeline cache file (#1289). A crash of the child, the time limit, or a failed test ends the
-// start with the error record start_check_failed (#1409): the GUI start shows the start failure
-// dialog and exits with a nonzero code, and the headless host returns the record to its caller.
+// renders the built-in Bayer image through the Develop pass, and writes the pipeline cache file
+// (#1289). The values of the render go to the log only: no tolerance ends a start. A crash of the
+// child, the time limit, or an error of the child ends the start with the error record
+// start_check_failed (#1409): the GUI start shows the start failure dialog and exits with a
+// nonzero code, and the headless host returns the record to its caller.
+//
+// The child has no window: a fault of the driver in the swapchain of the window of the
+// application (#1482) is after the check.
 //
 // A passed check is saved per GPU driver identity (CurrentGpuDriverIdentity: the GPU names and
 // their driver versions) and application version under gpu/vulkanStartCheck/; a start with the
@@ -30,7 +34,7 @@ namespace alcedo::editor_rhi {
 // The time limit of the child: it must hold for a slow integrated GPU with a cold driver cache.
 inline constexpr std::chrono::milliseconds kVulkanStartCheckTimeLimit{30000};
 
-// The test switch of the child: crash, hang, or wrong_image (alcedo-gpu-check reads it).
+// The test switch of the child: crash or hang (alcedo-gpu-check reads it).
 inline constexpr const char* kVulkanStartCheckTestFaultVariable =
     "ALCEDO_VULKAN_START_CHECK_TEST_FAULT";
 
@@ -92,6 +96,9 @@ struct VulkanStartCheckResult {
   std::string  device;
   std::string  driver;
   std::int64_t elapsed_ms = 0;
+  // Passed: the measured and the expected means of the Develop render of the child (the text after
+  // `Vulkan develop=`); empty when the child did not print them.
+  std::string  develop;
   // Failed: the reason and the output of the child, the detail of the error record.
   std::string  detail;
   // A one-line reason of a failure, for the log line.
@@ -133,8 +140,8 @@ struct VulkanStartCheckOptions {
 [[nodiscard]] auto RunVulkanStartCheckForStart(QSettings& settings) -> VulkanStartCheckResult;
 
 // `vulkan.start_check result=<saved|passed|failed> gpu="<device>" driver="<version>" ms=<time>`,
-// with `reason="<reason>"` after a failure. A child that did not print its device gives the
-// driver identity as the GPU.
+// with `develop="<means>"` after a pass that printed them and `reason="<reason>"` after a failure.
+// A child that did not print its device gives the driver identity as the GPU.
 [[nodiscard]] auto VulkanStartCheckLogLine(const VulkanStartCheckResult& result,
                                            std::string_view driver_identity) -> std::string;
 

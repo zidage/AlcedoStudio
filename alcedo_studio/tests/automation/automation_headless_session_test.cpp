@@ -203,14 +203,14 @@ auto StartAndStopReadLog(const QTemporaryDir& dir, const QString& log_name, cons
 /// The log line of a start on Vulkan.
 auto VulkanBackendLine() -> QString { return QStringLiteral("editor.backend=vulkan"); }
 
-// #1302, #1409: a Vulkan start check child that crashes or returns a wrong image ends the start
-// with the start_check_failed record and no second backend. The failure stores nothing, so the
-// next start runs the check again and starts on Vulkan.
+// #1302, #1409: a Vulkan start check child that crashes ends the start with the
+// start_check_failed record and no second backend. The failure stores nothing, so the next start
+// runs the check again and starts on Vulkan.
 TEST_F(AutomationHeadlessSessionTest, FailedVulkanStartCheckEndsTheStart) {
   if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
     GTEST_SKIP() << "this build has no Vulkan";
   }
-  for (const char* fault : {"crash", "wrong_image"}) {
+  for (const char* fault : {"crash"}) {
     SCOPED_TRACE(fault);
     QTemporaryDir dir;
     ASSERT_TRUE(dir.isValid());

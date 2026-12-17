@@ -126,6 +126,9 @@ void ReportBackendStartFailure(const alcedo::ErrorRecord& record, const QString&
                alcedo::ui::Tr("Previous Release").toHtmlEscaped()));
   box.setDetailedText(QString::fromStdString(record.detail));
   box.setTextInteractionFlags(Qt::TextBrowserInteraction);
+  // The update helper starts the application from the background: Windows does not give the first
+  // window of such a process the foreground, and the message can open behind other windows.
+  box.setWindowFlag(Qt::WindowStaysOnTopHint);
   box.exec();
 }
 

@@ -68,8 +68,8 @@ auto VerifyAssets(const QString& root) -> QStringList {
 
 #ifdef HAVE_VULKAN
 // The test switch of the Vulkan start check (#1302): ALCEDO_VULKAN_START_CHECK_TEST_FAULT=crash
-// ends the process with an access violation after the device is created, hang waits without an
-// end there, and wrong_image changes the read-back image of the Develop check.
+// ends the process with an access violation after the device is created, and hang waits without
+// an end there.
 void RunStartCheckTestFault() {
   const QString fault = qEnvironmentVariable("ALCEDO_VULKAN_START_CHECK_TEST_FAULT");
   if (fault == QLatin1String("crash")) {
