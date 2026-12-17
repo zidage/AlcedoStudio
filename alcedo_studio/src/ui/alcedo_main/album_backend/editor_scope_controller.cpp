@@ -130,8 +130,9 @@ void EditorScopeController::set_visual_active(bool active) {
 }
 
 void EditorScopeController::updatePolling() {
-  // visual_active_ is the card area's value; only the card area writes it. A slot polls while
-  // the card area is shown, the session has an image, and an expanded card shows a plot of it.
+  // visual_active_ is whether an Inspect card area is on screen (the session sets it from the
+  // cards model, #1588). A slot polls while a card area is shown, the session has an image, and
+  // an expanded card shows a plot of it.
   bool any_polling = false;
   for (int slot = 0; slot < kSlotCount; ++slot) {
     SlotTap&   tap     = taps_[static_cast<std::size_t>(slot)];

@@ -3,9 +3,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
-// Right-side editor tools: selected-node name header, a stable adjustment
-// navbar, and stacked panel bodies. The scopes are Inspect cards of the left
-// panel (EditorInspectCards, #1379); the EXIF is in its photo strip (#1399).
+// Right-side editor tools: up to two docked Inspect cards (#1588), selected-node
+// name header, a stable adjustment navbar, and stacked panel bodies. The scopes
+// are Inspect cards of the left panel (EditorInspectCards, #1379), and the user
+// can drag them to the top of this one; the EXIF is in the left photo strip (#1399).
 // The navbar does not hide pages when the selected node changes. Color Grade,
 // Develop, and geometry writes still require the owning node. Post Processing
 // (Diffusion, Clarity, Sharpen, Film Grain, Halation) always writes the document DRT node; the
@@ -29,6 +30,10 @@ Item {
     property var nodeController: null
     // EditorComparisonController; its Compare page is in the nav only while a comparison is open.
     property var comparison: null
+    // The Inspect cards of the left panel (#1588): a card dragged there from the top of this
+    // panel goes back, and one of them docks here.
+    property Item inspectPeer: null
+    readonly property Item dockedCardsItem: dockedCards
     // The application host (Main.qml): panels open dialogs through it.
     property var host: null
     // EditorAiDenoiseControl of the application (AI Denoise plan, DN7); null in panel tests.
@@ -250,6 +255,24 @@ Item {
             anchors.fill: parent
             anchors.margins: appTheme.spaceMd
             spacing: appTheme.spaceMd
+
+            // Up to two Inspect cards docked at the top of the panel (#1588). They follow the
+            // panel width and compute while the panel is unfolded; with no card the area is
+            // gone, except for its drop slot while a card of the left panel is dragged.
+            EditorInspectCards {
+                id: dockedCards
+                objectName: "editorDockedInspectCards"
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                visible: dockedCards.dockCount > 0 || dockedCards.dropSlotShown
+                theme: root.theme
+                editorSession: root.editorSession
+                viewInteraction: root.interaction
+                comparison: root.comparison
+                shown: root.stackExpandProgress > 0.001
+                dock: "adjustments"
+                peer: root.inspectPeer
+            }
 
             EditorAdjustmentHeader {
                 id: adjustmentHeader

@@ -4,7 +4,7 @@ import Alcedo.Main 1.0
 
 // Body of a histogram, waveform, RGB Parade, or Vectorscope Inspect card (#1379): the
 // plot well of the scope. The scope controller owns cadence, identity filtering, and the
-// mask; the card area (EditorInspectCards) owns its visualActive. This file owns only
+// mask; the cards model (EditorInspectCardsModel) sets its visualActive. This file owns only
 // the plot type, the gain, the photo slot, and the theme-token wiring.
 Item {
     id: root

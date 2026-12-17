@@ -832,6 +832,25 @@ TEST(EditorSessionControllerPhase5ATest, WorksWithoutBackendForShellOnlyTests) {
   EXPECT_FALSE(controller.has_image());
 }
 
+// #1588: the scope runs while one of the two Inspect card areas is on screen, the rail's or the
+// adjustment panel's, and stops when neither is.
+TEST(EditorSessionControllerPhase5ATest, ScopeRunsWhileAnInspectCardAreaIsShown) {
+  EditorSessionController  controller;
+  EditorInspectCardsModel* cards = controller.inspect_cards();
+  EditorScopeController*   scope = controller.scope_controller();
+  const QString            rail  = QString::fromLatin1(EditorInspectCardsModel::kDockRail);
+  const QString adjustments      = QString::fromLatin1(EditorInspectCardsModel::kDockAdjustments);
+  EXPECT_FALSE(scope->visual_active());
+
+  cards->setAreaShown(adjustments, true);
+  EXPECT_TRUE(scope->visual_active());
+  cards->setAreaShown(rail, true);
+  cards->setAreaShown(adjustments, false);
+  EXPECT_TRUE(scope->visual_active());
+  cards->setAreaShown(rail, false);
+  EXPECT_FALSE(scope->visual_active());
+}
+
 TEST(EditorSessionControllerPhase5ATest, AsyncBackendChangeEmitsStateChangedToQml) {
   FakeSessionBackend      backend;
   EditorSessionController controller(&backend);

@@ -24,7 +24,9 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QRectF>
+#include <QSettings>
 #include <QSizeF>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QVariantMap>
 #include <algorithm>
@@ -42,6 +44,7 @@
 #include "edit/operators/models/tone_curve_presets.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
+#include "ui/alcedo_main/album_backend/editor_inspect_cards_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_panel_presentation.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/plot_pane/plot_pane.hpp"
@@ -54,10 +57,14 @@ class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter 
   Q_PROPERTY(
       QVariantMap adjustmentSnapshot READ adjustmentSnapshot NOTIFY AdjustmentSnapshotChanged)
   Q_PROPERTY(quint64 snapshotRevision READ snapshotRevision NOTIFY AdjustmentSnapshotChanged)
+  /// The Inspect cards model of the editor session; null unless a test sets one.
+  Q_PROPERTY(QObject* inspectCards READ inspectCards CONSTANT)
 
  public:
-  explicit SnapshotSession(QVariantMap snapshot, quint64 revision)
-      : snapshot_(std::move(snapshot)), revision_(revision) {}
+  explicit SnapshotSession(QVariantMap snapshot, quint64 revision, QObject* inspect_cards = nullptr)
+      : snapshot_(std::move(snapshot)), revision_(revision), inspect_cards_(inspect_cards) {}
+
+  auto inspectCards() const -> QObject* { return inspect_cards_; }
 
   auto adjustmentSnapshot() const -> QVariantMap { return snapshot_; }
   auto snapshotRevision() const -> quint64 { return revision_; }
@@ -95,6 +102,7 @@ class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter 
  private:
   QVariantMap snapshot_;
   quint64     revision_     = 0;
+  QObject*    inspect_cards_ = nullptr;
   int         submit_count_ = 0;
   QString     last_scalar_field_;
   float       last_scalar_value_ = 0.0f;
@@ -196,6 +204,46 @@ class AdjustmentSnapshotQmlHarness {
   std::unique_ptr<QQuickItem> root_;
   QList<QQmlError>            errors_;
 };
+
+/// The items under @p item, at any depth, whose objectName is @p name.
+auto CountItemsNamed(QQuickItem* item, const QString& name) -> int {
+  int count = 0;
+  for (QQuickItem* child : item->childItems()) {
+    count += (child->objectName() == name ? 1 : 0) + CountItemsNamed(child, name);
+  }
+  return count;
+}
+
+// #1588: both card areas show the rows of one model. The docked area at the top of the
+// adjustment panel loads no plot of a card in the rail: a hidden copy would convert every scope
+// snapshot a second time on the GUI thread.
+TEST(EditorAdjustmentSnapshotQmlTest, DockedCardAreaLoadsOnlyThePlotsOfItsOwnCards) {
+  QTemporaryDir settings_dir;
+  ASSERT_TRUE(settings_dir.isValid());
+  QCoreApplication::setOrganizationName(QStringLiteral("PuerhLabTest"));
+  QCoreApplication::setApplicationName(QStringLiteral("EditorAdjustmentSnapshotQmlTest"));
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_dir.path());
+  QSettings{}.clear();
+
+  // The default layout: Navigator and Histogram, both in the rail.
+  EditorInspectCardsModel      cards({QString::fromLatin1(EditorInspectCardsModel::kNavigatorType),
+                                      QString::fromLatin1(EditorInspectCardsModel::kHistogramType)});
+  SnapshotSession              session(QVariantMap{}, 0, &cards);
+  AdjustmentSnapshotQmlHarness harness(&session);
+  ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
+  auto* docked = harness.root()->findChild<QQuickItem*>(QStringLiteral("editorDockedInspectCards"));
+  ASSERT_NE(docked, nullptr);
+
+  EXPECT_EQ(CountItemsNamed(docked, QStringLiteral("editorScopePlot")), 0);
+  EXPECT_EQ(CountItemsNamed(docked, QStringLiteral("editorInspectNavigatorBody")), 0);
+
+  ASSERT_TRUE(
+      cards.moveCardTo(1, QString::fromLatin1(EditorInspectCardsModel::kDockAdjustments), 0));
+  QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
+  EXPECT_EQ(CountItemsNamed(docked, QStringLiteral("editorScopePlot")), 1);
+  EXPECT_EQ(CountItemsNamed(docked, QStringLiteral("editorInspectNavigatorBody")), 0);
+}
 
 TEST(EditorAdjustmentSnapshotQmlTest, ExistingSnapshotIsAppliedOnFirstEditorBinding) {
   QVariantMap snapshot;

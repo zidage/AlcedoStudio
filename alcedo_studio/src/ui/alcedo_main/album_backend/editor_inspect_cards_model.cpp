@@ -23,6 +23,11 @@ auto IsValidSource(const QString& source) -> bool {
          source == QLatin1String(EditorInspectCardsModel::kSourceB);
 }
 
+auto IsValidDock(const QString& dock) -> bool {
+  return dock == QLatin1String(EditorInspectCardsModel::kDockRail) ||
+         dock == QLatin1String(EditorInspectCardsModel::kDockAdjustments);
+}
+
 }  // namespace
 
 EditorInspectCardsModel::EditorInspectCardsModel(QStringList available_types, QObject* parent)
@@ -86,6 +91,7 @@ auto EditorInspectCardsModel::LayoutJson(const std::vector<Card>& cards, bool ar
         {QStringLiteral("collapsed"), card.collapsed},
         {QStringLiteral("gain"), card.gain},
         {QStringLiteral("source"), card.source},
+        {QStringLiteral("dock"), card.dock},
     });
   }
   const QJsonObject layout{
@@ -121,6 +127,11 @@ void EditorInspectCardsModel::Load() {
         if (IsValidSource(source)) {
           card.source = source;
         }
+        // A layout before #1588 has no dock: every card was in the rail.
+        const QString dock = object.value(QStringLiteral("dock")).toString();
+        if (IsValidDock(dock)) {
+          card.dock = dock;
+        }
         stored.push_back(std::move(card));
       }
     }
@@ -129,10 +140,8 @@ void EditorInspectCardsModel::Load() {
   area_visible_ = visible;
   cards_.clear();
   for (Card& card : stored) {
-    if (static_cast<int>(cards_.size()) == kMaxCards) {
-      break;
-    }
-    if (!IsAvailable(card.type) || IsOpen(card.type)) {
+    if (!IsAvailable(card.type) || IsOpen(card.type) ||
+        cardCount(card.dock) >= dockCapacity(card.dock)) {
       continue;
     }
     cards_.push_back(std::move(card));
@@ -158,7 +167,7 @@ void EditorInspectCardsModel::UpdateScopeMask() {
   uint                         mask = 0U;
   std::array<uint, kSlotCount> target_masks{};
   for (const Card& card : cards_) {
-    if (!card.collapsed) {
+    if (!card.collapsed && areaShown(card.dock)) {
       const uint card_mask = ScopeMaskOfType(card.type);
       mask |= card_mask;
       target_masks[static_cast<std::size_t>(SlotOfCard(card, comparison_active_))] |= card_mask;
@@ -182,6 +191,64 @@ void EditorInspectCardsModel::SetComparisonActive(bool active) {
   }
   UpdateScopeMask();
   emit ComparisonActiveChanged();
+}
+
+auto EditorInspectCardsModel::DockIndex(const QString& dock) -> int {
+  if (dock == QLatin1String(kDockRail)) {
+    return 0;
+  }
+  return dock == QLatin1String(kDockAdjustments) ? 1 : -1;
+}
+
+auto EditorInspectCardsModel::cardCount(const QString& dock) const -> int {
+  int cards = 0;
+  for (const Card& card : cards_) {
+    if (card.dock == dock) {
+      ++cards;
+    }
+  }
+  return cards;
+}
+
+auto EditorInspectCardsModel::dockCapacity(const QString& dock) const -> int {
+  switch (DockIndex(dock)) {
+    case 0:
+      return kMaxCards;
+    case 1:
+      return kMaxDockedCards;
+    default:
+      return 0;
+  }
+}
+
+auto EditorInspectCardsModel::rail_count() const -> int {
+  return cardCount(QString::fromLatin1(kDockRail));
+}
+
+auto EditorInspectCardsModel::docked_count() const -> int {
+  return cardCount(QString::fromLatin1(kDockAdjustments));
+}
+
+auto EditorInspectCardsModel::any_area_shown() const -> bool {
+  return area_shown_[0] || area_shown_[1];
+}
+
+auto EditorInspectCardsModel::areaShown(const QString& dock) const -> bool {
+  const int dock_index = DockIndex(dock);
+  return dock_index >= 0 && area_shown_[static_cast<std::size_t>(dock_index)];
+}
+
+void EditorInspectCardsModel::setAreaShown(const QString& dock, bool shown) {
+  const int dock_index = DockIndex(dock);
+  if (dock_index < 0 || area_shown_[static_cast<std::size_t>(dock_index)] == shown) {
+    return;
+  }
+  const bool any_was_shown                          = any_area_shown();
+  area_shown_[static_cast<std::size_t>(dock_index)] = shown;
+  UpdateScopeMask();
+  if (any_area_shown() != any_was_shown) {
+    emit AreaShownChanged();
+  }
 }
 
 auto EditorInspectCardsModel::IsAvailable(const QString& type) const -> bool {
@@ -221,6 +288,8 @@ auto EditorInspectCardsModel::data(const QModelIndex& index, int role) const -> 
       return card.source;
     case kSlotRole:
       return SlotOfCard(card, comparison_active_);
+    case kDockRole:
+      return card.dock;
     default:
       return {};
   }
@@ -230,7 +299,7 @@ auto EditorInspectCardsModel::roleNames() const -> QHash<int, QByteArray> {
   return {
       {kTypeRole, QByteArrayLiteral("cardType")},  {kCollapsedRole, QByteArrayLiteral("collapsed")},
       {kGainRole, QByteArrayLiteral("gain")},      {kSourceRole, QByteArrayLiteral("source")},
-      {kSlotRole, QByteArrayLiteral("scopeSlot")},
+      {kSlotRole, QByteArrayLiteral("scopeSlot")}, {kDockRole, QByteArrayLiteral("dock")},
   };
 }
 
@@ -244,7 +313,7 @@ void EditorInspectCardsModel::setAreaVisible(bool visible) {
 }
 
 auto EditorInspectCardsModel::can_add_card() const -> bool {
-  if (count() >= kMaxCards) {
+  if (rail_count() >= kMaxCards) {
     return false;
   }
   for (const QString& type : available_types_) {
@@ -265,7 +334,7 @@ auto EditorInspectCardsModel::open_types() const -> QStringList {
 }
 
 bool EditorInspectCardsModel::addCard(const QString& type) {
-  if (count() >= kMaxCards || !IsAvailable(type) || IsOpen(type)) {
+  if (rail_count() >= kMaxCards || !IsAvailable(type) || IsOpen(type)) {
     return false;
   }
   const int row = count();
@@ -317,6 +386,59 @@ bool EditorInspectCardsModel::moveCard(int from, int to) {
   endMoveRows();
   Save();
   emit LayoutChanged();
+  return true;
+}
+
+bool EditorInspectCardsModel::moveCardTo(int index, const QString& dock, int position) {
+  if (!IsValidIndex(index) || !IsValidDock(dock)) {
+    return false;
+  }
+  const bool same_dock = cards_[static_cast<std::size_t>(index)].dock == dock;
+  const int  others    = cardCount(dock) - (same_dock ? 1 : 0);
+  if (position < 0 || position > others || (!same_dock && cardCount(dock) >= dockCapacity(dock))) {
+    return false;
+  }
+
+  // The row the card takes: before the position-th other card of the dock, or after the last
+  // one; a dock without other cards takes it at the end.
+  int to         = count() - 1;
+  int dock_index = 0;
+  int last_other = -1;
+  for (int row = 0; row < count(); ++row) {
+    if (row == index || cards_[static_cast<std::size_t>(row)].dock != dock) {
+      continue;
+    }
+    if (dock_index == position) {
+      to = row > index ? row - 1 : row;
+      break;
+    }
+    last_other = row;
+    ++dock_index;
+  }
+  if (dock_index == position && dock_index == others && last_other >= 0) {
+    to = last_other > index ? last_other : last_other + 1;
+  }
+
+  if (to != index) {
+    const int destination = to > index ? to + 1 : to;
+    if (!beginMoveRows(QModelIndex(), index, index, QModelIndex(), destination)) {
+      return false;
+    }
+    Card moved = std::move(cards_[static_cast<std::size_t>(index)]);
+    cards_.erase(cards_.begin() + index);
+    cards_.insert(cards_.begin() + to, std::move(moved));
+    endMoveRows();
+  } else if (same_dock) {
+    return true;
+  }
+  if (!same_dock) {
+    cards_[static_cast<std::size_t>(to)].dock = dock;
+    const QModelIndex changed                 = this->index(to);
+    emit              dataChanged(changed, changed, {kDockRole});
+  }
+  Save();
+  emit LayoutChanged();
+  UpdateScopeMask();
   return true;
 }
 

@@ -33,6 +33,17 @@ auto Vectorscope() -> QString {
   return QString::fromLatin1(EditorInspectCardsModel::kVectorscopeType);
 }
 auto RgbParade() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kRgbParadeType); }
+auto Rail() -> QString { return QString::fromLatin1(EditorInspectCardsModel::kDockRail); }
+auto Adjustments() -> QString {
+  return QString::fromLatin1(EditorInspectCardsModel::kDockAdjustments);
+}
+
+/// Both card areas on screen, as in the editor with the left card area and the adjustment panel
+/// open: the masks count every expanded card.
+void ShowBothAreas(EditorInspectCardsModel& model) {
+  model.setAreaShown(Rail(), true);
+  model.setAreaShown(Adjustments(), true);
+}
 
 /// All five card types, as the editor offers them once every step of #1379 is in.
 auto AllTypes() -> QStringList {
@@ -67,6 +78,10 @@ TEST_F(EditorInspectCardsModelTest, DefaultLayoutIsNavigatorAndHistogramWithTheA
   EditorInspectCardsModel model(AllTypes());
   EXPECT_TRUE(model.area_visible());
   EXPECT_EQ(model.cards(), (std::vector<Card>{Card{Navigator()}, Card{Histogram()}}));
+  // No card area is on screen yet: nothing computes.
+  EXPECT_FALSE(model.any_area_shown());
+  EXPECT_EQ(model.scope_mask(), 0U);
+  model.setAreaShown(Rail(), true);
   EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit);
   // Loading the default writes nothing.
   EXPECT_FALSE(QSettings{}.contains(QLatin1String(EditorInspectCardsModel::kSettingKey)));
@@ -134,6 +149,7 @@ TEST_F(EditorInspectCardsModelTest, MoveCardReordersTheCards) {
 
 TEST_F(EditorInspectCardsModelTest, ScopeMaskIsTheUnionOfTheExpandedCards) {
   EditorInspectCardsModel model(AllTypes());
+  ShowBothAreas(model);
   int                     mask_changes = 0;
   QObject::connect(&model, &EditorInspectCardsModel::ScopeMaskChanged, &model,
                    [&mask_changes]() { ++mask_changes; });
@@ -208,6 +224,7 @@ TEST_F(EditorInspectCardsModelTest, LayoutRoundTripsThroughSettings) {
   EXPECT_EQ(stored.value(QStringLiteral("cards")).toArray().size(), 3);
 
   EditorInspectCardsModel reloaded(AllTypes());
+  ShowBothAreas(reloaded);
   EXPECT_FALSE(reloaded.area_visible());
   EXPECT_EQ(reloaded.cards(), (std::vector<Card>{Card{Waveform()}, Card{Vectorscope(), false, 2},
                                                  Card{Histogram(), true, 1}}));
@@ -259,6 +276,7 @@ auto SlotOfRow(const EditorInspectCardsModel& model, int row) -> int {
 // 0; when the comparison ends, every mask goes back to slot 0.
 TEST_F(EditorInspectCardsModelTest, TargetMasksFollowTheSourceOnlyInAComparison) {
   EditorInspectCardsModel model(AllTypes());
+  ShowBothAreas(model);
   ASSERT_TRUE(model.addCard(Waveform()));
   ASSERT_TRUE(model.setCardSource(2, SourceA()));
   int mask_changes = 0;
@@ -299,6 +317,7 @@ TEST_F(EditorInspectCardsModelTest, TargetMasksFollowTheSourceOnlyInAComparison)
 // The Navigator always shows side A; a source other than A or B is refused.
 TEST_F(EditorInspectCardsModelTest, NavigatorHasNoSourceAndTheSourceIsAOrB) {
   EditorInspectCardsModel model(AllTypes());
+  ShowBothAreas(model);
   model.SetComparisonActive(true);
   EXPECT_FALSE(model.setCardSource(0, SourceB()));
   EXPECT_FALSE(model.setCardSource(1, QStringLiteral("c")));
@@ -327,13 +346,171 @@ TEST_F(EditorInspectCardsModelTest, SourceRoundTripsAndDefaultsToB) {
   EXPECT_EQ(reloaded.cards()[1].source, SourceA());
 
   QSettings{}.setValue(QLatin1String(EditorInspectCardsModel::kSettingKey),
-                       QStringLiteral(R"({"version":1,"visible":true,"cards":["
-                                      R"({"type":"histogram"},"
+                       QStringLiteral(R"({"version":1,"visible":true,"cards":[)"
+                                      R"({"type":"histogram"},)"
                                       R"({"type":"waveform","source":"x"}]})"));
   EditorInspectCardsModel earlier(AllTypes());
-  ASSERT_EQ(earlier.count(), 2);
+  ASSERT_EQ(earlier.open_types(), (QStringList{Histogram(), Waveform()}));
   EXPECT_EQ(earlier.cards()[0].source, SourceB());
   EXPECT_EQ(earlier.cards()[1].source, SourceB());
+}
+
+auto DockOfRow(const EditorInspectCardsModel& model, int row) -> QString {
+  return model.data(model.index(row), EditorInspectCardsModel::kDockRole).toString();
+}
+
+/// The types of the cards of @p dock, in their order.
+auto TypesIn(const EditorInspectCardsModel& model, const QString& dock) -> QStringList {
+  QStringList types;
+  for (const Card& card : model.cards()) {
+    if (card.dock == dock) {
+      types.push_back(card.type);
+    }
+  }
+  return types;
+}
+
+// #1588: the adjustment panel takes at most two cards and the rail keeps its three; each type is
+// still on one card, and Add puts a card in the rail.
+TEST_F(EditorInspectCardsModelTest, AdjustmentPanelHoldsAtMostTwoCardsAndAddGoesToTheRail) {
+  EditorInspectCardsModel model(AllTypes());
+  ASSERT_TRUE(model.addCard(Waveform()));
+  ASSERT_TRUE(model.moveCardTo(0, Adjustments(), 0));  // Navigator.
+  ASSERT_TRUE(model.moveCardTo(0, Adjustments(), 1));  // Histogram, after the Navigator.
+  EXPECT_EQ(model.docked_count(), 2);
+  EXPECT_EQ(model.rail_count(), 1);
+  EXPECT_EQ(TypesIn(model, Adjustments()), (QStringList{Navigator(), Histogram()}));
+  // A full adjustment panel takes no third card.
+  const int waveform_row = static_cast<int>(model.open_types().indexOf(Waveform()));
+  EXPECT_FALSE(model.moveCardTo(waveform_row, Adjustments(), 0));
+  EXPECT_EQ(DockOfRow(model, waveform_row), Rail());
+
+  // The rail fills to three beside the two docked cards; Add then stops.
+  EXPECT_TRUE(model.can_add_card());
+  ASSERT_TRUE(model.addCard(RgbParade()));
+  ASSERT_TRUE(model.addCard(Vectorscope()));
+  EXPECT_EQ(model.rail_count(), 3);
+  EXPECT_EQ(model.count(), 5);
+  EXPECT_FALSE(model.can_add_card());
+  EXPECT_EQ(TypesIn(model, Rail()), (QStringList{Waveform(), RgbParade(), Vectorscope()}));
+
+  // A full rail takes no docked card back; with room it does.
+  EXPECT_FALSE(
+      model.moveCardTo(static_cast<int>(model.open_types().indexOf(Navigator())), Rail(), 0));
+  ASSERT_TRUE(model.removeCard(static_cast<int>(model.open_types().indexOf(Vectorscope()))));
+  ASSERT_TRUE(
+      model.moveCardTo(static_cast<int>(model.open_types().indexOf(Histogram())), Rail(), 0));
+  EXPECT_EQ(TypesIn(model, Rail()), (QStringList{Histogram(), Waveform(), RgbParade()}));
+  EXPECT_EQ(TypesIn(model, Adjustments()), (QStringList{Navigator()}));
+}
+
+// moveCardTo counts the position among the other cards of the target dock, inside one dock and
+// between the two; positions past the end and unknown docks are refused.
+TEST_F(EditorInspectCardsModelTest, MoveCardToPlacesTheCardAmongTheCardsOfTheDock) {
+  EditorInspectCardsModel model(AllTypes());
+  ASSERT_TRUE(model.addCard(Waveform()));  // Rail: Navigator, Histogram, Waveform.
+
+  ASSERT_TRUE(model.moveCardTo(0, Rail(), 2));
+  EXPECT_EQ(TypesIn(model, Rail()), (QStringList{Histogram(), Waveform(), Navigator()}));
+  ASSERT_TRUE(model.moveCardTo(2, Rail(), 0));
+  EXPECT_EQ(TypesIn(model, Rail()), (QStringList{Navigator(), Histogram(), Waveform()}));
+  EXPECT_FALSE(model.moveCardTo(0, Rail(), 3));
+  EXPECT_FALSE(model.moveCardTo(0, QStringLiteral("viewport"), 0));
+  EXPECT_FALSE(model.moveCardTo(5, Adjustments(), 0));
+
+  // Into the empty adjustment panel, then the next card before it.
+  ASSERT_TRUE(model.moveCardTo(1, Adjustments(), 0));  // Histogram.
+  EXPECT_FALSE(model.moveCardTo(0, Adjustments(), 2));
+  ASSERT_TRUE(
+      model.moveCardTo(static_cast<int>(model.open_types().indexOf(Waveform())), Adjustments(), 0));
+  EXPECT_EQ(TypesIn(model, Adjustments()), (QStringList{Waveform(), Histogram()}));
+  EXPECT_EQ(TypesIn(model, Rail()), (QStringList{Navigator()}));
+  for (int row = 0; row < model.count(); ++row) {
+    EXPECT_EQ(DockOfRow(model, row), model.cards()[static_cast<std::size_t>(row)].dock);
+  }
+
+  // Back to the rail, after the Navigator.
+  ASSERT_TRUE(
+      model.moveCardTo(static_cast<int>(model.open_types().indexOf(Histogram())), Rail(), 1));
+  EXPECT_EQ(TypesIn(model, Rail()), (QStringList{Navigator(), Histogram()}));
+  EXPECT_EQ(TypesIn(model, Adjustments()), (QStringList{Waveform()}));
+}
+
+// #1588: a card computes while its area is on screen; anyAreaShown changes only when the first
+// area shows or the last one goes.
+TEST_F(EditorInspectCardsModelTest, MasksCountOnlyTheCardsOfAShownArea) {
+  EditorInspectCardsModel model(AllTypes());
+  ASSERT_TRUE(model.moveCardTo(1, Adjustments(), 0));  // Histogram docked; Navigator in the rail.
+  int shown_changes = 0;
+  QObject::connect(&model, &EditorInspectCardsModel::AreaShownChanged,
+                   [&shown_changes] { ++shown_changes; });
+
+  EXPECT_EQ(model.scope_mask(), 0U);
+  model.setAreaShown(Adjustments(), true);
+  EXPECT_TRUE(model.any_area_shown());
+  EXPECT_EQ(model.scope_mask(), kHistogramBit);
+  model.setAreaShown(Rail(), true);
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit);
+  EXPECT_EQ(model.TargetScopeMask(0), kOverviewBit | kHistogramBit);
+  model.setAreaShown(Adjustments(), false);
+  EXPECT_EQ(model.scope_mask(), kOverviewBit);
+  EXPECT_TRUE(model.any_area_shown());
+  model.setAreaShown(Rail(), false);
+  EXPECT_FALSE(model.any_area_shown());
+  EXPECT_EQ(model.scope_mask(), 0U);
+  EXPECT_EQ(shown_changes, 2);
+
+  // A card that moves to a shown area starts computing; an unknown dock changes nothing.
+  model.setAreaShown(QStringLiteral("viewport"), true);
+  EXPECT_FALSE(model.any_area_shown());
+  model.setAreaShown(Rail(), true);
+  ASSERT_TRUE(
+      model.moveCardTo(static_cast<int>(model.open_types().indexOf(Histogram())), Rail(), 1));
+  EXPECT_EQ(model.scope_mask(), kOverviewBit | kHistogramBit);
+}
+
+// The dock is saved with the card; a layout of an earlier build without it, or with an unknown
+// dock, reads the rail; each dock keeps its own limit when the layout loads.
+TEST_F(EditorInspectCardsModelTest, DockRoundTripsAndALayoutWithoutOneReadsTheRail) {
+  {
+    EditorInspectCardsModel model(AllTypes());
+    ASSERT_TRUE(model.moveCardTo(1, Adjustments(), 0));
+  }
+  const QJsonArray stored = StoredLayout().value(QStringLiteral("cards")).toArray();
+  ASSERT_EQ(stored.size(), 2);
+  EXPECT_EQ(stored.at(0).toObject().value(QStringLiteral("dock")).toString(), Rail());
+  EXPECT_EQ(stored.at(1).toObject().value(QStringLiteral("dock")).toString(), Adjustments());
+  {
+    EditorInspectCardsModel reloaded(AllTypes());
+    EXPECT_EQ(TypesIn(reloaded, Adjustments()), (QStringList{Histogram()}));
+    EXPECT_EQ(TypesIn(reloaded, Rail()), (QStringList{Navigator()}));
+  }
+
+  QSettings{}.setValue(QLatin1String(EditorInspectCardsModel::kSettingKey),
+                       QStringLiteral(R"({"version":1,"visible":true,"cards":[)"
+                                      R"({"type":"histogram"},)"
+                                      R"({"type":"waveform","dock":"viewport"}]})"));
+  {
+    EditorInspectCardsModel earlier(AllTypes());
+    EXPECT_EQ(TypesIn(earlier, Rail()), (QStringList{Histogram(), Waveform()}));
+    EXPECT_EQ(earlier.docked_count(), 0);
+  }
+
+  Card navigator{Navigator()};
+  Card histogram{Histogram()};
+  Card waveform{Waveform()};
+  Card parade{RgbParade()};
+  Card vectorscope{Vectorscope()};
+  for (Card* card : {&navigator, &histogram, &waveform}) {
+    card->dock = Adjustments();
+  }
+  QSettings{}.setValue(QLatin1String(EditorInspectCardsModel::kSettingKey),
+                       EditorInspectCardsModel::LayoutJson(
+                           {navigator, histogram, waveform, parade, vectorscope}, true));
+  // The third docked card is past the limit of the adjustment panel; the rail keeps its two.
+  EditorInspectCardsModel limited(AllTypes());
+  EXPECT_EQ(TypesIn(limited, Adjustments()), (QStringList{Navigator(), Histogram()}));
+  EXPECT_EQ(TypesIn(limited, Rail()), (QStringList{RgbParade(), Vectorscope()}));
 }
 
 }  // namespace

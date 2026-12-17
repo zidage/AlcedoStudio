@@ -15,11 +15,13 @@
 namespace alcedo::ui {
 
 /**
- * @brief Layout of the Inspect cards at the top of the editor's left panel (#1379).
+ * @brief Layout of the Inspect cards of the editor's left panel (#1379) and of the top of its
+ * adjustment panel (#1588).
  *
- * Owns the ordered list of cards (type, collapsed, gain, source) and whether the card area is
- * shown.
- * Rules: at most kMaxCards cards, each type on one card only, and only the types the editor can
+ * Owns the ordered list of cards (type, collapsed, gain, source, dock) and whether the rail's
+ * card area is shown.
+ * Rules: at most kMaxCards cards in the rail and kMaxDockedCards at the top of the adjustment
+ * panel, each type on one card only, and only the types the editor can
  * show (`availableTypes`). The layout is a global setting, stored as JSON in QSettings under
  * kSettingKey; it is not stored with an image.
  *
@@ -30,15 +32,25 @@ namespace alcedo::ui {
  *
  * Save: every accepted change writes the whole layout.
  *
- * `scopeMask` is the union of the `alcedo::ScopeType` bits of the expanded cards (the Navigator
- * computes the Overview). A collapsed card computes nothing. The card area itself stops the
- * scope through the controller's visualActive, not through this mask.
+ * `scopeMask` is the union of the `alcedo::ScopeType` bits of the expanded cards of the shown
+ * areas (the Navigator computes the Overview). A collapsed card computes nothing.
  *
  * Source (#1379 step 5): in a comparison, a scope card shows side A (photo slot 0) or side B
  * (photo slot 1); the default is B. The Navigator always shows A. Outside a comparison every
  * card shows slot 0, the editor. `TargetScopeMask(slot)` is the union of the expanded cards that
  * show @p slot now; the scope controller computes these plots on the tap of that slot. The
  * session gives the model the comparison state (SetComparisonActive); it is not saved.
+ *
+ * Dock (#1588): a card is in the card area of the left panel (kDockRail) or at the top of the
+ * adjustment panel (kDockAdjustments). The rail holds at most kMaxCards cards, the adjustment
+ * panel at most kMaxDockedCards; each type is still on one card. Add puts a card in the rail;
+ * moveCardTo moves a card between the two and inside one. The dock is saved with the card; a
+ * layout without it reads every card as kDockRail.
+ *
+ * Shown areas: each card area tells the model whether it is on screen (setAreaShown); this is
+ * not saved, and both start hidden. The masks count only the expanded cards of a shown area, and
+ * `anyAreaShown` is the scope controller's visualActive (the session connects them), so a card
+ * area off screen computes nothing and with both off the scope stops.
  *
  * Threading: GUI thread only.
  */
@@ -52,6 +64,11 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   Q_PROPERTY(uint scopeMask READ scope_mask NOTIFY ScopeMaskChanged)
   /// Whether a comparison shows two photo slots; scope cards then show their source.
   Q_PROPERTY(bool comparisonActive READ comparison_active NOTIFY ComparisonActiveChanged)
+  /// Cards in the rail's card area and at the top of the adjustment panel.
+  Q_PROPERTY(int railCount READ rail_count NOTIFY LayoutChanged)
+  Q_PROPERTY(int dockedCount READ docked_count NOTIFY LayoutChanged)
+  /// Whether a card area is on screen (setAreaShown).
+  Q_PROPERTY(bool anyAreaShown READ any_area_shown NOTIFY AreaShownChanged)
 
  public:
   enum Role : int {
@@ -62,9 +79,14 @@ class EditorInspectCardsModel final : public QAbstractListModel {
     kSourceRole,
     /// The photo slot the card shows now: 0 or 1.
     kSlotRole,
+    /// kDockRail or kDockAdjustments.
+    kDockRole,
   };
 
   static constexpr int  kMaxCards        = 3;
+  static constexpr int  kMaxDockedCards  = 2;
+  static constexpr auto kDockRail        = "rail";
+  static constexpr auto kDockAdjustments = "adjustments";
   static constexpr int  kLayoutVersion   = 1;
   static constexpr auto kSettingKey      = "editor/inspectCards";
   static constexpr auto kNavigatorType   = "navigator";
@@ -82,6 +104,8 @@ class EditorInspectCardsModel final : public QAbstractListModel {
     int     gain                                  = 1;
     /// The side of a comparison a scope card shows; the Navigator ignores it.
     QString source                                = QString::fromLatin1(kSourceB);
+    /// The card area that holds the card.
+    QString dock                                  = QString::fromLatin1(kDockRail);
 
     auto    operator==(const Card&) const -> bool = default;
   };
@@ -110,15 +134,29 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   /// back to slot 0.
   void                      SetComparisonActive(bool active);
   [[nodiscard]] auto        cards() const -> const std::vector<Card>& { return cards_; }
+  [[nodiscard]] auto        rail_count() const -> int;
+  [[nodiscard]] auto        docked_count() const -> int;
+  [[nodiscard]] auto        any_area_shown() const -> bool;
+  /// The cards of @p dock; 0 for another value.
+  Q_INVOKABLE int           cardCount(const QString& dock) const;
+  /// The most cards @p dock holds: kMaxCards or kMaxDockedCards; 0 for another value.
+  Q_INVOKABLE int           dockCapacity(const QString& dock) const;
+  /// Whether the card area of @p dock is on screen. Changes the masks; not saved.
+  Q_INVOKABLE void          setAreaShown(const QString& dock, bool shown);
+  Q_INVOKABLE bool          areaShown(const QString& dock) const;
 
-  /// Append a card of @p type. False when the area holds kMaxCards cards, the type is open on
-  /// another card, or the type is not available.
+  /// Append a card of @p type to the rail. False when the rail holds kMaxCards cards, the type is
+  /// open on another card, or the type is not available.
   Q_INVOKABLE bool   addCard(const QString& type);
   /// Show @p type on the card at @p index; the gain goes back to 1. False when the type is open
   /// on another card or not available. Choosing the type the card shows changes nothing.
   Q_INVOKABLE bool   setCardType(int index, const QString& type);
   /// Move the card at @p from to @p to (both in [0, count)).
   Q_INVOKABLE bool   moveCard(int from, int to);
+  /// Put the card at @p index into @p dock at @p position, counted among the other cards of
+  /// that dock (0 puts it first; their count puts it last). False when @p dock is not a dock, the
+  /// position is outside that range, or the card comes from the other dock and @p dock is full.
+  Q_INVOKABLE bool          moveCardTo(int index, const QString& dock, int position);
   Q_INVOKABLE bool   setCardCollapsed(int index, bool collapsed);
   Q_INVOKABLE bool   removeCard(int index);
   /// The plot gain of the card at @p index: 1 or 2.
@@ -151,8 +189,11 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   /// The union mask or a TargetScopeMask changed.
   void ScopeMaskChanged();
   void ComparisonActiveChanged();
+  void AreaShownChanged();
 
  private:
+  /// The index of @p dock in area_shown_; -1 for another value.
+  [[nodiscard]] static auto    DockIndex(const QString& dock) -> int;
   void                         Load();
   void                         Save() const;
   void                         UpdateScopeMask();
@@ -164,6 +205,8 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   std::vector<Card>            cards_;
   bool                         area_visible_      = true;
   bool                         comparison_active_ = false;
+  /// Rail, adjustments.
+  std::array<bool, 2>          area_shown_{};
   uint                         scope_mask_        = 0;
   std::array<uint, kSlotCount> target_scope_masks_{};
 };

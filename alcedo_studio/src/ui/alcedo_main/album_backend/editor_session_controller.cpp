@@ -134,6 +134,10 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   apply_scope_masks();
   connect(inspect_cards_.get(), &EditorInspectCardsModel::ScopeMaskChanged, this,
           apply_scope_masks);
+  // The scope runs while a card area is on screen: the rail's or the adjustment panel's (#1588).
+  scope_controller_->set_visual_active(inspect_cards_->any_area_shown());
+  connect(inspect_cards_.get(), &EditorInspectCardsModel::AreaShownChanged, this,
+          [this]() { scope_controller_->set_visual_active(inspect_cards_->any_area_shown()); });
   // The Detail page (#1490) shows its region in a target of its own through this
   // controller; the main view gives the center at which it opens.
   EditorDetailInspector::Dependencies detail_deps;
