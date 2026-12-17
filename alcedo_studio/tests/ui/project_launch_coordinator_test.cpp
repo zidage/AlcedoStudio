@@ -102,7 +102,7 @@ TEST_F(ProjectLaunchCoordinatorTest, RecoveryConflictKeepsExternalAndLocalWorkAv
       library.CreateFileInLibrary(L"photo.jpg")->image_id_ = image_id;
     });
     ASSERT_TRUE(file.success_);
-    ProjectPackageWriter writer(project, meta_path_, package, std::make_shared<std::mutex>());
+    ProjectPackageWriter writer(project, meta_path_, package);
     ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
 
     const auto local = temp_dir_ / "local";

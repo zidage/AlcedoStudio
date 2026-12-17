@@ -89,8 +89,7 @@ auto OpenProjectWithRecovery(const std::filesystem::path& root,
       throw std::runtime_error("The pinned recovery base failed its checksum check");
     }
     ApplyJournal(*project, *source, 0);
-    ProjectPackageWriter writer(project, project->GetMetaPath(), request.copy_path,
-                                std::make_shared<std::mutex>());
+    ProjectPackageWriter writer(project, project->GetMetaPath(), request.copy_path);
     const auto published = writer.SaveAndWait(ProjectPackageWriter::Publication::kRequireCurrent);
     if (!published.succeeded()) {
       if (published.package_conflict) {

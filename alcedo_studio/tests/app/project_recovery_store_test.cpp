@@ -13,7 +13,6 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
-#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -87,7 +86,7 @@ TEST_F(ProjectRecoveryStoreTest, InterruptedAppendLeavesEarlierEditsRecoverable)
   const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
   const auto           package = root_ / "project.alcd";
   const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package, std::make_shared<std::mutex>());
+  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
   ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
 
   ASSERT_NO_FATAL_FAILURE(TerminateRecoveryProcess(root, package, QStringLiteral("append")));
@@ -127,7 +126,7 @@ TEST_F(ProjectRecoveryStoreTest, JournalFlushFailureStopsCaptureUntilRetry) {
   bool later_ran = false;
   EXPECT_THROW(recovery->CommitRating({2, 5}, [&] { later_ran = true; }), std::runtime_error);
   EXPECT_FALSE(later_ran);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package, std::make_shared<std::mutex>());
+  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
   const auto           failed = writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace);
   EXPECT_EQ(failed.step, ProjectSaveStep::kCapture);
   EXPECT_FALSE(std::filesystem::exists(package));
@@ -149,7 +148,7 @@ TEST_F(ProjectRecoveryStoreTest, CrashAfterReplacementReplaysOnlyUnpublishedReco
   const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
   const auto           package = root_ / "project.alcd";
   const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package, std::make_shared<std::mutex>());
+  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
   ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
 
   ASSERT_NO_FATAL_FAILURE(TerminateRecoveryProcess(root, package, QStringLiteral("replace")));
@@ -188,7 +187,7 @@ TEST_F(ProjectRecoveryStoreTest, PreparedPackageBeforeReplaceKeepsPublishedOffse
   const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
   const auto           package = root_ / "project.alcd";
   const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package, std::make_shared<std::mutex>());
+  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
   ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
   const auto before = ReadAll(package);
 
@@ -224,7 +223,7 @@ TEST_F(ProjectRecoveryStoreTest, DamagedJournalOffersSavedPackageAndPreservesLoc
   const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
   const auto           package = root_ / "project.alcd";
   const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package, std::make_shared<std::mutex>());
+  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
   ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
   const auto            saved_bytes = ReadAll(package);
   std::filesystem::path journal;
@@ -291,7 +290,7 @@ TEST_F(ProjectRecoveryStoreTest, AbandonedEmptyEntriesKeepTheBaseOnlyWhileItIsRe
   const auto           root    = root_ / "recovery";
   const auto           package = root_ / "project.alcd";
   const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package, std::make_shared<std::mutex>());
+  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
   const auto           saved = writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace);
   ASSERT_TRUE(saved.succeeded());
   ASSERT_TRUE(saved.published_checksum);
