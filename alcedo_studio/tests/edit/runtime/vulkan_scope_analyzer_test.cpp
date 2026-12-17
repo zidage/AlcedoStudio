@@ -221,6 +221,66 @@ TEST_F(VulkanScopeAnalyzerTest, FramesWithoutTheVulkanBackendAreNotAnalyzed) {
   EXPECT_EQ(analyzer->GetLatestOutput().generation, 0U);
 }
 
+// #1599: an Inspect card that changes type renders no frame. The newest staged frame is analyzed
+// again for the new plot, and that output is newer than the one of the earlier plot. A frame
+// staged later makes the earlier staged frame stale.
+TEST_F(VulkanScopeAnalyzerTest, NewestStagedFrameIsAnalyzedAgainForAnotherPlot) {
+  constexpr int        kSize = 64;
+  std::vector<float>   pixels(static_cast<std::size_t>(kSize) * kSize * 4, 0.5F);
+  VulkanBackend        backend;
+  VulkanCommandContext context;
+  auto texture = backend.CreateTexture2D(kSize, kSize, TextureFormat::Rgba32f);
+  backend.UploadTexture2D(texture, std::as_bytes(std::span(pixels)), context);
+  backend.Submit(context);
+
+  auto                  analyzer = CreateVulkanScopeAnalyzer();
+  FinalDisplayFrameView frame;
+  auto                  image = std::make_shared<scope::vulkan_detail::VulkanImageResource>();
+  image->image                = texture.Native();
+  image->width                = kSize;
+  image->height               = kSize;
+  frame.image                 = SharedGpuImageHandle{GpuBackend::Vulkan,
+                                     image,
+                                     kSize,
+                                     kSize,
+                                     0,
+                                     FramePixelFormat::RGBA32F,
+                                     FrameWriteTargetType::LinearBuffer};
+  frame.width                 = kSize;
+  frame.height                = kSize;
+
+  auto histogram         = MakeRequest(1);
+  histogram.enabled_mask = static_cast<uint32_t>(ScopeType::Histogram);
+  auto waveform          = MakeRequest(1);
+  waveform.enabled_mask  = static_cast<uint32_t>(ScopeType::Waveform);
+
+  const auto first_staged = analyzer->StageFrame(frame, histogram);
+  ASSERT_TRUE(static_cast<bool>(first_staged));
+  analyzer->SubmitFrame(first_staged, histogram);
+  const auto first = analyzer->GetLatestOutput();
+  ASSERT_GT(first.generation, 0U);
+  EXPECT_TRUE(first.histogram_valid);
+  EXPECT_FALSE(first.waveform_valid);
+
+  analyzer->SubmitFrame(first_staged, waveform);
+  const auto again = analyzer->GetLatestOutput();
+  EXPECT_GT(again.generation, first.generation);
+  EXPECT_TRUE(again.waveform_valid);
+  EXPECT_FALSE(again.histogram_valid);
+
+  const auto second_staged = analyzer->StageFrame(frame, histogram);
+  ASSERT_TRUE(static_cast<bool>(second_staged));
+  analyzer->SubmitFrame(first_staged, histogram);
+  EXPECT_EQ(analyzer->GetLatestOutput().generation, again.generation);
+  analyzer->SubmitFrame(second_staged, histogram);
+  const auto second = analyzer->GetLatestOutput();
+  EXPECT_GT(second.generation, again.generation);
+  EXPECT_TRUE(second.histogram_valid);
+
+  analyzer->ReleaseResources();
+  backend.Wait(context);
+}
+
 /// One Vulkan analysis of a @p width x @p height RGBA32F image of a display encoded in @p space;
 /// @p read gets its output while the analyzer still holds it.
 void AnalyzeImageOnVulkan(const std::vector<float>& pixels, int width, int height,

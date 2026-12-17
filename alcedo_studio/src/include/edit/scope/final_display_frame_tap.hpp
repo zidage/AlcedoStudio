@@ -26,6 +26,8 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   /// True when a content frame (one that may update the scopes) went by while the tap staged
   /// nothing: the staged frame is older than the photograph on screen.
   [[nodiscard]] auto HasUnstagedScopeFrame() const -> bool;
+  /// Forgets the staged frame: the analyzer released the memory that held it.
+  void               DropScopeFrame();
   void               SetScopeAnalysisDeferred(bool deferred);
   void               SetFrameIdentity(uint64_t image_identity, uint64_t session_epoch);
   auto               GetScopeRequest() const -> ScopeRequest;

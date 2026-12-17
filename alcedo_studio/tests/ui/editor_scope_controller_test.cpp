@@ -1119,6 +1119,15 @@ TEST(EditorScopeControllerTest, ComparisonSlotStagesNothingAndReleasesWhenNoCard
   peer.ScopePool().waitForDone();
   EXPECT_EQ(comparison->release_count(), 1);
   EXPECT_EQ(primary->release_count, 0);
+
+  // #1599: the released analyzer cannot analyze the staged frame again, so a card that follows
+  // side B again asks for a frame.
+  EXPECT_FALSE(side_b->GetCurrentScopeFrameView());
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+  controller.SetScopeMask(kHistogramBit, EditorScopeController::kComparisonSlot);
+  EXPECT_EQ(frame_requests, 1);
   controller.set_visual_active(false);
 }
 
