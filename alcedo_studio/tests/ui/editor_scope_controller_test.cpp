@@ -885,6 +885,35 @@ TEST(EditorScopeControllerTest, EmptyScopeMaskStopsPollingAndStagesNoFrame) {
   controller.set_visual_active(false);
 }
 
+// A plot that joins the mask while the tap holds a staged frame of the photograph analyzes that
+// frame: it asks for no render, which would replace the frame of a zoomed view (#1596).
+TEST(EditorScopeControllerTest, PlotJoiningTheMaskReusesTheStagedFrame) {
+  auto                  analyzer = std::make_shared<StagingRecordingAnalyzer>();
+  EditorScopeController controller(analyzer);
+  controller.SetImageIdentity(42, 3);
+  controller.set_visual_active(true);
+  controller.SetScopeMask(kHistogramBit);
+  auto* tap = dynamic_cast<FinalDisplayFrameTapSink*>(controller.frame_sink());
+  ASSERT_NE(tap, nullptr);
+  FramePreviewMetadata metadata;
+  metadata.preview_generation = 30;
+  metadata.image_identity     = 42;
+  metadata.session_epoch      = 3;
+  tap->BindFrameSubmission({metadata, FramePresentationMode::FullFrame});
+  tap->SubmitFinalDisplayFrame(MakeFrame());
+  ASSERT_TRUE(tap->GetCurrentScopeFrameView());
+  ASSERT_FALSE(tap->HasUnstagedScopeFrame());
+
+  int frame_requests = 0;
+  QObject::connect(&controller, &EditorScopeController::FrameRequested, &controller,
+                   [&frame_requests]() { ++frame_requests; });
+  controller.SetScopeMask(kWaveformBit);
+  controller.SetScopeMask(kWaveformBit | static_cast<uint>(ScopeType::Overview));
+  EXPECT_EQ(frame_requests, 0);
+  EXPECT_TRUE(tap->GetCurrentScopeFrameView());
+  controller.set_visual_active(false);
+}
+
 // The Navigator's Overview (#1379) is a plot of the mask: alone it keeps the scope polling, it
 // is published, and it leaves the snapshot when its card collapses.
 TEST(EditorScopeControllerTest, OverviewAloneIsAPlotOfTheMask) {

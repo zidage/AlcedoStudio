@@ -243,8 +243,17 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
         session_backend_->state() != alcedo::EditorSessionState::Interactive) {
       return;
     }
-    session_backend_->RequestViewChange(alcedo::EditorRenderReason::ScopeRefresh,
-                                        presentation_view_region());
+    // The scopes and the Navigator analyze the whole photograph: the frame covers the whole edit
+    // frame, never the region of a zoomed view (#1596).
+    session_backend_->RequestViewChange(alcedo::EditorRenderReason::ScopeRefresh, std::nullopt);
+    // That frame is newer than the detail patch of a zoomed view, which then no longer shows: the
+    // view renders its region again.
+    auto* interaction =
+        qobject_cast<editor_rhi::EditorInteractionController*>(interaction_controller_.data());
+    if (interaction != nullptr && interaction->viewerViewState().allow_detail_patch) {
+      submitViewChange(static_cast<int>(
+          editor_rhi::EditorInteractionController::ViewChangeKind::DetailRefresh));
+    }
   });
   scope_controller_->SetImageIdentity(image_id(), SessionEpoch());
   curve_histogram_controller_->SetImageIdentity(image_id(), SessionEpoch());

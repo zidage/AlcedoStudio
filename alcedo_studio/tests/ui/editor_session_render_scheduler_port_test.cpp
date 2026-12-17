@@ -526,15 +526,32 @@ TEST(EditorSessionRenderSchedulerPortTest, ViewDrivenReasonsDisableScopeFrameRep
   }
 }
 
-TEST(EditorSessionRenderSchedulerPortTest, ScopeRefreshMarksFrameAsRequestedScopeInput) {
-  auto request          = MakeRequest(72, 32);
-  request.intent.reason = alcedo::EditorRenderReason::ScopeRefresh;
+// A scope refresh renders the whole frame, also with the region of a zoomed view: the scopes and
+// the Navigator analyze the whole photograph, and the view keeps its zoom and pan (#1596).
+TEST(EditorSessionRenderSchedulerPortTest, ScopeRefreshRendersTheWholeFrameAsScopeInput) {
+  auto request               = MakeRequest(72, 32);
+  request.intent.reason      = alcedo::EditorRenderReason::ScopeRefresh;
+  request.intent.view_region = alcedo::ViewportRenderRegion{
+      .x_                = 600,
+      .y_                = 400,
+      .scale_x_          = 0.3f,
+      .scale_y_          = 0.25f,
+      .reference_width_  = 5000,
+      .reference_height_ = 3000,
+      .target_width_     = 1600,
+      .target_height_    = 1200,
+  };
 
-  const auto metadata = PresentedSubmission(request).metadata;
-  EXPECT_TRUE(metadata.scope_update_allowed);
-  EXPECT_TRUE(metadata.scope_refresh_requested);
-  EXPECT_EQ(metadata.preview_generation, 0u);
-  EXPECT_EQ(metadata.presentation_request_id, request.request_id);
+  EXPECT_FALSE(MakeEditorRenderDesc(request).use_viewport_region_);
+  const auto submission = PresentedSubmission(request);
+  EXPECT_NE(submission.mode, alcedo::FramePresentationMode::RoiFrame);
+  EXPECT_EQ(submission.metadata.frame_role, alcedo::FrameRole::InteractivePrimary);
+  EXPECT_TRUE(submission.metadata.scope_update_allowed);
+  EXPECT_FLOAT_EQ(submission.metadata.source_roi_norm.x, 0.0f);
+  EXPECT_FLOAT_EQ(submission.metadata.source_roi_norm.width, 1.0f);
+  EXPECT_FLOAT_EQ(submission.metadata.source_roi_norm.height, 1.0f);
+  EXPECT_EQ(submission.metadata.preview_generation, 0u);
+  EXPECT_EQ(submission.metadata.presentation_request_id, request.request_id);
 }
 
 TEST(EditorSessionRenderSchedulerPortTest, SessionDoesNotStampPreviewGenerationFromIntent) {

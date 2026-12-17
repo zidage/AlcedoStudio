@@ -1003,8 +1003,6 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
         metadata.session_epoch           = request.intent.image_load_request_id.value;
         metadata.presentation_request_id = request.request_id;
         metadata.scope_update_allowed = alcedo::ScopeUpdateAllowedForReason(request.intent.reason);
-        metadata.scope_refresh_requested =
-            request.intent.reason == alcedo::EditorRenderReason::ScopeRefresh;
         const auto presentation_mode = request.intent.frame_role == alcedo::FrameRole::DetailPatch
                                            ? alcedo::FramePresentationMode::ViewportTransformed
                                            : alcedo::FramePresentationMode::FullFrame;
