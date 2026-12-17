@@ -37,8 +37,8 @@ enum class EditorRenderReason : std::uint8_t {
   // view transform. Distinct from ZoomPan so the coordinator can decide a new
   // InteractivePrimary render instead of reusing the current full frame.
   CropRotate,
-  // A newly selected scope needs a fresh final-display frame, using the
-  // current viewport region just like the deprecated QWidget scope switch.
+  // A newly selected scope needs a fresh final-display frame and the scope tap
+  // holds none: one interactive frame of the whole photograph (#1596).
   ScopeRefresh,
   GraphTopologyChanged,
   SettledMaskEdit,

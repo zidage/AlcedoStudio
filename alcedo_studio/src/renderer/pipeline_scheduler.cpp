@@ -172,7 +172,9 @@ auto PipelineTask::MakeApplyRequest() const -> PipelineApplyRequest {
     presentation_mode = FramePresentationMode::RoiFrame;
     frame_metadata    = MetadataFromRegion(frame_metadata, viewport_region, region_x, region_y,
                                            region_scale_x, region_scale_y);
-    frame_metadata.scope_update_allowed = frame_metadata.scope_refresh_requested;
+    // The scopes and the Navigator analyze the whole photograph: a frame of part of the view is
+    // never their input (#1596).
+    frame_metadata.scope_update_allowed = false;
     finish(DecodeRes::FULL, false, ExecutorRole::Interactive, kFastPreviewMaxLongEdge,
            false, viewport_region);
     return request;

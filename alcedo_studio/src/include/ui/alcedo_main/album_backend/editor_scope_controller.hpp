@@ -161,6 +161,8 @@ class EditorScopeController final : public QObject {
   /// The snapshot of a slot changed; SlotSnapshotChanged names the slot.
   void SnapshotChanged();
   void SlotSnapshotChanged(int slot);
+  /// A slot needs a frame of the whole photograph: a plot joined its mask or the probe turned on,
+  /// and the tap holds no staged frame of the photograph on screen.
   void FrameRequested();
   /// The image identity or the session epoch changed.
   void ImageIdentityChanged();

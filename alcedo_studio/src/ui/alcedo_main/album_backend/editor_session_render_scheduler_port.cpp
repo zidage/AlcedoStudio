@@ -53,7 +53,6 @@ auto FrameRoleToPreviewMetadata(const alcedo::EditorRenderIntent& intent)
   meta.image_identity          = static_cast<std::uint64_t>(intent.image_id);
   meta.session_epoch           = intent.image_load_request_id.value;
   meta.scope_update_allowed    = alcedo::ScopeUpdateAllowedForReason(intent.reason);
-  meta.scope_refresh_requested = intent.reason == alcedo::EditorRenderReason::ScopeRefresh;
   return meta;
 }
 
@@ -102,8 +101,8 @@ auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request) -> alcedo:
   const auto&        intent = request.intent;
   alcedo::RenderDesc desc;
   desc.render_type_         = RenderTypeForIntent(intent);
-  desc.use_viewport_region_ = intent.quality == alcedo::EditorRenderQuality::Detail ||
-                              intent.reason == alcedo::EditorRenderReason::ScopeRefresh;
+  // A scope refresh renders the whole frame like every other non-detail frame (#1596).
+  desc.use_viewport_region_ = intent.quality == alcedo::EditorRenderQuality::Detail;
   desc.viewport_region_                        = intent.view_region;
   desc.frame_metadata_                         = FrameRoleToPreviewMetadata(intent);
   desc.frame_metadata_.presentation_request_id = request.request_id;

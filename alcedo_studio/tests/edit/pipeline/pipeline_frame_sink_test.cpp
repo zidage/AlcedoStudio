@@ -373,12 +373,14 @@ TEST_F(PipelineFrameSinkTest, FastPreviewSubRegionUsesRoiFrameWithSinkRegion) {
   EXPECT_NEAR(metadata.source_roi_norm.y, 0.13333334f, 1.0e-5f);
   EXPECT_NEAR(metadata.source_roi_norm.width, 0.3f, 1.0e-5f);
   EXPECT_NEAR(metadata.source_roi_norm.height, 0.25f, 1.0e-5f);
-  EXPECT_EQ(request.geometry.resolution.max_edge, 2560U);
+  EXPECT_EQ(request.geometry.resolution.max_edge, 2048U);
   EXPECT_EQ(request.geometry.view.viewport_extent.width, 1600U);
   EXPECT_EQ(request.geometry.view.viewport_extent.height, 1200U);
 }
 
-TEST_F(PipelineFrameSinkTest, ScopeRefreshFastPreviewAllowsCurrentRoiAsScopeInput) {
+// A frame of part of the view never feeds the scopes and the Navigator, which analyze the whole
+// photograph (#1596), even when the reason of the frame allows a scope update.
+TEST_F(PipelineFrameSinkTest, RoiFrameIsNeverScopeInput) {
   auto          exec = std::make_shared<PipelineExecutor>(ExecutorRole::Interactive);
   MockFrameSink sink;
   exec->AttachFrameSink(&sink);
@@ -395,16 +397,14 @@ TEST_F(PipelineFrameSinkTest, ScopeRefreshFastPreviewAllowsCurrentRoiAsScopeInpu
   };
 
   PipelineTask task;
-  task.pipeline_executor_                                            = exec;
-  task.options_.render_desc_.render_type_                            = RenderType::FAST_PREVIEW;
-  task.options_.render_desc_.use_viewport_region_                    = true;
-  task.options_.render_desc_.frame_metadata_.scope_update_allowed    = true;
-  task.options_.render_desc_.frame_metadata_.scope_refresh_requested = true;
-  const auto request                                                 = task.MakeApplyRequest();
+  task.pipeline_executor_                                         = exec;
+  task.options_.render_desc_.render_type_                         = RenderType::FAST_PREVIEW;
+  task.options_.render_desc_.use_viewport_region_                 = true;
+  task.options_.render_desc_.frame_metadata_.scope_update_allowed = true;
+  const auto request                                              = task.MakeApplyRequest();
 
   EXPECT_EQ(request.submission.mode, FramePresentationMode::RoiFrame);
-  EXPECT_TRUE(request.submission.metadata.scope_update_allowed);
-  EXPECT_TRUE(request.submission.metadata.scope_refresh_requested);
+  EXPECT_FALSE(request.submission.metadata.scope_update_allowed);
 }
 
 TEST_F(PipelineFrameSinkTest, FullResExportRequestsExportQualityAtFullResolution) {

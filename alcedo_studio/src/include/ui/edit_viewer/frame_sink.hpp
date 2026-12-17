@@ -47,11 +47,9 @@ struct FramePreviewMetadata {
   std::uint64_t session_epoch           = 0;
   std::uint64_t image_identity          = 0;
   // View-only renders (zoom/pan, resize, and detail ROI refreshes) must not
-  // replace the last content frame used by scope analysis.
+  // replace the last content frame used by scope analysis. A frame of part of
+  // the view (RoiFrame) never does either (#1596).
   bool          scope_update_allowed    = true;
-  // A scope-mode switch explicitly requested this frame. An ROI produced for
-  // that request is valid scope input; incidental zoom ROI frames are not.
-  bool          scope_refresh_requested = false;
 };
 
 enum class FramePresentationMode {

@@ -149,8 +149,6 @@ class HarnessCompletingPipelineSchedulerPort final : public alcedo::IEditorPipel
       meta.image_identity          = static_cast<std::uint64_t>(job.request.intent.image_id);
       meta.session_epoch           = job.request.intent.image_load_request_id.value;
       meta.scope_update_allowed    = alcedo::ScopeUpdateAllowedForReason(job.request.intent.reason);
-      meta.scope_refresh_requested =
-          job.request.intent.reason == alcedo::EditorRenderReason::ScopeRefresh;
       meta.presentation_request_id = job.request.request_id;
       const alcedo::FramePresentationMode mode =
           job.request.intent.frame_role == alcedo::FrameRole::DetailPatch

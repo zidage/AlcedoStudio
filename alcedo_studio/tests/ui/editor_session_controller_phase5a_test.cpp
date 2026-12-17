@@ -246,6 +246,7 @@ class FakeSessionBackend final : public IEditorSessionBackend {
   bool                                view_change_recorded = false;
   EditorRenderReason                  view_change_reason   = EditorRenderReason::ZoomPan;
   std::optional<ViewportRenderRegion> view_change_region{std::nullopt};
+  std::vector<EditorRenderReason>     view_change_reasons;
   bool                                render_busy_            = false;
   bool                                geometry_overlay_active = false;
 
@@ -256,6 +257,7 @@ class FakeSessionBackend final : public IEditorSessionBackend {
     view_change_recorded = true;
     view_change_reason   = reason;
     view_change_region   = std::move(region);
+    view_change_reasons.push_back(reason);
     EditorSessionResult result;
     result.kind     = EditorSessionResultKind::RenderRouted;
     result.state    = state_;
@@ -696,6 +698,35 @@ TEST(EditorSessionControllerPhase5ATest, PlotJoiningTheScopeMaskRoutesScopeRefre
 
   EXPECT_TRUE(backend.view_change_recorded);
   EXPECT_EQ(backend.view_change_reason, EditorRenderReason::ScopeRefresh);
+  EXPECT_FALSE(backend.view_change_region.has_value());
+}
+
+// In a zoomed view the scope refresh frame covers the whole photograph, and the view then renders
+// its detail region again: the frame never replaces the zoomed view with its region (#1596).
+TEST(EditorSessionControllerPhase5ATest, ScopeRefreshInAZoomedViewRendersTheWholeFrameThenDetail) {
+  FakeSessionBackend                      backend;
+  EditorSessionController                 controller(&backend);
+  editor_rhi::EditorInteractionController interaction;
+  controller.Open(7, 8);
+  backend.SimulateFirstFrameReady();
+  controller.bindInteractionController(&interaction);
+  interaction.setViewportMetrics(800, 600, 1.0);
+  interaction.setDisplayedMaskGeometry(
+      alcedo::MaskEditGeometry::MakeIdentityPhotographGeometry(alcedo::Extent2D{1600, 1200}));
+  interaction.setRenderReferenceSize(1600, 1200);
+  interaction.handleWheel(400, 300, 120, 0, 0, Qt::ControlModifier, false);
+  QEventLoop settle_loop;
+  QTimer::singleShot(150, &settle_loop, &QEventLoop::quit);
+  settle_loop.exec();
+  ASSERT_TRUE(interaction.viewerViewState().allow_detail_patch);
+
+  controller.scope_controller()->SetScopeMask(0U);
+  backend.view_change_reasons.clear();
+  controller.scope_controller()->SetScopeMask(static_cast<uint>(alcedo::ScopeType::Waveform));
+
+  ASSERT_EQ(backend.view_change_reasons.size(), 2U);
+  EXPECT_EQ(backend.view_change_reasons[0], EditorRenderReason::ScopeRefresh);
+  EXPECT_EQ(backend.view_change_reasons[1], EditorRenderReason::DetailRefresh);
 }
 
 TEST(EditorSessionControllerPhase5ATest, BoundInteractionRoutesDetailRefreshWithoutQmlRelay) {

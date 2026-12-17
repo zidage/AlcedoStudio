@@ -195,7 +195,11 @@ void EditorScopeController::SetScopeMask(uint mask, int slot) {
     emit SlotSnapshotChanged(slot);
     emit SnapshotChanged();
   }
-  if (added != 0U) {
+  // The staged frame is analyzed again with the new mask at the next poll. Only a slot without a
+  // staged frame of the photograph on screen asks for a frame (#1596): a render for the scope
+  // replaces the frame of the view.
+  if (added != 0U &&
+      (!tap.frame_tap->GetCurrentScopeFrameView() || tap.frame_tap->HasUnstagedScopeFrame())) {
     emit FrameRequested();
   }
 }
