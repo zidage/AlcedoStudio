@@ -24,6 +24,9 @@ Rectangle {
     property int cardIndex: -1
     property string cardType: ""
     property bool collapsed: false
+    // Whether the card loads its body. The card area turns it off for the row of a card in
+    // the other dock (#1588): a hidden plot would still convert every scope snapshot.
+    property bool bodyLoaded: true
     // Height of the body well; the card area sets it.
     property real bodyHeight: appTheme.editorInspectScopeHeight
     // Header value (Navigator zoom, Vectorscope gain); empty shows nothing.
@@ -348,7 +351,7 @@ Rectangle {
         anchors.leftMargin: appTheme.spaceSm
         anchors.rightMargin: appTheme.spaceSm
         height: root.bodyHeight
-        active: !root.collapsed
+        active: !root.collapsed && root.bodyLoaded
         visible: active
         sourceComponent: root.scopeCard ? scopeBodyComponent
                                         : (root.cardType === "navigator" ? navigatorBodyComponent

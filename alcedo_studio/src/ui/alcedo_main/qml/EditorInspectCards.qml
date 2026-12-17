@@ -260,8 +260,12 @@ Item {
                     // The roles of the row: cardType, collapsed, gain, source, scopeSlot, dock.
                     required property var model
 
-                    // Both areas show the rows of one model; this one shows its dock.
-                    visible: cardDelegate.model.dock === root.dock
+                    // Both areas show the rows of one model; this one shows its dock. The row
+                    // of a card in the other dock is a hidden header without a body, so each
+                    // plot exists once.
+                    readonly property bool inDock: cardDelegate.model.dock === root.dock
+                    visible: cardDelegate.inDock
+                    bodyLoaded: cardDelegate.inDock
                     width: cardColumn.width
                     cardType: cardDelegate.model.cardType
                     collapsed: cardDelegate.model.collapsed
