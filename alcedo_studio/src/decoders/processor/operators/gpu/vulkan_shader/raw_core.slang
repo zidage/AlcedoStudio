@@ -98,8 +98,8 @@ void to_linear_ref_u16_to_f32(uint3 id: SV_DispatchThreadID,
   const int   color_idx = RawColorAt(pattern, y, x);
   const uint  idx       = uint(y * pattern->width + x);
   const float sample    = float(LoadU16(push.source, idx));
-  const float black     = wb->black_level[color_idx] + PatternBlackAt(wb, y, x);
-  float       pixel     = NormalizeSample(sample, black, wb->white_level[color_idx]);
+  const float black     = BlackLevelOf(wb, color_idx) + PatternBlackAt(wb, y, x);
+  float       pixel     = NormalizeSample(sample, black, WhiteLevelOf(wb, color_idx));
   pixel *= RelativeWBMultiplier(wb, color_idx);
   push.destination[idx] = pixel;
 }

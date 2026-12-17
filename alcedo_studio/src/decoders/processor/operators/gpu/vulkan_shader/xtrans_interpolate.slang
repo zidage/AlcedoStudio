@@ -38,7 +38,8 @@ static uint XTransPatternColorAt(XTransParams* params, int y, int x) {
   const int tile_w    = max(1, int(params->tile_width));
   const int wrapped_y = WrapCoord(y, tile_h);
   const int wrapped_x = WrapCoord(x, tile_w);
-  return params->rgb_fc[wrapped_y * tile_w + wrapped_x];
+  // The element rule of raw_utils.slangh: rgb_fc is at byte 28 of the record.
+  return uint(RecordInt((uint64_t)params, 28, wrapped_y * tile_w + wrapped_x));
 }
 
 static float XTransSafeRead(float* plane, XTransParams* params, int y, int x) {

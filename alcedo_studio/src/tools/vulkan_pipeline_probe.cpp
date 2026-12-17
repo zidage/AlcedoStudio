@@ -15,6 +15,9 @@
 //   probe.kernel.ok <index> <kernel> ms=<time>
 //   probe.kernel.error <index> <kernel> <message>
 //   probe.done ok=<count> error=<count>
+// --isa <folder> writes <kernel>.s (the disassembly of the driver) and <kernel>.elf (the code
+// object, for llvm-objdump) of each pipeline through VK_AMD_shader_info; --kernel <name part>
+// limits the run to the catalog kernels with that text in their name.
 // Exit code: 0 when each pipeline was created, 1 for a kernel error, 2 for a setup error, and
 // the exception code for a crash.
 
@@ -54,6 +57,11 @@ struct ProbeOptions {
   std::filesystem::path kernel_folder;
   std::size_t           first_index  = 0;
   bool                  list_devices = false;
+  // --isa: the folder of <kernel>.s (the disassembly of the driver) and <kernel>.elf (the code
+  // object) of each pipeline, through VK_AMD_shader_info. Empty for none.
+  std::filesystem::path isa_folder;
+  // --kernel: only the catalog kernels with this text in their name. Empty for all.
+  std::string           kernel_filter;
 };
 
 void Check(VkResult result, const char* call) {
@@ -81,10 +89,15 @@ auto ParseOptions(int argc, char** argv) -> ProbeOptions {
       options.first_index = static_cast<std::size_t>(std::stoull(value()));
     } else if (argument == "--list-devices") {
       options.list_devices = true;
+    } else if (argument == "--isa") {
+      options.isa_folder = std::filesystem::path(value());
+    } else if (argument == "--kernel") {
+      options.kernel_filter = value();
     } else {
       throw std::runtime_error(
           "Usage: alcedo-vulkan-pipeline-probe [--list-devices] [--device <name part>] "
-          "[--kernels <folder>] [--first <catalog index>]");
+          "[--kernels <folder>] [--first <catalog index>] [--kernel <name part>] "
+          "[--isa <folder>]");
     }
   }
   return options;
@@ -100,6 +113,25 @@ auto HasExtension(const std::vector<VkExtensionProperties>& extensions, const ch
   return std::any_of(extensions.begin(), extensions.end(), [name](const auto& extension) {
     return std::string_view(extension.extensionName) == name;
   });
+}
+
+// Writes the VK_AMD_shader_info data of type @p type of the compute stage of @p pipeline to @p path.
+void WriteShaderInfo(VkDevice device, const VolkDeviceTable& functions, VkPipeline pipeline,
+                     VkShaderInfoTypeAMD type, const std::filesystem::path& path) {
+  std::size_t size = 0;
+  Check(functions.vkGetShaderInfoAMD(device, pipeline, VK_SHADER_STAGE_COMPUTE_BIT, type, &size,
+                                     nullptr),
+        "vkGetShaderInfoAMD");
+  std::vector<char> data(size);
+  Check(functions.vkGetShaderInfoAMD(device, pipeline, VK_SHADER_STAGE_COMPUTE_BIT, type, &size,
+                                     data.data()),
+        "vkGetShaderInfoAMD");
+  std::FILE* file = std::fopen(path.string().c_str(), "wb");
+  if (file == nullptr) {
+    throw std::runtime_error("Cannot write " + path.string());
+  }
+  std::fwrite(data.data(), 1, size, file);
+  std::fclose(file);
 }
 
 #ifdef _WIN32
@@ -228,14 +260,21 @@ auto Run(const ProbeOptions& options) -> int {
       has_queue ? static_cast<uint32_t>(compute_family - families.begin()) : 0U;
   queue_info.queueCount       = 1;
   queue_info.pQueuePriorities = &priority;
-  const char*        extension_names[] = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+  std::vector<const char*> extension_names = {VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME};
+  if (!options.isa_folder.empty()) {
+    if (!HasExtension(device_extensions, VK_AMD_SHADER_INFO_EXTENSION_NAME)) {
+      throw std::runtime_error("--isa needs VK_AMD_shader_info, which the device does not have");
+    }
+    extension_names.push_back(VK_AMD_SHADER_INFO_EXTENSION_NAME);
+    std::filesystem::create_directories(options.isa_folder);
+  }
   VkDeviceCreateInfo device_info{};
   device_info.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
   device_info.pNext                   = &features;
   device_info.queueCreateInfoCount    = has_queue ? 1U : 0U;
   device_info.pQueueCreateInfos       = has_queue ? &queue_info : nullptr;
-  device_info.enabledExtensionCount   = 1;
-  device_info.ppEnabledExtensionNames = extension_names;
+  device_info.enabledExtensionCount   = static_cast<uint32_t>(extension_names.size());
+  device_info.ppEnabledExtensionNames = extension_names.data();
   VkDevice device                     = VK_NULL_HANDLE;
   Check(vkCreateDevice(selected, &device_info, nullptr, &device), "vkCreateDevice");
   VolkDeviceTable functions{};
@@ -272,12 +311,21 @@ auto Run(const ProbeOptions& options) -> int {
     const auto catalog = vk::VulkanKernelCatalog();
     for (std::size_t index = options.first_index; index < catalog.size(); ++index) {
       const auto& descriptor = catalog[index];
+      if (descriptor.kernel.find(options.kernel_filter) == std::string::npos) {
+        continue;
+      }
       std::cout << "probe.kernel.begin " << index << " " << descriptor.kernel << std::endl;
       const auto start = std::chrono::steady_clock::now();
       try {
-        (void)pipelines.Pipeline(descriptor);
-        const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        const auto& pipeline = pipelines.Pipeline(descriptor);
+        const auto  elapsed  = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start);
+        if (!options.isa_folder.empty()) {
+          WriteShaderInfo(device, functions, pipeline.pipeline, VK_SHADER_INFO_TYPE_DISASSEMBLY_AMD,
+                          options.isa_folder / (descriptor.kernel + ".s"));
+          WriteShaderInfo(device, functions, pipeline.pipeline, VK_SHADER_INFO_TYPE_BINARY_AMD,
+                          options.isa_folder / (descriptor.kernel + ".elf"));
+        }
         std::cout << "probe.kernel.ok " << index << " " << descriptor.kernel
                   << " ms=" << elapsed.count() << std::endl;
         ++ok_count;
