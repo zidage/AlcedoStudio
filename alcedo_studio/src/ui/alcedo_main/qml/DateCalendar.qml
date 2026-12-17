@@ -18,6 +18,18 @@ Item {
     /// The period to filter by, the no-date label, or "" to remove the date filter.
     signal periodSelected(string label)
 
+    /// The locale of the app language (Settings > Language), not of the system: the month and
+    /// weekday names, the first weekday, and the long date follow it.
+    readonly property var uiLocale: {
+        const code = typeof languageManager !== "undefined" && languageManager
+                     ? String(languageManager.effectiveLanguageCode) : ""
+        if (code.startsWith("zh"))
+            return Qt.locale("zh_CN")
+        if (code === "en")
+            return Qt.locale("en_US")
+        return Qt.locale()
+    }
+
     readonly property int tileGap: 6
     readonly property int dayGap: 4
     readonly property color faintTextColor: Qt.rgba(appTheme.textMutedColor.r,
@@ -98,7 +110,7 @@ Item {
 
     function partText(level, part) {
         if (level === 1)
-            return Qt.locale().standaloneMonthName(Number(part) - 1, Locale.ShortFormat)
+            return root.uiLocale.standaloneMonthName(Number(part) - 1, Locale.ShortFormat)
         if (level === 2)
             return String(Number(part))
         return part
@@ -156,7 +168,7 @@ Item {
     }
 
     function formatCount(count) {
-        return Number(count).toLocaleString(Qt.locale(), "f", 0)
+        return Number(count).toLocaleString(root.uiLocale, "f", 0)
     }
 
     function pad2(n) {
@@ -211,7 +223,8 @@ Item {
         return out
     }
 
-    readonly property int firstWeekday: Qt.locale().firstDayOfWeek
+    // Qt gives Sunday as 7 or 0; the cells count from Sunday = 0.
+    readonly property int firstWeekday: uiLocale.firstDayOfWeek % 7
 
     /// The day cells of the shown month, after blank cells up to its first weekday.
     readonly property var dayCells: {
@@ -459,7 +472,7 @@ Item {
                             required property int index
                             width: Math.floor((root.width - 6 * root.dayGap) / 7)
                             horizontalAlignment: Text.AlignHCenter
-                            text: Qt.locale().standaloneDayName((root.firstWeekday + index) % 7,
+                            text: root.uiLocale.standaloneDayName((root.firstWeekday + index) % 7,
                                                                 Locale.NarrowFormat)
                             color: root.faintTextColor
                             font.family: appTheme.uiFontFamily
@@ -582,7 +595,7 @@ Item {
 
                     Label {
                         Layout.fillWidth: true
-                        text: singleDay.day.toLocaleDateString(Qt.locale(), Locale.LongFormat)
+                        text: singleDay.day.toLocaleDateString(root.uiLocale, Locale.LongFormat)
                         elide: Text.ElideRight
                         color: appTheme.textColor
                         font.family: appTheme.uiFontFamily
