@@ -64,11 +64,43 @@ static int XTransCellIndex(int y, int x) {
   return WrapPatternCoord(y, 6) * 6 + WrapPatternCoord(x, 6);
 }
 
+// Element rule of the record arrays: a kernel reads an element of an array member with a variable
+// index from the address of the element (RecordInt, RecordFloat), not with `record->array[i]`.
+// For `record->array[i]` slangc writes an access chain of the member, then one of the array, then
+// one with the index. The Vulkan driver of AMD Adrenalin 26.12.1 for Polaris and Vega (GCN, gfx803
+// to gfx90c) drops the index of the last chain and reads element 0: each CFA sample got the color,
+// the black, the white and the white balance of the first color of the pattern (a Vega 11 rendered
+// the start check image with green times 2). The element address is one pointer and one load.
+static const uint64_t kPatternRawFcOffset      = 16;  // PatternParams::raw_fc
+static const uint64_t kWBBlackLevelOffset      = 0;   // WBParams::black_level
+static const uint64_t kWBWhiteLevelOffset      = 16;  // WBParams::white_level
+static const uint64_t kWBMultipliersOffset     = 32;  // WBParams::wb_multipliers
+static const uint64_t kWBPatternBlackOffset    = 60;  // WBParams::pattern_black
+
+// Element @p index of the int array at @p array_offset in the record at @p record.
+static int RecordInt(uint64_t record, uint64_t array_offset, int index) {
+  return *((int*)(record + array_offset + uint64_t(uint(index)) * 4));
+}
+
+// Element @p index of the float array at @p array_offset in the record at @p record.
+static float RecordFloat(uint64_t record, uint64_t array_offset, int index) {
+  return *((float*)(record + array_offset + uint64_t(uint(index)) * 4));
+}
+
 static int RawColorAt(PatternParams* params, int y, int x) {
+  const uint64_t record = (uint64_t)params;
   if (params->tile_width == 6) {
-    return params->raw_fc[XTransCellIndex(y, x)];
+    return RecordInt(record, kPatternRawFcOffset, XTransCellIndex(y, x));
   }
-  return params->raw_fc[BayerCellIndex(y, x)];
+  return RecordInt(record, kPatternRawFcOffset, BayerCellIndex(y, x));
+}
+
+static float BlackLevelOf(WBParams* wb, int color_idx) {
+  return RecordFloat((uint64_t)wb, kWBBlackLevelOffset, color_idx);
+}
+
+static float WhiteLevelOf(WBParams* wb, int color_idx) {
+  return RecordFloat((uint64_t)wb, kWBWhiteLevelOffset, color_idx);
 }
 
 static float PatternBlackAt(WBParams* wb, int y, int x) {
@@ -77,7 +109,7 @@ static float PatternBlackAt(WBParams* wb, int y, int x) {
   }
   const int ty = WrapCoord(y, wb->black_tile_height);
   const int tx = WrapCoord(x, wb->black_tile_width);
-  return wb->pattern_black[ty * wb->black_tile_width + tx];
+  return RecordFloat((uint64_t)wb, kWBPatternBlackOffset, ty * wb->black_tile_width + tx);
 }
 
 static float Clamp01(float v) {
@@ -101,7 +133,7 @@ static float RelativeWBMultiplier(WBParams* wb, int color_idx) {
     return 1.0f;
   }
   if (color_idx == 0 || color_idx == 2) {
-    return wb->wb_multipliers[color_idx] / green;
+    return RecordFloat((uint64_t)wb, kWBMultipliersOffset, color_idx) / green;
   }
   return 1.0f;
 }

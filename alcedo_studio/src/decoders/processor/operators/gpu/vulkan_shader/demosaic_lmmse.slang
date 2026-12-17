@@ -98,8 +98,8 @@ static uint EncodeSample(uint sample, uint index, LmmseEncodePushConstants push)
   const int      x       = int(index % width);
   const int      y       = int(index / width);
   const int      color   = RawColorAt(pattern, y, x);
-  const float    black   = wb->black_level[color] + PatternBlackAt(wb, y, x);
-  float linear = NormalizeSample(float(sample), black, wb->white_level[color]);
+  const float    black   = BlackLevelOf(wb, color) + PatternBlackAt(wb, y, x);
+  float linear = NormalizeSample(float(sample), black, WhiteLevelOf(wb, color));
   linear       = min(linear * RelativeWBMultiplier(wb, color), push.range_max);
   const float companded = sqrt(linear + push.toe * push.toe) - push.toe;
   return uint(clamp(companded * push.inverse_range, 0.0f, 1.0f) * 65535.0f + 0.5f);
