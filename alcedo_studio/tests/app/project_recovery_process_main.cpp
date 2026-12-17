@@ -52,24 +52,25 @@ int main(int argc, char** argv) {
     } else if (args[3] == QStringLiteral("replace") || args[3] == QStringLiteral("prepare")) {
       QString    error;
       const auto snapshot = workspace / "capture.db";
-      const auto metadata = workspace / "capture.json";
-      const auto packages = project.GetProjectPackageService();
-      const auto offset   = recovery.Capture([&] {
+      const auto metadata    = workspace / "capture.json";
+      const auto packages    = project.GetProjectPackageService();
+      const auto publication = packages->BeginPublication(package);
+      const auto offset      = recovery.Capture([&] {
         if (!packages->CreateLiveDbSnapshot(opened.project, snapshot, &error)) {
           throw std::runtime_error(error.toStdString());
         }
       });
       project.WritePackageMetadata(metadata, snapshot);
-      if (!packages->SaveProjectPackage(package, metadata, snapshot, &error,
-                                        [&](uint64_t checksum) {
-                                          recovery.RecordPrepared({checksum, offset});
-                                          commit({2, 5});
-                                          if (args[3] == QStringLiteral("prepare")) {
-                                            std::puts("ready");
-                                            std::fflush(stdout);
-                                            app.exec();
-                                          }
-                                        })) {
+      const auto before_replace = [&](uint64_t checksum) {
+        recovery.RecordPrepared({checksum, offset});
+        commit({2, 5});
+        if (args[3] == QStringLiteral("prepare")) {
+          std::puts("ready");
+          std::fflush(stdout);
+          app.exec();
+        }
+      };
+      if (!publication.Save(metadata, snapshot, false, &error, before_replace)) {
         throw std::runtime_error(error.toStdString());
       }
     } else {
