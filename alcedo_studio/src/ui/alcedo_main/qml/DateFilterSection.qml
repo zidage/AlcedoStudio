@@ -2,9 +2,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Album-inspector date filter: calendar tiles or a GitHub-style activity graph.
-// Style is local; both views consume the same dateStats list and emit one
-// date label for StatsEngine (calendar year, month or day, or graph day). The header band, the fold
+// Album-inspector date filter: the DateCalendar or a GitHub-style activity graph.
+// Style is local; both views consume the same dateStats list. The header band, the fold
 // state, and the header actions come from InspectorSection.
 InspectorSection {
     id: section
@@ -14,8 +13,10 @@ InspectorSection {
     property string selectedLabel: ""
     property var folderKey: 0
     property string styleKey: "calendar"
-    /// False shows only the calendar tiles, without the activity graph and the style switch.
+    /// False shows only the calendar, without the activity graph and the style switch.
     property bool activityAvailable: true
+    /// A date label to toggle with StatsEngine.ToggleStatsFilter: a year, month, or day, or
+    /// the no-date label. The current label clears the filter.
     signal dayClicked(string label)
 
     readonly property var styleItems: [
@@ -72,11 +73,13 @@ InspectorSection {
 
     Component {
         id: calendarComponent
-        StatsCard {
+        DateCalendar {
             model: section.model
             selectedLabel: section.selectedLabel
-            displayMode: "grouped"
-            onBarClicked: function(label) { section.dayClicked(label) }
+            // ToggleStatsFilter replaces a different label and clears the same one.
+            onPeriodSelected: function(label) {
+                section.dayClicked(label === "" ? section.selectedLabel : label)
+            }
         }
     }
 

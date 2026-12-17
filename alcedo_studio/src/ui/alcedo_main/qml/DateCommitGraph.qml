@@ -504,9 +504,11 @@ Item {
                                     readonly property var cell: weekCol.week
                                                                 ? weekCol.week.days[index] : null
                                     readonly property bool inWindow: cell ? cell.inWindow : false
+                                    // The selected day, or every day of a selected month or year.
                                     readonly property bool isSelected: inWindow
-                                            && cell.label === root.selectedLabel
                                             && root.selectedLabel.length > 0
+                                            && (cell.label === root.selectedLabel
+                                                || cell.label.startsWith(root.selectedLabel + "-"))
                                     y: index * root.weekPitch
                                     width: root.cellSize
                                     height: root.cellSize

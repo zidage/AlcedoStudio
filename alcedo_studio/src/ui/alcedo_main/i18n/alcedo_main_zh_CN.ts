@@ -3234,6 +3234,21 @@ Alcedo 改用 %2。</translation>
     </message>
 </context>
 <context>
+    <name>DateCalendar</name>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>No date</source>
+        <translation>无日期</translation>
+    </message>
+    <message>
+        <source>No data available</source>
+        <translation>没有可用数据</translation>
+    </message>
+</context>
+<context>
     <name>DateCommitGraph</name>
     <message>
         <location filename="../qml/DateCommitGraph.qml" line="+54"/>

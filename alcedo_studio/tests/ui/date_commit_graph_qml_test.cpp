@@ -17,18 +17,44 @@
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
+#include <QtQml/qqml.h>
 #include <chrono>
 #include <filesystem>
 #include <functional>
+#include <initializer_list>
 
 #include "ui/alcedo_main/app_theme.hpp"
 
 namespace alcedo::ui::test {
+
+/// Stand-in for the ShortcutRegistry singleton of Alcedo.Main: no command has keys.
+class ShortcutRegistryStub final : public QObject {
+  Q_OBJECT
+
+ public:
+  Q_INVOKABLE QStringList shortcutKeyCaps(const QString&) const { return {}; }
+
+ signals:
+  void commandBindingChanged(const QString& command_id);
+};
+
 namespace {
 
 auto SrcQmlDir() -> QString {
   return QString::fromStdString(
       (std::filesystem::path(ALCEDO_TEST_SRC_DIR) / "ui" / "alcedo_main" / "qml").string());
+}
+
+/// IconActionButton.qml shows KeyCapCombo.qml, which imports Alcedo.Main for ShortcutRegistry.
+/// The harnesses set no command id, so a registry without keys is enough.
+void RegisterAlcedoMainModule() {
+  static const bool registered = [] {
+    qmlRegisterSingletonType<ShortcutRegistryStub>(
+        "Alcedo.Main", 1, 0, "ShortcutRegistry",
+        [](QQmlEngine*, QJSEngine*) -> QObject* { return new ShortcutRegistryStub; });
+    return true;
+  }();
+  (void)registered;
 }
 
 void ProcessEvents(int ms) {
@@ -139,6 +165,7 @@ struct GraphHarness {
     AppTheme::Instance().setReduceMotion(true);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(SrcQmlDir());
+    RegisterAlcedoMainModule();
     engine.rootContext()->setContextProperty(QStringLiteral("appTheme"), &AppTheme::Instance());
     engine.rootContext()->setContextProperty(
         QStringLiteral("graphSourceUrl"),
@@ -200,6 +227,7 @@ struct SectionHarness {
     AppTheme::Instance().setReduceMotion(true);
     engine.addImportPath(QStringLiteral("qrc:/"));
     engine.addImportPath(SrcQmlDir());
+    RegisterAlcedoMainModule();
     engine.rootContext()->setContextProperty(QStringLiteral("appTheme"), &AppTheme::Instance());
     engine.rootContext()->setContextProperty(
         QStringLiteral("sectionSourceUrl"),
@@ -390,4 +418,113 @@ TEST(DateFilterSectionQmlTest, StyleSwitchLoadsActivityGraphWithoutQueryingStats
                    .toBool());
 }
 
+namespace {
+
+auto DayRows(std::initializer_list<const char*> labels) -> QVariantList {
+  QVariantList rows;
+  for (const auto* label : labels) {
+    rows.push_back(Row(QString::fromLatin1(label), 2));
+  }
+  return rows;
+}
+
+auto WaitForCalendar(const SectionHarness& h) -> QQuickItem* {
+  QQuickItem* calendar = nullptr;
+  (void)WaitUntil([&] {
+    calendar = h.window->findChild<QQuickItem*>(QStringLiteral("dateCalendar"));
+    return calendar != nullptr;
+  }, 2000);
+  return calendar;
+}
+
+auto CrumbPeriods(QQuickItem* calendar) -> QStringList {
+  QStringList periods;
+  for (const auto& crumb : calendar->property("crumbs").toList()) {
+    periods << crumb.toMap().value(QStringLiteral("period")).toString();
+  }
+  return periods;
+}
+
+}  // namespace
+
+// Issue #1514: the calendar starts at the finest period that holds every date: several years,
+// one year, one month, or one day.
+TEST(DateCalendarQmlTest, StartPeriodFollowsTheSpanOfTheDates) {
+  SectionHarness h;
+  ASSERT_NE(h.section, nullptr) << h.warnings.join(QLatin1Char('\n')).toStdString();
+  auto* calendar = WaitForCalendar(h);
+  ASSERT_NE(calendar, nullptr) << h.warnings.join(QLatin1Char('\n')).toStdString();
+
+  const struct {
+    QVariantList rows;
+    QString      start;
+  } cases[] = {
+      {DayRows({"2024-07-02", "2026-03-14"}), QString{}},
+      {DayRows({"2026-01-05", "2026-03-14"}), QStringLiteral("2026")},
+      {DayRows({"2026-03-02", "2026-03-14", "(unknown)"}), QStringLiteral("2026-03")},
+      {DayRows({"2026-03-14"}), QStringLiteral("2026-03-14")},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.start.toStdString());
+    h.window->setProperty("dateModel", c.rows);
+    ProcessEvents(40);
+    EXPECT_EQ(calendar->property("startLabel").toString(), c.start);
+    EXPECT_EQ(calendar->property("viewLabel").toString(), c.start);
+  }
+
+  // A selected period outside the dates widens the start period so that it stays reachable.
+  h.window->setProperty("dateModel", DayRows({"2026-03-02", "2026-03-14"}));
+  h.window->setProperty("selectedDate", QStringLiteral("2024"));
+  ProcessEvents(40);
+  EXPECT_EQ(calendar->property("startLabel").toString(), QString{});
+  EXPECT_EQ(calendar->property("viewLabel").toString(), QStringLiteral("2024"));
+  EXPECT_TRUE(h.warnings.isEmpty()) << h.warnings.join(QLatin1Char('\n')).toStdString();
+}
+
+// Issue #1514: a click selects a year, month, or day and opens it; a click on the selected day
+// returns to its month, and the start of the breadcrumb removes the date filter.
+TEST(DateCalendarQmlTest, PeriodClicksSelectAndTheBreadcrumbClears) {
+  SectionHarness h;
+  ASSERT_NE(h.section, nullptr) << h.warnings.join(QLatin1Char('\n')).toStdString();
+  auto* calendar = WaitForCalendar(h);
+  ASSERT_NE(calendar, nullptr) << h.warnings.join(QLatin1Char('\n')).toStdString();
+  h.window->setProperty("dateModel", DayRows({"2024-07-02", "2026-03-02", "2026-03-14"}));
+  ProcessEvents(40);
+
+  const auto choose = [&](const char* function, const QString& period) {
+    h.window->setProperty("lastClicked", QString{});
+    EXPECT_TRUE(QMetaObject::invokeMethod(calendar, function, Q_ARG(QVariant, period)));
+    ProcessEvents(10);
+    return h.window->property("lastClicked").toString();
+  };
+  const auto select = [&](const QString& label) {
+    h.window->setProperty("selectedDate", label);
+    ProcessEvents(40);
+  };
+
+  EXPECT_EQ(choose("choosePeriod", QStringLiteral("2026")), QStringLiteral("2026"));
+  select(QStringLiteral("2026"));
+  EXPECT_EQ(calendar->property("viewLabel").toString(), QStringLiteral("2026"));
+  EXPECT_EQ(CrumbPeriods(calendar), (QStringList{QString{}, QStringLiteral("2026")}));
+
+  EXPECT_EQ(choose("choosePeriod", QStringLiteral("2026-03")), QStringLiteral("2026-03"));
+  select(QStringLiteral("2026-03-14"));
+  EXPECT_EQ(calendar->property("viewLabel").toString(), QStringLiteral("2026-03"));
+  EXPECT_EQ(CrumbPeriods(calendar),
+            (QStringList{QString{}, QStringLiteral("2026"), QStringLiteral("2026-03"),
+                         QStringLiteral("2026-03-14")}));
+
+  // The selected day again: its month.
+  EXPECT_EQ(choose("chooseDay", QStringLiteral("2026-03-14")), QStringLiteral("2026-03"));
+  // The start of the breadcrumb toggles the selected label off.
+  EXPECT_EQ(choose("choosePeriod", QString{}), QStringLiteral("2026-03-14"));
+  select(QString{});
+  EXPECT_EQ(calendar->property("viewLabel").toString(), QString{});
+  // Nothing is selected: the start of the breadcrumb changes nothing.
+  EXPECT_EQ(choose("choosePeriod", QString{}), QString{});
+  EXPECT_TRUE(h.warnings.isEmpty()) << h.warnings.join(QLatin1Char('\n')).toStdString();
+}
+
 }  // namespace alcedo::ui::test
+
+#include "date_commit_graph_qml_test.moc"

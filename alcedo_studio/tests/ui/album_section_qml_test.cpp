@@ -213,7 +213,7 @@ auto AlbumWarnings(const std::vector<std::string>& warnings) -> std::vector<std:
   for (const auto& warning : warnings) {
     for (const auto* file :
          {"AlbumSectionView.qml", "InspectorFieldActions.qml", "InspectorSection.qml",
-          "AlbumInspectorPanel.qml", "StatsCard.qml", "DateFilterSection.qml",
+          "AlbumInspectorPanel.qml", "StatsCard.qml", "DateFilterSection.qml", "DateCalendar.qml",
           "StarRatingFilter.qml", "ThumbnailGridView.qml", "ThumbnailStarRating.qml",
           "ThumbnailEditMark.qml", "JustifiedThumbnailTile.qml", "ClassicThumbnailCard.qml",
           "ThumbnailColorLabelDots.qml", "LibraryPhotoTileLayer.qml",
