@@ -3,7 +3,7 @@
 #  SPDX-License-Identifier: Apache-2.0
 """Check that code outside the storage layer does not reach the project database directly.
 
-Scans the C++ and Objective-C++ sources of ``alcedo_studio/src`` outside ``storage/``,
+Scans the C++ and Objective-C++ sources of ``altraw/src`` outside ``storage/``,
 ``include/storage/``, and the vendored ``third_party/``. The Storage facade
 (``sleeve/storage.cpp`` and ``include/sleeve/storage.hpp``) belongs to the Storage target and is
 not scanned. A finding is a line that:
@@ -17,7 +17,7 @@ not scanned. A finding is a line that:
 
 Code outside storage reaches the database through the stores of ``Storage``,
 ``Storage::OpenSession``, and ``Storage::Maintenance``. See
-docs/roadmap/alcedo_studio/storage/storage_query_boundary_plan.md (Phase S6).
+docs/roadmap/altraw/storage/storage_query_boundary_plan.md (Phase S6).
 
 Exit status: 0 without findings, 1 with findings (each printed as ``path:line: rule: text``),
 2 when the source root does not exist.
@@ -38,7 +38,7 @@ SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".inl", ".i
 # vendored third-party sources, which are not Alcedo code.
 SKIPPED_DIRECTORIES = {Path("storage"), Path("include") / "storage", Path("third_party")}
 
-# The Storage facade is compiled into the Storage target (alcedo_studio/src/storage/CMakeLists.txt).
+# The Storage facade is compiled into the Storage target (altraw/src/storage/CMakeLists.txt).
 STORAGE_FACADE_FILES = {Path("sleeve") / "storage.cpp", Path("include") / "sleeve" / "storage.hpp"}
 
 
@@ -99,13 +99,13 @@ def scan(source_root: Path) -> list[Finding]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    default_root = Path(__file__).resolve().parent.parent / "alcedo_studio" / "src"
+    default_root = Path(__file__).resolve().parent.parent / "altraw" / "src"
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--source-root",
         type=Path,
         default=default_root,
-        help="source root to scan (default: alcedo_studio/src of this repository)",
+        help="source root to scan (default: altraw/src of this repository)",
     )
     args = parser.parse_args(argv)
     source_root: Path = args.source_root

@@ -93,9 +93,9 @@ per channel.
 
 Current utility:
 
-- `alcedo_studio/src/include/cuda/prng.hpp`
-- `alcedo_studio/src/cuda/prng.cu`
-- `alcedo_studio/tests/cuda/prng_test.cu`
+- `altraw/src/include/cuda/prng.hpp`
+- `altraw/src/cuda/prng.cu`
+- `altraw/tests/cuda/prng_test.cu`
 
 The PRNG is counter-based:
 
@@ -132,17 +132,17 @@ differently; use a small tolerance.
 
 Already added:
 
-- `alcedo_studio/src/include/cuda/prng.hpp`
-- `alcedo_studio/src/cuda/prng.cu`
-- `alcedo_studio/tests/cuda/prng_test.cu`
-- `CudaUtils` target in `alcedo_studio/src/CMakeLists.txt`
-- `CudaPrngTest` target in `alcedo_studio/tests/CMakeLists.txt`
+- `altraw/src/include/cuda/prng.hpp`
+- `altraw/src/cuda/prng.cu`
+- `altraw/tests/cuda/prng_test.cu`
+- `CudaUtils` target in `altraw/src/CMakeLists.txt`
+- `CudaPrngTest` target in `altraw/tests/CMakeLists.txt`
 
 Already added for the operator parameter entry:
 
-- `alcedo_studio/src/include/edit/operators/cst/film_grain_op.hpp`
-- `alcedo_studio/src/edit/operators/cst/film_grain_op.cpp`
-- `alcedo_studio/tests/edit/operators/cst/film_grain_op_test.cpp`
+- `altraw/src/include/edit/operators/cst/film_grain_op.hpp`
+- `altraw/src/edit/operators/cst/film_grain_op.cpp`
+- `altraw/tests/edit/operators/cst/film_grain_op_test.cpp`
 - `OperatorType::FILM_GRAIN`
 - factory string mapping for `FILM_GRAIN`
 - `RegisterAllOperators()` entry for `FilmGrainOp`
@@ -217,7 +217,7 @@ Then update:
 
 The current CUDA merged stream is assembled in:
 
-- `alcedo_studio/src/edit/pipeline/pipeline_gpu_impl.cu`
+- `altraw/src/edit/pipeline/pipeline_gpu_impl.cu`
 
 Current relevant chain:
 
@@ -227,7 +227,7 @@ GPU_PointChain(curve, vib, wheel, hls, lmt, to_out)
 
 `GPU_OUTPUT_Kernel` in:
 
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/cst.cuh`
+- `altraw/src/include/edit/operators/GPU_kernels/cst.cuh`
 
 already does:
 
@@ -248,17 +248,17 @@ make grain a post-ODT output effect.
 Because the algorithm needs pixel coordinates, implement it as a custom-dispatch stage rather than
 a plain `GPUPointOpTag`. See `GPU_StaticKernelStream::HasCustomDispatch` support in:
 
-- `alcedo_studio/src/include/edit/pipeline/kernel_stream_gpu.cuh`
+- `altraw/src/include/edit/pipeline/kernel_stream_gpu.cuh`
 
 ## Suggested File Placement
 
 Prefer a dedicated CUDA grain header:
 
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/film_grain.cuh`
+- `altraw/src/include/edit/operators/GPU_kernels/film_grain.cuh`
 
 Then include it from:
 
-- `alcedo_studio/src/edit/pipeline/pipeline_gpu_impl.cu`
+- `altraw/src/edit/pipeline/pipeline_gpu_impl.cu`
 
 This keeps film grain out of `cst.cuh` and avoids making ODT own a stochastic post effect.
 
@@ -389,8 +389,8 @@ ROI tests:
 
 - `D:/Courses/papers/Realistic Film Grain Rendering.pdf`
 - `build/diagnostics/realistic_film_grain_rendering.txt` if regenerated with `pdftotext`
-- `alcedo_studio/src/include/cuda/prng.hpp`
-- `alcedo_studio/src/include/edit/operators/cst/film_grain_op.hpp`
-- `alcedo_studio/src/edit/pipeline/pipeline_gpu_impl.cu`
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/cst.cuh`
-- `alcedo_studio/src/include/edit/pipeline/kernel_stream_gpu.cuh`
+- `altraw/src/include/cuda/prng.hpp`
+- `altraw/src/include/edit/operators/cst/film_grain_op.hpp`
+- `altraw/src/edit/pipeline/pipeline_gpu_impl.cu`
+- `altraw/src/include/edit/operators/GPU_kernels/cst.cuh`
+- `altraw/src/include/edit/pipeline/kernel_stream_gpu.cuh`

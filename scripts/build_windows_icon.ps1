@@ -26,7 +26,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not [string]::IsNullOrWhiteSpace($OutputIco)) {
-    $defaultIco = Join-Path $PSScriptRoot '../alcedo_studio/src/config/ICON/alcedo_icon.ico'
+    $defaultIco = Join-Path $PSScriptRoot '../altraw/src/config/ICON/alcedo_icon.ico'
     $defaultIco = [System.IO.Path]::GetFullPath($defaultIco)
     $OutputIcoResolved = if ([System.IO.Path]::IsPathRooted($OutputIco)) {
         $OutputIco

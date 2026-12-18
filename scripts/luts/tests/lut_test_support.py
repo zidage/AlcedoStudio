@@ -10,7 +10,7 @@ import tempfile
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SCRIPTS_DIR.parents[1]
-FIXTURE_DIR = REPO_ROOT / "alcedo_studio" / "tests" / "resources" / "lut_metadata"
+FIXTURE_DIR = REPO_ROOT / "altraw" / "tests" / "resources" / "lut_metadata"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 NUMERIC_TABLE = (

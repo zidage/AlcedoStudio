@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the structure of the Alcedo Studio source tree and the rules that keep it.
+This document describes the structure of the AltRaw source tree and the rules that keep it.
 [AGENTS.md](../../AGENTS.md) gives the summary; this document is the full text.
 
 Contents:
@@ -18,24 +18,24 @@ Contents:
 
 ## Product
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in
+**AltRaw** is a RAW photo editor and digital asset management (DAM) system written in
 C++20. Image processing runs on Vulkan (Windows, Linux, and macOS through MoltenVK). The library
 ("Sleeve") is a virtual file system in a DuckDB project file (`.alcd`). The whole UI is Qt 6 QML /
 Qt Quick with C++ backends.
 
 ## Source layout
 
-First-party code is in `alcedo_studio/`:
+First-party code is in `altraw/`:
 
 | Path | Content |
 | --- | --- |
-| `alcedo_studio/src/<module>/` | Sources of a module |
-| `alcedo_studio/src/include/<module>/` | Public headers of the module (`ALCEDO_INCLUDE_ROOT`) |
-| `alcedo_studio/tests/<module>/` | Tests of the module; shared test helpers are in `tests/support/` |
-| `alcedo_studio/deprecated/` | Archived code that is not built. Do not restore code from it into the build. |
-| `alcedo_studio/src/third_party/`, `alcedo_studio/third_party/` | Third-party code and submodules |
+| `altraw/src/<module>/` | Sources of a module |
+| `altraw/src/include/<module>/` | Public headers of the module (`ALCEDO_INCLUDE_ROOT`) |
+| `altraw/tests/<module>/` | Tests of the module; shared test helpers are in `tests/support/` |
+| `altraw/deprecated/` | Archived code that is not built. Do not restore code from it into the build. |
+| `altraw/src/third_party/`, `altraw/third_party/` | Third-party code and submodules |
 
-The modules of `alcedo_studio/src/`, in the build order of `alcedo_studio/src/CMakeLists.txt`
+The modules of `altraw/src/`, in the build order of `altraw/src/CMakeLists.txt`
 (a module can use the modules above it):
 
 | Module | Content |
@@ -103,15 +103,15 @@ All image processing uses 32-bit float values per channel.
 ## GPU backend
 
 Vulkan is the only GPU backend (user decisions of 2026-12-06, tracking issue #1408, plan
-`docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
+`docs/roadmap/altraw/edit/vulkan_only_backend_plan.md`). Windows and Linux render with
 Vulkan; macOS renders with Vulkan through MoltenVK (ALDRT phase AL4, #1348). The OpenCL, CUDA,
-and Metal compute backends are archived in `alcedo_studio/deprecated/` (#1414, #1415, #1416). The
+and Metal compute backends are archived in `altraw/deprecated/` (#1414, #1415, #1416). The
 Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
 
 ### Rules
 
 - A GPU operator has a Vulkan implementation only. Do not add a Metal, CUDA, or OpenCL
-  implementation, and do not restore code from `alcedo_studio/deprecated/` into the build.
+  implementation, and do not restore code from `altraw/deprecated/` into the build.
 - No start tries a second backend, and no start override or candidate chain exists. Do not add
   one. No command line option or stored setting selects a backend.
 - The only authorized render retry: a Vulkan render that fails out of device memory releases the
@@ -230,4 +230,4 @@ For QML work, read the skill `alcedo-qml-ui`.
 | [docs/dng_color_profiles.md](../dng_color_profiles.md) | DNG and DCP color profiles |
 | [docs/ai_denoise.md](../ai_denoise.md) | AI Denoise |
 | [docs/update-system.md](../update-system.md) | The update system |
-| `docs/roadmap/alcedo_studio/` | Plans of each area, with the decisions and the completion records of their phases |
+| `docs/roadmap/altraw/` | Plans of each area, with the decisions and the completion records of their phases |

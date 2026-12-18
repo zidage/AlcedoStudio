@@ -88,15 +88,15 @@ class Answer:
 def find_host_binaries(cli: Path | None, build_dir: Path | None) -> tuple[Path, Path]:
     """The alcedo-cli and alcedo_main executables: next to @p cli, or in the build tree
     @p build_dir, or in an installed tree (`bin/`). A build tree has alcedo-cli in
-    `alcedo_studio/src/`; alcedo_main is there on Windows and in
-    `alcedo_studio/src/ui/alcedo_main/` on the other platforms."""
+    `altraw/src/`; alcedo_main is there on Windows and in
+    `altraw/src/ui/alcedo_main/` on the other platforms."""
     exe = ".exe" if IS_WINDOWS else ""
     directories: list[Path] = []
     if cli is not None:
         directories.append(cli.parent)
     if build_dir is not None:
-        directories += [build_dir / "alcedo_studio" / "src",
-                        build_dir / "alcedo_studio" / "src" / "ui" / "alcedo_main",
+        directories += [build_dir / "altraw" / "src",
+                        build_dir / "altraw" / "src" / "ui" / "alcedo_main",
                         build_dir / "bin", build_dir]
     cli_path = cli if cli is not None else next(
         (d / f"alcedo-cli{exe}" for d in directories if (d / f"alcedo-cli{exe}").is_file()), None)

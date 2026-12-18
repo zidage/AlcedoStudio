@@ -53,7 +53,7 @@ if(NOT "${ALCEDO_LUT_PACKAGE_FEED_URL}" STREQUAL "" AND
    NOT "${ALCEDO_LUT_PACKAGE_FEED_URL}" MATCHES "^https://[^/@]+/.+")
     message(FATAL_ERROR "ALCEDO_LUT_PACKAGE_FEED_URL must be an HTTPS URL without user info.")
 endif()
-# Signed AI model package feed (docs/roadmap/alcedo_studio/ai/external_ai_model_download_plan.md,
+# Signed AI model package feed (docs/roadmap/altraw/ai/external_ai_model_download_plan.md,
 # P2). It is signed with the update key and has no expiry. Settings downloads the AI Mask model
 # set from it. Empty disables AI model package checks and downloads in this build.
 set(ALCEDO_AI_MODEL_FEED_URL "https://static.aoraw.org/ai-models/v1/manifest.json"
@@ -63,7 +63,7 @@ if(NOT "${ALCEDO_AI_MODEL_FEED_URL}" STREQUAL "" AND
     message(FATAL_ERROR "ALCEDO_AI_MODEL_FEED_URL must be an HTTPS URL without user info.")
 endif()
 set(ALCEDO_UPDATE_PUBLIC_KEY_FILE
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/config/update_public_key.txt"
+    "${CMAKE_SOURCE_DIR}/altraw/src/config/update_public_key.txt"
     CACHE FILEPATH "File containing the canonical Base64 Ed25519 update public key.")
 set(ALCEDO_UPDATE_PUBLIC_KEY_BASE64 ""
     CACHE STRING "Base64-encoded 32-byte Ed25519 update public key. Empty disables updates.")
@@ -113,7 +113,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 # set(BUILD_STATIC_LIBS ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Vulkan is the only product backend (#1408, docs/roadmap/alcedo_studio/edit/vulkan_only_backend_plan.md).
+# Vulkan is the only product backend (#1408, docs/roadmap/altraw/edit/vulkan_only_backend_plan.md).
 # The OpenCL, CUDA, and Metal compute backends are archived outside the build (phases
 # VO7 to VO9, #1414 to #1416).
 option(ALCEDO_ENABLE_BRUSH_MASK
@@ -340,7 +340,7 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
 
-# Vulkan compute backend (#1036, docs/roadmap/alcedo_studio/edit/vulkan_compute_backend_plan.md).
+# Vulkan compute backend (#1036, docs/roadmap/altraw/edit/vulkan_compute_backend_plan.md).
 # ON on each platform: Vulkan is the only product backend (#1408, phase VO6). The build needs
 # slangc and spirv-val of the Vulkan SDK, volk, and VulkanMemoryAllocator: vcpkg on Windows; on
 # macOS Homebrew (vulkan-volk, molten-vk, spirv-tools) and scripts/install_vulkan_tools_macos.sh
@@ -406,20 +406,20 @@ find_package(OpenMP COMPONENTS CXX REQUIRED)
 # Headers-only libraries
 # UUID
 add_library(stduuid INTERFACE)
-target_include_directories(stduuid INTERFACE "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/stduuid")
+target_include_directories(stduuid INTERFACE "${CMAKE_SOURCE_DIR}/altraw/third_party/stduuid")
 
 # UUID
 add_library(uuid_v4 INTERFACE)
-target_include_directories(uuid_v4 INTERFACE "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/uuid_v4")
+target_include_directories(uuid_v4 INTERFACE "${CMAKE_SOURCE_DIR}/altraw/third_party/uuid_v4")
 
 # utfcpp 
 add_library(utfcpp INTERFACE)
-target_include_directories(utfcpp INTERFACE "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/utfcpp")
+target_include_directories(utfcpp INTERFACE "${CMAKE_SOURCE_DIR}/altraw/third_party/utfcpp")
 
 # MurmurHash3
-add_library(MurmurHash3 STATIC "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/murmurhash3/MurmurHash3.cpp")
+add_library(MurmurHash3 STATIC "${CMAKE_SOURCE_DIR}/altraw/third_party/murmurhash3/MurmurHash3.cpp")
 set_target_properties(MurmurHash3 PROPERTIES 
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/murmurhash3"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/altraw/third_party/murmurhash3"
 )
 
 # xxHash
@@ -471,7 +471,7 @@ endif()
 
 # JSON  
 add_library(JSON INTERFACE)
-target_include_directories(JSON INTERFACE "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/nlohmann_json")
+target_include_directories(JSON INTERFACE "${CMAKE_SOURCE_DIR}/altraw/third_party/nlohmann_json")
 
 
 # Other libraries
@@ -603,14 +603,14 @@ if (WIN32)
             IMPORTED_LOCATION "${DUCKDB_DLL}"
             IMPORTED_IMPLIB "${DUCKDB_LIB}"
             INTERFACE_INCLUDE_DIRECTORIES "${DUCKDB_INC}")
-    elseif(EXISTS "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/duckdb.lib")
+    elseif(EXISTS "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows/duckdb.lib")
         add_library(DuckDB SHARED IMPORTED)
         set_target_properties(DuckDB PROPERTIES
-            IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/duckdb.dll"
-            IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/duckdb.lib"
-            INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
+            IMPORTED_LOCATION "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows/duckdb.dll"
+            IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows/duckdb.lib"
+            INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows")
     else()
-        message(FATAL_ERROR "DuckDB not found. Run scripts/install_duckdb_windows.ps1 to install the pinned release into alcedo_studio/third_party/libduckdb-windows.")
+        message(FATAL_ERROR "DuckDB not found. Run scripts/install_duckdb_windows.ps1 to install the pinned release into altraw/third_party/libduckdb-windows.")
     endif()
 else()        
   find_path(DUCKDB_INC NAMES duckdb.h PATHS ${ALCEDO_INCLUDE_HINTS})
@@ -624,7 +624,7 @@ else()
 endif()
 
 # Project saves attach the package database with STORAGE_VERSION 'v1.5.0'
-# (docs/roadmap/alcedo_studio/storage/project_database_compression_design.md). An older runtime
+# (docs/roadmap/altraw/storage/project_database_compression_design.md). An older runtime
 # builds, but every save fails, so stop here. duckdb.hpp holds the release version.
 set(ALCEDO_DUCKDB_MIN_VERSION "1.5.0")
 get_target_property(_alcedo_duckdb_include_dirs DuckDB INTERFACE_INCLUDE_DIRECTORIES)
@@ -671,7 +671,7 @@ option(ALCEDO_DUCKDB_AUTO_INSTALL_EXTENSIONS
 # Windows: prefer the CLI that scripts/install_duckdb_windows.ps1 installs next to the runtime, so
 # extension installs match the runtime version.
 find_program(ALCEDO_DUCKDB_CLI NAMES duckdb
-             HINTS "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
+             HINTS "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows")
 
 if(ALCEDO_DUCKDB_CLI)
     execute_process(
@@ -775,7 +775,7 @@ if(NOT ALCEDO_DUCKDB_FTS_EXTENSION AND DEFINED ENV{ALCEDO_DUCKDB_FTS_EXTENSION})
 endif()
 if(WIN32)
     set(_alcedo_bundled_duckdb_extension_dir
-        "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/extensions")
+        "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows/extensions")
     if(NOT ALCEDO_DUCKDB_VSS_EXTENSION AND EXISTS "${_alcedo_bundled_duckdb_extension_dir}/vss.duckdb_extension")
         set(ALCEDO_DUCKDB_VSS_EXTENSION
             "${_alcedo_bundled_duckdb_extension_dir}/vss.duckdb_extension"
@@ -820,12 +820,12 @@ endif()
 if(WIN32)
     if(NOT ALCEDO_DUCKDB_VSS_EXTENSION)
         set(ALCEDO_DUCKDB_VSS_EXTENSION
-            "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/extensions/vss.duckdb_extension"
+            "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows/extensions/vss.duckdb_extension"
             CACHE FILEPATH "DuckDB VSS extension matching the bundled Windows DuckDB runtime." FORCE)
     endif()
     if(NOT ALCEDO_DUCKDB_FTS_EXTENSION)
         set(ALCEDO_DUCKDB_FTS_EXTENSION
-            "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows/extensions/fts.duckdb_extension"
+            "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows/extensions/fts.duckdb_extension"
             CACHE FILEPATH "DuckDB FTS extension matching the bundled Windows DuckDB runtime." FORCE)
     endif()
 endif()
@@ -845,7 +845,7 @@ if(WIN32 OR APPLE)
 endif()
 
 # Modules
-set(ALCEDO_DEFAULT_TEST_RES_DIR "${CMAKE_SOURCE_DIR}/alcedo_studio/tests/resources")
+set(ALCEDO_DEFAULT_TEST_RES_DIR "${CMAKE_SOURCE_DIR}/altraw/tests/resources")
 set(TEST_RES_DIR "${ALCEDO_DEFAULT_TEST_RES_DIR}" CACHE PATH "Path to test resources")
 if(NOT EXISTS "${TEST_RES_DIR}")
     message(WARNING
@@ -859,7 +859,7 @@ add_compile_definitions(
     TEST_META_PATH=\"${TEST_RES_DIR}/temp_folder/meta.json\"
     TEST_IMG_PATH=\"${TEST_RES_DIR}/sample_images\"
     TEST_PROFILER_OUTPUT_PATH=\"${TEST_RES_DIR}/temp_folder/test_profile.prof\"
-    CONFIG_PATH=\"${CMAKE_SOURCE_DIR}/alcedo_studio/src/config/\"
+    CONFIG_PATH=\"${CMAKE_SOURCE_DIR}/altraw/src/config/\"
 )
 if(ALCEDO_ENABLE_BRUSH_MASK)
     add_compile_definitions(ALCEDO_ENABLE_BRUSH_MASK)
@@ -902,7 +902,7 @@ function(alcedo_install_demosaicnet_models config_dir destination)
         if(NOT EXISTS "${_alcedo_model_path}")
             message(FATAL_ERROR
                 "[alcedo] Required DemosaicNet weight missing: ${_alcedo_model_path}\n"
-                "  Expected checked-in files under alcedo_studio/src/config/models/ "
+                "  Expected checked-in files under altraw/src/config/models/ "
                 "(bayer.safetensors, xtrans.safetensors). Cannot package without them.")
         endif()
         # Reject Git LFS pointer stubs and truncated checkouts (~130 bytes).
@@ -918,7 +918,7 @@ function(alcedo_install_demosaicnet_models config_dir destination)
     install(FILES ${_alcedo_demosaicnet_models} DESTINATION "${destination}/config/models")
 endfunction()
 
-# Film print resources (docs/roadmap/alcedo_studio/edit/film_print_drt_plan.md, section 4). They are
+# Film print resources (docs/roadmap/altraw/edit/film_print_drt_plan.md, section 4). They are
 # not in Git. A release build names the output directory of build_product_resources.py of
 # alcedo-film-lab, and the installer ships an unchanged copy under config/film_print/.
 set(ALCEDO_FILM_PRINT_RESOURCE_DIR "" CACHE PATH
@@ -1044,7 +1044,7 @@ function(alcedo_install_legal_notices destination)
     )
 endfunction()
 
-add_subdirectory(${CMAKE_SOURCE_DIR}/alcedo_studio/src/third_party)
+add_subdirectory(${CMAKE_SOURCE_DIR}/altraw/src/third_party)
 if(DEFINED ALCEDO_LENSFUN_LIBRARY_DIR AND NOT "${ALCEDO_LENSFUN_LIBRARY_DIR}" STREQUAL "")
     list(APPEND CMAKE_BUILD_RPATH "${ALCEDO_LENSFUN_LIBRARY_DIR}")
 endif()
@@ -1069,9 +1069,9 @@ elseif(ALCEDO_SANITIZER STREQUAL "thread")
                         $<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:-fno-omit-frame-pointer>)
     add_link_options(-fsanitize=thread)
 endif()
-add_subdirectory(${CMAKE_SOURCE_DIR}/alcedo_studio/src)
+add_subdirectory(${CMAKE_SOURCE_DIR}/altraw/src)
 if(ALCEDO_BUILD_TESTS)
-    add_subdirectory(${CMAKE_SOURCE_DIR}/alcedo_studio/tests)
+    add_subdirectory(${CMAKE_SOURCE_DIR}/altraw/tests)
 endif()
 
 set(ALCEDO_MAIN_BIN alcedo_main)
@@ -1093,7 +1093,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
         )
 
         # Copy asset folders into Contents/MacOS/ (next to the executable)
-        set(_config_dir "${CMAKE_SOURCE_DIR}/alcedo_studio/src/config")
+        set(_config_dir "${CMAKE_SOURCE_DIR}/altraw/src/config")
         set(_alcedo_macos_app_bundle "${ALCEDO_MACOS_BUNDLE_NAME}.app")
         set(_bundle_macos_dest "${_alcedo_macos_app_bundle}/Contents/MacOS")
         set(_bundle_resources_dest "${_alcedo_macos_app_bundle}/Contents/Resources")
@@ -1225,7 +1225,7 @@ if(TARGET ${ALCEDO_MAIN_BIN})
             RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         )
 
-        set(_config_dir "${CMAKE_SOURCE_DIR}/alcedo_studio/src/config")
+        set(_config_dir "${CMAKE_SOURCE_DIR}/altraw/src/config")
         install(DIRECTORY "${_config_dir}/fonts/" DESTINATION "${CMAKE_INSTALL_BINDIR}/fonts")
         install(DIRECTORY "${_config_dir}/icc/" DESTINATION "${CMAKE_INSTALL_BINDIR}/config/icc")
         install(DIRECTORY "${_config_dir}/lens_calib/" DESTINATION "${CMAKE_INSTALL_BINDIR}/config/lens_calib")
@@ -1312,7 +1312,7 @@ if(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         list(APPEND ALCEDO_RUNTIME_SEARCH_DIRS "${ALCEDO_MIND_TARGET_DIR}")
     endif()
 
-    set(_third_party_duckdb_bin "${CMAKE_SOURCE_DIR}/alcedo_studio/third_party/libduckdb-windows")
+    set(_third_party_duckdb_bin "${CMAKE_SOURCE_DIR}/altraw/third_party/libduckdb-windows")
 
     set(_vcpkg_bin_dir "")
     if(DEFINED VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
@@ -1869,19 +1869,19 @@ endif()
 
 
 file(GLOB_RECURSE ALL_SOURCE_FILES
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.c"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.cpp"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.cu"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.h"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.hpp"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.cuh")
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.c"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.cpp"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.cu"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.h"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.hpp"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.cuh")
 
 # Files compiled by clang-tidy; keep to TUs so compile_commands entries are used.
 file(GLOB_RECURSE TIDY_SOURCE_FILES
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.c"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.cpp"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/src/*.cu"
-    "${CMAKE_SOURCE_DIR}/alcedo_studio/tests/*.cpp")
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.c"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.cpp"
+    "${CMAKE_SOURCE_DIR}/altraw/src/*.cu"
+    "${CMAKE_SOURCE_DIR}/altraw/tests/*.cpp")
 
 # Header filter: allow both '/' and '\\' so Windows paths match.
 set(MY_HEADER_FILTER ".*alcedo[\\\\/](src|tests)[\\\\/].*")
@@ -1920,7 +1920,7 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE)
     set(CPACK_DMG_FORMAT "UDBZ")
     # Package / DMG volume icon (same brand mark as the .app bundle).
     set(_alcedo_macos_pkg_icns
-        "${CMAKE_SOURCE_DIR}/alcedo_studio/src/config/ICON/alcedo_icon.icns")
+        "${CMAKE_SOURCE_DIR}/altraw/src/config/ICON/alcedo_icon.icns")
     if(EXISTS "${_alcedo_macos_pkg_icns}")
         set(CPACK_PACKAGE_ICON "${_alcedo_macos_pkg_icns}")
     endif()
@@ -1928,14 +1928,14 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     # ------------------------------------------------------------------
     # Windows installer packaging (WIX and/or NSIS)
     # ------------------------------------------------------------------
-    set(CPACK_PACKAGE_NAME "Alcedo Studio")
-    set(CPACK_PACKAGE_VENDOR "Alcedo Studio")
-    set(CPACK_PACKAGE_INSTALL_DIRECTORY "Alcedo Studio")
+    set(CPACK_PACKAGE_NAME "AltRaw")
+    set(CPACK_PACKAGE_VENDOR "AltRaw")
+    set(CPACK_PACKAGE_INSTALL_DIRECTORY "AltRaw")
     set(CPACK_PACKAGE_FILE_NAME "AlcedoStudio-${PROJECT_VERSION}-Windows-${CMAKE_SYSTEM_PROCESSOR}")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
-        "Alcedo Studio — RAW photo editor and digital asset manager")
+        "AltRaw — RAW photo editor and digital asset manager")
     set(CPACK_PACKAGE_DESCRIPTION
-        "Alcedo Studio is a RAW photo editor and digital asset management (DAM) application with GPU-accelerated processing, versioned edits, and a DuckDB-backed library. Alcedo Studio is licensed under the Apache License, Version 2.0; see the included license agreement for details.")
+        "AltRaw is a RAW photo editor and digital asset management (DAM) application with GPU-accelerated processing, versioned edits, and a DuckDB-backed library. AltRaw is licensed under the Apache License, Version 2.0; see the included license agreement for details.")
     set(CPACK_PACKAGE_HOMEPAGE_URL "https://alcedo.studio")
     set(CPACK_PACKAGE_CONTACT "https://github.com/zidage/AlcedoStudio")
 
@@ -1950,8 +1950,8 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     endif()
 
     # --- NSIS settings ------------------------------------------------
-    set(CPACK_NSIS_DISPLAY_NAME "Alcedo Studio ${PROJECT_VERSION}")
-    set(CPACK_NSIS_PACKAGE_NAME "Alcedo Studio")
+    set(CPACK_NSIS_DISPLAY_NAME "AltRaw ${PROJECT_VERSION}")
+    set(CPACK_NSIS_PACKAGE_NAME "AltRaw")
     set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\alcedo_main.exe")
     set(CPACK_NSIS_HELP_LINK "https://alcedo.studio")
     set(CPACK_NSIS_URL_INFO_ABOUT "https://alcedo.studio")
@@ -1972,7 +1972,7 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         "alcedo_install_path_ready:\n"
     )
     set(CPACK_NSIS_MENU_LINKS
-        "https://alcedo.studio" "Alcedo Studio Website"
+        "https://alcedo.studio" "AltRaw Website"
         "https://zidage.github.io/AlcedoStudio_docs/" "Documentation"
     )
 
@@ -1980,22 +1980,22 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     # Explorer does not keep a cached OR/bird tile after an in-place upgrade
     # to the same alcedo_main.exe path.
     set(CPACK_NSIS_CREATE_ICONS_EXTRA
-        "CreateShortCut \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Alcedo Studio.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0"
+        "CreateShortCut \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0"
     )
     set(CPACK_NSIS_DELETE_ICONS_EXTRA
-        "Delete \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Alcedo Studio.lnk\\\""
+        "Delete \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\AltRaw.lnk\\\""
     )
     # Desktop shortcut, then ask the shell to refresh cached icons.
     string(CONCAT CPACK_NSIS_EXTRA_INSTALL_COMMANDS
-        "CreateShortCut \\\"$DESKTOP\\\\Alcedo Studio.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0\n"
+        "CreateShortCut \\\"$DESKTOP\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0\n"
         "System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'\n"
     )
     set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
-        "Delete \\\"$DESKTOP\\\\Alcedo Studio.lnk\\\""
+        "Delete \\\"$DESKTOP\\\\AltRaw.lnk\\\""
     )
 
     # --- WiX settings -------------------------------------------------
-    set(CPACK_WIX_PROGRAM_MENU_FOLDER "Alcedo Studio")
+    set(CPACK_WIX_PROGRAM_MENU_FOLDER "AltRaw")
     set(CPACK_WIX_CULTURES "zh-CN;en-US")
     set(CPACK_WIX_PROPERTY_ARPURLINFOABOUT "https://alcedo.studio")
     set(CPACK_WIX_PROPERTY_ARPHELPLINK "https://zidage.github.io/AlcedoStudio_docs/")
@@ -2041,7 +2041,7 @@ else()
     set(CPACK_GENERATOR "ZIP")
 endif()
 # Package only the application install component. Bundled gRPC/RE2 development files are
-# installed under AlcedoGrpcDevelopment (see alcedo_studio/src/third_party/CMakeLists.txt).
+# installed under AlcedoGrpcDevelopment (see altraw/src/third_party/CMakeLists.txt).
 set(ALCEDO_PACKAGE_INSTALL_COMPONENT "Unspecified")
 set(CPACK_INSTALL_CMAKE_PROJECTS
     "${CMAKE_BINARY_DIR};${CMAKE_PROJECT_NAME};${ALCEDO_PACKAGE_INSTALL_COMPONENT};/")

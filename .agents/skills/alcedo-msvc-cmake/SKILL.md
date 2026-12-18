@@ -3,7 +3,7 @@ name: alcedo-msvc-cmake
 description: Use when working on alcedo with CMake on Windows/MSVC, especially when the user mentions MSVC, Windows, presets, Ninja, or scripts/msvc_env.cmd, or when an agent would otherwise run bare cmake commands in this repository.
 ---
 
-# Alcedo Studio MSVC CMake
+# AltRaw MSVC CMake
 
 Use this skill for configure, build, install, and test workflows in this repository on Windows.
 

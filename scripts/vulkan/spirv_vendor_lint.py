@@ -9,7 +9,7 @@ rule of RULES is one such form. The safe form of a rule is valid on every GPU, s
 everywhere and no kernel has a variant for each driver.
 
 The linter reads the SPIR-V binary directly (no spirv-dis). The build runs it on each module after
-spirv-val (alcedo_add_slang_kernels in alcedo_studio/src/cmake/AlcedoSlangKernels.cmake): a module
+spirv-val (alcedo_add_slang_kernels in altraw/src/cmake/AlcedoSlangKernels.cmake): a module
 with a finding does not reach the kernel folder and the build stops.
 
 The rule table is RULES below. A new driver defect adds a rule and its check. There is no allow

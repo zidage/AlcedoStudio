@@ -1,0 +1,22 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <filesystem>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace altraw::ui::lens_calib {
+
+struct LensCatalog {
+  std::vector<std::string>                        brands_{};
+  std::map<std::string, std::vector<std::string>> models_by_brand_{};
+};
+
+void SortAndUniqueStrings(std::vector<std::string>* values);
+auto ResolveLensCatalogPath() -> std::filesystem::path;
+auto LoadLensCatalog() -> LensCatalog;
+
+}  // namespace altraw::ui::lens_calib

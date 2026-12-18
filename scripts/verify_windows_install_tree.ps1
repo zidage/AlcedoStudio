@@ -159,7 +159,7 @@ if (-not $SkipVulkanAssetCheck) {
     # The Vulkan loader (vulkan-1.dll) comes with the GPU driver; the package does not ship it.
     $systemVulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
     if (-not (Test-Path -LiteralPath $systemVulkanLoader -PathType Leaf)) {
-        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it cannot start Alcedo Studio." -ForegroundColor Yellow
+        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it cannot start AltRaw." -ForegroundColor Yellow
     } else {
         $savedGpuPath = $env:Path
         try {
@@ -183,7 +183,7 @@ if (-not $SkipVulkanAssetCheck) {
 
 $exeIconScript = Join-Path $PSScriptRoot 'verify_windows_exe_icon.ps1'
 $committedIco = (Resolve-Path -LiteralPath (
-    Join-Path $PSScriptRoot '..\alcedo_studio\src\config\ICON\alcedo_icon.ico'
+    Join-Path $PSScriptRoot '..\altraw\src\config\ICON\alcedo_icon.ico'
 )).Path
 & $exeIconScript -Exe (Join-Path $binDir 'alcedo_main.exe') -Ico $committedIco
 if ($LASTEXITCODE -ne 0) {

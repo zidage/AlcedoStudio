@@ -3,13 +3,13 @@
 #  SPDX-License-Identifier: Apache-2.0
 """Frame times of the Library: workspace switch, grid zoom, grid scroll, zoom to a larger tier.
 
-Runs the Qt Quick Test LibraryFrameTimeQuickTest (alcedo_studio/tests/ui/
+Runs the Qt Quick Test LibraryFrameTimeQuickTest (altraw/tests/ui/
 library_frame_time_quicktest.cpp and qml_library_frame_time/tst_library_frame_time.qml) once for
 each run below, on copies of one project package, and prints the values of each operation. Each
 run is one process with its own settings and its own thumbnail disk cache folder, so a run with a
 cold disk cache starts with an empty folder.
 
-The harness shows the production window of Alcedo Studio (1600 x 900 at most, on the screen of
+The harness shows the production window of AltRaw (1600 x 900 at most, on the screen of
 --screen) without activating it, and drives it with synthesized Qt events of the TestCase input
 functions: the pointer and the keyboard focus of the computer stay with the user.
 
@@ -138,7 +138,7 @@ def make_runs() -> list[dict]:
 
 def find_harness() -> Path | None:
     """The harness of the release tree; it is built next to alcedo_main."""
-    path = REPO_ROOT / "build" / "release" / "alcedo_studio" / "src" / HARNESS_NAME
+    path = REPO_ROOT / "build" / "release" / "altraw" / "src" / HARNESS_NAME
     return path if path.is_file() else None
 
 

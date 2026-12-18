@@ -3,7 +3,7 @@
 #  SPDX-License-Identifier: Apache-2.0
 """Check that production code writes diagnostics through the log, not to stdout or stderr.
 
-Scans the C++, CUDA, and Objective-C++ sources of ``alcedo_studio/src`` outside the vendored
+Scans the C++, CUDA, and Objective-C++ sources of ``altraw/src`` outside the vendored
 ``third_party/`` and the resources in ``config/``. A finding is a line that names ``std::cout``, ``std::cerr``, or ``std::clog``, or
 that calls ``fprintf(stderr``.
 
@@ -110,13 +110,13 @@ def scan(source_root: Path) -> list[Finding]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    default_root = Path(__file__).resolve().parent.parent / "alcedo_studio" / "src"
+    default_root = Path(__file__).resolve().parent.parent / "altraw" / "src"
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--source-root",
         type=Path,
         default=default_root,
-        help="source root to scan (default: alcedo_studio/src of this repository)",
+        help="source root to scan (default: altraw/src of this repository)",
     )
     args = parser.parse_args(argv)
     source_root: Path = args.source_root

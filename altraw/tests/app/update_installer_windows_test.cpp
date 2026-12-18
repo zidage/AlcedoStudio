@@ -1,0 +1,28 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#include <gtest/gtest.h>
+
+#include <QDir>
+
+#include "app/update_installer_windows.hpp"
+
+namespace altraw::test {
+
+TEST(UpdateInstallerWindowsTests, SilentInstallKeepsTheExistingDriveAndDirectory) {
+  const QString install_path = QStringLiteral("D:/Photo Tools/AltRaw/");
+
+  EXPECT_EQ(BuildSilentNsisArguments(install_path),
+            QStringLiteral(R"(/S /D=D:\Photo Tools\AltRaw)"));
+}
+
+TEST(UpdateInstallerWindowsTests, DestinationOverrideIsUnquotedAndLast) {
+  const QString arguments =
+      BuildSilentNsisArguments(QStringLiteral("E:/Portable Apps/AltRaw"));
+
+  EXPECT_TRUE(arguments.startsWith(QStringLiteral("/S ")));
+  EXPECT_TRUE(arguments.endsWith(QStringLiteral(R"(/D=E:\Portable Apps\AltRaw)")));
+  EXPECT_FALSE(arguments.contains(QLatin1Char('"')));
+}
+
+}  // namespace altraw::test

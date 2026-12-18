@@ -34,7 +34,7 @@ def render_header(cmf: list[tuple[float, float, float, float]], source: str) -> 
         "",
         "#include <array>",
         "",
-        "namespace alcedo::cie1931 {",
+        "namespace altraw::cie1931 {",
         "",
         "/// The x, y, and z colour matching functions at one wavelength.",
         "struct CmfEntry {",
@@ -50,7 +50,7 @@ def render_header(cmf: list[tuple[float, float, float, float]], source: str) -> 
     ]
     for _, x_bar, y_bar, z_bar in cmf:
         lines.append(f"    CmfEntry{{{x_bar:.12e}, {y_bar:.12e}, {z_bar:.12e}}},")
-    lines.extend(["}};", "", "}  // namespace alcedo::cie1931", ""])
+    lines.extend(["}};", "", "}  // namespace altraw::cie1931", ""])
     return "\n".join(lines)
 
 
@@ -59,7 +59,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=pathlib.Path,
-        default=pathlib.Path("alcedo_studio/src/include/edit/runtime/film/cie1931_cmf_table.hpp"),
+        default=pathlib.Path("altraw/src/include/edit/runtime/film/cie1931_cmf_table.hpp"),
     )
     parser.add_argument("--cie-cmf-csv", type=pathlib.Path)
     args = parser.parse_args()

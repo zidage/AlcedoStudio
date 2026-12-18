@@ -1,7 +1,7 @@
-diff --git a/alcedo_studio/src/ui/alcedo_main/automation/commands/library_commands.cpp b/alcedo_studio/src/ui/alcedo_main/automation/commands/library_commands.cpp
+diff --git a/altraw/src/ui/alcedo_main/automation/commands/library_commands.cpp b/altraw/src/ui/alcedo_main/automation/commands/library_commands.cpp
 index 9657fba..a485d31 100644
---- a/alcedo_studio/src/ui/alcedo_main/automation/commands/library_commands.cpp
-+++ b/alcedo_studio/src/ui/alcedo_main/automation/commands/library_commands.cpp
+--- a/altraw/src/ui/alcedo_main/automation/commands/library_commands.cpp
++++ b/altraw/src/ui/alcedo_main/automation/commands/library_commands.cpp
 @@ -37,6 +37,7 @@
  #include "image/image_buffer.hpp"
  #include "sleeve/album_query.hpp"

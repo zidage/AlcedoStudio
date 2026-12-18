@@ -1,0 +1,68 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#include "app/editor_mini_git_commit_writer.hpp"
+
+#include <stdexcept>
+#include <utility>
+
+#include "storage/store/storage_session.hpp"
+
+namespace altraw {
+
+EditorMiniGitCommitWriter::EditorMiniGitCommitWriter(std::shared_ptr<Storage> storage)
+    : storage_(std::move(storage)) {
+  if (!storage_) {
+    throw std::invalid_argument("EditorMiniGitCommitWriter requires Storage");
+  }
+}
+
+auto EditorMiniGitCommitWriter::Write(const CommitGraphMaterialization& materialization,
+                                      std::string*                      error) -> WriteResult {
+  // Validate the materialization struct before any DuckDB interaction.
+  try {
+    materialization.Validate();
+  } catch (const std::exception& e) {
+    WriteResult result;
+    result.accepted = false;
+    result.error    = e.what();
+    if (error) *error = result.error;
+    return result;
+  }
+
+  // Pre-write hook: failure here simulates a failure before any durable writes.
+  if (write_hook_ != nullptr) {
+    std::string hook_error;
+    if (!write_hook_->OnBeforeWrite(materialization, &hook_error)) {
+      WriteResult result;
+      result.accepted = false;
+      result.error    = hook_error.empty() ? "write hook rejected" : std::move(hook_error);
+      if (error) *error = result.error;
+      return result;
+    }
+  }
+
+  try {
+    auto  session       = storage_->OpenSession();
+    auto& graph_service = session.CommitGraph();
+    graph_service.Materialize(materialization);
+  } catch (const std::exception& e) {
+    WriteResult result;
+    result.accepted = false;
+    result.error    = e.what();
+    if (error) *error = result.error;
+    return result;
+  } catch (...) {
+    WriteResult result;
+    result.accepted = false;
+    result.error    = "mini-Git commit write failed";
+    if (error) *error = result.error;
+    return result;
+  }
+
+  WriteResult result;
+  result.accepted = true;
+  return result;
+}
+
+}  // namespace altraw

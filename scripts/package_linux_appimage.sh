@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the Linux x86_64 AppImage of Alcedo Studio: Vulkan compute with Qt Quick on Vulkan
+# Builds the Linux x86_64 AppImage of AltRaw: Vulkan compute with Qt Quick on Vulkan
 # (preset linux_release). The AppImage has the Qt libraries, the QML modules, the Qt plugins, and
 # the other shared libraries of the build computer; the Vulkan loader and the GPU driver come from
 # the computer of the user.
@@ -35,7 +35,7 @@ usage() {
   cat <<USAGE
 Usage: $0 [options]
 
-Build and package the Linux Alcedo Studio AppImage.
+Build and package the Linux AltRaw AppImage.
 
 Options:
   --build-dir PATH           Build directory (default: build/linux-release)
@@ -127,7 +127,7 @@ if [[ -n "$(git -C "$repo_root" status --porcelain)" ]]; then
 fi
 
 echo "========================================"
-echo "  Alcedo Studio Linux AppImage Packager"
+echo "  AltRaw Linux AppImage Packager"
 echo "========================================"
 
 if [[ "$skip_build" -eq 0 ]]; then
@@ -177,7 +177,7 @@ mkdir -p "$(dirname "$desktop_file")" "$(dirname "$icon_file")"
 cat >"$desktop_file" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=Alcedo Studio
+Name=AltRaw
 Comment=RAW photo editor and library
 Exec=alcedo_main %F
 Icon=alcedo-studio
@@ -185,7 +185,7 @@ Categories=Graphics;Photography;
 Terminal=false
 StartupWMClass=alcedo_main
 DESKTOP
-cp "${repo_root}/alcedo_studio/src/config/ICON/generated/icon.png" "$icon_file"
+cp "${repo_root}/altraw/src/config/ICON/generated/icon.png" "$icon_file"
 
 mkdir -p "$tools_dir"
 fetch_tool() {
@@ -216,7 +216,7 @@ rm -f "$package_file" "${package_file}.commit"
 apprun_file="${build_dir}/AppRun"
 cat >"$apprun_file" <<'APPRUN'
 #!/bin/sh
-# AppRun of the Alcedo Studio AppImage (scripts/package_linux_appimage.sh).
+# AppRun of the AltRaw AppImage (scripts/package_linux_appimage.sh).
 here="$(dirname "$(readlink -f "$0")")"
 
 # The C++ runtime of the build compiler is in usr/optional/gcc-runtime. It goes on
@@ -322,7 +322,7 @@ echo "Running linuxdeploy ..."
   export NO_STRIP=1
   export PATH="${tools_dir}:${PATH}"
   export QMAKE="$qmake_path"
-  export QML_SOURCES_PATHS="${repo_root}/alcedo_studio/src/ui/alcedo_main/qml"
+  export QML_SOURCES_PATHS="${repo_root}/altraw/src/ui/alcedo_main/qml"
   export EXTRA_PLATFORM_PLUGINS="$extra_platform_plugins"
   # svg: the SVG icon engine. A linker with --as-needed (the default of Ubuntu) leaves libQt6Svg
   # out of the executables, and then the Qt plugin of linuxdeploy does not see the module.

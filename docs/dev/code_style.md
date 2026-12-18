@@ -56,7 +56,7 @@ A forward declaration is allowed only when every condition below is true:
 
 Compile-time savings, shorter includes, or "it only appears in a signature" is not enough. Qt and
 other framework headers may already forward-declare their own types; do not copy that pattern into
-Alcedo-owned headers.
+AltRaw-owned headers.
 
 ### Include only the required OpenCV modules
 
@@ -143,7 +143,7 @@ sense. The table states the prohibited sense and the allowed literal sense of ea
 matches are renamed when their file is touched.
 
 Exact external API/framework/model identifiers are allowed where interoperability requires their
-spelling. Keep that spelling at the integration site; do not propagate it into Alcedo-owned names or
+spelling. Keep that spelling at the integration site; do not propagate it into AltRaw-owned names or
 surrounding prose. These rules may quote prohibited terms to define or explain the prohibition.
 
 ### Prohibited terms and concrete replacements

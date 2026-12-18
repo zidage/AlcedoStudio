@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reference masks for the port check of the Alcedo Studio segmentation service (SM3.A.2).
+"""Reference masks for the port check of the AltRaw segmentation service (SM3.A.2).
 
 The Rust test `rust/puerh_mind/tests/segmentation_port_check.rs` runs the sidecar segmentation
 engine on the same pixels and prompts and compares its masks with the masks of this script.

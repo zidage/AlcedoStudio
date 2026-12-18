@@ -95,7 +95,7 @@ def render_header(
         "",
         "#include <array>",
         "",
-        "namespace alcedo::planckian_locus {",
+        "namespace altraw::planckian_locus {",
         "",
         "struct PlanckianLocusEntry {",
         "  double cct_;",
@@ -117,7 +117,7 @@ def render_header(
         [
             "}};",
             "",
-            "}  // namespace alcedo::planckian_locus",
+            "}  // namespace altraw::planckian_locus",
             "",
         ]
     )
@@ -130,7 +130,7 @@ def main() -> None:
         "--output",
         type=pathlib.Path,
         default=pathlib.Path(
-            "alcedo_studio/src/include/edit/operators/basic/planckian_locus_table.hpp"
+            "altraw/src/include/edit/operators/basic/planckian_locus_table.hpp"
         ),
     )
     parser.add_argument("--cie-cmf-csv", type=pathlib.Path)

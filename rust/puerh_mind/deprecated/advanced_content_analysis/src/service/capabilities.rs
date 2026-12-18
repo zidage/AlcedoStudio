@@ -12,7 +12,7 @@
 //! provider config — the Phase 5b mock provider advertises a no-credential
 //! `image_understanding.describe` / `image_rating.score` capability this way.
 
-use crate::proto::alcedo::ai::{AiCapability, AiInputKind, AiOutputKind};
+use crate::proto::altraw::ai::{AiCapability, AiInputKind, AiOutputKind};
 use crate::service::embedding::EmbeddingEngine;
 use crate::service::provider_config::ProviderRegistry;
 

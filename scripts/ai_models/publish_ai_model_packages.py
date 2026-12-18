@@ -132,7 +132,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="Directory written by prepare_ai_model_packages.py")
     parser.add_argument("--prefix", default=DEFAULT_PREFIX)
     parser.add_argument("--public-key-file", type=Path,
-                        default=REPO_ROOT / "alcedo_studio" / "src" / "config" /
+                        default=REPO_ROOT / "altraw" / "src" / "config" /
                         "update_public_key.txt")
     parser.add_argument("--env-file", type=Path,
                         default=REPO_ROOT / "rust" / "puerh_mind" / ".env.test")

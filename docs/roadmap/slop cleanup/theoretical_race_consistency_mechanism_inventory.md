@@ -46,13 +46,13 @@ generation mismatch and numerically older revisions before publishing a snapshot
 
 Sources:
 
-- [`editor_node_graph_projection.hpp`](../../../alcedo_studio/src/include/app/editor_node_graph_projection.hpp#L63-L71)
+- [`editor_node_graph_projection.hpp`](../../../altraw/src/include/app/editor_node_graph_projection.hpp#L63-L71)
   defines the three values on `EditorNodeGraphSnapshot`; the Mask Groups value repeats them at
   lines 124–128.
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L405-L448)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L405-L448)
   performs generation and older-revision rejection in `PublishSnapshot`.
 - The controller is explicitly GUI-thread-only in
-  [`editor_node_controller.hpp`](../../../alcedo_studio/src/include/ui/alcedo_main/album_backend/editor_node_controller.hpp#L28-L39).
+  [`editor_node_controller.hpp`](../../../altraw/src/include/ui/alcedo_main/album_backend/editor_node_controller.hpp#L28-L39).
 
 ### Production call-chain observation
 
@@ -69,7 +69,7 @@ EditorNodeController::refreshFromSession
 ```
 
 Source:
-[`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L691-L709).
+[`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L691-L709).
 
 A repository-wide call search found no first-party production caller that asynchronously constructs
 and later delivers an `EditorNodeGraphSnapshot`. Outside the controller implementation,
@@ -83,22 +83,22 @@ other on this route.
 
 Sources:
 
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L528-L552)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L528-L552)
   selects the current committed projection or current draft at apply time.
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L667-L687)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L667-L687)
   coalesces deferred applies into one GUI-queue callback.
 
 ### Test observation
 
 The stale-generation tests construct states that the production call chain does not produce:
 
-- [`editor_node_graph_projection_test.cpp`](../../../alcedo_studio/tests/app/editor_node_graph_projection_test.cpp#L88-L92)
+- [`editor_node_graph_projection_test.cpp`](../../../altraw/tests/app/editor_node_graph_projection_test.cpp#L88-L92)
   compares a manually built generation 15 snapshot with literal generations 15 and 16.
-- [`editor_node_controller_test.cpp`](../../../alcedo_studio/tests/ui/editor_node_controller_test.cpp#L360-L370)
+- [`editor_node_controller_test.cpp`](../../../altraw/tests/ui/editor_node_controller_test.cpp#L360-L370)
   sets the fake backend to generation 12, then directly calls `PublishSnapshot` with a manually
   built generation 11 value.
 - The fake backend's
-  [`SetGeneration`](../../../alcedo_studio/tests/ui/editor_node_controller_test.cpp#L207)
+  [`SetGeneration`](../../../altraw/tests/ui/editor_node_controller_test.cpp#L207)
   changes the request value without the state notification used by the normal session path.
 
 No test cited by this family runs two production snapshot producers, queues two snapshot deliveries,
@@ -147,7 +147,7 @@ PublishSnapshot with zero nodes
 Commands: `cmd /c scripts\msvc_env.cmd --build --preset win_debug --target
 EditorNodeGraphProjectionTest EditorNodeSelectionLayoutTest EditorSessionHistoryPortTest
 AlcedoQanGraphTest EditorNodeGraphDraftTest EditorNodeDelegateQmlTest --parallel 4`; each test exe
-run directly from `build/debug/alcedo_studio/tests/<dir>/<target>_runtime/`.
+run directly from `build/debug/altraw/tests/<dir>/<target>_runtime/`.
 Suite totals: 240/240 passed.
 
 **Removed:**
@@ -197,13 +197,13 @@ and session generation, and `LiveNodeId` checks the stored generation again.
 
 Sources:
 
-- [`alcedo_qan_graph.hpp`](../../../alcedo_studio/src/include/ui/alcedo_main/album_backend/alcedo_qan_graph.hpp#L54-L64)
+- [`alcedo_qan_graph.hpp`](../../../altraw/src/include/ui/alcedo_main/album_backend/alcedo_qan_graph.hpp#L54-L64)
   states that the adapter and its identity queries are GUI-thread-only.
-- [`alcedo_qan_graph.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L397-L414)
+- [`alcedo_qan_graph.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L397-L414)
   implements `RejectIfStale`.
-- [`alcedo_qan_graph.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L244-L257)
+- [`alcedo_qan_graph.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L244-L257)
   performs the reverse-map generation check.
-- [`alcedo_qan_graph.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L592-L595)
+- [`alcedo_qan_graph.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L592-L595)
   writes the generation into each reverse entry.
 
 ### Production lifetime observation
@@ -215,18 +215,18 @@ to have already failed.
 
 Sources:
 
-- [`alcedo_qan_graph.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L325-L333)
+- [`alcedo_qan_graph.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L325-L333)
   clears all maps, including `node_from_qan_`.
-- [`alcedo_qan_graph.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L490-L526)
+- [`alcedo_qan_graph.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L490-L526)
   destroys and clears before replacement and before restoration after a failed replacement.
-- [`alcedo_qan_graph.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L897-L980)
+- [`alcedo_qan_graph.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/alcedo_qan_graph.cpp#L897-L980)
   erases the reverse entry during individual removal.
 
 The controller's deferred apply uses its current projection as described in SC-01. No separate
 adapter queue was found that retains an earlier snapshot value and can deliver it after a newer one.
 
 The adapter test
-[`StalePrimitiveCannotSelectOrEditTheNewDocument`](../../../alcedo_studio/tests/ui/alcedo_qan_graph_test.cpp#L595-L609)
+[`StalePrimitiveCannotSelectOrEditTheNewDocument`](../../../altraw/tests/ui/alcedo_qan_graph_test.cpp#L595-L609)
 does not run a late callback from an old Qan object. It directly calls `ApplySnapshot` with a
 manually constructed generation 11 value after generation 12 has already been applied.
 
@@ -242,13 +242,13 @@ QueueProjectionApply
 
 Sources:
 
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L574-L580)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L574-L580)
   advances the attach generation when the adapter changes.
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L667-L687)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L667-L687)
   checks it in the queued callback.
-- [`phase_nm5_nodes_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L2975-L2982)
+- [`phase_nm5_nodes_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L2975-L2982)
   states the same event ordering.
-- [`editor_node_controller_test.cpp`](../../../alcedo_studio/tests/ui/editor_node_controller_test.cpp#L719-L725)
+- [`editor_node_controller_test.cpp`](../../../altraw/tests/ui/editor_node_controller_test.cpp#L719-L725)
   queues an apply, detaches, then advances the Qt event queue.
 
 This ordering exists for the attach generation. It was not found for the snapshot generation and
@@ -317,7 +317,7 @@ Commands:
 AlcedoQanGraphTest EditorNodeSelectionLayoutTest EditorNodeDelegateQmlTest EditorNodesPanelQmlTest
 EditorSessionHistoryPortTest EditorNodeGraphDraftTest QanDelegateLibraryTest
 QuickQanavaProductionIntegrationTest --parallel 4"`; each test exe run directly from
-`build/debug/alcedo_studio/tests/<dir>/<target>_runtime/`.
+`build/debug/altraw/tests/<dir>/<target>_runtime/`.
 Suite totals: 296/296 passed, 1 disabled.
 
 **Removed:**
@@ -394,14 +394,14 @@ point, and the Qan connector callback also substitutes the controller's current 
 
 Sources:
 
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L1215-L1234)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L1215-L1234)
   shows the two overloads and the comparison.
-- [`EditorNodesPanel.qml`](../../../alcedo_studio/src/ui/alcedo_main/qml/EditorNodesPanel.qml#L258)
+- [`EditorNodesPanel.qml`](../../../altraw/src/ui/alcedo_main/qml/EditorNodesPanel.qml#L258)
   calls `requestConnect(source, destination)` without a captured generation.
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L1278-L1306)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L1278-L1306)
   routes connector moves and again calls the current-generation overload.
 - The only explicit stale three-argument call found outside the implementation is in
-  [`editor_node_controller_test.cpp`](../../../alcedo_studio/tests/ui/editor_node_controller_test.cpp#L601-L617).
+  [`editor_node_controller_test.cpp`](../../../altraw/tests/ui/editor_node_controller_test.cpp#L601-L617).
 
 The test does not queue a request under one session and deliver it under another. It directly passes
 the literal value `1` to a controller whose current fake generation is `34`.
@@ -414,11 +414,11 @@ controller are GUI-thread-only.
 
 Sources:
 
-- [`editor_node_graph_draft.hpp`](../../../alcedo_studio/src/include/app/editor_node_graph_draft.hpp#L20-L29)
+- [`editor_node_graph_draft.hpp`](../../../altraw/src/include/app/editor_node_graph_draft.hpp#L20-L29)
   defines the six fields.
-- [`editor_node_graph_draft.hpp`](../../../alcedo_studio/src/include/app/editor_node_graph_draft.hpp#L79-L88)
+- [`editor_node_graph_draft.hpp`](../../../altraw/src/include/app/editor_node_graph_draft.hpp#L79-L88)
   states GUI-thread-only ownership.
-- [`editor_node_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L1291-L1321)
+- [`editor_node_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_node_controller.cpp#L1291-L1321)
   creates and compares the identity from the controller's current scalar values.
 
 The automatic submission sends only `NodeGraphTopologyChange` through
@@ -426,17 +426,17 @@ The automatic submission sends only `NodeGraphTopologyChange` through
 draft's session generation or topology revision.
 
 Source:
-[`editor_session_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_session_controller.cpp#L808-L817).
+[`editor_session_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_session_controller.cpp#L808-L817).
 
 This differs from the roadmap statement that the live submission request separately carries both
 values:
-[`phase_nm5_nodes_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L2529-L2535).
+[`phase_nm5_nodes_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L2529-L2535).
 
 The stale-command tests mutate the fake backend's generation without emitting its normal change
 notification, then synchronously invoke a controller action. Examples are
-[`EndpointsAndStaleGenerationRejectCommandsBeforeBackendMutation`](../../../alcedo_studio/tests/ui/editor_node_controller_test.cpp#L444-L457)
+[`EndpointsAndStaleGenerationRejectCommandsBeforeBackendMutation`](../../../altraw/tests/ui/editor_node_controller_test.cpp#L444-L457)
 and
-[`MaskGroupCommandsRejectAStaleSessionGeneration`](../../../alcedo_studio/tests/ui/editor_node_controller_test.cpp#L1170-L1181).
+[`MaskGroupCommandsRejectAStaleSessionGeneration`](../../../altraw/tests/ui/editor_node_controller_test.cpp#L1170-L1181).
 No queued production Nodes command with a captured old generation was found.
 
 ##### SC-03 completion record (2026-09-18)
@@ -497,7 +497,7 @@ Commands:
 EditorNodeGraphDraftTest EditorNodeGraphProjectionTest EditorSessionHistoryPortTest
 AlcedoQanGraphTest QanDelegateLibraryTest EditorNodeDelegateQmlTest
 EditorNodeSelectionLayoutTest MaskThumbnailCoordinatorTest EditorNodesPanelQmlTest`; each test exe
-run directly from `build/debug/alcedo_studio/tests/<dir>/<target>_runtime/`.
+run directly from `build/debug/altraw/tests/<dir>/<target>_runtime/`.
 Suite totals: 315/315 passed, 1 disabled (pre-existing).
 
 **Removed:**
@@ -577,9 +577,9 @@ to choose between replacing or merging panel fields.
 
 Sources:
 
-- [`editor_panel_projection.hpp`](../../../alcedo_studio/src/include/app/editor_panel_projection.hpp#L113-L123)
+- [`editor_panel_projection.hpp`](../../../altraw/src/include/app/editor_panel_projection.hpp#L113-L123)
   defines and describes the generation field.
-- [`editor_session_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_session_controller.cpp#L278-L299)
+- [`editor_session_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_session_controller.cpp#L278-L299)
   performs the compare and merge/replace decision.
 
 The production backend does not return a projection value stamped when its fields were produced.
@@ -587,10 +587,10 @@ It synchronously reads `ReadPanelProjection`, then overwrites `projection.sessio
 the lifecycle's current active image-load request immediately before returning:
 
 Source:
-[`editor_session_service.cpp`](../../../alcedo_studio/src/app/editor_session_service.cpp#L627-L639).
+[`editor_session_service.cpp`](../../../altraw/src/app/editor_session_service.cpp#L627-L639).
 
 The history port serializes the read with its mutex:
-[`editor_session_history_port.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_session_history_port.cpp#L295-L300).
+[`editor_session_history_port.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_session_history_port.cpp#L295-L300).
 
 Consequences visible in the present call chain:
 
@@ -603,13 +603,13 @@ Consequences visible in the present call chain:
   assigns the value from the current lifecycle on every read.
 
 The test
-[`StaleSessionGenerationLeavesPanelSnapshotUnchanged`](../../../alcedo_studio/tests/ui/editor_session_controller_phase5a_test.cpp#L1341-L1359)
+[`StaleSessionGenerationLeavesPanelSnapshotUnchanged`](../../../altraw/tests/ui/editor_session_controller_phase5a_test.cpp#L1341-L1359)
 sets the fake backend's active request to 7, then supplies a projection manually stamped 6. It does
 not drive the production `EditorSessionService::panel_projection()` implementation.
 
 The roadmap completion record describes this as a cross-thread stale delivery despite the pull and
 restamp call chain:
-[`phase_nm6p_native_parameter_access_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm6p_native_parameter_access_plan.md#L448-L486).
+[`phase_nm6p_native_parameter_access_plan.md`](../altraw/edit/node_mask_editor/phase_nm6p_native_parameter_access_plan.md#L448-L486).
 
 ## SC-05 — The panel snapshot revision roadmap records a protocol with no ordering failure
 
@@ -619,25 +619,25 @@ reapplying an equal snapshot.
 
 Sources:
 
-- [`phase_6c_mini_git_history_and_pipeline_snapshot_plan.md`](../alcedo_studio/ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md#L2408-L2417)
+- [`phase_6c_mini_git_history_and_pipeline_snapshot_plan.md`](../altraw/ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md#L2408-L2417)
   states the revision deliverable.
 - The same file's
-  [completion record](../alcedo_studio/ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md#L2426-L2455)
+  [completion record](../altraw/ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md#L2426-L2455)
   describes equality checks and idempotent reapplication, but does not name two concurrent
   operations or two events that can be delivered out of order.
 
 A later completed roadmap phase explicitly rejects the public snapshot revision and session-wide
 generation model, and requires panels to reload from the focused content-change notification:
-[`editor_session_command_queue_and_lock_simplification_plan.md`](../alcedo_studio/ui/editor_session_command_queue_and_lock_simplification_plan.md#L836-L895).
+[`editor_session_command_queue_and_lock_simplification_plan.md`](../altraw/ui/editor_session_command_queue_and_lock_simplification_plan.md#L836-L895).
 
 Current production QML still has a property named `lastAppliedRevision`, but `loadFromSnapshot`
 increments it unconditionally and no production QML code reads it as an admission check:
-[`EditorAdjustmentStack.qml`](../../../alcedo_studio/src/ui/alcedo_main/qml/EditorAdjustmentStack.qml#L112-L140).
+[`EditorAdjustmentStack.qml`](../../../altraw/src/ui/alcedo_main/qml/EditorAdjustmentStack.qml#L112-L140).
 
 The current CQ3 qualification tests list `snapshotRevision` as a banned public API name:
 
-- [`editor_session_action_policy_cq3_test.cpp`](../../../alcedo_studio/tests/app/editor_session_action_policy_cq3_test.cpp#L369)
-- [`editor_session_cq5_qualification_test.cpp`](../../../alcedo_studio/tests/app/editor_session_cq5_qualification_test.cpp#L194)
+- [`editor_session_action_policy_cq3_test.cpp`](../../../altraw/tests/app/editor_session_action_policy_cq3_test.cpp#L369)
+- [`editor_session_cq5_qualification_test.cpp`](../../../altraw/tests/app/editor_session_cq5_qualification_test.cpp#L194)
 
 This is a roadmap-history mismatch rather than a current asynchronous delivery mechanism.
 
@@ -648,10 +648,10 @@ This is a roadmap-history mismatch rather than a current asynchronous delivery m
 NM5 specifies the three-value projection identity, generation rejection, reverse pointer generation,
 and a generation-bearing reconnect request:
 
-- [`phase_nm5_nodes_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L510-L594)
+- [`phase_nm5_nodes_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L510-L594)
 - The draft later binds project, image, Version, session generation, projection revision, and
   topology revision in
-  [`phase_nm5_nodes_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L2297-L2344).
+  [`phase_nm5_nodes_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm5_nodes_panel_plan.md#L2297-L2344).
 
 Those sections state the desired rejection behavior but do not identify two snapshot producers, two
 command deliveries, or a queue that can reverse their order. NM5.8a later supplies a concrete event
@@ -662,7 +662,7 @@ ordering only for the adapter attach generation, which is recorded separately un
 NM6.P4 requires cross-thread old deliveries to be dropped, then records the panel projection path
 as `ReadPanelProjection -> stamp session_generation -> controller discard-or-apply`:
 
-- [`phase_nm6p_native_parameter_access_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm6p_native_parameter_access_plan.md#L438-L468)
+- [`phase_nm6p_native_parameter_access_plan.md`](../altraw/edit/node_mask_editor/phase_nm6p_native_parameter_access_plan.md#L438-L468)
 
 The plan does not name a cross-thread delivery callback for this value. The current production path
 is the synchronous pull and restamp described in SC-04.
@@ -673,7 +673,7 @@ NM9.1 requires the owner to recheck session generation, image/Version, command s
 revision before group operations, and rejects an intent after a preceding command changes its
 insertion point:
 
-- [`phase_nm9_mask_group_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm9_mask_group_panel_plan.md#L665-L676)
+- [`phase_nm9_mask_group_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm9_mask_group_panel_plan.md#L665-L676)
 
 The implemented Mask Group controller methods use `ValidateCommandGeneration` on the GUI-only
 controller. The stale tests change the fake backend generation without a normal session change
@@ -686,9 +686,9 @@ NM9.4 is not changed or re-evaluated here. Its current plan combines a monotonic
 binding generation, target identity, content key, weak receiver, subscription cancellation,
 `PendingDelete`, and repeated GUI/provider checks:
 
-- [`phase_nm9_mask_group_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm9_mask_group_panel_plan.md#L503-L558)
+- [`phase_nm9_mask_group_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm9_mask_group_panel_plan.md#L503-L558)
 - Its planned scenario matrix is at
-  [`phase_nm9_mask_group_panel_plan.md`](../alcedo_studio/edit/node_mask_editor/phase_nm9_mask_group_panel_plan.md#L1253-L1265).
+  [`phase_nm9_mask_group_panel_plan.md`](../altraw/edit/node_mask_editor/phase_nm9_mask_group_panel_plan.md#L1253-L1265).
 
 The parallel simplified NM9.4 task is outside this inventory.
 
@@ -699,9 +699,9 @@ SC-01 through SC-06:
 
 | Area | Concrete operations or event ordering | Sources |
 | --- | --- | --- |
-| Editor render and presentation | Pipeline worker completion can arrive after an image switch; A→B→A can otherwise present the first A frame into the second A session | [`editor_render_coordinator.cpp`](../../../alcedo_studio/src/app/editor_render_coordinator.cpp), [`qml_editor_rhi_unified_workspace_plan.md`](../alcedo_studio/ui/qml_editor_rhi_unified_workspace_plan.md#L1504-L1563) |
-| Search preview thumbnails | Thumbnail completion, a conversion thread, and a queued GUI callback can all run after query or visibility changes | [`search_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/search_controller.cpp#L622-L758) |
+| Editor render and presentation | Pipeline worker completion can arrive after an image switch; A→B→A can otherwise present the first A frame into the second A session | [`editor_render_coordinator.cpp`](../../../altraw/src/app/editor_render_coordinator.cpp), [`qml_editor_rhi_unified_workspace_plan.md`](../altraw/ui/qml_editor_rhi_unified_workspace_plan.md#L1504-L1563) |
+| Search preview thumbnails | Thumbnail completion, a conversion thread, and a queued GUI callback can all run after query or visibility changes | [`search_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/search_controller.cpp#L622-L758) |
 | Nodes adapter attachment | A GUI apply is queued, the Loader detaches the adapter, then the queued callback runs | Sources listed in SC-02 |
-| Scope analysis | GPU/backend analysis completion crosses into a controller that can already be bound to another presented frame | [`editor_scope_controller.cpp`](../../../alcedo_studio/src/ui/alcedo_main/album_backend/editor_scope_controller.cpp) |
-| Journal, materialization, and saved-log generations | Durable records, compaction, and recovery compare persisted identities and sequences across process interruption | [`editor_history_materializer.cpp`](../../../alcedo_studio/src/app/editor_history_materializer.cpp), [`editor_transaction_journal.cpp`](../../../alcedo_studio/src/edit/history/editor_transaction_journal.cpp) |
-| Download and AI task cancellation | A user cancellation request races with a real worker or external process and has user-visible task semantics | [`download_service.cpp`](../../../alcedo_studio/src/app/download_service.cpp), [`ai_sidecar_runtime_service.cpp`](../../../alcedo_studio/src/app/ai_sidecar_runtime_service.cpp) |
+| Scope analysis | GPU/backend analysis completion crosses into a controller that can already be bound to another presented frame | [`editor_scope_controller.cpp`](../../../altraw/src/ui/alcedo_main/album_backend/editor_scope_controller.cpp) |
+| Journal, materialization, and saved-log generations | Durable records, compaction, and recovery compare persisted identities and sequences across process interruption | [`editor_history_materializer.cpp`](../../../altraw/src/app/editor_history_materializer.cpp), [`editor_transaction_journal.cpp`](../../../altraw/src/edit/history/editor_transaction_journal.cpp) |
+| Download and AI task cancellation | A user cancellation request races with a real worker or external process and has user-visible task semantics | [`download_service.cpp`](../../../altraw/src/app/download_service.cpp), [`ai_sidecar_runtime_service.cpp`](../../../altraw/src/app/ai_sidecar_runtime_service.cpp) |

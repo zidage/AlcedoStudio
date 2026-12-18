@@ -25,7 +25,7 @@ usage() {
   cat <<USAGE
 Usage: $0 [options]
 
-Build and package the macOS Alcedo Studio .app, DMG, and ZIP.
+Build and package the macOS AltRaw .app, DMG, and ZIP.
 
 Options:
   --preset NAME              CMake configure/build preset (default: macos_release)
@@ -225,7 +225,7 @@ export ALCEDO_DUCKDB_VSS_EXTENSION="$alcedo_duckdb_vss_extension"
 export ALCEDO_DUCKDB_FTS_EXTENSION="$alcedo_duckdb_fts_extension"
 
 # Fail fast before a long configure/build if Neural Engine weights are missing.
-demosaicnet_models_dir="${repo_root}/alcedo_studio/src/config/models"
+demosaicnet_models_dir="${repo_root}/altraw/src/config/models"
 for model in bayer.safetensors xtrans.safetensors; do
   model_path="${demosaicnet_models_dir}/${model}"
   if [[ ! -f "$model_path" ]]; then
@@ -242,7 +242,7 @@ for model in bayer.safetensors xtrans.safetensors; do
 done
 
 echo "========================================"
-echo "  Alcedo Studio macOS Packager"
+echo "  AltRaw macOS Packager"
 echo "========================================"
 echo
 echo "DuckDB VSS extension: ${ALCEDO_DUCKDB_VSS_EXTENSION}"

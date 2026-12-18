@@ -1,0 +1,143 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QVariantList>
+
+#include "app/editor_comparison_types.hpp"
+#include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
+#include "ui/editor_rhi/viewport_photo_slots.hpp"
+
+namespace altraw::ui {
+
+/**
+ * @brief QML projection of the editor comparison.
+ *
+ * Reads the comparison state that the session owner publishes and routes the Compare actions to
+ * the session backend. It owns no comparison documents and no copy of the session or history
+ * state: sources and status come from the backend.
+ *
+ * The pair shows in the photo slots of the editor viewport (#1326 step 3): side A in slot 0 and
+ * side B in slot 1, both rendered at the current view of the interaction controller. This class
+ * gives the session controller the slot layout of the view options (SetComparisonPresentation):
+ * slot 0 alone until the first frame of the pair is presented, then the two slots split by a
+ * divider or side by side.
+ *
+ * The view options (display mode, orientation, divider position, and swap) only change how the
+ * slots are drawn. They are kept here, so they survive QML panel recreation; they never render.
+ * Each new comparison starts with a left/right divider at the midpoint.
+ *
+ * Thread: GUI thread only.
+ */
+class EditorComparisonController final : public QObject {
+  Q_OBJECT
+  Q_PROPERTY(bool active READ active NOTIFY ComparisonChanged)
+  /// "idle", "loading", "ready", or "failed".
+  Q_PROPERTY(QString status READ status NOTIFY ComparisonChanged)
+  Q_PROPERTY(QString errorText READ error_text NOTIFY ComparisonChanged)
+  /// "beforeAfter" or "versions".
+  Q_PROPERTY(QString comparisonKind READ comparison_kind NOTIFY ComparisonChanged)
+  /// Selected sources: "root", "current", or "version:<id>".
+  Q_PROPERTY(QString aSourceValue READ a_source_value NOTIFY ComparisonChanged)
+  Q_PROPERTY(QString bSourceValue READ b_source_value NOTIFY ComparisonChanged)
+  Q_PROPERTY(QString aLabel READ a_label NOTIFY ComparisonChanged)
+  Q_PROPERTY(QString bLabel READ b_label NOTIFY ComparisonChanged)
+  /// Source choices of the open image: [{ value, label }, ...].
+  Q_PROPERTY(QVariantList sourceOptions READ source_options NOTIFY ComparisonChanged)
+  /// "complete" (side by side) or "divider".
+  Q_PROPERTY(QString displayMode READ display_mode NOTIFY ViewChanged)
+  /// "horizontal" (left/right) or "vertical" (top/bottom).
+  Q_PROPERTY(QString orientation READ orientation NOTIFY ViewChanged)
+  /// Divider position as a fraction of the viewport width (left/right) or height (top/bottom).
+  Q_PROPERTY(double dividerPosition READ divider_position NOTIFY ViewChanged)
+  Q_PROPERTY(bool swapped READ swapped NOTIFY ViewChanged)
+  /// Session admission of a new comparison (EditorAction::OpenComparison).
+  Q_PROPERTY(bool canOpen READ can_open NOTIFY AvailabilityChanged)
+  Q_PROPERTY(QString openUnavailableReason READ open_unavailable_reason NOTIFY AvailabilityChanged)
+
+ public:
+  /// @param session Session controller of the editor; its backend owns the comparison, and its
+  ///        bound viewport shows the pair.
+  explicit EditorComparisonController(EditorSessionController* session, QObject* parent = nullptr);
+
+  [[nodiscard]] auto active() const -> bool { return state_.active(); }
+  [[nodiscard]] auto status() const -> QString;
+  [[nodiscard]] auto error_text() const -> QString;
+  [[nodiscard]] auto comparison_kind() const -> QString;
+  [[nodiscard]] auto a_source_value() const -> QString { return SourceValue(state_.a); }
+  [[nodiscard]] auto b_source_value() const -> QString { return SourceValue(state_.b); }
+  [[nodiscard]] auto a_label() const -> QString { return SourceLabel(state_.a); }
+  [[nodiscard]] auto b_label() const -> QString { return SourceLabel(state_.b); }
+  [[nodiscard]] auto source_options() const -> QVariantList { return source_options_; }
+  [[nodiscard]] auto display_mode() const -> QString { return display_mode_; }
+  [[nodiscard]] auto orientation() const -> QString { return orientation_; }
+  [[nodiscard]] auto divider_position() const -> double { return divider_position_; }
+  [[nodiscard]] auto swapped() const -> bool { return swapped_; }
+  [[nodiscard]] auto can_open() const -> bool;
+  [[nodiscard]] auto open_unavailable_reason() const -> QString;
+  /**
+   * @brief The slot layout of the viewport for the comparison state and the view options.
+   *
+   * Slot 0 alone while no pair is presented (no comparison, Rendering, or Failed). With a Ready
+   * pair: "divider" is ViewportSlotArrangement::Divider and "complete" SideBySide; "horizontal"
+   * is ViewportSlotSplit::LeftRight and "vertical" TopBottom. Swap puts B first.
+   */
+  [[nodiscard]] auto slot_layout() const -> editor_rhi::ViewportSlotLayout;
+
+  /// Open Before/After: A is the imported root, B the current working state.
+  Q_INVOKABLE void   openBeforeAfter();
+  /// Open Version comparison with the same default sources; both selectors then accept Versions.
+  Q_INVOKABLE void   openVersions();
+  /// "beforeAfter" selects Root and Current; "versions" keeps the selected sources.
+  Q_INVOKABLE void   selectKind(const QString& kind);
+  Q_INVOKABLE void   selectASource(const QString& value);
+  Q_INVOKABLE void   selectBSource(const QString& value);
+  Q_INVOKABLE void   setDisplayMode(const QString& mode);
+  Q_INVOKABLE void   setOrientation(const QString& orientation);
+  Q_INVOKABLE void   setDividerPosition(double position);
+  Q_INVOKABLE void   swap();
+  /// Render the selected pair again after a failure.
+  Q_INVOKABLE void   retry();
+  /// Close the comparison and render the current document with the current view.
+  Q_INVOKABLE void   close();
+
+  /// Read the backend comparison state again. Connected to the session's change notification.
+  void               Refresh();
+
+  /// Encoding of a source for QML: "root", "current", or "version:<id>".
+  [[nodiscard]] static auto SourceValue(const altraw::EditorComparisonSource& source) -> QString;
+  /// Parse SourceValue output. False for an unknown value.
+  [[nodiscard]] static auto ParseSourceValue(const QString&                  value,
+                                             altraw::EditorComparisonSource* source) -> bool;
+
+ signals:
+  void ComparisonChanged();
+  void ViewChanged();
+  void AvailabilityChanged();
+
+ private:
+  [[nodiscard]] auto Backend() const -> altraw::IEditorSessionBackend*;
+  [[nodiscard]] auto SourceLabel(const altraw::EditorComparisonSource& source) const -> QString;
+  void               Open(altraw::EditorComparisonKind kind);
+  void               SelectSources(altraw::EditorComparisonKind kind,
+                                   const altraw::EditorComparisonSource& a,
+                                   const altraw::EditorComparisonSource& b);
+  void               RebuildSourceOptions();
+  void               ResetViewOptions();
+  /// Give the session controller the comparison state and @ref slot_layout.
+  void               ApplyPresentation();
+
+  QPointer<EditorSessionController> session_;
+  altraw::EditorComparisonState     state_{};
+  QVariantList                      source_options_;
+  QString                           display_mode_     = QStringLiteral("divider");
+  QString                           orientation_      = QStringLiteral("horizontal");
+  double                            divider_position_ = 0.5;
+  bool                              swapped_          = false;
+};
+
+}  // namespace altraw::ui

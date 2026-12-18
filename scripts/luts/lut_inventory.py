@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build and check the package-inventory.json of one official LUT package.
 
-The digest rule mirrors alcedo_studio/src/utils/lut/lut_inventory_digest.cpp:
+The digest rule mirrors altraw/src/utils/lut/lut_inventory_digest.cpp:
 ``id NUL path NUL size NUL sha256 LF`` per LUT, sorted by path bytes then ID
 bytes, hashed with SHA-256. Header reads and file hashing run on a thread pool.
 """

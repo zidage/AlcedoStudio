@@ -20,21 +20,21 @@ feed one local tone-mapping stage instead of separate or misleadingly named shad
 
 The current file boundaries no longer match the actual algorithm.
 
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh`
+- `altraw/src/include/edit/operators/GPU_kernels/color.cuh`
   contains the CUDA source-of-truth for highlight/shadow local tone and LLF-style processing. The
   `GPU_HighlightShadowLocalToneStage` and most `hs_*` helpers are tone-mapping code, not color
   adjustment code.
-- `alcedo_studio/src/edit/pipeline/opencl_shader/color.cl`
+- `altraw/src/edit/pipeline/opencl_shader/color.cl`
   mirrors a large part of the same highlight/shadow tone logic even though the file name suggests
   point color operations such as tint or vibrance.
-- `alcedo_studio/src/edit/operators/GPU_kernels/metal_shader/color.metal`
+- `altraw/src/edit/operators/GPU_kernels/metal_shader/color.metal`
   has the same naming mismatch for the Metal backend.
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/detail.cuh`,
-  `alcedo_studio/src/edit/operators/GPU_kernels/metal_shader/detail.metal`, and
-  `alcedo_studio/src/edit/pipeline/opencl_shader/edit_pipeline_detail.cl` contain clarity kernels
+- `altraw/src/include/edit/operators/GPU_kernels/detail.cuh`,
+  `altraw/src/edit/operators/GPU_kernels/metal_shader/detail.metal`, and
+  `altraw/src/edit/pipeline/opencl_shader/edit_pipeline_detail.cl` contain clarity kernels
   based on Gaussian blur plus residual boosting. This overlaps conceptually with LLF detail
   handling.
-- `alcedo_studio/src/edit/operators/detail/clarity_op.cpp` exposes clarity as a separate operator,
+- `altraw/src/edit/operators/detail/clarity_op.cpp` exposes clarity as a separate operator,
   but its actual behavior is large-radius local contrast enhancement, not final-stage sharpening.
 
 The refactor should not treat this as a cosmetic rename only. The end state should have a clear
@@ -68,12 +68,12 @@ Use these principles when implementing the refactor.
 Introduce a dedicated operator family:
 
 ```text
-alcedo_studio/src/edit/operators/tone/tone_mapping_op.cpp
-alcedo_studio/src/include/edit/operators/tone/tone_mapping_op.hpp
-alcedo_studio/src/include/edit/pipeline/local_tone_mapping.hpp
-alcedo_studio/src/include/edit/operators/GPU_kernels/tone_mapping.cuh
-alcedo_studio/src/edit/pipeline/opencl_shader/tone_mapping.cl
-alcedo_studio/src/edit/operators/GPU_kernels/metal_shader/tone_mapping.metal
+altraw/src/edit/operators/tone/tone_mapping_op.cpp
+altraw/src/include/edit/operators/tone/tone_mapping_op.hpp
+altraw/src/include/edit/pipeline/local_tone_mapping.hpp
+altraw/src/include/edit/operators/GPU_kernels/tone_mapping.cuh
+altraw/src/edit/pipeline/opencl_shader/tone_mapping.cl
+altraw/src/edit/operators/GPU_kernels/metal_shader/tone_mapping.metal
 ```
 
 The exact file names can be adjusted to match local conventions, but the ownership should be clear:
@@ -90,7 +90,7 @@ The shared header should become the single math contract for:
 - LLF sample generation
 - backend amount limits and sampling constants
 
-`alcedo_studio/src/include/edit/pipeline/highlight_shadow_local_tone.hpp` is the closest current
+`altraw/src/include/edit/pipeline/highlight_shadow_local_tone.hpp` is the closest current
 seed for this shared layer. Prefer evolving it instead of creating a parallel implementation.
 
 ## Internal Data Flow
@@ -245,7 +245,7 @@ Acceptance:
 
 Implementation status:
 
-- Added `alcedo_studio/src/include/edit/pipeline/local_tone_mapping.hpp` as the shared
+- Added `altraw/src/include/edit/pipeline/local_tone_mapping.hpp` as the shared
   backend-agnostic tone-mapping contract. The previous
   `highlight_shadow_local_tone.hpp` remains as a compatibility include for the existing
   OpenCL/Metal stage namespace.

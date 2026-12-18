@@ -1,7 +1,7 @@
 ---
 name: alcedo-create-pr
 description: >
-  Write and open Alcedo Studio GitHub pull requests in English with a fixed
+  Write and open AltRaw GitHub pull requests in English with a fixed
   Why / Changes / Verification body. Use when the user asks to create a PR,
   open a PR, submit a PR, write a pull-request description, or runs
   /alcedo-create-pr.

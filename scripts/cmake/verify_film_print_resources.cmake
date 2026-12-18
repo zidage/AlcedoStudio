@@ -1,5 +1,5 @@
 # Share the application-owned schema version across both package verifiers.
-file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../../alcedo_studio/src/include/edit/runtime/film/film_array_file.hpp"
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/../../altraw/src/include/edit/runtime/film/film_array_file.hpp"
     _film_schema_line REGEX "^inline constexpr int kFilmResourceSchemaVersion = [0-9]+;")
 if(NOT _film_schema_line MATCHES "= ([0-9]+)")
     message(FATAL_ERROR "Cannot read the application's film resource schema version")

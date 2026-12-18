@@ -1,4 +1,4 @@
-Alcedo Studio 0.3.3
+AltRaw 0.3.3
 
 Before you upgrade
 ------------------
@@ -11,7 +11,7 @@ Before you upgrade
 
 New
 ---
-- AI agents can work with Alcedo Studio through alcedo-cli, which is now installed
+- AI agents can work with AltRaw through alcedo-cli, which is now installed
   next to the application (inside the app bundle on macOS). An agent can open
   projects, import, rate, edit, make previews, search, and export, in a separate
   session without a window or in the window that you use.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Locate and validate Alcedo Studio release notes."""
+"""Locate and validate AltRaw release notes."""
 
 from __future__ import annotations
 
@@ -43,13 +43,13 @@ def version_notes_path(
 
 
 def expected_version_heading(version: str) -> str:
-    return f"Alcedo Studio {version}"
+    return f"AltRaw {version}"
 
 
 def expected_heading(version: str, build: int, language: str) -> str:
     if normalize_language(language) == "zh-CN":
-        return f"Alcedo Studio {version}（构建 {build}）"
-    return f"Alcedo Studio {version} (Build {build})"
+        return f"AltRaw {version}（构建 {build}）"
+    return f"AltRaw {version} (Build {build})"
 
 
 def validate_plain_text(text: str, heading: str) -> None:
@@ -138,7 +138,7 @@ def stamp_build_heading(text: str, version: str, build: int, language: str) -> s
 
 def notes_body(text: str) -> str:
     lines = text.splitlines()
-    if lines and lines[0].startswith("Alcedo Studio "):
+    if lines and lines[0].startswith("AltRaw "):
         lines = lines[1:]
         if lines and lines[0] == "":
             lines = lines[1:]

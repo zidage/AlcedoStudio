@@ -1,4 +1,4 @@
-Alcedo Studio 0.3.2
+AltRaw 0.3.2
 
 升级前须知
 ----------
@@ -7,7 +7,7 @@ Alcedo Studio 0.3.2
 
 新功能
 ------
-- JPEG、PNG、TIFF 和 OpenEXR 图像：可以像 RAW 照片一样导入和编辑。Alcedo Studio
+- JPEG、PNG、TIFF 和 OpenEXR 图像：可以像 RAW 照片一样导入和编辑。AltRaw
   会读取文件内嵌的色彩配置文件，并将图像转换到 ACES 工作流程中。OpenEXR 以及 PQ 或
   HLG 图像会被标记为 HDR。文件的读取方式由文件内容决定，而不是扩展名。
 - 位图输入色彩：对于这些图像，RAW 面板会显示输入色彩和输入配置文件菜单，取代白平衡和

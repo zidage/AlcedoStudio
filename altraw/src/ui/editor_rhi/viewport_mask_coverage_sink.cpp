@@ -1,0 +1,299 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
+
+#include <QThread>
+#include <chrono>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+#include "ui/editor_rhi/editor_viewport_item.hpp"
+#include "ui/editor_rhi/lease_target_adapters.hpp"
+#include "utils/diagnostics/app_logging.hpp"
+
+using altraw::diag::editorPresentLog;
+
+namespace altraw::editor_rhi {
+namespace {
+
+/// Same limit as the photo sink: a viewport that never synchronizes must not hold the producer.
+constexpr auto kConsumerStartupTimeout = std::chrono::seconds(5);
+
+auto           SuspendedMapping() -> FrameWriteMapping {
+  FrameWriteMapping mapping{};
+  mapping.presentation_suspended = true;
+  return mapping;
+}
+
+auto ImageChangedMapping() -> FrameWriteMapping {
+  FrameWriteMapping mapping{};
+  mapping.image_changed = true;
+  return mapping;
+}
+
+/// Producer lease of a queue slot for the shared acquire/release helpers.
+auto SlotLease(const DirectPresentQueue::SlotSnapshot& slot, LeaseFrameLayer layer)
+    -> WritableTargetLease {
+  WritableTargetLease lease;
+  lease.handle_kind       = slot.native.handle_kind;
+  lease.writable_kind     = slot.native.writable_kind;
+  lease.layer             = layer;
+  lease.dimensions        = {slot.width, slot.height};
+  lease.native_handle     = slot.native.native_handle;
+  lease.writable_resource = slot.native.writable_resource;
+  lease.sync_object       = slot.native.sync_object;
+  lease.sync_value        = slot.native.sync_value;
+  lease.lifetime_token    = std::make_shared<LeaseLifetimeToken>();
+  return lease;
+}
+
+}  // namespace
+
+ViewportMaskCoverageSink::ViewportMaskCoverageSink(EditorViewportItem*                 item,
+                                                   std::shared_ptr<DirectPresentQueue> queue,
+                                                   LeaseFrameLayer                     layer)
+    : item_(item), queue_(std::move(queue)), layer_(layer) {
+  if (item_ == nullptr || queue_ == nullptr) {
+    throw std::invalid_argument(
+        "ViewportMaskCoverageSink: the viewport and its queue are required");
+  }
+}
+
+ViewportMaskCoverageSink::~ViewportMaskCoverageSink() { AbandonCoverageTarget(); }
+
+auto ViewportMaskCoverageSink::MatchesViewportImage(const MaskCoverageFrameIdentity& identity) const
+    -> bool {
+  return identity.session_epoch == item_->sessionEpoch() &&
+         identity.image_identity == item_->imageIdentity();
+}
+
+auto ViewportMaskCoverageSink::ReserveSlot(const MaskCoveragePresentation& presentation, int width,
+                                           int height) -> std::optional<int> {
+  const auto& identity = presentation.identity;
+  const auto  prepare =
+      queue_->PrepareWrite(width, height, identity.session_epoch, identity.image_identity);
+  if (prepare.ok && !prepare.need_create) {
+    return prepare.slot_index;
+  }
+  DirectPresentQueue::SizeRequest request;
+  request.width            = width;
+  request.height           = height;
+  request.preferred_slot   = prepare.slot_index;
+  request.session_epoch    = identity.session_epoch;
+  request.image_identity   = identity.image_identity;
+  request.layer_generation = identity.request_id;
+  if (prepare.ok && prepare.reuse_slot >= 0) {
+    // Every compatible image is still read by a display frame (#1267): write the one released
+    // first now, and let the render thread add an image for the next frames.
+    queue_->NoteSizeRequest(request);
+    item_->requestPresentUpdate();
+    return prepare.reuse_slot;
+  }
+  // The render thread creates the native target; a GUI-thread producer would block the frame
+  // that services the request.
+  if (item_->thread() == QThread::currentThread()) {
+    qCWarning(editorPresentLog, "[EditorPresent] coverage target %dx%d requested on the GUI thread",
+              width, height);
+    return std::nullopt;
+  }
+  queue_->NoteSizeRequest(request);
+  item_->requestPresentUpdate();
+  if (!queue_->DiagnosticsSnapshot().consumer_available &&
+      !queue_->WaitUntilConsumerAvailable(kConsumerStartupTimeout)) {
+    return std::nullopt;
+  }
+  return queue_->WaitForWritableSlot(request);
+}
+
+auto ViewportMaskCoverageSink::MapCoverageTarget(const MaskCoveragePresentation& presentation,
+                                                 int width, int height,
+                                                 FrameMemoryDomain preferred_domain)
+    -> FrameWriteMapping {
+  {
+    std::lock_guard lock(mutex_);
+    if (mapped_slot_ >= 0) {
+      throw std::logic_error("ViewportMaskCoverageSink: a coverage target is already mapped");
+    }
+  }
+  if (width <= 0 || height <= 0) {
+    return {};
+  }
+  if (!MatchesViewportImage(presentation.identity)) {
+    return ImageChangedMapping();
+  }
+  if (queue_->PresentationSuspended()) {
+    return SuspendedMapping();
+  }
+  const auto slot = ReserveSlot(presentation, width, height);
+  if (!slot.has_value()) {
+    if (queue_->PresentationSuspended()) {
+      return SuspendedMapping();
+    }
+    if (!MatchesViewportImage(presentation.identity)) {
+      return ImageChangedMapping();
+    }
+    qCWarning(editorPresentLog, "[EditorPresent] coverage target handshake failed %dx%d", width,
+              height);
+    return {};
+  }
+  const auto begun = queue_->BeginWrite(*slot);
+  if (!begun.has_value() || !begun->native.valid()) {
+    return queue_->PresentationSuspended() ? SuspendedMapping() : FrameWriteMapping{};
+  }
+  const auto lease = SlotLease(*begun, layer_);
+  if (!ProducerAcquireWritable(lease)) {
+    queue_->AbandonWrite(*slot);
+    return {};
+  }
+
+  FrameWriteMapping mapping{};
+  mapping.row_bytes     = static_cast<std::size_t>(begun->width) * sizeof(float) * 4ULL;
+  mapping.pixel_format  = FramePixelFormat::RGBA32F;
+  mapping.native_object = begun->native.native_handle;
+  if (begun->native.writable_kind == LeaseWritableResourceKind::VulkanImage &&
+      preferred_domain == FrameMemoryDomain::VulkanDevice) {
+    // A vulkan::VulkanPresentTarget; ProducerAcquireWritable waited for the frames that sampled it.
+    mapping.image_array   = reinterpret_cast<void*>(begun->native.writable_resource);
+    mapping.memory_domain = FrameMemoryDomain::VulkanDevice;
+    mapping.target_type   = FrameWriteTargetType::VulkanImage;
+  } else {
+    qCWarning(editorPresentLog,
+              "[EditorPresent] coverage target kind %s does not match producer domain %d",
+              ToString(begun->native.writable_kind), static_cast<int>(preferred_domain));
+    (void)ProducerReleaseWritable(lease);
+    queue_->AbandonWrite(*slot);
+    return {};
+  }
+
+  std::lock_guard lock(mutex_);
+  mapped_slot_         = *slot;
+  unmapped_            = false;
+  mapped_presentation_ = presentation;
+  return mapping;
+}
+
+void ViewportMaskCoverageSink::UnmapCoverageTarget() {
+  int slot_index = -1;
+  {
+    std::lock_guard lock(mutex_);
+    if (mapped_slot_ < 0 || unmapped_) {
+      return;
+    }
+    slot_index = mapped_slot_;
+  }
+  if (const auto slot = queue_->SlotAt(slot_index); slot.has_value()) {
+    const auto lease = SlotLease(*slot, layer_);
+    (void)ProducerReleaseWritable(lease);
+  }
+  queue_->EndWrite(slot_index);
+  std::lock_guard lock(mutex_);
+  unmapped_ = true;
+}
+
+auto ViewportMaskCoverageSink::PublishCoverage() -> MaskCoveragePublication {
+  int                      slot_index = -1;
+  MaskCoveragePresentation presentation;
+  {
+    std::lock_guard lock(mutex_);
+    if (mapped_slot_ < 0 || !unmapped_) {
+      throw std::logic_error("ViewportMaskCoverageSink: publication needs an unmapped target");
+    }
+    slot_index   = mapped_slot_;
+    presentation = mapped_presentation_;
+    ResetMappedLocked();
+  }
+  if (!MatchesViewportImage(presentation.identity)) {
+    queue_->AbandonWrite(slot_index);
+    return MaskCoveragePublication::DiscardedForImageChange;
+  }
+  {
+    std::lock_guard lock(mutex_);
+    slot_presentations_[static_cast<std::size_t>(slot_index)] = presentation;
+    slot_sequences_[static_cast<std::size_t>(slot_index)]     = ++published_count_;
+  }
+  FramePreviewMetadata metadata;
+  metadata.presentation_request_id = presentation.identity.request_id;
+  metadata.session_epoch           = presentation.identity.session_epoch;
+  metadata.image_identity          = presentation.identity.image_identity;
+  metadata.scope_update_allowed    = false;
+  queue_->NotifyReady(slot_index, FramePresentationMode::FullFrame, metadata);
+  item_->requestPresentUpdate();
+  return MaskCoveragePublication::Published;
+}
+
+void ViewportMaskCoverageSink::AbandonCoverageTarget() {
+  int  slot_index = -1;
+  bool unmapped   = false;
+  {
+    std::lock_guard lock(mutex_);
+    if (mapped_slot_ < 0) {
+      return;
+    }
+    slot_index = mapped_slot_;
+    unmapped   = unmapped_;
+    ResetMappedLocked();
+  }
+  if (!unmapped) {
+    if (const auto slot = queue_->SlotAt(slot_index); slot.has_value()) {
+      (void)ProducerReleaseWritable(SlotLease(*slot, layer_));
+    }
+  }
+  queue_->AbandonWrite(slot_index);
+}
+
+void ViewportMaskCoverageSink::ClearCoverage() {
+  {
+    std::lock_guard lock(mutex_);
+    cleared_through_ = published_count_;
+  }
+  item_->requestPresentUpdate();
+}
+
+void ViewportMaskCoverageSink::ResetMappedLocked() {
+  mapped_slot_         = -1;
+  unmapped_            = false;
+  mapped_presentation_ = {};
+}
+
+auto ViewportMaskCoverageSink::PresentationOfSlot(int slot_index) const
+    -> MaskCoveragePresentation {
+  std::lock_guard lock(mutex_);
+  if (slot_index < 0 || slot_index >= DirectPresentQueue::kSlotCount) {
+    return {};
+  }
+  return slot_presentations_[static_cast<std::size_t>(slot_index)];
+}
+
+auto ViewportMaskCoverageSink::SequenceOfSlot(int slot_index) const -> std::uint64_t {
+  std::lock_guard lock(mutex_);
+  if (slot_index < 0 || slot_index >= DirectPresentQueue::kSlotCount) {
+    return 0;
+  }
+  return slot_sequences_[static_cast<std::size_t>(slot_index)];
+}
+
+auto ViewportMaskCoverageSink::PublishedCount() const -> std::uint64_t {
+  std::lock_guard lock(mutex_);
+  return published_count_;
+}
+
+auto ViewportMaskCoverageSink::ClearedThrough() const -> std::uint64_t {
+  std::lock_guard lock(mutex_);
+  return cleared_through_;
+}
+
+void ViewportMaskCoverageSink::MarkDisplayLost() {
+  std::lock_guard lock(mutex_);
+  if (published_count_ > cleared_through_) {
+    display_lost_ = true;
+  }
+}
+
+auto ViewportMaskCoverageSink::TakeDisplayLost() -> bool {
+  std::lock_guard lock(mutex_);
+  return std::exchange(display_lost_, false);
+}
+
+}  // namespace altraw::editor_rhi

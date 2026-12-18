@@ -93,8 +93,8 @@ clearly caused there.
 Use the existing output-effect and neighbor-stage conventions as implementation anchors:
 
 - strength-only output-effect operator example:
-  - `alcedo_studio/src/include/edit/operators/cst/film_grain_op.hpp`
-  - `alcedo_studio/src/edit/operators/cst/film_grain_op.cpp`
+  - `altraw/src/include/edit/operators/cst/film_grain_op.hpp`
+  - `altraw/src/edit/operators/cst/film_grain_op.cpp`
 - serialized shape:
   - `{"film_grain": {"strength": 0.0}}`
 - params:
@@ -104,8 +104,8 @@ Use the existing output-effect and neighbor-stage conventions as implementation 
   - `FusedParamsConverter::ConvertFromCPU(...)`
   - `CudaFusedParamUploader::Upload(...)`
 - two-pass neighbor CUDA stage example:
-  - `alcedo_studio/src/include/edit/operators/GPU_kernels/film_grain.cuh`
-  - `alcedo_studio/src/edit/pipeline/pipeline_gpu_impl.cu`
+  - `altraw/src/include/edit/operators/GPU_kernels/film_grain.cuh`
+  - `altraw/src/edit/pipeline/pipeline_gpu_impl.cu`
 - UI mapping:
   - `AdjustmentField::FilmGrain`
   - `pipeline_io::FieldSpec(...)`
@@ -236,7 +236,7 @@ Acceptance tests:
 - Add a dedicated CUDA header:
 
 ```text
-alcedo_studio/src/include/edit/operators/GPU_kernels/halation.cuh
+altraw/src/include/edit/operators/GPU_kernels/halation.cuh
 ```
 
 - Add two neighbor kernels:

@@ -1,4 +1,4 @@
-# Alcedo Studio update release steps
+# AltRaw update release steps
 
 The application accepts only a signed schema-1 manifest. Keep the Ed25519 private
 key offline. Do not put it in this repository or in GitHub Actions.
@@ -10,7 +10,7 @@ workflow does not publish an update.
 ## One-time key setup
 
 Build the signer, then generate a key pair on a trusted computer. If a public key
-already exists in `alcedo_studio/src/config/update_public_key.txt`, reuse that
+already exists in `altraw/src/config/update_public_key.txt`, reuse that
 pair. Do not generate a new key for an installed app base. Windows and macOS
 share one Ed25519 pair; generate it on either platform and keep the private seed
 offline.
@@ -19,9 +19,9 @@ offline.
 
 ```powershell
 cmd /c scripts\msvc_env.cmd --build build\debug --target alcedo_update_signer
-build\debug\alcedo_studio\src\alcedo_update_signer.exe generate `
+build\debug\altraw\src\alcedo_update_signer.exe generate `
   --private-key D:\secure\alcedo-update-private.seed `
-  --public-key alcedo_studio\src\config\update_public_key.txt
+  --public-key altraw\src\config\update_public_key.txt
 ```
 
 ### macOS
@@ -29,18 +29,18 @@ build\debug\alcedo_studio\src\alcedo_update_signer.exe generate `
 ```bash
 cmake --preset macos_debug
 cmake --build --preset macos_debug --target alcedo_update_signer
-./build/macos-debug/alcedo_studio/src/alcedo_update_signer generate \
+./build/macos-debug/altraw/src/alcedo_update_signer generate \
   --private-key /Volumes/secure/alcedo-update-private.seed \
-  --public-key alcedo_studio/src/config/update_public_key.txt
+  --public-key altraw/src/config/update_public_key.txt
 ```
 
 A release-tree signer also works when you already have a packaged build:
 
 ```bash
 cmake --build --preset macos_release --target alcedo_update_signer
-./build/macos-release/alcedo_studio/src/alcedo_update_signer generate \
+./build/macos-release/altraw/src/alcedo_update_signer generate \
   --private-key /Volumes/secure/alcedo-update-private.seed \
-  --public-key alcedo_studio/src/config/update_public_key.txt
+  --public-key altraw/src/config/update_public_key.txt
 ```
 
 Commit the public key file. Store the same Base64 value as the GitHub variable
@@ -133,9 +133,9 @@ For a version release, commit one pair as the last commit of that version on
 - `docs/changelog/<version>.en.txt`
 - `docs/changelog/<version>.zh-CN.txt`
 
-The exact first line of both files is `Alcedo Studio <version>`. Each platform
+The exact first line of both files is `AltRaw <version>`. Each platform
 publisher then stamps its own build into the signed manifest heading
-(`Alcedo Studio <version> (Build <n>)` / `Alcedo Studio <version>（构建 <n>）`).
+(`AltRaw <version> (Build <n>)` / `AltRaw <version>（构建 <n>）`).
 
 A later one-platform hotfix may add `docs/changelog/<build>.en.txt` and
 `docs/changelog/<build>.zh-CN.txt`. If that pair exists, it overrides the
@@ -245,7 +245,7 @@ fails unless they share the same `version` and each `commit` already exists on
 `origin/main`. Build numbers and commits may differ. If `v<version>` does not
 exist, it is created on the newer of the two packaged commits. An existing tag
 is left in place. The GitHub release title is
-`Alcedo Studio <version> (windows <win-build>/macOS <mac-build>)`. The job
+`AltRaw <version> (windows <win-build>/macOS <mac-build>)`. The job
 copies the reviewed notes, appends the official `updates/` download URLs, and
 attaches the packages as archive assets.
 

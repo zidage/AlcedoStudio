@@ -1,7 +1,7 @@
 # Advanced Content Analysis (archived)
 
 This directory keeps the Rust sidecar and proto sources of Advanced Content Analysis, kept for
-reference only. Alcedo Studio 0.3.4 is the last release with the feature. The release after 0.3.4
+reference only. AltRaw 0.3.4 is the last release with the feature. The release after 0.3.4
 removes it ([#710](https://github.com/zidage/AlcedoStudio/issues/710)).
 
 The files moved here unchanged with `git mv` and keep their relative paths from

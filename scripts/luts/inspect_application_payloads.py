@@ -4,7 +4,7 @@
 Official LUTs ship only as signed LUT packages that Settings downloads into the
 user's library; the application, its installers, and its update archives must
 not contain `.cube` files. Each argument is an install tree (directory, for
-example `build/install` or `Alcedo Studio.app`), a `.zip` or `.7z` archive, or
+example `build/install` or `AltRaw.app`), a `.zip` or `.7z` archive, or
 an installer (`.exe`, `.msi`, `.dmg`) that 7-Zip can list (`--seven-zip`).
 
 Exit status: 0 when no artifact contains a LUT, 1 when any does, 2 when an

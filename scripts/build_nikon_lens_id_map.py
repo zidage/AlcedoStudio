@@ -116,7 +116,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("alcedo_studio/src/config/nikon_lens/id_map.json"),
+        default=Path("altraw/src/config/nikon_lens/id_map.json"),
         help="Output JSON file path.",
     )
     return parser.parse_args()

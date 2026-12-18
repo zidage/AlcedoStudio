@@ -1,4 +1,4 @@
-Alcedo Studio 0.3.2
+AltRaw 0.3.2
 
 Before you upgrade
 ------------------
@@ -8,14 +8,14 @@ Before you upgrade
 
 New
 ---
-- JPEG, PNG, TIFF, and OpenEXR images: import and edit them like RAW photos. Alcedo
-  Studio reads each file's embedded color profile and converts the image into its ACES
+- JPEG, PNG, TIFF, and OpenEXR images: import and edit them like RAW photos. AltRaw
+  reads each file's embedded color profile and converts the image into its ACES
   workflow. OpenEXR and PQ or HLG images are marked as HDR. The file content, not the
   file extension, decides how a file is read.
 - Raster input color: for these images, the RAW panel shows the input color and an
   input profile menu instead of white balance and RAW decode settings.
 - Folder import file types: a File types row selects RAW, JPEG, TIFF, PNG, or OpenEXR,
-  with a file count for each. Import takes only the selected types, and Alcedo Studio
+  with a file count for each. Import takes only the selected types, and AltRaw
   remembers the selection. Files of other types are counted and shown as excluded.
 - LUT input and output encodings: choose the color encoding that a LUT expects and the
   one it produces, from scene encodings (camera log curves and ACES) or display

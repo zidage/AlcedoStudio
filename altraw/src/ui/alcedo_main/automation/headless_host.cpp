@@ -1,0 +1,325 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#include "ui/alcedo_main/automation/headless_host.hpp"
+
+#include <QCoreApplication>
+#include <QDebug>
+#include <QEventLoop>
+#include <QMetaObject>
+#include <QObject>
+#include <QSettings>
+#include <QStringList>
+#include <clocale>
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "automation/automation_session_file.hpp"
+#include "edit/pipeline/pipeline_accelerator.hpp"
+#include "ui/alcedo_main/album_backend/application_module_host.hpp"
+#include "ui/alcedo_main/automation/automation_host_session.hpp"
+#include "ui/alcedo_main/automation/headless_frame_sink.hpp"
+#include "ui/editor_rhi/gpu_driver_identity.hpp"
+#include "ui/editor_rhi/editor_backend.hpp"
+#include "ui/editor_rhi/editor_startup.hpp"
+#include "ui/editor_rhi/vulkan_start_check.hpp"
+#include "utils/clock/time_provider.hpp"
+#include "utils/diagnostics/app_logging.hpp"
+#include "utils/diagnostics/error_record.hpp"
+
+namespace altraw::automation {
+namespace {
+
+constexpr auto kHostMode = "headless";
+
+auto           Exit(HeadlessHostExitCode code) -> int { return static_cast<int>(code); }
+
+/// Writes a startup failure to stderr, which the spawning client reads, and to the log.
+void           ReportFailure(const QString& message) {
+  const QByteArray bytes = QStringLiteral("alcedo_main --headless: %1\n").arg(message).toUtf8();
+  std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), stderr);
+  std::fflush(stderr);
+  qCCritical(altraw::diag::automationLog).noquote() << "headless.start.failed" << message;
+}
+
+/// Opens or creates the project and waits until the load finishes. Returns an error text on
+/// failure.
+auto OpenProject(ui::ProjectModule& project, const HeadlessHostOptions& options) -> QString {
+  const bool started =
+      options.create_name.isEmpty()
+          ? project.LoadProject(options.project_path)
+          : project.CreateProjectInFolderNamed(options.create_folder, options.create_name);
+  if (!started) {
+    return QStringLiteral("the project cannot be opened: %1").arg(project.ServiceMessage());
+  }
+  if (project.ProjectLoading()) {
+    QEventLoop loop;
+    QObject::connect(&project, &ui::ProjectModule::ProjectLoadStateChanged, &loop,
+                     [&project, &loop]() {
+                       if (!project.ProjectLoading()) {
+                         loop.quit();
+                       }
+                     });
+    loop.exec();
+  }
+  if (!project.ServiceReady() || !project.ProjectEntered()) {
+    return QStringLiteral("the project cannot be opened: %1").arg(project.ServiceMessage());
+  }
+  return {};
+}
+
+auto ParseViewport(const QString& value, int* width, int* height) -> bool {
+  const QStringList parts = value.toLower().split(QLatin1Char('x'));
+  if (parts.size() != 2) {
+    return false;
+  }
+  bool      width_ok  = false;
+  bool      height_ok = false;
+  const int w         = parts[0].toInt(&width_ok);
+  const int h         = parts[1].toInt(&height_ok);
+  if (!width_ok || !height_ok || w <= 0 || h <= 0) {
+    return false;
+  }
+  *width  = w;
+  *height = h;
+  return true;
+}
+
+/// Runs one session: the module host, the headless sink, the project, the server, and the
+/// session file. The host is destroyed before the function returns.
+auto RunHostSession(QCoreApplication& app, const HeadlessHostOptions& options,
+                    const QString& session_dir) -> int {
+  // The sink outlives the host, whose shutdown waits for the in-flight frame.
+  HeadlessFrameSink         frame_sink;
+  ui::ApplicationModuleHost host(nullptr, {}, {}, options.mount_watcher);
+  host.project()->SetRuntimeAcceleratorPreference(AcceleratorBackendPreference::Vulkan);
+
+  if (!host.editor_session()->BindHeadlessPresentationSink(&frame_sink, options.viewport_width,
+                                                           options.viewport_height)) {
+    ReportFailure(QStringLiteral("the editor session has no backend for the presentation sink"));
+    host.Shutdown();
+    return Exit(HeadlessHostExitCode::SessionError);
+  }
+
+  if (const QString project_error = OpenProject(*host.project(), options);
+      !project_error.isEmpty()) {
+    ReportFailure(project_error);
+    host.Shutdown();
+    return Exit(HeadlessHostExitCode::ProjectLoadError);
+  }
+
+  AutomationHostSessionOptions session_options;
+  session_options.host_mode      = QLatin1String(kHostMode);
+  session_options.session_name   = options.session_name;
+  session_options.session_dir    = session_dir;
+  session_options.after_shutdown = [&app]() {
+    // Quit after the event loop writes the response.
+    QMetaObject::invokeMethod(&app, &QCoreApplication::quit, Qt::QueuedConnection);
+  };
+  AutomationHostSession session(&host, std::move(session_options));
+  QString               session_error;
+  if (!session.Start(&session_error)) {
+    ReportFailure(session_error);
+    host.Shutdown();
+    return Exit(HeadlessHostExitCode::SessionError);
+  }
+  qCInfo(diag::appLog).noquote()
+      << QStringLiteral("automation.session.ready name=%1 socket=%2 file=%3")
+             .arg(session.session_name(), session.socket_name(), session.session_file_path());
+
+  const int exit_code = app.exec();
+
+  session.Stop();
+  host.Shutdown();
+  return exit_code;
+}
+
+}  // namespace
+
+auto StartHeadlessEditorBackend() -> QString {
+  if (!editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    return QStringLiteral("editor backend vulkan is not available in this build");
+  }
+  try {
+    (void)ResolveAcceleratorBackend(AcceleratorBackendPreference::Vulkan);
+  } catch (const std::exception& exception) {
+    return QStringLiteral("editor backend vulkan cannot start: %1")
+        .arg(QString::fromUtf8(exception.what()));
+  }
+  return {};
+}
+
+auto IsHeadlessHostRequested(int argc, char** argv) -> bool {
+  for (int index = 1; index < argc; ++index) {
+    if (argv[index] != nullptr && std::string_view(argv[index]) == "--headless") {
+      return true;
+    }
+  }
+  return false;
+}
+
+auto ParseHeadlessHostOptions(const QStringList& arguments, HeadlessHostOptions* options,
+                              QString* error) -> bool {
+  // --create takes two values, so the options are read by hand.
+  for (qsizetype index = 0; index < arguments.size(); ++index) {
+    QString    argument = arguments.at(index);
+    QString    inline_value;
+    const bool has_inline_value =
+        argument.startsWith(QLatin1String("--")) && argument.contains(QLatin1Char('='));
+    if (has_inline_value) {
+      inline_value = argument.section(QLatin1Char('='), 1);
+      argument     = argument.section(QLatin1Char('='), 0, 0);
+    }
+    auto take_value = [&](QString* value) -> bool {
+      if (has_inline_value) {
+        *value = inline_value;
+        return true;
+      }
+      if (index + 1 >= arguments.size()) {
+        *error = QStringLiteral("option %1 needs a value").arg(argument);
+        return false;
+      }
+      *value = arguments.at(++index);
+      return true;
+    };
+
+    if (argument == QLatin1String("--headless")) {
+      continue;
+    }
+    if (argument == QLatin1String("--project")) {
+      if (!take_value(&options->project_path)) return false;
+    } else if (argument == QLatin1String("--create")) {
+      if (has_inline_value || index + 2 >= arguments.size()) {
+        *error = QStringLiteral("--create needs <folder> <name>");
+        return false;
+      }
+      options->create_folder = arguments.at(++index);
+      options->create_name   = arguments.at(++index);
+    } else if (argument == QLatin1String("--session")) {
+      if (!take_value(&options->session_name)) return false;
+    } else if (argument == QLatin1String("--session-dir")) {
+      if (!take_value(&options->session_dir)) return false;
+    } else if (argument == QLatin1String("--settings-dir")) {
+      if (!take_value(&options->settings_dir)) return false;
+    } else if (argument == QLatin1String("--log-file")) {
+      if (!take_value(&options->log_file)) return false;
+    } else if (argument == QLatin1String("--mount-watcher")) {
+      QString value;
+      if (!take_value(&value)) return false;
+      if (value == QLatin1String("on")) {
+        options->mount_watcher = ui::MountWatcherMode::kOn;
+      } else if (value == QLatin1String("off")) {
+        options->mount_watcher = ui::MountWatcherMode::kOff;
+      } else {
+        *error = QStringLiteral("--mount-watcher must be on or off");
+        return false;
+      }
+    } else if (argument == QLatin1String("--viewport")) {
+      QString value;
+      if (!take_value(&value)) return false;
+      if (!ParseViewport(value, &options->viewport_width, &options->viewport_height)) {
+        *error = QStringLiteral("--viewport must be <width>x<height>, for example 1920x1080");
+        return false;
+      }
+    } else {
+      *error = QStringLiteral("unknown option '%1'").arg(arguments.at(index));
+      return false;
+    }
+  }
+
+  if (options->project_path.isEmpty() == options->create_name.isEmpty()) {
+    *error = QStringLiteral("give exactly one of --project <path> and --create <folder> <name>");
+    return false;
+  }
+  if (!IsValidAutomationSessionName(options->session_name)) {
+    *error = QStringLiteral("invalid session name '%1'").arg(options->session_name);
+    return false;
+  }
+  return true;
+}
+
+void ApplyHeadlessSettingsDirectory(const QString& settings_dir) {
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_dir);
+}
+
+auto RunHeadlessHost(int argc, char** argv) -> int {
+  QStringList arguments;
+  for (int index = 1; index < argc; ++index) {
+    arguments.push_back(QString::fromLocal8Bit(argv[index]));
+  }
+  HeadlessHostOptions options;
+  QString             error;
+  if (!ParseHeadlessHostOptions(arguments, &options, &error)) {
+    ReportFailure(error);
+    return Exit(HeadlessHostExitCode::UsageError);
+  }
+  if (!options.settings_dir.isEmpty()) {
+    ApplyHeadlessSettingsDirectory(options.settings_dir);
+  }
+
+  TimeProvider::Refresh();
+  QCoreApplication app(argc, argv);
+  // The same numeric locale rule as the GUI host: number text always uses a decimal point.
+  std::setlocale(LC_NUMERIC, "C");
+  const QString log_path = options.log_file.isEmpty()
+                               ? diag::InitializeApplicationLogging()
+                               : diag::InitializeApplicationLoggingToFile(options.log_file);
+  qCInfo(diag::appLog).noquote()
+      << QStringLiteral("app.start mode=headless log_path=%1").arg(log_path);
+
+  const auto finish = [](int code) {
+    qCInfo(diag::appLog) << "app.exit code=" << code;
+    diag::ShutdownApplicationLogging();
+    return code;
+  };
+
+  // The start rule of the GUI start (#1408, #1409): Vulkan. A failure returns its error record to
+  // the caller with the exit code BackendError.
+  {
+    QSettings settings;
+    if (editor_rhi::RemoveRetiredVulkanStartOverride(settings)) {
+      qCInfo(diag::appLog, "editor.backend.start_override.removed reason=vulkan_only");
+    }
+    if (editor_rhi::RemoveRetiredVulkanSessionKeys(settings)) {
+      qCInfo(diag::appLog, "editor.backend.session_marker.removed reason=vulkan_only");
+    }
+    if (editor_rhi::RemoveRetiredBackendChoice(settings)) {
+      qCInfo(diag::appLog, "editor.backend.settings_choice.removed reason=vulkan_only");
+    }
+  }
+  const auto report_start_failure = [](const ErrorRecord& record) {
+    const QString line = QString::fromStdString(ErrorRecordLogLine(record));
+    qCCritical(diag::gpuLog).noquote()
+        << QStringLiteral("editor.backend.start_failed backend=vulkan %1").arg(line);
+    ReportFailure(line);
+  };
+  // The Vulkan start check of the GUI start (#1302): a failure ends the start.
+  if (editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+    QSettings  settings;
+    const auto check = editor_rhi::RunVulkanStartCheckForStart(settings);
+    qCInfo(diag::appLog).noquote() << QString::fromStdString(editor_rhi::VulkanStartCheckLogLine(
+        check, editor_rhi::CurrentGpuDriverIdentity()));
+    if (check.state == editor_rhi::VulkanStartCheckResult::State::Failed) {
+      report_start_failure(MakeErrorRecord(ErrorCategory::StartCheckFailed, check.detail));
+      return finish(Exit(HeadlessHostExitCode::BackendError));
+    }
+  }
+  if (const QString start_error = StartHeadlessEditorBackend(); !start_error.isEmpty()) {
+    report_start_failure(ErrorRecordForBackendStartFailure(start_error.toStdString()));
+    return finish(Exit(HeadlessHostExitCode::BackendError));
+  }
+  qCInfo(diag::appLog).noquote() << QStringLiteral("editor.backend=vulkan");
+
+  const QString session_dir =
+      options.session_dir.isEmpty() ? DefaultAutomationSessionDir() : options.session_dir;
+  const int exit_code = RunHostSession(app, options, session_dir);
+  // The host has shut down; the next start reads the compiled Vulkan pipelines (#1289).
+  editor_rhi::StoreVulkanPipelineCache();
+  return finish(exit_code);
+}
+
+}  // namespace altraw::automation

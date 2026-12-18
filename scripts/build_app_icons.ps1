@@ -1,9 +1,9 @@
 # Generates Windows/macOS app icons from the brand master using `cargo tauri icon`.
 #
-# Source: alcedo_studio/src/config/ICON/alcedo_icon.png
+# Source: altraw/src/config/ICON/alcedo_icon.png
 # Outputs:
-#   - alcedo_studio/src/config/ICON/alcedo_icon.ico  (EXE resource via alcedo_main.rc)
-#   - alcedo_studio/src/config/ICON/alcedo_icon.icns (macOS Dock/Finder/DMG native ICNS)
+#   - altraw/src/config/ICON/alcedo_icon.ico  (EXE resource via alcedo_main.rc)
+#   - altraw/src/config/ICON/alcedo_icon.icns (macOS Dock/Finder/DMG native ICNS)
 #   - packaging/windows/alcedo.ico                   (NSIS/WiX installer)
 #   - packaging/macos/alcedo.icns                    (DMG/package icon copy)
 #
@@ -16,7 +16,7 @@
 
 param(
     [string]$InputPng = "",
-    [string]$IconDir = "$PSScriptRoot/../alcedo_studio/src/config/ICON",
+    [string]$IconDir = "$PSScriptRoot/../altraw/src/config/ICON",
     [string]$PackagingIco = "$PSScriptRoot/../packaging/windows/alcedo.ico",
     [string]$PackagingIcns = "$PSScriptRoot/../packaging/macos/alcedo.icns",
     [string]$WorkDir = "$PSScriptRoot/../build/tmp/alcedo_icons"

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tonic::transport::Server;
 
 use crate::config::AppConfig;
-use crate::proto::alcedo::ai::segmentation_service_server::SegmentationServiceServer;
+use crate::proto::altraw::ai::segmentation_service_server::SegmentationServiceServer;
 use crate::proto::common::health_service_server::HealthServiceServer;
 use crate::proto::semantic::model_manager_service_server::ModelManagerServiceServer;
 use crate::proto::semantic::semantic_service_server::SemanticServiceServer;
@@ -117,13 +117,13 @@ mod tests {
             "common.HealthService",
             "semantic.ModelManagerService",
             "semantic.SemanticService",
-            "alcedo.ai.SegmentationService",
+            "altraw.ai.SegmentationService",
         ] {
             assert!(services.contains(kept), "{kept} missing from {services:?}");
         }
         for removed in [
-            "alcedo.ai.ImageAnalysisService",
-            "alcedo.ai.AiRuntimeService",
+            "altraw.ai.ImageAnalysisService",
+            "altraw.ai.AiRuntimeService",
         ] {
             assert!(
                 !services.contains(removed),
@@ -136,15 +136,15 @@ mod tests {
     async fn removed_image_analysis_and_runtime_rpcs_return_unimplemented() {
         let channel = serve_registered_services().await;
         for path in [
-            "/alcedo.ai.AiRuntimeService/ListCapabilities",
-            "/alcedo.ai.AiRuntimeService/RegisterCredential",
-            "/alcedo.ai.AiRuntimeService/RevokeCredential",
-            "/alcedo.ai.AiRuntimeService/CancelTask",
-            "/alcedo.ai.ImageAnalysisService/DescribeImage",
-            "/alcedo.ai.ImageAnalysisService/ScoreImage",
-            "/alcedo.ai.ImageAnalysisService/AnalyzeImage",
-            "/alcedo.ai.ImageAnalysisService/BatchAnalyzeImage",
-            "/alcedo.ai.ImageAnalysisService/ListModels",
+            "/altraw.ai.AiRuntimeService/ListCapabilities",
+            "/altraw.ai.AiRuntimeService/RegisterCredential",
+            "/altraw.ai.AiRuntimeService/RevokeCredential",
+            "/altraw.ai.AiRuntimeService/CancelTask",
+            "/altraw.ai.ImageAnalysisService/DescribeImage",
+            "/altraw.ai.ImageAnalysisService/ScoreImage",
+            "/altraw.ai.ImageAnalysisService/AnalyzeImage",
+            "/altraw.ai.ImageAnalysisService/BatchAnalyzeImage",
+            "/altraw.ai.ImageAnalysisService/ListModels",
         ] {
             let mut grpc = tonic::client::Grpc::new(channel.clone());
             grpc.ready().await.expect("channel ready");

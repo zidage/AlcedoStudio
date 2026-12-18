@@ -1,7 +1,7 @@
 ---
 name: alcedo-create-plan
 description: >
-  Create or revise detailed Alcedo Studio roadmap and phase plans. Use when the
+  Create or revise detailed AltRaw roadmap and phase plans. Use when the
   user asks for an implementation plan, design specification, roadmap phase,
   phase split, or a plan file under docs/roadmap. Do not use to execute an
   approved phase.
@@ -9,7 +9,7 @@ description: >
 
 # Alcedo Create Plan
 
-Create an implementation-ready plan for Alcedo Studio. Write the plan in
+Create an implementation-ready plan for AltRaw. Write the plan in
 English. Do not implement the planned product changes unless the user also asks
 for implementation.
 
