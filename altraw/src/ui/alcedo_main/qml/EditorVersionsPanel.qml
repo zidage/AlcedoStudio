@@ -86,12 +86,15 @@ Item {
     readonly property bool canMutateVersions: root.versionCheckoutEnabled && root.editorSession
                                               && root.editorSession.actions.canCheckoutVersion
                                               && !root.draftSubmitPending
-    // Same condition as editorForkFromRootButton: the Ctrl+A command shares the
-    // fork-from-root action's availability so a disabled action never consumes
-    // the key.
+    // Same condition as editorVersionsForkFromRootMenuItem: the Ctrl+A command
+    // shares the fork-from-root action's availability so a disabled action never
+    // consumes the key.
     readonly property bool canCreateDefaultRootVersion:
         root.canMutateVersions && root.editorSession
         && root.editorSession.actions.canCreateRootVersion
+    readonly property bool canBranchFromCurrent:
+        root.canMutateVersions && root.activeVersionHeadCommit.length > 0
+        && root.editorSession.actions.canBranchVersion
     readonly property real listContentY: versionList ? versionList.contentY : 0
 
     // Presets: an apply makes a Version of the open photo; a save reads one of its Versions.
@@ -747,12 +750,15 @@ Item {
                 onClicked: root.comparison.openVersions()
             }
 
+            // One + for the two ways to make a Version (#1324); the menu keeps
+            // their icons.
             IconActionButton {
-                objectName: "editorBranchFromCurrentButton"
+                id: createVersionButton
+                objectName: "editorVersionsCreateButton"
                 compact: true
-                enabled: root.canMutateVersions && root.activeVersionHeadCommit.length > 0
-                         && root.editorSession.actions.canBranchVersion
-                iconSrc: "qrc:/panel_icons/branch-current.svg"
+                menuIndicator: true
+                enabled: root.canBranchFromCurrent || root.canCreateDefaultRootVersion
+                iconSrc: "qrc:/panel_icons/plus.svg"
                 iconColorDefault: root.colText
                 iconColorMuted: root.colMuted
                 fillIdle: root.colCardSurface
@@ -760,26 +766,47 @@ Item {
                 fillPressed: appTheme.buttonPressedFillColor
                 fillSelected: appTheme.buttonSelectedFillColor
                 focusRingColor: root.colText
-                actionName: qsTr("Branch from current commit")
-                onClicked: root.openCreateVersion("branchHead")
+                selected: createVersionMenu.visible
+                actionName: qsTr("New Version")
+                onClicked: createVersionMenu.open()
             }
 
-            IconActionButton {
-                objectName: "editorForkFromRootButton"
-                compact: true
-                enabled: root.canMutateVersions && root.editorSession.actions.canCreateRootVersion
-                iconSrc: "qrc:/panel_icons/fork-root.svg"
-                iconColorDefault: root.colText
-                iconColorMuted: root.colMuted
-                fillIdle: root.colCardSurface
-                fillHover: appTheme.buttonHoveredFillColor
-                fillPressed: appTheme.buttonPressedFillColor
-                fillSelected: appTheme.buttonSelectedFillColor
-                focusRingColor: root.colText
-                actionName: qsTr("Fork new version from root")
-                toolTipText: ShortcutRegistry.decorateTooltip(
-                    qsTr("Fork new version from root"), "versions.createDefaultFromRoot")
-                onClicked: root.openCreateVersion("forkRoot")
+            AppContextMenu {
+                id: createVersionMenu
+                objectName: "editorVersionsCreateMenu"
+                parent: createVersionButton
+                x: createVersionButton.width - width
+                y: createVersionButton.height + appTheme.spaceXs
+
+                // The draft row opens after the menu has closed: a closing popup gives
+                // focus back to the + button, which would take it from the name field.
+                property string pendingMode: ""
+
+                onClosed: {
+                    const mode = createVersionMenu.pendingMode
+                    createVersionMenu.pendingMode = ""
+                    if (mode.length > 0)
+                        root.openCreateVersion(mode)
+                }
+
+                AppIconMenuItem {
+                    objectName: "editorVersionsBranchFromCurrentMenuItem"
+                    text: qsTr("Branch from current commit")
+                    iconSrc: "qrc:/panel_icons/branch-current.svg"
+                    enabled: root.canBranchFromCurrent
+                    toolTipText: qsTr("Creates a new Version from the current state of this Version. The current Version keeps its edits.")
+                    onTriggered: createVersionMenu.pendingMode = "branchHead"
+                }
+
+                AppIconMenuItem {
+                    objectName: "editorVersionsForkFromRootMenuItem"
+                    text: qsTr("Fork new version from root")
+                    iconSrc: "qrc:/panel_icons/fork-root.svg"
+                    commandId: "versions.createDefaultFromRoot"
+                    enabled: root.canCreateDefaultRootVersion
+                    toolTipText: qsTr("Creates a new Version with no adjustments. The current Version keeps its edits.")
+                    onTriggered: createVersionMenu.pendingMode = "forkRoot"
+                }
             }
 
             IconActionButton {

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import Alcedo.Main 1.0
 
@@ -9,6 +10,11 @@ import Alcedo.Main 1.0
 // owns the typed model and only supplies the panel with the session-facing
 // actions. List scroll is restorable from the rail across Loader teardown
 // (Phase 7A R6).
+//
+// Root (#1324): the toolbar's root menu offers "Back to root" (a head move to the
+// state with no adjustments; no commit is written, the later commits become redo
+// rows) and "Fork new version from root". The list footer is the root row,
+// "No Adjustments", which a click also moves the head to.
 Item {
     id: root
     objectName: "editorHistoryPageBody"
@@ -18,6 +24,9 @@ Item {
     property var historyModel: null
     property string statusMessage: ""
     property Item blurSource: null
+    // False while Version changes are refused (recovery pending, or the policy
+    // refuses checkout); the rail passes its own value.
+    property bool versionCheckoutEnabled: true
 
     readonly property color colText: theme ? theme.colText : appTheme.textColor
     readonly property color colMuted: theme ? theme.colTextMuted : appTheme.textMutedColor
@@ -27,6 +36,28 @@ Item {
     // Git-graph rows breathe: entries own their height; the list supplies the
     // inter-row gap the graph rail paints through.
     readonly property int listRowGap: appTheme.spaceMd
+
+    readonly property bool headAtRoot: !root.historyModel
+                                       || String(root.historyModel.activeVersionHeadCommit || "")
+                                          .length === 0
+    readonly property bool canMoveHeadToRoot: !root.headAtRoot && !!root.editorSession
+                                              && root.editorSession.actions.canMoveHead === true
+    // Same condition as the Versions panel's fork-from-root action.
+    readonly property bool canForkFromRoot: root.versionCheckoutEnabled && !!root.editorSession
+                                            && root.editorSession.actions.canCheckoutVersion === true
+                                            && root.editorSession.actions.canCreateRootVersion === true
+    // One text for the root menu item and the root row: the move and its warning.
+    readonly property string backToRootText:
+        qsTr("Moves this Version back to the state with no adjustments. Redo brings the later edits back.")
+    readonly property string backToRootWarning:
+        qsTr("After a new change, a Version switch, or closing the photo, the earlier edits cannot be restored.")
+
+    function forkFromRoot() {
+        if (!root.historyModel || !root.canForkFromRoot)
+            return
+        root.historyModel.createRootVersion(
+            root.historyModel.defaultVersionName(qsTr("Version %1")))
+    }
 
     // Exposed for the rail: scroll lives on the ListView; the rail stores the
     // value outside this body so reactivation restores the prior viewport.
@@ -131,6 +162,77 @@ Item {
             }
 
             Item { Layout.fillWidth: true }
+
+            IconActionButton {
+                id: rootMenuButton
+                objectName: "editorHistoryRootMenuButton"
+                compact: true
+                menuIndicator: true
+                enabled: root.canMoveHeadToRoot || root.canForkFromRoot
+                iconSrc: "qrc:/panel_icons/arrow-back-up-double.svg"
+                iconColorDefault: root.colMuted
+                iconColorMuted: root.colMuted
+                fillIdle: root.colCardSurface
+                fillHover: appTheme.buttonHoveredFillColor
+                fillPressed: appTheme.buttonPressedFillColor
+                fillSelected: appTheme.buttonSelectedFillColor
+                focusRingColor: root.colText
+                selected: rootMenu.visible
+                actionName: qsTr("Root")
+                onClicked: rootMenu.open()
+            }
+        }
+
+        AppContextMenu {
+            id: rootMenu
+            objectName: "editorHistoryRootMenu"
+            parent: rootMenuButton
+            x: rootMenuButton.width - width
+            y: rootMenuButton.height + appTheme.spaceXs
+
+            AppIconMenuItem {
+                objectName: "editorHistoryBackToRootMenuItem"
+                text: qsTr("Back to root")
+                iconSrc: "qrc:/panel_icons/arrow-back-up-double.svg"
+                enabled: root.canMoveHeadToRoot
+                toolTipText: root.backToRootText
+                toolTipWarning: root.backToRootWarning
+                onTriggered: root.historyModel.moveHeadToRoot()
+            }
+
+            AppIconMenuItem {
+                objectName: "editorHistoryForkFromRootMenuItem"
+                text: qsTr("Fork new version from root")
+                iconSrc: "qrc:/panel_icons/fork-root.svg"
+                enabled: root.canForkFromRoot
+                toolTipText: qsTr("Creates a new Version with no adjustments. The current Version keeps its edits.")
+                onTriggered: root.forkFromRoot()
+            }
+        }
+
+        Row {
+            objectName: "editorHistoryRedoCount"
+            Layout.fillWidth: true
+            visible: root.historyModel !== null && root.historyModel.redoCount > 0
+            spacing: appTheme.spaceXs
+
+            ColorImage {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 13
+                height: 13
+                source: "qrc:/panel_icons/alert-triangle.svg"
+                sourceSize.width: 13
+                sourceSize.height: 13
+                color: appTheme.dangerColor
+            }
+
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("%n edit(s) to redo", "", root.historyModel ? root.historyModel.redoCount : 0)
+                color: root.colMuted
+                font.family: appTheme.uiFontFamily
+                font.pixelSize: appTheme.fontSizeCaption
+            }
         }
 
         Label {
@@ -241,18 +343,19 @@ Item {
                     editorSession: root.editorSession
                     historyModel: root.historyModel
                 }
-            }
 
-            Label {
-                anchors.centerIn: parent
-                width: parent.width - appTheme.spaceMd
-                visible: root.historyModel && root.historyModel.count === 0
-                text: qsTr("No edit history yet")
-                color: root.colMuted
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignHCenter
-                font.family: appTheme.uiFontFamily
-                font.pixelSize: appTheme.fontSizeBody
+                // The graph root below the oldest commit. ListView puts no spacing
+                // before the footer, so the row carries the gap itself.
+                footer: EditorHistoryRootEntry {
+                    width: historyList.width
+                    theme: root.theme
+                    editorSession: root.editorSession
+                    historyModel: root.historyModel
+                    topGap: historyList.count > 0 ? root.listRowGap : 0
+                    connectAbove: historyList.count > 0
+                    moveText: root.backToRootText
+                    moveWarning: root.backToRootWarning
+                }
             }
         }
     }

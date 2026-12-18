@@ -309,6 +309,19 @@ language. None of these surfaces use the filled `editorListSelectedFillColor`
 well; that filled selection remains reserved for dense catalog rows such as
 LUT and is unchanged by the History/Versions refactor.
 
+**History root row and root menu (#1324):** the graph root is not a commit. The
+timeline's ListView footer draws it below the oldest commit as the row “No
+Adjustments” (large hollow ring; the checked-out double ring when the working
+head has no commit). A click on it moves the head back to the root, like a click
+on any older row. The History toolbar ends with a root menu button
+(arrow-back-up-double with the small menu chevron of `IconActionButton.menuIndicator`)
+whose menu offers “Back to root” and “Fork new version from root”. The
+Versions header has one + menu button for “Branch from current commit” and
+“Fork new version from root”. Menu rows are `AppIconMenuItem`: icon gutter,
+text, key caps, and a hover tooltip; an item whose result can be lost adds a
+warning line in `dangerColor` with the alert-triangle icon. While redo rows
+exist, a caption line under the toolbar counts them (“%n edits to redo”).
+
 **List well inset (required):** the light selected bar must **not** flush the
 sunken track border. Use `spaceXs` as list track padding (`ListView` margins)
 and as inter-row gap (`ListView.spacing`) so track color frames every well.
@@ -1881,7 +1894,6 @@ Visible strings are product language only. Ban developer placeholders such as
 | Empty editor title | “Select an image to edit” |
 | Empty editor body | “Open an image from the library, or keep this workspace ready for search results.” |
 | Filmstrip empty | “No images” |
-| History empty | “No edit history yet” |
 | Versions empty | “No versions yet” |
 | Nodes empty | “Select an image to edit nodes” |
 | Nodes loading | “Loading node graph” |

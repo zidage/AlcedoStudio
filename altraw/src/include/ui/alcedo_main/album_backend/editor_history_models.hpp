@@ -64,6 +64,8 @@ class EditorHistoryModel : public QAbstractListModel {
   Q_PROPERTY(int count READ count NOTIFY StateChanged)
   Q_PROPERTY(bool canUndo READ canUndo NOTIFY StateChanged)
   Q_PROPERTY(bool canRedo READ canRedo NOTIFY StateChanged)
+  /// Number of redo (future) rows: the commits a new change would drop.
+  Q_PROPERTY(int redoCount READ redoCount NOTIFY StateChanged)
   Q_PROPERTY(bool recoveredHead READ recoveredHead NOTIFY StateChanged)
   Q_PROPERTY(QString activeVersionId READ activeVersionId NOTIFY StateChanged)
   Q_PROPERTY(QString activeVersionHeadCommit READ activeVersionHeadCommit NOTIFY StateChanged)
@@ -102,6 +104,7 @@ class EditorHistoryModel : public QAbstractListModel {
   [[nodiscard]] auto count() const -> int { return static_cast<int>(commits_.size()); }
   [[nodiscard]] auto canUndo() const -> bool { return can_undo_; }
   [[nodiscard]] auto canRedo() const -> bool { return can_redo_; }
+  [[nodiscard]] auto redoCount() const -> int { return redo_count_; }
   [[nodiscard]] auto recoveredHead() const -> bool { return recovered_head_; }
   [[nodiscard]] auto activeVersionId() const -> QString { return active_version_id_; }
   [[nodiscard]] auto activeVersionHeadCommit() const -> QString { return active_head_commit_; }
@@ -118,6 +121,8 @@ class EditorHistoryModel : public QAbstractListModel {
   Q_INVOKABLE void   undo();
   Q_INVOKABLE void   redo();
   Q_INVOKABLE void   moveHeadToCommit(const QString& commitId);
+  /// Move the working head to the root: the state with no adjustments.
+  Q_INVOKABLE void   moveHeadToRoot();
   Q_INVOKABLE void   checkoutVersion(const QString& versionId);
   Q_INVOKABLE void   createRootVersion(const QString& displayName);
   Q_INVOKABLE void   branchFromCommit(const QString& commitId, const QString& displayName);
@@ -157,6 +162,7 @@ class EditorHistoryModel : public QAbstractListModel {
                                                       presentation_cache_;
   bool                                     can_undo_       = false;
   bool                                     can_redo_       = false;
+  int                                      redo_count_     = 0;
   bool                                     recovered_head_ = false;
   QString                                  active_version_id_;
   QString                                  active_head_commit_;

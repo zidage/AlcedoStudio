@@ -6,6 +6,7 @@
 #include <QtQml/qqml.h>
 
 #include <QMetaObject>
+#include <algorithm>
 
 #include "app/version_name_rules.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
@@ -194,10 +195,15 @@ void EditorHistoryModel::SetSnapshot(altraw::EditorHistorySnapshot snapshot) {
       if (version.active) break;
     }
   }
+  const auto redo_count = std::count_if(
+      snapshot.commits.begin(), snapshot.commits.end(), [](const auto& commit) {
+        return commit.position == altraw::EditorHistoryTimelinePosition::Future;
+      });
   ApplyCommits(std::move(snapshot.commits));
   versions_->SetRows(std::move(snapshot.versions));
   can_undo_                    = snapshot.can_undo;
   can_redo_                    = snapshot.can_redo;
+  redo_count_                  = static_cast<int>(redo_count);
   recovered_head_              = snapshot.recovered_head;
   active_version_id_           = active_version_id;
   active_head_commit_          = active_head_commit;
@@ -295,6 +301,10 @@ void EditorHistoryModel::redo() {
 
 void EditorHistoryModel::moveHeadToCommit(const QString& commitId) {
   if (editor_session_) editor_session_->MoveHeadToCommit(commitId);
+}
+
+void EditorHistoryModel::moveHeadToRoot() {
+  if (editor_session_) editor_session_->MoveHeadToRoot();
 }
 
 void EditorHistoryModel::checkoutVersion(const QString& versionId) {

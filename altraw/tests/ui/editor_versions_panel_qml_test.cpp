@@ -54,6 +54,30 @@ class EditorVersionsPanelQmlTest : public RailQmlFixture {
     return menu;
   }
 
+  /// The menu of the + button in the Versions header (#1324).
+  auto CreateMenu() -> QObject* {
+    return window_ != nullptr
+               ? window_->findChild<QObject*>(QStringLiteral("editorVersionsCreateMenu"))
+               : nullptr;
+  }
+
+  /// A click on the + button of the Versions header, then on the menu item @p object_name;
+  /// the menu closes. Waits first until the + button is enabled.
+  void ChooseCreateMenuItem(const QString& object_name) {
+    auto* button = Find(QStringLiteral("editorVersionsCreateButton"));
+    ASSERT_NE(button, nullptr);
+    ASSERT_TRUE(WaitFor([&] { return button->isEnabled(); }, 5000));
+    Click(window_, button);
+    auto* menu = CreateMenu();
+    ASSERT_NE(menu, nullptr);
+    ASSERT_TRUE(WaitFor([&] { return menu->property("opened").toBool(); }, 1000));
+    auto* item = menu->findChild<QQuickItem*>(object_name);
+    ASSERT_NE(item, nullptr);
+    ASSERT_TRUE(item->property("enabled").toBool()) << object_name.toStdString();
+    Click(window_, item);
+    ASSERT_TRUE(WaitFor([&] { return !menu->property("visible").toBool(); }, 1000));
+  }
+
   /// A right click on @p card, then a click on the menu item @p object_name; the menu closes.
   void ChooseCardMenuItem(QQuickItem* card, const QString& object_name) {
     auto* menu = OpenCardMenu(card);
@@ -188,7 +212,7 @@ TEST_F(EditorVersionsPanelQmlTest, VersionNameInputCreatesRenamesAndRemovesNamed
   ASSERT_NE(window_, nullptr) << warnings_.join('\n').toStdString();
   OpenVersionsPage();
 
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -254,7 +278,7 @@ TEST_F(EditorVersionsPanelQmlTest, InlineVersionDraftAcceptsEnterAndEscapeWithou
   EXPECT_EQ(window_->findChild<QObject*>(QStringLiteral("editorVersionNameDialog")), nullptr);
   EXPECT_EQ(Find(QStringLiteral("editorVersionNameDialog")), nullptr);
 
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* draft_row = Find(QStringLiteral("editorVersionDraftRow"));
   auto* field     = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(draft_row, nullptr);
@@ -279,7 +303,7 @@ TEST_F(EditorVersionsPanelQmlTest, InlineVersionDraftAcceptsEnterAndEscapeWithou
   EXPECT_FALSE(page->property("draftVisible").toBool());
 
   // Re-open, type a name, Enter creates via the real model path.
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -395,7 +419,7 @@ TEST_F(EditorVersionsPanelQmlTest, InlineDraftPendingSubmitBlocksDuplicateCreate
   auto* page = Find(QStringLiteral("editorVersionsPageBody"));
   ASSERT_NE(page, nullptr);
 
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -497,7 +521,7 @@ TEST_F(EditorVersionsPanelQmlTest, AcceptClickCreatesVersionWithUnchangedDefault
   OpenVersionsPage();
   const int cards_before = static_cast<int>(Cards().size());
 
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->hasActiveFocus() || field->property("activeFocus").toBool(),
@@ -546,7 +570,7 @@ TEST_F(EditorVersionsPanelQmlTest, VersionListPreservesContentYAcrossCreateRenam
 
   // Create via the production inline draft — grows the model (full reset path).
   const int   create_before  = backend_.create_count();
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   TypeText(window_, QStringLiteral("scrollednew"));
@@ -607,7 +631,7 @@ TEST_F(EditorVersionsPanelQmlTest, InlineDraftFocusLossCommitsChangedTextAndCanc
   ASSERT_NE(page, nullptr);
 
   // Focus-loss with unchanged generated name: cancel, no create.
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -623,7 +647,7 @@ TEST_F(EditorVersionsPanelQmlTest, InlineDraftFocusLossCommitsChangedTextAndCanc
   EXPECT_EQ(backend_.create_count(), 0);
 
   // Focus-loss with non-empty changed text: commit via the real model path.
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -654,10 +678,7 @@ TEST_F(EditorVersionsPanelQmlTest, BranchFromCurrentButtonBranchesFromActiveHead
   // Fixture creates the active "Base Look" Version at a non-root head commit, so
   // the Branch-from-current affordance is enabled and submits through the real
   // model path using that active head commit (not an arbitrary card commit).
-  auto* branch_button = Find(QStringLiteral("editorBranchFromCurrentButton"));
-  ASSERT_NE(branch_button, nullptr);
-  QTRY_VERIFY_WITH_TIMEOUT(branch_button->isEnabled(), 1000);
-  Click(window_, branch_button);
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsBranchFromCurrentMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -829,7 +850,7 @@ TEST_F(EditorVersionsPanelQmlTest, VersionNameFieldKeepsNativeCtrlA) {
   ASSERT_NE(window_, nullptr) << warnings_.join('\n').toStdString();
   OpenVersionsPage();
 
-  Click(window_, Find(QStringLiteral("editorForkFromRootButton")));
+  ChooseCreateMenuItem(QStringLiteral("editorVersionsForkFromRootMenuItem"));
   auto* field = Find(QStringLiteral("editorVersionNameField"));
   ASSERT_NE(field, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(field->property("visible").toBool(), 1000);
@@ -852,15 +873,21 @@ TEST_F(EditorVersionsPanelQmlTest, DisabledRootVersionActionDoesNotConsumeCtrlA)
 
   auto* page = Find(QStringLiteral("editorVersionsPageBody"));
   ASSERT_NE(page, nullptr);
-  auto* fork_button = Find(QStringLiteral("editorForkFromRootButton"));
-  ASSERT_NE(fork_button, nullptr);
-  QTRY_VERIFY_WITH_TIMEOUT(fork_button->isEnabled(), 1000);
+  auto* create_button = Find(QStringLiteral("editorVersionsCreateButton"));
+  ASSERT_NE(create_button, nullptr);
+  auto* menu = CreateMenu();
+  ASSERT_NE(menu, nullptr);
+  auto* fork_item = menu->findChild<QQuickItem*>(QStringLiteral("editorVersionsForkFromRootMenuItem"));
+  ASSERT_NE(fork_item, nullptr);
+  QTRY_VERIFY_WITH_TIMEOUT(fork_item->isEnabled(), 1000);
 
   // The command shares the fork-from-root precondition; disable checkout so the
   // action is unavailable and the key must not be consumed into an action.
   ASSERT_TRUE(page->setProperty("versionCheckoutEnabled", false));
   ProcessEvents();
-  EXPECT_FALSE(fork_button->isEnabled());
+  EXPECT_FALSE(fork_item->isEnabled());
+  // Neither way to make a Version is open, so the + button is off too.
+  EXPECT_FALSE(create_button->isEnabled());
 
   page->forceActiveFocus();
   ProcessEvents();

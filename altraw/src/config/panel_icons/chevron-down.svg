@@ -1,0 +1,6 @@
+<!-- Source: Tabler Icons (https://tabler.io/icons/icon/chevron-down) License: MIT
+     Tabler icon name: chevron-down. Menu indicator of IconActionButton (#1324).
+     Approved by the user on 2026-12-18. Stroke normalized to white, width 1.5. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M6 9l6 6l6 -6"/>
+</svg>

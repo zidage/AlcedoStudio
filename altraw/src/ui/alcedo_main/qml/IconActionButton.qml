@@ -35,6 +35,8 @@ Item {
     property bool selectedOutline: false
     property color selectedOutlineColor: appTheme.textColor
     property bool showHoverFill: true
+    // True for a button that opens a menu: a small chevron marks the well (#1324).
+    property bool menuIndicator: false
     property bool showFocusRing: true
     // Immediate toolbar actions may opt out of retaining pointer focus while
     // remaining keyboard reachable through activeFocusOnTab.
@@ -211,6 +213,24 @@ Item {
         fillMode: Image.PreserveAspectFit
         smooth: true
         visible: control.iconSrc.toString().length > 0
+        color: control._resolvedIconColor
+        opacity: control.enabled ? 1.0 : 0.55
+    }
+
+    // A small chevron in the lower right corner of the well: the button opens a menu.
+    ColorImage {
+        visible: control.menuIndicator
+        anchors.right: bg.right
+        anchors.bottom: bg.bottom
+        anchors.rightMargin: 1
+        anchors.bottomMargin: 1
+        width: 8
+        height: 8
+        source: "qrc:/panel_icons/chevron-down.svg"
+        sourceSize.width: 8
+        sourceSize.height: 8
+        fillMode: Image.PreserveAspectFit
+        smooth: true
         color: control._resolvedIconColor
         opacity: control.enabled ? 1.0 : 0.55
     }

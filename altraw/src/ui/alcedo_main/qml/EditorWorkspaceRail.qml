@@ -630,6 +630,7 @@ Item {
             editorSession: root.editorSession
             historyModel: root.historyModel
             blurSource: root.blurSource
+            versionCheckoutEnabled: root.versionCheckoutEnabled
             Component.onDestruction: {
                 // Capture final scroll if the rail still owns this page key.
                 if (root._lastBodyPage === "history" && listContentY !== undefined)

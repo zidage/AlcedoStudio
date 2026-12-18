@@ -44,7 +44,6 @@ Item {
     readonly property real noteRowHeight: commitNote.length > 0
                                           ? rowLineGap + noteLabel.implicitHeight : 0
     readonly property int listRowGap: ListView.view ? ListView.view.spacing : 0
-    readonly property int rowCount: ListView.view ? ListView.view.count : 0
 
     property bool currentTransaction: current
     property string transactionId: String(commitId || "")
@@ -57,9 +56,10 @@ Item {
     property bool agentCommit: author === "agent"
     property string commitNote: agentCommit ? String(note || "") : ""
     property bool futureRow: transactionPosition === "future"
-    // Model order is newest-first: the last row is the graph root commit.
+    // Model order is newest-first. The graph root is not a commit: the list footer
+    // (EditorHistoryRootEntry, "No Adjustments") draws it below the oldest commit,
+    // so every commit row links down to the next row.
     property bool firstRow: index === 0
-    property bool lastRow: rowCount > 0 && index === rowCount - 1
     property bool canMove: root.editorSession
                            && root.editorSession.actions.canMoveHead
                            && transactionId.length > 0 && !currentTransaction
@@ -93,11 +93,10 @@ Item {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         current: root.currentTransaction
-        rootCommit: root.lastRow
         future: root.futureRow
         connectAbove: !root.firstRow
-        connectBelow: !root.lastRow
-        linkExtendBelow: root.lastRow ? 0 : root.listRowGap
+        connectBelow: true
+        linkExtendBelow: root.listRowGap
         nodeCenterY: root.rowTopPadding + root.titleRowHeight / 2
         lineColor: root.colCardBorder
         inkColor: root.colText

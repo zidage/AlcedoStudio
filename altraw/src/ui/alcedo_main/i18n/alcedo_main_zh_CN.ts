@@ -4633,6 +4633,13 @@ Original source files on disk will be kept.</source>
     </message>
 </context>
 <context>
+    <name>EditorHistoryRootEntry</name>
+    <message>
+        <source>No Adjustments</source>
+        <translation>无调整</translation>
+    </message>
+</context>
+<context>
     <name>EditorHistoryTransactionsPanel</name>
     <message>
         <location filename="../qml/EditorHistoryTransactionsPanel.qml" line="+53"/>
@@ -4677,9 +4684,38 @@ Original source files on disk will be kept.</source>
         <translation>此版本中有可恢复的编辑。</translation>
     </message>
     <message>
-        <location line="+108"/>
-        <source>No edit history yet</source>
-        <translation>尚无编辑历史</translation>
+        <source>Moves this Version back to the state with no adjustments. Redo brings the later edits back.</source>
+        <translation>将此版本回到无调整的状态。之后的修改可用“重做”恢复。</translation>
+    </message>
+    <message>
+        <source>After a new change, a Version switch, or closing the photo, the earlier edits cannot be restored.</source>
+        <translation>如果再有更改、切换版本或关闭照片，之前的修改将无法找回。</translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <translation>版本 %1</translation>
+    </message>
+    <message>
+        <source>Root</source>
+        <translation>根节点</translation>
+    </message>
+    <message>
+        <source>Back to root</source>
+        <translation>回到根节点</translation>
+    </message>
+    <message>
+        <source>Fork new version from root</source>
+        <translation>从根节点创建新版本</translation>
+    </message>
+    <message>
+        <source>Creates a new Version with no adjustments. The current Version keeps its edits.</source>
+        <translation>新建一个无调整的版本。当前版本的修改保持不变。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n edit(s) to redo</source>
+        <translation>
+            <numerusform>%n 项可重做</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -6464,6 +6500,18 @@ Refresh the library afterwards; they are listed under the User category. Import 
     <message>
         <source>Export Version...</source>
         <translation>导出版本…</translation>
+    </message>
+    <message>
+        <source>New Version</source>
+        <translation>新建版本</translation>
+    </message>
+    <message>
+        <source>Creates a new Version from the current state of this Version. The current Version keeps its edits.</source>
+        <translation>从此版本的当前状态新建一个版本。当前版本的修改保持不变。</translation>
+    </message>
+    <message>
+        <source>Creates a new Version with no adjustments. The current Version keeps its edits.</source>
+        <translation>新建一个无调整的版本。当前版本的修改保持不变。</translation>
     </message>
 </context>
 <context>
