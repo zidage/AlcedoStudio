@@ -179,8 +179,17 @@ Features that users ask for most often. Each one has an issue: add a 👍 or a c
 | Feature | Issue |
 | --- | --- |
 | Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AltRaw/issues/1324) |
-| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
 | Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
+| Skin smoothing in portraits that keeps pore texture and facial shading | [#1584](https://github.com/zidage/AltRaw/issues/1584) |
+
+### Features That Will Not Be Considered
+
+- Algorithmic lens blur
+- Super-resolution
+- Sky replacement / face swap
+- Generative content
+
+I do not intend to create any ***technical spectacle***. I won't bloat my software with features that have a 1/10,000 usage frequency and go against what I believe is the essence of photography. If you are interested in the above-mentioned features, use the CLI to connect AltRaw to your own processing script: AltRaw exports the image in a format that is suitable for further heavy adjustments (e.g. 32-bit EXR), and your script takes that file as its input.
 
 ## Documentation
 
