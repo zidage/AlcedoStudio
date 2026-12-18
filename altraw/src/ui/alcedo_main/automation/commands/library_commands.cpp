@@ -710,16 +710,9 @@ auto LibraryFilterOfParams(const QJsonObject& params, const std::string& semanti
     }
   }
   if (params.contains("deleted")) {
-    FilterNode marked = sleeve_filter::BuildDeleteMarkFilter();
-    if (params.value("deleted").toBool()) {
-      children.push_back(std::move(marked));
-    } else {
-      children.push_back(FilterNode{FilterNode::Type::Logical,
-                                    FilterOp::NOT,
-                                    {std::move(marked)},
-                                    std::nullopt,
-                                    std::nullopt});
-    }
+    children.push_back(params.value("deleted").toBool()
+                           ? sleeve_filter::BuildDeleteMarkFilter()
+                           : sleeve_filter::BuildNoDeleteMarkFilter());
   }
   if (children.empty()) {
     return std::nullopt;

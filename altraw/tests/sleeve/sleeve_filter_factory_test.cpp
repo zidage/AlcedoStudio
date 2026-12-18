@@ -130,6 +130,12 @@ TEST(SleeveFilterFactoryTest, DeleteMarkBucketReadsTheMarkColumn) {
   EXPECT_TRUE(frag.binds_.empty());
 }
 
+TEST(SleeveFilterFactoryTest, NoDeleteMarkFilterNegatesTheMarkColumn) {
+  const auto frag = Compile(sleeve_filter::BuildNoDeleteMarkFilter());
+  EXPECT_EQ(frag.sql_, "(NOT i.delete_mark)");
+  EXPECT_TRUE(frag.binds_.empty());
+}
+
 TEST(SleeveFilterFactoryTest, ImportDayBucketIsAHalfOpenRangeOnTheImportTime) {
   const auto frag =
       Compile(sleeve_filter::BuildImportDateBucketFilter(L"2026-03-08", "America/New_York"));

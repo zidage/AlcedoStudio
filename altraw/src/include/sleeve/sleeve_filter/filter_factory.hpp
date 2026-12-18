@@ -88,6 +88,12 @@ namespace altraw::sleeve_filter {
 [[nodiscard]] auto BuildDeleteMarkFilter() -> FilterNode;
 
 /**
+ * @brief Build a filter node that matches files whose photo does not have the Delete mark: the
+ *        files that BuildDeleteMarkFilter does not match.
+ */
+[[nodiscard]] auto BuildNoDeleteMarkFilter() -> FilterNode;
+
+/**
  * @brief Build a filter node for one semantic label bucket.
  *
  * @param model_key Active semantic model key. An empty key selects no photo (no active model

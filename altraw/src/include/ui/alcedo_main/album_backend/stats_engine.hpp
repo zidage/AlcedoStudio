@@ -44,9 +44,14 @@ class StatsEngine final : public QObject {
   Q_PROPERTY(QVariantList colorLabelCounts READ ColorLabelCounts NOTIFY StatsChanged)
   /// Photos of the match set with the Delete mark.
   Q_PROPERTY(int deleteMarkCount READ DeleteMarkCount NOTIFY StatsChanged)
+  /// Photos of the match set without the Delete mark (the Kept filter).
+  Q_PROPERTY(int keptCount READ KeptCount NOTIFY StatsChanged)
   /// Code of the color label filter, or -1 without one.
   Q_PROPERTY(int statsFilterColorLabel READ StatsFilterColorLabel NOTIFY StatsFilterChanged)
+  /// The Deleted filter (photos with the Delete mark) and the Kept filter (photos without it).
+  /// At most one of them is on.
   Q_PROPERTY(bool statsFilterDeleteMark READ StatsFilterDeleteMark NOTIFY StatsFilterChanged)
+  Q_PROPERTY(bool statsFilterKept READ StatsFilterKept NOTIFY StatsFilterChanged)
 
  public:
   StatsEngine(ProjectModule* project, LibraryModule* library, FolderController* folders,
@@ -87,10 +92,12 @@ class StatsEngine final : public QObject {
   [[nodiscard]] auto StatsFilterRating() const -> QString { return filter_rating_; }
   [[nodiscard]] auto ColorLabelCounts() const -> QVariantList { return color_label_counts_; }
   [[nodiscard]] int  DeleteMarkCount() const { return delete_mark_count_; }
+  [[nodiscard]] int  KeptCount() const { return total_photo_count_ - delete_mark_count_; }
   [[nodiscard]] int  StatsFilterColorLabel() const {
     return filter_color_label_.has_value() ? static_cast<int>(*filter_color_label_) : -1;
   }
-  [[nodiscard]] bool StatsFilterDeleteMark() const { return filter_delete_mark_; }
+  [[nodiscard]] bool StatsFilterDeleteMark() const { return filter_delete_mark_ == true; }
+  [[nodiscard]] bool StatsFilterKept() const { return filter_delete_mark_ == false; }
 
   [[nodiscard]] auto date_stats() const -> const QVariantList& { return date_stats_; }
   [[nodiscard]] auto camera_stats() const -> const QVariantList& { return camera_stats_; }
@@ -105,8 +112,8 @@ class StatsEngine final : public QObject {
   [[nodiscard]] const QString& filter_rating() const { return filter_rating_; }
 
   /// Toggle the filter of @p category ("date", "import", "camera", "lens", "label", "rating",
-  /// "colorLabel", "deleted") to @p label. For "colorLabel" the label is the code ("0" to "6");
-  /// "deleted" ignores the label.
+  /// "colorLabel", "deleted", "kept") to @p label. For "colorLabel" the label is the code ("0"
+  /// to "6"); "deleted" and "kept" ignore the label, and each one turns the other one off.
   Q_INVOKABLE void ToggleStatsFilter(const QString& category, const QString& label);
   Q_INVOKABLE void ClearStatsFilter();
 
@@ -149,7 +156,8 @@ class StatsEngine final : public QObject {
   QString filter_rating_{};
   QString                       filter_import_date_{};
   std::optional<ColorLabel>     filter_color_label_{};
-  bool                          filter_delete_mark_ = false;
+  /// true: the Deleted filter; false: the Kept filter; nullopt: neither.
+  std::optional<bool>           filter_delete_mark_{};
 };
 
 }  // namespace altraw::ui

@@ -271,12 +271,49 @@ TEST_F(LibraryMarksTests, InspectorCountsAndFiltersFollowTheMarks) {
   ASSERT_TRUE(WaitForLibraryQuery(backend));
   EXPECT_EQ(stats->StatsFilterColorLabel(), -1);
   EXPECT_EQ(ModelIds(backend), (std::vector<sl_element_id_t>{images[3].file_id_}));
+  EXPECT_EQ(stats->KeptCount(), 0);
+
+  // Kept turns Deleted off: the photos without the Delete mark.
+  stats->ToggleStatsFilter(QStringLiteral("kept"), QString{});
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_TRUE(stats->StatsFilterKept());
+  EXPECT_FALSE(stats->StatsFilterDeleteMark());
+  EXPECT_EQ(ModelIdSet(backend),
+            (std::set<sl_element_id_t>{images[0].file_id_, images[1].file_id_,
+                                       images[2].file_id_, images[4].file_id_}));
+  EXPECT_EQ(stats->KeptCount(), 4);
+  EXPECT_EQ(stats->DeleteMarkCount(), 0);
+
+  // Kept and Blue together.
+  stats->ToggleStatsFilter(QStringLiteral("colorLabel"),
+                           QString::number(static_cast<int>(ColorLabel::kBlue)));
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_EQ(ModelIdSet(backend),
+            (std::set<sl_element_id_t>{images[1].file_id_, images[2].file_id_}));
+
+  // A Delete mark write removes the photo from the Kept set.
+  const QVariantMap marked = backend.images()->SetImageDeleteMark(Targets({images[2]}), true);
+  ASSERT_TRUE(marked.value("success").toBool()) << marked.value("message").toString().toStdString();
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_EQ(ModelIds(backend), (std::vector<sl_element_id_t>{images[1].file_id_}));
+
+  // Deleted turns Kept off; a second click turns Deleted off.
+  stats->ToggleStatsFilter(QStringLiteral("deleted"), QString{});
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_TRUE(stats->StatsFilterDeleteMark());
+  EXPECT_FALSE(stats->StatsFilterKept());
+  EXPECT_EQ(ModelIds(backend), (std::vector<sl_element_id_t>{images[2].file_id_}));
+  stats->ToggleStatsFilter(QStringLiteral("deleted"), QString{});
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  EXPECT_FALSE(stats->StatsFilterDeleteMark());
+  EXPECT_FALSE(stats->StatsFilterKept());
 
   stats->ClearStatsFilter();
   ASSERT_TRUE(WaitForLibraryQuery(backend));
   EXPECT_FALSE(stats->StatsFilterDeleteMark());
   EXPECT_EQ(ModelIds(backend).size(), images.size());
-  EXPECT_EQ(stats->DeleteMarkCount(), 1);
+  EXPECT_EQ(stats->DeleteMarkCount(), 2);
+  EXPECT_EQ(stats->KeptCount(), 3);
 }
 
 TEST_F(LibraryMarksTests, AMarkWriteWithoutAMarkFilterKeepsTheRowsAndUpdatesTheCounts) {

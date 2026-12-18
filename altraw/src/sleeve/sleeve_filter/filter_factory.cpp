@@ -81,6 +81,11 @@ auto BuildDeleteMarkFilter() -> FilterNode {
   return MakeStatsBucketNode(StatsDimensionId::kDeleteMark, std::monostate{});
 }
 
+auto BuildNoDeleteMarkFilter() -> FilterNode {
+  return FilterNode{FilterNode::Type::Logical, FilterOp::NOT, {BuildDeleteMarkFilter()},
+                    std::nullopt, std::nullopt};
+}
+
 auto BuildSemanticLabelBucketFilter(const std::string& model_key, const std::string& label_key)
     -> FilterNode {
   return MakeStatsBucketNode(StatsBucketCondition{.dimension = StatsDimensionId::kSemanticLabel,
