@@ -11286,6 +11286,10 @@ The verified backup was restored and reopened.</source>
         <source>Deleted</source>
         <translation>待删除</translation>
     </message>
+    <message>
+        <source>Kept</source>
+        <translation>保留</translation>
+    </message>
 </context>
 <context>
     <name>LibraryMarksControl</name>

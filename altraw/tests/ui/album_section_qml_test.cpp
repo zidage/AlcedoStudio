@@ -2733,6 +2733,9 @@ TEST_F(AlbumSectionQmlTests, LibraryOverviewCustomLabelChipsFollowTheNamesAndFil
     }
   }
   EXPECT_EQ(deleted_chip->property("count").toInt(), deleted_count);
+  auto* kept_chip = FirstItem(custom, QStringLiteral("colorLabelChipKept"));
+  ASSERT_NE(kept_chip, nullptr);
+  EXPECT_EQ(kept_chip->property("count").toInt(), static_cast<int>(specs.size()) - deleted_count);
   const auto last_code = chip(kColorLabelCount - 1)->mapToScene(QPointF(0, 0));
   const auto deleted   = deleted_chip->mapToScene(QPointF(0, 0));
   EXPECT_TRUE(deleted.y() > last_code.y() + 0.5 ||
@@ -2784,6 +2787,21 @@ TEST_F(AlbumSectionQmlTests, LibraryOverviewCustomLabelChipsFollowTheNamesAndFil
   }
   EXPECT_EQ(shown, marked);
   EXPECT_FALSE(chip(1)->property("selected").toBool());
+
+  // Kept shows the other photos and turns Deleted off.
+  ASSERT_TRUE(QMetaObject::invokeMethod(kept_chip, "clicked"));
+  ASSERT_TRUE(WaitUntil([&]() { return backend.stats()->StatsFilterKept(); }));
+  ASSERT_TRUE(WaitForLibraryQuery(backend));
+  ASSERT_TRUE(WaitUntil([&]() { return kept_chip->property("selected").toBool(); }));
+  EXPECT_FALSE(deleted_chip->property("selected").toBool());
+  shown.clear();
+  for (const auto& item : backend.library()->model().items()) {
+    shown.insert(item.element_id);
+  }
+  EXPECT_EQ(shown.size() + marked.size(), specs.size());
+  for (const auto id : shown) {
+    EXPECT_FALSE(marked.contains(id));
+  }
   EXPECT_TRUE(AlbumWarnings(inspector.warnings()).empty())
       << Joined(AlbumWarnings(inspector.warnings()));
 }

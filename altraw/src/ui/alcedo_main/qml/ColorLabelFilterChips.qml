@@ -3,11 +3,12 @@ import QtQuick.Controls
 import QtQuick.Controls.impl
 
 // Content of the By Custom Label section of the Library Overview (#772): one chip per color
-// label code in code order (0 Red ... 6 Gray), always present, then "Deleted". A chip shows the
-// color, the user name of the code (Settings > Library > Color Labels), and the photos of the
-// match set with it. A click toggles the filter of that chip (StatsEngine "colorLabel" with the
-// code, or "deleted"). The chips follow the section card rules of DESIGN.md "Library workspace
-// chrome" (controlFillColor; the selected chip is the editorListSelectedFillColor well).
+// label code in code order (0 Red ... 6 Gray), always present, then "Deleted" (photos with the
+// Delete mark) and "Kept" (photos without it). A chip shows the color, the user name of the code
+// (Settings > Library > Color Labels), and the photos of the match set with it. A click toggles
+// the filter of that chip (StatsEngine "colorLabel" with the code, "deleted", or "kept"; Deleted
+// and Kept turn each other off). The chips follow the section card rules of DESIGN.md "Library
+// workspace chrome" (controlFillColor; the selected chip is the editorListSelectedFillColor well).
 Flow {
     id: root
     objectName: "colorLabelFilterChips"
@@ -18,12 +19,15 @@ Flow {
     // Photos of the match set with each code, index = code.
     property var counts: appModules.stats.colorLabelCounts
     property int deletedCount: appModules.stats.deleteMarkCount
+    property int keptCount: appModules.stats.keptCount
     // Code of the active color label filter, or -1.
     property int selectedCode: appModules.stats.statsFilterColorLabel
     property bool deletedSelected: appModules.stats.statsFilterDeleteMark
+    property bool keptSelected: appModules.stats.statsFilterKept
 
     signal codeClicked(int code)
     signal deletedClicked()
+    signal keptClicked()
 
     spacing: 8
 
@@ -169,5 +173,15 @@ Flow {
         showTrash: true
         selected: root.deletedSelected
         onClicked: root.deletedClicked()
+    }
+
+    Chip {
+        objectName: "colorLabelChipKept"
+        name: qsTr("Kept")
+        count: root.keptCount
+        countText: root.compactCount(root.keptCount)
+        showDot: false
+        selected: root.keptSelected
+        onClicked: root.keptClicked()
     }
 }

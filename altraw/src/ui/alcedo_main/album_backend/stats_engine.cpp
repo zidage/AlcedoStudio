@@ -218,8 +218,9 @@ void StatsEngine::ToggleFilter(const QString& category, const QString& label) {
       return;
     }
     filter_color_label_ = filter_color_label_ == code ? std::optional<ColorLabel>{} : code;
-  } else if (category == u"deleted") {
-    filter_delete_mark_ = !filter_delete_mark_;
+  } else if (category == u"deleted" || category == u"kept") {
+    const bool marked   = category == u"deleted";
+    filter_delete_mark_ = filter_delete_mark_ == marked ? std::optional<bool>{} : marked;
   }
 }
 
@@ -231,13 +232,13 @@ void StatsEngine::ClearFilters() {
   filter_rating_.clear();
   filter_import_date_.clear();
   filter_color_label_.reset();
-  filter_delete_mark_ = false;
+  filter_delete_mark_.reset();
 }
 
 bool StatsEngine::HasActiveFilter() const {
   return !filter_date_.isEmpty() || !filter_camera_.isEmpty() || !filter_lens_.isEmpty() ||
          !filter_label_.isEmpty() || !filter_rating_.isEmpty() || !filter_import_date_.isEmpty() ||
-         filter_color_label_.has_value() || filter_delete_mark_;
+         filter_color_label_.has_value() || filter_delete_mark_.has_value();
 }
 
 auto StatsEngine::BuildStatsFilterNode() const -> std::optional<FilterNode> {
@@ -286,8 +287,9 @@ auto StatsEngine::BuildStatsFilterNode() const -> std::optional<FilterNode> {
     children.push_back(sleeve_filter::BuildColorLabelFilter(*filter_color_label_));
   }
 
-  if (filter_delete_mark_) {
-    children.push_back(sleeve_filter::BuildDeleteMarkFilter());
+  if (filter_delete_mark_.has_value()) {
+    children.push_back(*filter_delete_mark_ ? sleeve_filter::BuildDeleteMarkFilter()
+                                            : sleeve_filter::BuildNoDeleteMarkFilter());
   }
 
   if (children.empty()) {
@@ -343,7 +345,7 @@ bool StatsEngine::MatchesActiveFilters(const AlbumItem& image) const {
     return false;
   }
 
-  if (filter_delete_mark_ && !image.delete_mark) {
+  if (filter_delete_mark_.has_value() && image.delete_mark != *filter_delete_mark_) {
     return false;
   }
 

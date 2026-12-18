@@ -278,6 +278,7 @@ ScrollView {
                         appModules.stats.ToggleStatsFilter("colorLabel", String(code))
                     }
                     onDeletedClicked: appModules.stats.ToggleStatsFilter("deleted", "")
+                    onKeptClicked: appModules.stats.ToggleStatsFilter("kept", "")
                 }
             }
 
