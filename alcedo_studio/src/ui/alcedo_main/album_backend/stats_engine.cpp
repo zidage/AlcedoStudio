@@ -100,7 +100,7 @@ void StatsEngine::BindCollaborators(SearchController* search,
 
 void StatsEngine::ToggleStatsFilter(const QString& category, const QString& label) {
   ToggleFilter(category, label);
-  // The grid, the groups, and the statistics apply the same merged predicate in one read.
+  // The grid and totals use all filters. Each calendar keeps its other dates available.
   library_->RequestLibraryRefresh();
   emit StatsFilterChanged();
 }
@@ -306,7 +306,9 @@ bool StatsEngine::MatchesActiveFilters(const AlbumItem& image) const {
     if (filter_date_ == PL_TEXT("(unknown)").Render()) {
       if (image.capture_date.isValid()) return false;
     } else {
-      if (imageDate != filter_date_) return false;
+      if (imageDate != filter_date_ && !imageDate.startsWith(filter_date_ + u'-')) {
+        return false;
+      }
     }
   }
 

@@ -59,6 +59,32 @@ TEST_F(StatsFilterTests, DateBucketFilterRestrictsThumbnailGrid) {
   EXPECT_EQ(backend.stats()->TotalPhotoCount(), 0);
 }
 
+TEST_F(StatsFilterTests, CalendarSelectionKeepsOtherMonthsAndTheCameraFilter) {
+  const auto project = CreatePopulatedPackedProject(temp_dir_);
+  ASSERT_TRUE(project.has_value());
+  ApplicationModuleHost backend;
+  ASSERT_TRUE(LoadPackedProject(backend, project->packed_path_));
+  auto* stats = backend.stats();
+  stats->ToggleStatsFilter("camera", "Synthetic Album Camera");
+  ProcessEvents(500);
+  const auto choices = stats->DateStats();
+  ASSERT_FALSE(choices.isEmpty());
+
+  stats->ToggleStatsFilter("date", "2026-04");
+  ProcessEvents(500);
+  EXPECT_EQ(backend.library()->ShownCount(), 0);
+  EXPECT_EQ(stats->TotalPhotoCount(), 0);
+  EXPECT_EQ(stats->DateStats(), choices);
+
+  stats->ToggleStatsFilter("date", "2026-05");
+  ProcessEvents(500);
+  EXPECT_EQ(backend.library()->ShownCount(), 1);
+  stats->ToggleStatsFilter("date", "2026-05");
+  ProcessEvents(500);
+  EXPECT_TRUE(stats->StatsFilterDate().isEmpty());
+  EXPECT_EQ(stats->StatsFilterCamera(), QStringLiteral("Synthetic Album Camera"));
+}
+
 TEST_F(StatsFilterTests, CombinedSearchAndStatsBarFilterRestrictGridAndStatsTogether) {
   const auto seeded = CreatePopulatedPackedProject(temp_dir_);
   ASSERT_TRUE(seeded.has_value());

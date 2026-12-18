@@ -1037,6 +1037,7 @@ set(ALCEDO_MAIN_QML_FILES
     "${ALCEDO_UI_SHELL_ROOT}/qml/FileDrop.js"
     "${ALCEDO_UI_SHELL_ROOT}/qml/SearchPalette.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/StatsCard.qml"
+    "${ALCEDO_UI_SHELL_ROOT}/qml/DateCalendar.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/DateCommitGraph.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/DateFilterSection.qml"
     "${ALCEDO_UI_SHELL_ROOT}/qml/StarRatingFilter.qml"

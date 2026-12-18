@@ -27,6 +27,22 @@ auto ParseStatsBucketDay(std::string_view text) -> std::chrono::year_month_day {
   return date;
 }
 
+auto ParseStatsDateRange(std::string_view label) -> StatsDateRange {
+  using namespace std::chrono;
+  for (size_t i = 0; i < label.size(); ++i) {
+    if ((i == 4 || i == 7) ? label[i] != '-' : (label[i] < '0' || label[i] > '9')) {
+      throw std::invalid_argument("Stats bucket: invalid calendar label");
+    }
+  }
+  if (label.size() == 4 || label.size() == 7) {
+    const bool year_only = label.size() == 4;
+    const auto first = ParseStatsBucketDay(std::string(label) + (year_only ? "-01-01" : "-01"));
+    return {first, first + months{year_only ? 12 : 1}};
+  }
+  const auto first = ParseStatsBucketDay(label);
+  return {first, year_month_day{sys_days{first} + days{1}}};
+}
+
 auto MergeFilterNodes(const std::optional<FilterNode>& left, const std::optional<FilterNode>& right)
     -> std::optional<FilterNode> {
   if (!left.has_value()) {

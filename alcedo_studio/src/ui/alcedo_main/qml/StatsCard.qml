@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.impl
 import QtQuick.Layouts
 
-// Album Inspector value list (bars, chips, rank dots, or date tiles). The section header, the
+// Album Inspector value list (bars, chips, or rank dots). The section header, the
 // fold state, and the header actions belong to the InspectorSection around it.
 Item {
     id: card
@@ -18,7 +18,6 @@ Item {
     /// changes the library query; only a click on a value does.
     property bool searchable: false
     property alias filterText: searchInput.text
-    property var yearExpansion: ({})
     signal barClicked(string label)
 
     readonly property string filterKey: searchable ? filterText.trim().toLowerCase() : ""
@@ -42,60 +41,6 @@ Item {
         return entries;
     }
 
-    readonly property var groupedItems: {
-        if (!model) return [];
-        const groups = {};
-        const order = [];
-        for (let i = 0; i < model.length; i++) {
-            const entry = model[i];
-            const label = String(entry.label);
-            const count = Number(entry.count);
-            const m = label.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-            const year = m ? m[1] : label;
-            if (!groups[year]) {
-                groups[year] = {
-                    year: year,
-                    total: 0,
-                    months: [],
-                    monthMap: {},
-                    containsSelected: false,
-                    isDateGroup: !!m
-                };
-                order.push(year);
-            }
-            const group = groups[year];
-            group.total += count;
-            group.containsSelected = group.containsSelected || (label === selectedLabel);
-            if (m) {
-                const month = m[2];
-                if (!group.monthMap[month]) {
-                    group.monthMap[month] = { month: month, total: 0, items: [] };
-                    group.months.push(group.monthMap[month]);
-                }
-                const monthGroup = group.monthMap[month];
-                monthGroup.total += count;
-                monthGroup.items.push({
-                    label: label,
-                    month: month,
-                    day: m[3],
-                    count: count
-                });
-            }
-        }
-        return order.map(function(y) {
-            const group = groups[y];
-            delete group.monthMap;
-            return group;
-        });
-    }
-
-    function monthName(mm) {
-        const names = ["January", "February", "March", "April", "May", "June",
-                       "July", "August", "September", "October", "November", "December"];
-        const idx = parseInt(mm) - 1;
-        return (idx >= 0 && idx < 12) ? names[idx] : mm;
-    }
-
     function withAlpha(color, alpha) {
         return Qt.rgba(color.r, color.g, color.b, alpha);
     }
@@ -113,7 +58,6 @@ Item {
     property bool showAll: false
     readonly property var visibleItems: {
         if (!model) return [];
-        if (displayMode === "grouped") return model;
         // While the user searches, every matching value shows; the preview limit returns
         // when the field is cleared.
         if (filtering) return filteredItems;
@@ -162,22 +106,6 @@ Item {
     /// "Show less" applies when every value shows and there are more than the preview.
     readonly property bool canShowLess: showAll && !filtering
         && totalItems > (displayMode === "chips" ? chipPreviewLimit : previewLimit)
-
-    function isYearExpanded(group, index) {
-        if (!group) return false;
-        if (yearExpansion.hasOwnProperty(group.year))
-            return !!yearExpansion[group.year];
-        return group.containsSelected || index === 0;
-    }
-
-    function toggleYearExpanded(group, index) {
-        if (!group) return;
-        const next = {};
-        for (let key in yearExpansion)
-            next[key] = yearExpansion[key];
-        next[group.year] = !isYearExpanded(group, index);
-        yearExpansion = next;
-    }
 
     function maxCount() {
         let m = 1;
@@ -579,171 +507,6 @@ Item {
 
             Label {
                 visible: card.totalItems === 0
-                text: qsTr("No data available")
-                color: appTheme.textMutedColor
-                font.pixelSize: 11
-                font.italic: true
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: 4
-            }
-        }
-
-        // --- grouped (year + month + day tiles) ---
-        ColumnLayout {
-            visible: card.displayMode === "grouped"
-            Layout.fillWidth: true
-            spacing: 14
-
-            Repeater {
-                model: card.groupedItems.length
-
-                delegate: ColumnLayout {
-                    required property int index
-                    Layout.fillWidth: true
-                    spacing: 10
-
-                    readonly property var group: card.groupedItems[index]
-                    readonly property bool isExpanded: card.isYearExpanded(group, index)
-
-                    Item {
-                        Layout.fillWidth: true
-                        implicitHeight: 28
-
-                        RowLayout {
-                            anchors.fill: parent
-                            spacing: 8
-
-                            Label {
-                                text: isExpanded ? "▼" : "▶"
-                                color: card.withAlpha(appTheme.textMutedColor, 0.9)
-                                font.pixelSize: 8
-                                font.weight: 700
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-
-                            Label {
-                                text: group ? group.year : ""
-                                color: appTheme.textColor
-                                font.family: appTheme.uiFontFamily
-                                font.pixelSize: 13
-                                font.weight: 700
-                                Layout.alignment: Qt.AlignVCenter
-                            }
-
-                            Item { Layout.fillWidth: true }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: card.toggleYearExpanded(group, index)
-                        }
-                    }
-
-                    ColumnLayout {
-                        visible: group && group.isDateGroup && group.months.length > 0 && isExpanded
-                        Layout.fillWidth: true
-                        Layout.leftMargin: 18
-                        spacing: 12
-
-                        Repeater {
-                            model: group ? group.months.length : 0
-
-                            delegate: ColumnLayout {
-                                required property int index
-                                Layout.fillWidth: true
-                                spacing: 8
-
-                                readonly property var monthGroup: group.months[index]
-
-                                Label {
-                                    text: monthGroup ? card.monthName(monthGroup.month).toUpperCase() : ""
-                                    color: card.withAlpha(appTheme.textMutedColor, 0.96)
-                                    font.family: appTheme.uiFontFamily
-                                    font.pixelSize: 11
-                                    font.weight: 700
-                                    font.letterSpacing: 1.1
-                                }
-
-                                Item {
-                                    Layout.fillWidth: true
-                                    implicitHeight: dateFlow.implicitHeight
-
-                                    Flow {
-                                        id: dateFlow
-                                        width: parent.width
-                                        spacing: 6
-
-                                        Repeater {
-                                            model: monthGroup ? monthGroup.items.length : 0
-
-                                            delegate: Rectangle {
-                                                required property int index
-                                                readonly property var dayEntry: monthGroup.items[index]
-                                                readonly property bool isSelected: dayEntry
-                                                    ? dayEntry.label === card.selectedLabel
-                                                    : false
-
-                                                id: dateTile
-                                                width: 44
-                                                height: 50
-                                                radius: 3
-                                                color: isSelected
-                                                    ? appTheme.editorListSelectedFillColor
-                                                    : dateHitArea.containsMouse
-                                                        ? appTheme.controlHoveredFillColor
-                                                        : appTheme.controlFillColor
-                                                border.width: 1
-                                                border.color: isSelected
-                                                    ? appTheme.editorListSelectedFillColor
-                                                    : appTheme.cardBorderColor
-
-                                                MouseArea {
-                                                    id: dateHitArea
-                                                    anchors.fill: parent
-                                                    cursorShape: Qt.PointingHandCursor
-                                                    hoverEnabled: true
-                                                    onClicked: card.barClicked(dayEntry ? dayEntry.label : "")
-                                                }
-
-                                                Column {
-                                                    anchors.centerIn: parent
-                                                    spacing: 1
-
-                                                    Label {
-                                                        anchors.horizontalCenter: parent.horizontalCenter
-                                                        text: dayEntry ? dayEntry.day : ""
-                                                        color: isSelected
-                                                            ? appTheme.editorListSelectedInkColor
-                                                            : appTheme.textColor
-                                                        font.family: appTheme.dataFontFamily
-                                                        font.pixelSize: 18
-                                                        font.weight: 700
-                                                    }
-
-                                                    Label {
-                                                        anchors.horizontalCenter: parent.horizontalCenter
-                                                        text: dayEntry ? dayEntry.count : ""
-                                                        color: isSelected
-                                                            ? appTheme.editorListSelectedInkColor
-                                                            : appTheme.textMutedColor
-                                                        font.family: appTheme.dataFontFamily
-                                                        font.pixelSize: 11
-                                                        font.weight: 600
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Label {
-                visible: card.groupedItems.length === 0
                 text: qsTr("No data available")
                 color: appTheme.textMutedColor
                 font.pixelSize: 11
