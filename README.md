@@ -179,8 +179,8 @@ Features that users ask for most often. Each one has an issue: add a 👍 or a c
 | Feature | Issue |
 | --- | --- |
 | Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AltRaw/issues/1324) |
-| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
 | Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
+| Skin smoothing in portraits that keeps pore texture and facial shading | [#1584](https://github.com/zidage/AltRaw/issues/1584) |
 
 ### Features That Will Not Be Considered
 

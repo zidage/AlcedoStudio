@@ -179,8 +179,8 @@ chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
 | 功能 | Issue |
 | --- | --- |
 | 一键重置照片的全部调整 | [#1324](https://github.com/zidage/AltRaw/issues/1324) |
-| 更多锐化与清晰度选项（半径、阈值、细节） | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
 | 绘制平行线进行几何校正 | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
+| 人像磨皮，保留毛孔纹理与面部明暗 | [#1584](https://github.com/zidage/AltRaw/issues/1584) |
 
 ### 不予考虑的功能
 
