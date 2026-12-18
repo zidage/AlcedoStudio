@@ -22,6 +22,7 @@ class QQmlEngine;
 #include "app/lut_package_service.hpp"
 #include "app/model_download_service.hpp"
 #include "app/preset_library_service.hpp"
+#include "app/project_package_backend.hpp"
 #include "app/update_service.hpp"
 #include "ui/alcedo_main/album_backend/adjustment_transfer_controller.hpp"
 #include "ui/alcedo_main/album_backend/agent_control_owner.hpp"
@@ -379,6 +380,7 @@ class ApplicationModuleHost final : public QObject {
   bool                                                 shutting_down_ = false;
   // Runtime workspace of the loaded project at shutdown; the destructor removes it.
   std::filesystem::path                                pending_workspace_removal_{};
+  project_pack::ProjectWorkspaceLock                   pending_workspace_owner_{};
   // Loads the Lensfun database off the UI thread at startup (#960); the destructor joins it.
   std::thread                                          lensfun_preload_{};
 };

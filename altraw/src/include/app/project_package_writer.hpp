@@ -6,24 +6,27 @@
 #include <QString>
 #include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <exception>
 #include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
 
 #include "app/project_service.hpp"
 
 namespace altraw {
 
-enum class ProjectSaveStep { kComplete, kPrepare, kCapture, kMetadata, kPublish };
+enum class ProjectSaveStep { kComplete, kPrepare, kCapture, kMetadata, kPublish, kRecovery };
 
 struct ProjectSaveResult {
   ProjectSaveStep    step = ProjectSaveStep::kComplete;
   QString            error;
   std::exception_ptr package_conflict;
+  std::optional<uint64_t> published_checksum;
   [[nodiscard]] auto succeeded() const -> bool { return step == ProjectSaveStep::kComplete; }
 };
 

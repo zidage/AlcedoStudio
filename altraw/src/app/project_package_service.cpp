@@ -46,14 +46,15 @@ auto ProjectPackageService::BeginPublication(const std::filesystem::path& path) 
 
 auto ProjectPackageService::Publication::Save(const std::filesystem::path& meta_path,
                                               const std::filesystem::path& db_path,
-                                              bool require_current, QString* error_out) const
+                                              bool require_current, QString* error_out,
+                                              const project_pack::BeforePackageReplace& before_replace) const
     -> bool {
   if (require_current) {
     return project_pack::WritePackedProjectIfCurrent(path_, meta_path, db_path, error_out,
-                                                     service_.saved_package_checksum_);
+                                                    service_.saved_package_checksum_, before_replace);
   }
   return project_pack::WritePackedProject(path_, meta_path, db_path, error_out,
-                                          &service_.saved_package_checksum_);
+                                         &service_.saved_package_checksum_, before_replace);
 }
 
 auto ProjectPackageService::Publication::LockCurrentPackage(QString* error_out) const

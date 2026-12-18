@@ -1144,16 +1144,15 @@ void ApplicationModuleHost::ShutdownModules() {
     if (mount_scans_) {
       mount_scans_->Stop();
     }
-    // The runtime workspace is removed in the destructor, after ProjectModule closes the
-    // project database (RemovePendingWorkspace).
-    if (project_) {
-      pending_workspace_removal_ = project_->handler().workspace_dir();
-    }
     // A project that the user did not enter (welcome surface preview) has no user changes; its
     // package stays as it is on disk and only the thumbnail cache index is flushed.
     if (project_) {
       QString ignored_error;
-      (void)project_->handler().PersistProjectForClose(&ignored_error);
+      auto&   handler = project_->handler();
+      if (handler.PersistProjectForClose(&ignored_error)) {
+        pending_workspace_removal_ = handler.workspace_dir();
+        pending_workspace_owner_   = handler.TakeWorkspaceOwnerAfterFinalSave();
+      }
     }
     // No render runs after the export and the editor scheduler ended; the AI Denoise session
     // ends before ONNX Runtime and DirectML unload.
@@ -1272,7 +1271,8 @@ void ApplicationModuleHost::RemovePendingWorkspace() {
   if (pending_workspace_removal_.empty()) {
     return;
   }
-  (void)album_util::CleanupWorkspaceDirectory(pending_workspace_removal_);
+  altraw::ProjectRecoveryStore::RetireWorkspace(pending_workspace_removal_,
+                                                std::move(pending_workspace_owner_));
   pending_workspace_removal_.clear();
 }
 

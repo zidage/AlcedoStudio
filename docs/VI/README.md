@@ -6,6 +6,16 @@ complements the global token, spacing, typography, icon, and motion rules in
 remains the runtime source of truth for values. This file records how each QML
 surface must use those values.
 
+## Project recovery
+
+### `ProjectLaunchController.qml`
+
+- Use `cardSurfaceColor`, `cardBorderColor`, and `panelRadius` for the recovery dialog.
+- Use a single column of `DialogActionButton` actions so labels can wrap in narrow windows.
+  Recover as Copy uses the neutral light style. Cancel dismisses the decision.
+- Show the entry selector only when several local recovery records are available. Show the
+  error above the actions when a choice fails, using the existing danger color and body type.
+
 ## Project Maintenance
 
 - Put the default-on **Save source-change icons on Library thumbnails** checkbox below the

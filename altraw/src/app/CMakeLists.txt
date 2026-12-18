@@ -425,6 +425,7 @@ def_library(ProjectService
         "${ALCEDO_APP_ROOT}/project_package_backend.cpp"
         "${ALCEDO_APP_ROOT}/project_package_service.cpp"
         "${ALCEDO_APP_ROOT}/project_package_writer.cpp"
+        "${ALCEDO_APP_ROOT}/project_recovery_store.cpp"
         "${ALCEDO_SRC_ROOT}/ui/alcedo_main/album_backend/path_utils.cpp"
     PUBLIC_DEPS FSService Storage ImagePoolService AlbumBrowseService SleeveFilterService MountService
                 PhotoStackService
@@ -623,7 +624,13 @@ def_library(EditorMiniGitMaterializer
     SOURCES "${ALCEDO_APP_ROOT}/editor_mini_git_materializer.cpp"
     PUBLIC_DEPS ProjectService PipelineHistory Storage
     PRIVATE_DEPS EditorSaveCheckpointCoordinator
-                 EditorMiniGitCommitWriter EditorMiniGitJournalRecovery
+                 EditorMiniGitCommitWriter EditorMiniGitJournalRecovery PipelineMgmtService
+)
+
+def_library(ProjectRecoveryOpen
+    SOURCES "${ALCEDO_APP_ROOT}/project_recovery_open.cpp"
+    PUBLIC_DEPS ProjectService
+    PRIVATE_DEPS EditorMiniGitMaterializer EditorSaveCheckpointCoordinator
 )
 
 def_library(EditorAdjustmentPipeline

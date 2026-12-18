@@ -42,10 +42,13 @@ bool ProjectHandler::OpenPackedProject(const std::filesystem::path&       packag
                                        const std::filesystem::path&       workspaceDir,
                                        project_pack::ProjectWorkspaceLock workspaceLock,
                                        const QString& projectName, ProjectEntryMode entryMode,
-                                       bool persistPrevious) {
+                                       bool persistPrevious, ProjectRecoveryOpenRequest recovery) {
+  if (!persistPrevious && recovery.mode == ProjectRecoveryOpenMode::kDetect) {
+    recovery.mode = ProjectRecoveryOpenMode::kOpenSaved;
+  }
   return StartProjectLoad({}, {}, ProjectOpenMode::kLoadExisting, packagePath, workspaceDir,
                           std::move(workspaceLock), packagePath, projectName, entryMode,
-                          persistPrevious);
+                          persistPrevious, std::move(recovery));
 }
 
 bool ProjectHandler::RequestEnterLoadedProject() {
@@ -58,7 +61,14 @@ bool ProjectHandler::RequestEnterLoadedProject() {
     project_module_.NotifyProjectLoadStateChanged();
     return true;
   }
-  if (!project_ || project_entered_) {
+  if (!project_ || project_entered_ || project_module_.project_save_pending()) {
+    return false;
+  }
+  try {
+    RegisterProjectRecovery(*project_, project_package_path_);
+  } catch (const std::exception& error) {
+    project_module_.SetServiceMessageForCurrentProject(
+        PL_TEXT("Cannot prepare project recovery: %1", QString::fromUtf8(error.what())));
     return false;
   }
   project_entered_ = true;
@@ -72,7 +82,7 @@ bool ProjectHandler::StartProjectLoad(
     ProjectOpenMode openMode, const std::filesystem::path& packagePath,
     const std::filesystem::path& workspaceDir, project_pack::ProjectWorkspaceLock workspaceLock,
     const std::filesystem::path& recentProjectPath, std::optional<QString> unpackProjectName,
-    ProjectEntryMode entryMode, bool persistPrevious) {
+    ProjectEntryMode entryMode, bool persistPrevious, ProjectRecoveryOpenRequest recovery) {
   if (project_loading_) {
     project_module_.SetServiceMessageForCurrentProject(PL_TEXT("A project load is already in progress."));
     return false;
@@ -109,6 +119,7 @@ bool ProjectHandler::StartProjectLoad(
   auto old_writer = package_writer_;
   auto old_workspace = project_workspace_dir_;
   const bool save_previous = persistPrevious && project_entered_;
+  const bool preserve_previous       = !save_previous && project_ && project_->GetRecoveryStore();
   auto prepare_previous = MakeSavePreparation(
       save_previous ? SavePreparation::kSave : SavePreparation::kPreview);
 
@@ -116,14 +127,16 @@ bool ProjectHandler::StartProjectLoad(
   std::thread([self, request_id, editor_finished = std::move(editor_finished),
                mount_scan_worker_ended = std::move(mount_scan_worker_ended),
                old_writer = std::move(old_writer), old_workspace = std::move(old_workspace),
-               prepare_previous   = std::move(prepare_previous), save_previous,
-               started_as_preview = entryMode == ProjectEntryMode::kPreview,
+               prepare_previous = std::move(prepare_previous), save_previous, preserve_previous,
+               persistPrevious, started_as_preview = entryMode == ProjectEntryMode::kPreview,
                dbPath = std::filesystem::path(dbPath), metaPath = std::filesystem::path(metaPath),
                packagePath, workspaceDir, workspace_lock = std::move(workspaceLock),
                recentProjectPath, openMode, accelerator_preference,
                lut_resources     = std::move(lut_resources),
-               unpackProjectName = std::move(unpackProjectName)]() mutable {
+               unpackProjectName = std::move(unpackProjectName),
+               recovery          = std::move(recovery)]() mutable {
     struct LoadResult {
+      project_pack::ProjectWorkspaceLock      workspace_lock_{};
       bool                                    success_ = false;
       QString                                 error_{};
       std::shared_ptr<ProjectService>         project_{};
@@ -136,10 +149,11 @@ bool ProjectHandler::StartProjectLoad(
       std::filesystem::path                   meta_path_{};
       std::filesystem::path                   package_path_{};
       std::filesystem::path                   workspace_dir_{};
-      project_pack::ProjectWorkspaceLock      workspace_lock_{};
       std::filesystem::path                   recent_project_path_{};
       std::filesystem::path                   workspace_to_cleanup_{};
       ProjectOverviewCounts                   overview_{};
+      std::vector<ProjectRecoveryEntry>       recovery_choices_;
+      std::shared_ptr<ProjectRecoveryStore>   copied_recovery_;
     };
 
     auto result = std::make_shared<LoadResult>();
@@ -165,25 +179,25 @@ bool ProjectHandler::StartProjectLoad(
       old_writer.reset();
       result->workspace_to_cleanup_ = old_workspace;
 
-      uint64_t opened_package_checksum = 0;
-      if (unpackProjectName.has_value()) {
-        ProjectPackageService package_service;
-        QString               unpack_error;
-        if (!package_service.UnpackProjectToWorkspace(packagePath, workspaceDir, *unpackProjectName,
-                                                      &dbPath, &metaPath, &unpack_error,
-                                                      &opened_package_checksum)) {
-          const QByteArray err =
-              (unpack_error.isEmpty() ? PL_TEXT("Failed to unpack project package.").Render()
-                                      : unpack_error)
-                  .toUtf8();
-          throw std::runtime_error(err.constData());
-        }
-      }
-
-      result->project_   = std::make_shared<ProjectService>(dbPath, metaPath, openMode);
+      auto activated_package = packagePath;
+      auto active_workspace         = workspaceDir;
       if (unpackProjectName) {
-        result->project_->GetProjectPackageService()->SetOpenedPackageChecksum(
-            opened_package_checksum);
+        auto opened = OpenProjectWithRecovery(ProjectRecoveryStore::DefaultRoot(), packagePath,
+                                              workspaceDir, *unpackProjectName, recovery);
+        if (!opened.choices.empty()) {
+          result->recovery_choices_ = std::move(opened.choices);
+          throw std::runtime_error(opened.recovery_error.toStdString());
+        }
+        result->project_ = std::move(opened.project);
+        activated_package = std::move(opened.package);
+        result->copied_recovery_ = std::move(opened.copied_from);
+        if (opened.recovered_owner.held()) {
+          ProjectRecoveryStore::RetireWorkspace(workspaceDir, std::move(workspace_lock));
+          active_workspace        = result->project_->GetDBPath().parent_path();
+          result->workspace_lock_ = std::move(opened.recovered_owner);
+        }
+      } else {
+        result->project_ = std::make_shared<ProjectService>(dbPath, metaPath, openMode);
       }
       result->pipeline_             = std::make_shared<PipelineMgmtService>(
           result->project_->GetStorage(), accelerator_preference, lut_resources);
@@ -213,12 +227,15 @@ bool ProjectHandler::StartProjectLoad(
       if (result->meta_path_.empty()) {
         result->meta_path_ = metaPath;
       }
-      result->package_path_  = packagePath;
+      result->package_path_  = activated_package;
       result->package_writer_ = std::make_shared<ProjectPackageWriter>(
           result->project_, result->meta_path_, result->package_path_);
-      result->workspace_dir_ = workspaceDir;
-      result->workspace_lock_ = std::move(workspace_lock);
-      result->recent_project_path_ = recentProjectPath;
+      if (!started_as_preview) {
+        RegisterProjectRecovery(*result->project_, activated_package);
+      }
+      result->workspace_dir_ = std::move(active_workspace);
+      if (workspace_lock.held()) result->workspace_lock_ = std::move(workspace_lock);
+      result->recent_project_path_ = result->copied_recovery_ ? activated_package : recentProjectPath;
       result->success_       = true;
     } catch (const std::exception& e) {
       result->success_ = false;
@@ -228,9 +245,14 @@ bool ProjectHandler::StartProjectLoad(
       result->error_   = PL_TEXT("Unknown project load error.").Render();
     }
 
-    if (!result->success_ && !workspaceDir.empty()) {
-      workspace_lock.Release();
-      (void)album_util::CleanupWorkspaceDirectory(workspaceDir);
+    if (!result->success_) {
+      result->package_writer_.reset();
+      result->import_.reset();
+      result->export_.reset();
+      result->thumbnail_.reset();
+      result->pipeline_.reset();
+      result->project_.reset();
+      ProjectRecoveryStore::RetireWorkspace(workspaceDir, std::move(workspace_lock));
     }
 
     if (!self) {
@@ -239,7 +261,9 @@ bool ProjectHandler::StartProjectLoad(
 
     QMetaObject::invokeMethod(
         self,
-        [self, request_id, result, started_as_preview,
+        [self, request_id, result, started_as_preview, packagePath, persistPrevious,
+         preserve_previous,
+         recovery_selected   = recovery.mode != ProjectRecoveryOpenMode::kDetect && persistPrevious,
          failed_project_path = recentProjectPath]() mutable {
           if (!self || request_id != self->handler().project_load_request_id()) {
             return;
@@ -247,6 +271,13 @@ bool ProjectHandler::StartProjectLoad(
 
           auto& ph = self->handler();
 
+          if (!result->recovery_choices_.empty()) {
+            self->SetServiceMessageForCurrentProject(PL_TEXT("Choose how to open the project recovery."));
+            ph.SetProjectLoadingState(false, {});
+            self->OfferProjectRecovery(packagePath, ph.load_entry_mode_, persistPrevious,
+                                       std::move(result->recovery_choices_), result->error_);
+            return;
+          }
           if (!result->success_) {
             // The message is set before the load state changes, so a reader of the load end
             // reads the failure.
@@ -255,6 +286,9 @@ bool ProjectHandler::StartProjectLoad(
                             : PL_TEXT("Project open failed: %1", result->error_));
             self->SetTaskState(PL_TEXT("Project open failed."), 0, false);
             ph.SetProjectLoadingState(false, {});
+            if (recovery_selected) {
+              self->ReportProjectRecoveryFailure(result->error_);
+            }
             // A load that PreviewProject started reports the failure on the welcome surface,
             // also when the user changed it to kEnter while it ran.
             if (started_as_preview) {
@@ -265,6 +299,7 @@ bool ProjectHandler::StartProjectLoad(
 
           // The replaced project's services are retired after the new project is installed.
           auto retired = std::make_shared<RetiredProject>();
+          retired->preserve_recovery_      = preserve_previous;
           retired->package_writer_         = std::move(ph.package_writer_);
           retired->project_                = std::move(ph.project_);
           retired->pipeline_service_       = std::move(ph.pipeline_service_);
@@ -292,13 +327,18 @@ bool ProjectHandler::StartProjectLoad(
                                                   : ph.meta_path_)
                                            : result->recent_project_path_;
           ph.project_overview_       = std::move(result->overview_);
-          ph.project_entered_        = ph.load_entry_mode_ == ProjectEntryMode::kEnter;
+          // The user can request entry while a provisional preview is being loaded.
+          const bool enter_after_preview =
+              started_as_preview && ph.load_entry_mode_ == ProjectEntryMode::kEnter;
+          ph.project_entered_ =
+              !started_as_preview && ph.load_entry_mode_ == ProjectEntryMode::kEnter;
 
           if (ph.project_) {
             (void)ph.project_->GetAiSidecarRuntimeService();
           }
 
           ph.ClearProjectData();
+          self->CancelProjectRecovery();
           self->HandleProjectOpened();
           self->SetTaskState(PL_TEXT("No background tasks"), 0, false);
 
@@ -319,12 +359,22 @@ bool ProjectHandler::StartProjectLoad(
           emit self->projectChanged();
           self->NotifyProjectEntryStateChanged();
           ph.SetProjectLoadingState(false, {});
+          if (enter_after_preview) (void)ph.RequestEnterLoadedProject();
 
           if (!result->workspace_to_cleanup_.empty() &&
               result->workspace_to_cleanup_ != ph.project_workspace_dir_) {
             retired->workspace_dir_ = result->workspace_to_cleanup_;
           }
           ph.RetireProject(std::move(retired));
+          if (auto copied = std::move(result->copied_recovery_)) {
+            ph.project_retirement_thread_.Submit([copied] {
+              try {
+                copied->Retire();
+              } catch (const std::exception& error) {
+                qCWarning(altraw::diag::appLog) << error.what();
+              }
+            });
+          }
         },
         Qt::QueuedConnection);
   }).detach();
@@ -352,10 +402,12 @@ void ProjectHandler::RetireProject(std::shared_ptr<RetiredProject> retired) {
     retired->thumbnail_service_.reset();
     retired->mask_thumbnail_service_.reset();
     retired->pipeline_service_.reset();
+    const std::weak_ptr<Storage> storage =
+        retired->project_ ? retired->project_->GetStorage() : std::shared_ptr<Storage>{};
     retired->project_.reset();
-    retired->workspace_lock_.Release();
-    if (!retired->workspace_dir_.empty()) {
-      (void)album_util::CleanupWorkspaceDirectory(retired->workspace_dir_);
+    if (!retired->preserve_recovery_ && storage.expired()) {
+      ProjectRecoveryStore::RetireWorkspace(retired->workspace_dir_,
+                                            std::move(retired->workspace_lock_));
     }
   });
 }
@@ -477,11 +529,18 @@ bool ProjectHandler::PersistProjectForClose(QString* error) {
   return result.succeeded();
 }
 
-void ProjectHandler::CloseProject() {
+auto ProjectHandler::TakeWorkspaceOwnerAfterFinalSave() -> project_pack::ProjectWorkspaceLock {
+  if (!project_entered_ && project_ && project_->GetRecoveryStore()) return {};
+  return std::move(project_workspace_lock_);
+}
+
+void ProjectHandler::CloseProject(bool discard_recovery) {
   if (!project_) {
     return;
   }
   auto retired                     = std::make_shared<RetiredProject>();
+  retired->preserve_recovery_ =
+      !discard_recovery && !project_entered_ && project_->GetRecoveryStore();
   retired->package_writer_         = std::move(package_writer_);
   retired->project_                = std::move(project_);
   retired->pipeline_service_       = std::move(pipeline_service_);

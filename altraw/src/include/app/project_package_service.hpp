@@ -29,7 +29,13 @@ class ProjectPackageService {
     /// Publish the staged files while this operation holds exclusion.
     [[nodiscard]] auto Save(const std::filesystem::path& meta_path,
                             const std::filesystem::path& db_path, bool require_current,
-                            QString* error_out) const -> bool;
+                            QString* error_out,
+                            const project_pack::BeforePackageReplace& before_replace = {}) const
+        -> bool;
+    /// The last verified or published package checksum of this live project.
+    [[nodiscard]] auto SavedChecksum() const -> std::optional<uint64_t> {
+      return service_.saved_package_checksum_;
+    }
     /// Lock the file against other processes and verify the live project's saved checksum.
     [[nodiscard]] auto LockCurrentPackage(QString* error_out) const -> std::unique_ptr<QLockFile>;
 

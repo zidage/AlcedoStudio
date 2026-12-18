@@ -7,6 +7,7 @@
 #include <exception>
 #include <future>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 #include "app/project_package_service.hpp"
@@ -87,9 +88,9 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
   auto step = ProjectSaveStep::kPrepare;
   try {
     const auto packages    = project_->GetProjectPackageService();
-    const auto publication = package_path_.empty()
-                                 ? std::nullopt
-                                 : std::optional{packages->BeginPublication(package_path_)};
+    const auto package_publication = package_path_.empty()
+                                         ? std::nullopt
+                                         : std::optional{packages->BeginPublication(package_path_)};
     if (request.prepare) {
       request.prepare();
     }
@@ -114,6 +115,7 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
     const auto staged   = ui::album_util::QStringToFsPath(staging.path());
     const auto snapshot = staged / "project.db";
     const auto metadata = staged / "project.json";
+    const auto& recovery = project_->GetRecoveryStore();
     if (!packages->CreateLiveDbSnapshot(project_, snapshot, &error)) {
       return {step, error};
     }
@@ -121,10 +123,24 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
     step = ProjectSaveStep::kMetadata;
     project_->WritePackageMetadata(metadata, snapshot);
 
+    uint64_t                                 published_checksum = 0;
+    const project_pack::BeforePackageReplace prepare            = [&](uint64_t checksum) {
+      published_checksum = checksum;
+      if (recovery) {
+        recovery->RecordPrepared(checksum);
+      }
+    };
     step = ProjectSaveStep::kPublish;
-    const bool published = publication->Save(
-        metadata, snapshot, request.publication == Publication::kRequireCurrent, &error);
-    return published ? ProjectSaveResult{} : ProjectSaveResult{step, error};
+    if (!package_publication->Save(
+            metadata, snapshot, request.publication == Publication::kRequireCurrent, &error,
+            prepare)) {
+      return {step, error};
+    }
+    if (recovery) {
+      step = ProjectSaveStep::kRecovery;
+      recovery->RecordPublished(published_checksum);
+    }
+    return {ProjectSaveStep::kComplete, {}, {}, published_checksum};
   } catch (const project_pack::PackedProjectChanged&) {
     // The existing Maintenance job reports this conflict separately from an I/O failure.
     return {step, QString(), std::current_exception()};

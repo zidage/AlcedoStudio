@@ -127,6 +127,29 @@ TEST_F(ProjectModuleTest, CloseProjectWithPersistWritesPackage) {
   EXPECT_TRUE(std::filesystem::exists(package));
 }
 
+TEST_F(ProjectModuleTest, FailedFinalSaveKeepsRecoveryWorkspaceAndCanRetry) {
+  ApplicationModuleHost host;
+  ASSERT_TRUE(CreateTestProject(host));
+  const auto package   = host.project()->handler().package_path();
+  const auto workspace = host.project()->handler().workspace_dir();
+  ASSERT_FALSE(package.empty());
+  ASSERT_FALSE(workspace.empty());
+  // Occupy the target with a directory so the real writer cannot publish the package.
+  ASSERT_TRUE(std::filesystem::create_directory(package));
+  EXPECT_FALSE(CloseProjectAndWait(host, true));
+  EXPECT_TRUE(host.project()->ProjectEntered());
+  EXPECT_EQ(host.project()->handler().workspace_dir(), workspace);
+  ASSERT_TRUE(host.project()->handler().project());
+  EXPECT_TRUE(host.project()->handler().project()->GetRecoveryStore());
+  EXPECT_TRUE(std::filesystem::is_regular_file(host.project()->handler().project()->GetDBPath()));
+
+  ASSERT_TRUE(std::filesystem::remove(package));
+  ASSERT_TRUE(CloseProjectAndWait(host, true)) << host.project()->ServiceMessage().toStdString();
+  EXPECT_TRUE(std::filesystem::is_regular_file(package));
+  EXPECT_TRUE(
+      WaitUntil([&] { return !std::filesystem::exists(workspace); }, std::chrono::seconds(5)));
+}
+
 TEST_F(ProjectModuleTest, CloseProjectIsRejectedWhileImportRuns) {
   const auto raw_files = CollectCiRawFiles(2);
   ASSERT_FALSE(raw_files.empty()) << "the CI RAW files are missing under " << TEST_IMG_PATH;

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cwctype>
 #include <fstream>
@@ -732,7 +733,9 @@ void RemoveAbandonedProjectTempFiles(const std::filesystem::path& root) {
     }
 
     if (is_workspace) {
-      if (!entry.is_directory(entry_error) || entry_error || WorkspaceIsInUse(entry.path())) {
+      // A registered recovery workspace must survive even if its owner crashed.
+      if (!entry.is_directory(entry_error) || entry_error || WorkspaceIsInUse(entry.path()) ||
+          std::filesystem::exists(entry.path() / "session.recovery", entry_error) || entry_error) {
         continue;
       }
       if (album_util::CleanupWorkspaceDirectory(entry.path())) {
@@ -759,7 +762,12 @@ void RemoveAbandonedProjectTempFiles(const std::filesystem::path& root) {
 
 auto CreateProjectWorkspace(const QString& projectName, std::filesystem::path* workspaceOut,
                             ProjectWorkspaceLock* lockOut, QString* errorOut) -> bool {
-  const auto root = ProjectTempRoot();
+  return CreateProjectWorkspaceIn(ProjectTempRoot(), projectName, workspaceOut, lockOut, errorOut);
+}
+
+auto CreateProjectWorkspaceIn(const std::filesystem::path& root, const QString& projectName,
+                              std::filesystem::path* workspaceOut, ProjectWorkspaceLock* lockOut,
+                              QString* errorOut) -> bool {
   RemoveAbandonedProjectTempFiles(root);
   if (!album_util::EnsureDirectoryExists(root)) {
     if (errorOut) {
@@ -1086,12 +1094,41 @@ auto CheckPackedProjectChecksum(const std::filesystem::path& packedPath,
   throw PackedProjectChanged();
 }
 
+auto VerifyPackedProject(const std::filesystem::path& path, uint64_t* checksum,
+                         QString* error) -> bool {
+  PackedProjectReader reader;
+  if (!reader.Open(path, error) || !reader.VerifyChecksum(error)) {
+    return false;
+  }
+  *checksum = reader.checksum();
+  return true;
+}
+
 namespace {
+
+auto PublishNewPackage(const std::filesystem::path& staged,
+                       const std::filesystem::path& destination) -> std::error_code {
+#ifdef _WIN32
+  if (!MoveFileExW(staged.c_str(), destination.c_str(), MOVEFILE_WRITE_THROUGH)) {
+    return {static_cast<int>(GetLastError()), std::system_category()};
+  }
+#elif defined(__APPLE__)
+  if (renameatx_np(AT_FDCWD, staged.c_str(), AT_FDCWD, destination.c_str(), RENAME_EXCL) != 0) {
+    return {errno, std::generic_category()};
+  }
+#else
+  if (renameat2(AT_FDCWD, staged.c_str(), AT_FDCWD, destination.c_str(), RENAME_NOREPLACE) != 0) {
+    return {errno, std::generic_category()};
+  }
+#endif
+  return {};
+}
 
 auto WritePackedProjectImpl(const std::filesystem::path& packedPath,
                             const std::filesystem::path& metaPath,
                             const std::filesystem::path& dbPath, QString* errorOut,
-                            std::optional<uint64_t>* sessionChecksum, bool requireCurrent) -> bool {
+                            std::optional<uint64_t>* sessionChecksum, bool requireCurrent,
+                            const BeforePackageReplace& before_replace) -> bool {
   if (!album_util::EnsureDirectoryExists(packedPath.parent_path())) {
     if (errorOut) {
       *errorOut = Tr("Packed project destination folder is not writable.");
@@ -1104,6 +1141,7 @@ auto WritePackedProjectImpl(const std::filesystem::path& packedPath,
       (requireCurrent && !CheckPackedProjectChecksum(packedPath, *sessionChecksum, errorOut))) {
     return false;
   }
+  const bool new_checked_package = requireCurrent && !sessionChecksum->has_value();
   auto temp_path = packedPath;
   temp_path += ".tmp";
   std::error_code ec;
@@ -1113,7 +1151,26 @@ auto WritePackedProjectImpl(const std::filesystem::path& packedPath,
     return false;
   }
 
-  if (std::filesystem::exists(packedPath, ec) && !ec) {
+  try {
+    if (before_replace) {
+      before_replace(checksum);
+    }
+  } catch (...) {
+    std::filesystem::remove(temp_path, ec);
+    throw;
+  }
+
+  if (new_checked_package) {
+    ec = PublishNewPackage(temp_path, packedPath);
+    if (ec) {
+      if (errorOut) {
+        *errorOut = Tr("Failed to finalize packed project file: %1")
+                        .arg(album_util::PathToQString(packedPath));
+      }
+      std::filesystem::remove(temp_path, ec);
+      return false;
+    }
+  } else if (std::filesystem::exists(packedPath, ec) && !ec) {
 #ifdef _WIN32
     if (!ReplaceFileW(packedPath.c_str(), temp_path.c_str(), nullptr, 0, nullptr, nullptr)) {
       ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
@@ -1151,15 +1208,19 @@ auto WritePackedProjectImpl(const std::filesystem::path& packedPath,
 
 auto WritePackedProject(const std::filesystem::path& packedPath,
                         const std::filesystem::path& metaPath, const std::filesystem::path& dbPath,
-                        QString* errorOut, std::optional<uint64_t>* sessionChecksum) -> bool {
-  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, sessionChecksum, false);
+                        QString* errorOut, std::optional<uint64_t>* sessionChecksum,
+                        const BeforePackageReplace& before_replace) -> bool {
+  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, sessionChecksum, false,
+                                before_replace);
 }
 
 auto WritePackedProjectIfCurrent(const std::filesystem::path& packedPath,
                                  const std::filesystem::path& metaPath,
                                  const std::filesystem::path& dbPath, QString* errorOut,
-                                 std::optional<uint64_t>& sessionChecksum) -> bool {
-  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, &sessionChecksum, true);
+                                 std::optional<uint64_t>& sessionChecksum,
+                                 const BeforePackageReplace& before_replace) -> bool {
+  return WritePackedProjectImpl(packedPath, metaPath, dbPath, errorOut, &sessionChecksum, true,
+                                before_replace);
 }
 
 auto ReadPackedProject(const std::filesystem::path& packedPath, std::string* metaBytes,

@@ -7,12 +7,14 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "app/ai_sidecar_runtime_service.hpp"
 #include "app/album_browse_service.hpp"
 #include "app/mount_service.hpp"
 #include "app/photo_stack_service.hpp"
+#include "app/project_recovery_store.hpp"
 #include "app/sleeve_filter_service.hpp"
 #include "app/sleeve_service.hpp"
 #include "image_pool_service.hpp"
@@ -26,6 +28,7 @@ enum class ProjectOpenMode {
   kLoadOrCreate = 0,
   kLoadExisting,
   kCreateNew,
+  kRecoverExisting,
 };
 
 class ProjectService {
@@ -41,8 +44,16 @@ class ProjectService {
   /// Update only the data summary of staged package metadata through its existing owner.
   /// Keeps project identity and counters. Throws on invalid JSON or a failed checked write.
   static void RefreshPackageDataSummary(const std::filesystem::path& meta_path, Storage& storage);
-  void LoadProject(const std::filesystem::path& meta_path);
-
+  void LoadProject(const std::filesystem::path& meta_path, bool require_workspace_paths = false);
+  /// The loader binds recovery before entry, under exclusion with the package writer.
+  void SetRecoveryStore(std::shared_ptr<ProjectRecoveryStore> store) {
+    recovery_store_ = std::move(store);
+  }
+  [[nodiscard]] auto GetRecoveryStore() const -> const std::shared_ptr<ProjectRecoveryStore>& {
+    return recovery_store_;
+  }
+  /// Verify the workspace identity or restore it for metadata without a stored UUID.
+  void UseRecoveryIdentity(const std::string& uuid);
   auto GetStorage() const -> std::shared_ptr<Storage> { return storage_; }
 
   auto GetSleeveService() const -> std::shared_ptr<SleeveServiceImpl> { return sleeve_service_; }
@@ -96,6 +107,7 @@ class ProjectService {
   std::filesystem::path                 db_path_;
   std::filesystem::path                 meta_path_;
   std::string                           project_uuid_;
+  bool                                  project_uuid_from_metadata_ = false;
   std::shared_ptr<Storage>       storage_;
   std::shared_ptr<SleeveServiceImpl>    sleeve_service_;
   // TODO: Add ImagePoolService and store its start_id into the metadata
@@ -104,6 +116,7 @@ class ProjectService {
   std::shared_ptr<AlbumBrowseService>    browse_service_;
   std::shared_ptr<PhotoStackService>               photo_stack_service_;
   std::shared_ptr<ProjectPackageService> package_service_;
+  std::shared_ptr<ProjectRecoveryStore> recovery_store_;
   std::shared_ptr<MountService>                    mount_service_;
   std::vector<DamagedPhotoStack>                   damaged_photo_stacks_;
   // A rating batch saves from a worker thread while the UI thread can also save.

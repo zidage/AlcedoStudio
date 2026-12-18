@@ -3,12 +3,14 @@
 
 #include "app/editor_mini_git_materializer.hpp"
 
+#include <array>
 #include <stdexcept>
 #include <utility>
 
 #include "app/editor_mini_git_commit_writer.hpp"
 #include "app/editor_mini_git_journal_recovery.hpp"
 #include "app/editor_save_checkpoint_coordinator.hpp"
+#include "app/pipeline_root_state.hpp"
 #include "edit/history/mini_git_working_history.hpp"
 #include "edit/history/pipeline_document_checkpoint.hpp"
 #include "storage/store/storage_session.hpp"
@@ -266,6 +268,64 @@ auto EditorMiniGitMaterializer::RecoverAndMaterialize(sl_element_id_t           
   result.error         = recovery_result.error;
   result.head_moved    = recovery_result.materialized;
   return result;
+}
+
+void EditorMiniGitMaterializer::RestoreJournal(sl_element_id_t              element_id,
+                                               const std::filesystem::path& journal_path) {
+  auto lock = coordinator_->AcquireBlocking(element_id);
+  if (!lock.owns_lock()) throw std::runtime_error("Project save coordinator is shutting down");
+
+  std::string error;
+  if (!recovery_->Recover(element_id, journal_path, &error).accepted) {
+    throw std::runtime_error(error);
+  }
+  // The recovery owner already removed any fully materialized prefix-only journal.
+  MiniGitJournal journal(journal_path);
+  if (!journal.Load(&error)) throw std::runtime_error(error);
+  if (journal.records().empty()) return;
+
+  std::optional<CommitGraph>     graph;
+  std::optional<LoadedRootState> root_state;
+  {
+    auto  session = storage_->OpenSession();
+    auto& graphs  = session.CommitGraph();
+    graph         = graphs.LoadGraph(element_id);
+    if (!graph) throw std::runtime_error("The editor journal has no stored history");
+    const auto root_id = graph->GetRootId();
+    const auto roots   = graphs.ListRootSerializedPipelineStates(std::array{root_id});
+    const auto root    = roots.find(root_id);
+    if (root == roots.end() || root->second.element_id != element_id) {
+      throw std::runtime_error("The editor journal has no matching stored pipeline root");
+    }
+    root_state = TryDecodeRootState(nlohmann::json::parse(root->second.serialized_pipeline_state),
+                                    element_id, root_id);
+  }
+  if (!root_state) throw std::runtime_error("The editor journal's stored pipeline root is invalid");
+  if (!MiniGitWorkingHistory::ReplaySkippingMaterializedPrefix(*graph, journal.records(), nullptr,
+                                                               &error)) {
+    throw std::runtime_error(error);
+  }
+  const auto root_id  = graph->GetRootId();
+
+  const auto head     = graph->GetActiveVersionRef().head_commit_hash;
+  const auto chain    = graph->ChainHashForHead(head);
+  const auto document = BuildDocumentFromRoot(*graph, *root_state, head, &error);
+  if (!document) throw std::runtime_error(error);
+
+  EditorMiniGitSaveCapture capture;
+  capture.element_id             = element_id;
+  capture.journal_path           = journal_path;
+  capture.journal_records        = journal.records();
+  capture.first_journal_sequence = capture.journal_records.front().sequence;
+  capture.last_journal_sequence  = capture.journal_records.back().sequence;
+  capture.root_id                = root_id;
+  capture.version_id             = graph->GetActiveVersionId();
+  capture.working_head           = head;
+  capture.transaction_chain_hash = chain;
+  capture.materialization        = graph->CaptureMaterializationWithSerializedPipelineState(
+      MakeEditorSerializedPipelineState(root_id, head, chain, *document));
+  const auto saved = Materialize(capture, &error);
+  if (!saved.materialized) throw std::runtime_error(error.empty() ? saved.error : error);
 }
 
 }  // namespace altraw

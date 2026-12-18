@@ -3,6 +3,8 @@
 
 #include "app/project_service.hpp"
 
+#include <limits>
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QMetaObject>
@@ -410,6 +412,9 @@ ProjectService::ProjectService(const std::filesystem::path& db_path,
     case ProjectOpenMode::kLoadExisting:
       LoadProject(meta_path);
       return;
+    case ProjectOpenMode::kRecoverExisting:
+      LoadProject(meta_path, true);
+      return;
     case ProjectOpenMode::kCreateNew:
       create_new_project();
       return;
@@ -453,6 +458,15 @@ ProjectService::~ProjectService() {
   storage_.reset();
 }
 
+void ProjectService::UseRecoveryIdentity(const std::string& uuid) {
+  if (!project_uuid_from_metadata_) {
+    project_uuid_ = uuid;
+  }
+  if (project_uuid_ != uuid) {
+    throw std::runtime_error("The recovery workspace has a different project identity");
+  }
+}
+
 void ProjectService::SaveProject(const std::filesystem::path& meta_path) {
   if (!sleeve_service_) {
     throw std::runtime_error("SleeveService is not initialized");
@@ -492,7 +506,9 @@ void ProjectService::RefreshPackageDataSummary(const std::filesystem::path& meta
   if (!output) throw std::runtime_error("Cannot write staged project metadata");
 }
 
-void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
+void ProjectService::LoadProject(const std::filesystem::path& meta_path,
+                                 bool                         require_workspace_paths) {
+  const auto                               initial_db_path = db_path_;
   std::shared_ptr<AiSidecarRuntimeService> previous_runtime;
   {
     std::lock_guard lock(ai_sidecar_runtime_mutex_);
@@ -529,7 +545,9 @@ void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
     }
   }
 
-  if (metadata.contains("project_uuid") && metadata.at("project_uuid").is_string()) {
+  project_uuid_from_metadata_ =
+      metadata.contains("project_uuid") && metadata.at("project_uuid").is_string();
+  if (project_uuid_from_metadata_) {
     project_uuid_ = metadata.at("project_uuid").get<std::string>();
   } else {
     project_uuid_ = GenerateProjectUUID();
@@ -548,6 +566,9 @@ void ProjectService::LoadProject(const std::filesystem::path& meta_path) {
     }
   }
 
+  if (require_workspace_paths && (db_path_ != initial_db_path || meta_path_ != meta_path)) {
+    throw std::runtime_error("Recovery metadata points outside its working project");
+  }
   if (db_path_.empty()) {
     throw std::runtime_error("Project metadata db_path is empty");
   }
