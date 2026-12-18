@@ -10,7 +10,7 @@
 #include "app/editor_session_bootstrap.hpp"
 #include "app/editor_session_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSessionServiceFacadeTest : public ::testing::Test {
@@ -64,4 +64,4 @@ TEST_F(EditorSessionServiceFacadeTest, ResultsAreRecordedForObserverOrdering) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

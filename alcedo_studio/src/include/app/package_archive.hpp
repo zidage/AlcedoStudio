@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// Size and lowercase hexadecimal SHA-256 of one file.
 struct PackageArchiveFile {
@@ -86,4 +86,4 @@ struct PackageArchiveExtraction {
 [[nodiscard]] auto ReadSmallPackageFile(const std::filesystem::path& path, std::uint64_t limit,
                                         std::string* bytes) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

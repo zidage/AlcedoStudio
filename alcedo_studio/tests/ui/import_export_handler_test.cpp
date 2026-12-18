@@ -11,7 +11,7 @@
 #include "type/supported_file_type.hpp"
 #include "ui/alcedo_main/album_backend/import_export.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto Pattern(std::string_view extension) -> QString {
@@ -41,4 +41,4 @@ TEST(ImportExportHandlerTest, NameFiltersCoverEveryRasterExtensionAndNothingElse
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -33,7 +33,7 @@
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 editor_rhi::EditorStartupResult g_startup{};
@@ -345,9 +345,9 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
       EXPECT_TRUE(viewport->interactivePresentLoopActive())
           << "unsettled adjustment must arm vsync-sampled consume";
       const auto pending = host.editor_session_service()->PeekPendingInput();
-      const auto* exposure = alcedo::FindPendingField(pending, "exposure");
+      const auto* exposure = altraw::FindPendingField(pending, "exposure");
       ASSERT_NE(exposure, nullptr);
-      EXPECT_EQ(alcedo::PendingScalarValue(*exposure), 0.30f);
+      EXPECT_EQ(altraw::PendingScalarValue(*exposure), 0.30f);
       EXPECT_EQ(viewport->presentedFrameCount(), composed_before_drag)
           << "queued input must not apply or render until the owner consumes it";
     }
@@ -375,7 +375,7 @@ TEST_F(EditorRealRawGpuE2eTest, RealRawGpuFramesRemainReadyAcrossSustainedImageS
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 int main(int argc, char** argv) {
 #ifdef _WIN32
@@ -385,11 +385,11 @@ int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", QByteArray("windows"));
   }
 #endif
-  alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
+  altraw::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
 
   QApplication app(argc, argv);
-  alcedo::ui::test::g_startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
+  altraw::ui::test::g_startup = altraw::editor_rhi::ApplyEditorBackendBeforeWindow();
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

@@ -55,7 +55,7 @@
 
 #include <QString>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Minimal .env reader: returns the value for `KEY=VALUE` lines, ignoring blanks / `#`
@@ -633,4 +633,4 @@ TEST(ImageAnalysisLiveProviderTest, RatesOneImageFromPackedProject) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

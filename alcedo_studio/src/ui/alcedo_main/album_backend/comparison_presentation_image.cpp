@@ -11,7 +11,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ExtentText(Extent2D extent) -> std::string {
@@ -98,4 +98,4 @@ auto ConvertRenderedImageForComparison(const RenderedPipelineImage& rendered)
   return ComparisonPresentationImage{std::move(image), placement};
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

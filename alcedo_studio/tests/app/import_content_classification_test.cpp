@@ -49,7 +49,7 @@
 #include "utils/import/import_log.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -732,4 +732,4 @@ TEST_F(ImportContentClassificationTest, ProjectLoadRemovesImageRowsWithoutLibrar
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

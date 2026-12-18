@@ -33,7 +33,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto U8(const char8_t* text) -> std::string {
   const auto* bytes = reinterpret_cast<const char*>(text);
@@ -1764,4 +1764,4 @@ TEST_F(FilterServiceTests, ExactFileWhereBindsFileIdAsParam) {
   EXPECT_EQ(rows.front().file_id_, file_id);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -32,7 +32,7 @@
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/welcome_project_test_support.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostShutdownTests = ApplicationModuleHostTestFixture;
@@ -378,4 +378,4 @@ TEST_F(ApplicationModuleHostShutdownTests, LockedWorkspaceFileIsReportedWithItsH
 #endif
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

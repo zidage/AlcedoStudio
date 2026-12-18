@@ -17,7 +17,7 @@
 #include "json.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One immutable capture of the values materialization will write to DuckDB together.
@@ -177,4 +177,4 @@ class CommitGraph {
   std::unordered_map<version_ref_id_t, VersionRef> version_refs_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

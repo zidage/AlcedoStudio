@@ -19,7 +19,7 @@
 #include "edit/runtime/runtime_revision.hpp"
 #include "edit/runtime/texture_pool.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief GPU image results: one current published result per GraphValueId.
@@ -496,4 +496,4 @@ class GraphImageCache {
   std::uint64_t                           persistent_publishes_  = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

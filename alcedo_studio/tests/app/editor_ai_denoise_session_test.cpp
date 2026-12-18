@@ -32,7 +32,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr sl_element_id_t kElementId = 61;
@@ -317,4 +317,4 @@ TEST_F(EditorAiDenoiseSessionTest, ProgressOfAPhotoThatIsNoLongerOpenIsDropped) 
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

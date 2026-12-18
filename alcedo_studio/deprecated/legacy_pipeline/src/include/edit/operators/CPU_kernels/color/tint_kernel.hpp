@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct TintOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
@@ -13,4 +13,4 @@ struct TintOpKernel : PointOpTag {
     p.g_ += params.tint_offset_;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

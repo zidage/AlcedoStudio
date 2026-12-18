@@ -7,7 +7,7 @@
 
 #include "edit/mask/mask_asset.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Render-side port that reads the stored R8 asset of an AI Mask.
@@ -39,4 +39,4 @@ class MaskAssetReader {
  */
 [[nodiscard]] auto DefaultMaskAssetReader() -> std::shared_ptr<const MaskAssetReader>;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 
 #include "edit/graph/graph_ids.hpp"
 #include "edit/mask/mask_id.hpp"
-namespace alcedo {
+namespace altraw {
 
 enum class GraphValidationCode {
   Ok = 0,
@@ -39,4 +39,4 @@ struct GraphValidationError {
   MaskId              mask_id;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -18,7 +18,7 @@
 #include "app/search_query_parser.hpp"
 #include "storage/query/filter_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto FilterScopeCacheKey(filter_id_t filter_id, sl_element_id_t parent_id) -> std::uint64_t {
   return (static_cast<std::uint64_t>(parent_id) << 32U) | static_cast<std::uint64_t>(filter_id);
@@ -341,4 +341,4 @@ void SleeveFilterService::InvalidateResultCache(sl_element_id_t folder_id) {
 }
 
 void SleeveFilterService::InvalidateResultCache() { filter_result_cache_.Flush(); }
-}  // namespace alcedo
+}  // namespace altraw

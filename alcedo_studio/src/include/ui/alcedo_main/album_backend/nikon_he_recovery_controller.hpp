@@ -18,7 +18,7 @@
 #include "ui/alcedo_main/album_backend/nikon_he_recovery_types.hpp"
 #include "utils/import/import_log.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class ImportExportHandler;
 class ProjectModule;
@@ -113,4 +113,4 @@ class NikonHeRecoveryController final : public QObject {
   bool                       busy_   = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                     \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, \
@@ -525,4 +525,4 @@ void FolderController::LocateMissingPhoto(uint elementId, const QUrl& file) {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

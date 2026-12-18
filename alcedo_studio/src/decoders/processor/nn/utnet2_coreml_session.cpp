@@ -23,7 +23,7 @@
 #include "decoders/processor/nn/utnet2_onnx_graph.hpp"
 #include "decoders/processor/nn/utnet2_tile_io.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 using Clock                                  = std::chrono::steady_clock;
@@ -343,4 +343,4 @@ auto UtNet2CoreMlSession::SessionCreationTime() const -> std::chrono::nanosecond
   return impl_->creation_time;
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

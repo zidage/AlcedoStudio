@@ -10,7 +10,7 @@
 #include "edit/operators/operator_registeration.hpp"
 #include "edit/pipeline/default_pipeline_params.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 TEST(FilmGrainOpTest, DefaultParamsExposeOnlyStrength) {
   FilmGrainOp op;
@@ -99,4 +99,4 @@ TEST(FilmGrainOpTest, FactoryCreatesFilmGrainOperator) {
   EXPECT_EQ(op->GetStage(), PipelineStageName::Output_Transform);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

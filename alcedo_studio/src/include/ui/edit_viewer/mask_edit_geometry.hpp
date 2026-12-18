@@ -14,7 +14,7 @@
 #include "edit/geometry/types.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Logical-pixel hit radius for Mask handles. Independent of zoom and DPR.
 inline constexpr float kMaskHandleHitRadiusLogicalPx = 12.0f;
@@ -198,4 +198,4 @@ class MaskEditGeometry {
       -> bool;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

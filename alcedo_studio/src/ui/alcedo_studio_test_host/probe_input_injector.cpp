@@ -19,7 +19,7 @@
 #include "probe_item_tree.hpp"
 #include "probe_json.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr int kDefaultDragSteps = 8;
@@ -417,4 +417,4 @@ bool ProbeInputInjector::IsCoveredByModalOverlay(QQuickItem* target, QQuickItem*
   return IsModalOverlayAncestor(topmost);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -20,7 +20,7 @@
 #include "edit/runtime/result_persistence.hpp"
 #include "gpu/transient_allocation_policy.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Workspace, command context, pass stats, and plan execution for one backend.
@@ -182,4 +182,4 @@ class BasicRenderDevice {
   std::function<void(std::string_view)> error_reporter_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

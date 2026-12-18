@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 enum class ImportErrorCode : uint8_t {
   UNKNOWN = 0,
@@ -21,4 +21,4 @@ enum class ImportErrorCode : uint8_t {
   EXCLUDED_TYPE,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

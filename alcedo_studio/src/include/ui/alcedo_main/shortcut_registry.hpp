@@ -16,7 +16,7 @@
 #include <memory>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using ShortcutCommandId = QString;
 using ShortcutScope     = QString;
@@ -282,4 +282,4 @@ void RegisterNodesPanelShortcuts(ShortcutRegistry* registry);
 void RegisterBuiltinShortcuts(ShortcutRegistry* registry);
 void RegisterShortcutRegistryQmlType();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

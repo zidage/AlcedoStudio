@@ -26,7 +26,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // An interaction level below SleeveManager (Future Sleeve API for UI) and above ImagePoolManager
 // and FileSystem
 
@@ -252,17 +252,17 @@ class SleeveServiceImpl final : public SleeveService {
    * sync writes them.
    */
   ///@{
-  /// See alcedo::ReadMountFolders: memory only, no file element and no store read.
+  /// See altraw::ReadMountFolders: memory only, no file element and no store read.
   auto ReadMountFolders(sl_element_id_t root_folder_id, mount_id_t mount_id)
       -> std::vector<MountTreeFolder>;
   /// See ReadMountTree.
   auto ReadMountTree(sl_element_id_t root_folder_id, mount_id_t mount_id) -> MountTree;
-  /// See alcedo::ApplyMountTreeChanges. Throws like it, before the sync.
+  /// See altraw::ApplyMountTreeChanges. Throws like it, before the sync.
   auto ApplyMountTreeChanges(const MountTreeChanges& changes) -> SyncResult;
-  /// See alcedo::CreateMountRootFolder. Throws like it, before the sync.
+  /// See altraw::CreateMountRootFolder. Throws like it, before the sync.
   auto CreateMountRootFolder(const file_name_t& name, mount_id_t mount_id)
       -> std::pair<std::shared_ptr<SleeveFolder>, SyncResult>;
-  /// See alcedo::RemoveMountTree. Throws like it, before the sync.
+  /// See altraw::RemoveMountTree. Throws like it, before the sync.
   auto RemoveMountTree(sl_element_id_t root_folder_id, mount_id_t mount_id,
                        std::span<const sl_element_id_t> file_ids) -> SyncResult;
   /**
@@ -281,4 +281,4 @@ class SleeveServiceImpl final : public SleeveService {
     return storage_;
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

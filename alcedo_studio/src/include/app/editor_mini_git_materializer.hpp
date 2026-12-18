@@ -19,7 +19,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class EditorSaveCheckpointCoordinator;
 
@@ -172,4 +172,4 @@ auto MakeEditorSerializedPipelineState(const root_id_t& root_id, head_commit_has
                                        const transaction_chain_hash_t& chain,
                                        const PipelineDocument& document) -> nlohmann::json;
 
-}  // namespace alcedo
+}  // namespace altraw

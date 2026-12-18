@@ -6,7 +6,7 @@
 #include <array>
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Per-session execute/skip and source-upload counters for content-aware result cache.
@@ -66,4 +66,4 @@ struct GpuNodePassStats {
   void Reset() { *this = GpuNodePassStats{}; }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

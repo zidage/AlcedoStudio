@@ -20,7 +20,7 @@
 #include "edit/runtime/content_key.hpp"
 #include "edit/runtime/display_to_ap1_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using color::ColorEncoding;
@@ -358,4 +358,4 @@ auto LmtCompositeBakeCount() -> std::uint64_t {
   return g_bake_count.load(std::memory_order_relaxed);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

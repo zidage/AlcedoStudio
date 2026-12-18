@@ -14,7 +14,7 @@
 #include "utils/queue/queue.hpp"
 
 #define MAX_REQUEST_SIZE 64u
-namespace alcedo {
+namespace altraw {
 
 class ImageDecoder {
  public:
@@ -22,4 +22,4 @@ class ImageDecoder {
                       std::shared_ptr<BufferQueue> result, image_id_t id,
                       std::shared_ptr<std::promise<image_id_t>> promise) = 0;
 };
-};  // namespace alcedo
+};  // namespace altraw

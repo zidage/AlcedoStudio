@@ -46,7 +46,7 @@
 #include "../support/storage_test_access.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::CountTableRows;
@@ -825,4 +825,4 @@ TEST_F(LibrarySearchRecallTest, DISABLED_NikonFolderImportsRawOnlyAndSearchFinds
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

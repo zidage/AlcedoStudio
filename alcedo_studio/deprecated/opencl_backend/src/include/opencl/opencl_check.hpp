@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Throw if @p status is not CL_SUCCESS.
@@ -27,6 +27,6 @@ inline void CheckOpenCl(const cl_int status, const char* what) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

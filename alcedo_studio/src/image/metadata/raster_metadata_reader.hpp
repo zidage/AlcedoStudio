@@ -12,7 +12,7 @@
 #include "type/type.hpp"
 
 /// Import-time metadata of raster files (JPEG, PNG, TIFF without camera data, OpenEXR).
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 auto ImportCategoryFor(RasterFileKind kind) -> ImportFileCategory;
 
@@ -23,4 +23,4 @@ auto ClassifyRasterFile(const image_path_t& image_path) -> std::optional<RasterF
 void ExtractRasterMetadataToImage(const image_path_t& image_path, RasterFileKind kind,
                                   Image& image);
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

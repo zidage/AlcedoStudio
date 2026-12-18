@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 PhotoStackService::PhotoStackService(std::shared_ptr<Storage> storage)
     : storage_(std::move(storage)) {
@@ -67,4 +67,4 @@ auto PhotoStackService::OrderCommandFiles(std::span<const sl_element_id_t> ids)
   return storage_->GetPhotoStackStore().OrderCommandFiles(ids);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

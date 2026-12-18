@@ -12,7 +12,7 @@
 #include <QTemporaryDir>
 #include <memory>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr int kKeyChord = static_cast<int>(ShortcutInputKind::KeyChord);
@@ -636,4 +636,4 @@ TEST_F(ShortcutRegistryTest, DecorateTooltipAppendsTheNativeSequence) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

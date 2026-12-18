@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <variant>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -314,4 +314,4 @@ auto ApplyAnalyticMaskHandle(AnalyticMaskHandle handle, const MaskSource& source
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

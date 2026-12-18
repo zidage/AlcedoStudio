@@ -48,7 +48,7 @@
 #include "tone_curve_test_curves.hpp"
 #include "tone_zone_reference.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// GPU float math (cbrt, exp2, log2, tanh) against the host OkLab contrast reference, as a
@@ -1392,4 +1392,4 @@ TEST_F(CudaPrimaryGradeFixture, CudaNeighborGradeDetailPixelsAreUnchanged) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

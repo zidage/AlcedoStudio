@@ -15,7 +15,7 @@
 #include "image/image_buffer.hpp"
 #include "sleeve/sleeve_manager.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 TEST_F(OperationTests, GrayGradientAdjustmentTest) {
   {
     SleeveManager manager{db_path_};

@@ -18,7 +18,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DisplayP3Srgb() -> RasterColorDescription {
@@ -207,4 +207,4 @@ TEST(DevelopRasterInputTest, SrgbPiecewiseDrtEotfSerializesAsItsOwnString) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

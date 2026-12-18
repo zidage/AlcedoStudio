@@ -12,7 +12,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // CREATE TABLE ImageEditState (
 //   element_id BIGINT PRIMARY KEY,
@@ -54,4 +54,4 @@ class ImageEditStateMapper
   using Mapper::Mapper;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

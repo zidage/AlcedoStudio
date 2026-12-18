@@ -10,7 +10,7 @@
 #include "lens_warp_test_support.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class OpenClLensCalibFixture : public ::testing::Test {
@@ -45,4 +45,4 @@ TEST_F(OpenClLensCalibFixture, VignettingOnlyDoesNotResample) {
   lens_warp_test::VerifyVignettingOnlyDoesNotResample(RunOpenClLensPass);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -40,7 +40,7 @@
 #include "multi_grade_runtime_test_support.hpp"
 #include "multi_mask_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -874,4 +874,4 @@ TEST_F(MetalMaskFixture, SecondGradeHueRangeReadsFirstGradeOutput) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

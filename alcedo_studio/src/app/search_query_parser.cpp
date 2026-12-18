@@ -16,7 +16,7 @@
 
 #include "utils/string/search_text.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr wchar_t kYearMark  = L'年';  // 年
@@ -522,4 +522,4 @@ auto SearchQueryParser::RawFileExtensions() -> const std::vector<std::string>& {
   return kExtensions;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

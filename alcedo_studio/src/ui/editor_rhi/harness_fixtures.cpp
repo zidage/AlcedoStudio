@@ -7,7 +7,7 @@
 #include <cmath>
 #include <cstring>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 auto Allocate(int width, int height) -> HarnessFixtureImage {
@@ -163,4 +163,4 @@ auto SmallRealRawFixtureRelativePath() -> std::string {
   return "alcedo_studio/tests/resources/sample_images/raw/plant/_DSC0180.ARW";
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

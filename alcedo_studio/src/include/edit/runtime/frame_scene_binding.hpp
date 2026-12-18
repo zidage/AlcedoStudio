@@ -8,7 +8,7 @@
 #include "edit/graph/graph_ids.hpp"
 #include "edit/runtime/scene_work_member.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Frame-local physical location of the current scene image.
@@ -88,4 +88,4 @@ struct FrameSceneBinding {
   return !(lhs == rhs);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

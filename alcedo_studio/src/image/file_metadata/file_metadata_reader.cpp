@@ -15,7 +15,7 @@
 #include "../metadata/read_only_file_mapping.hpp"
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ByteSpan                                          = std::span<const uint8_t>;
@@ -578,4 +578,4 @@ auto ReadFileMetadataFromFile(const std::filesystem::path& path) -> std::optiona
   return ReadFileMetadata(std::as_bytes(mapping.Bytes()));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

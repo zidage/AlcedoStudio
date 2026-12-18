@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClRawProcessorPrograms();
 void RegisterOpenClGeometryPrograms();
@@ -110,6 +110,6 @@ void RegisterOpenClBackendPrograms() {
   OpenClBackendProgramRegistry::Instance().RegisterAllPrograms();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

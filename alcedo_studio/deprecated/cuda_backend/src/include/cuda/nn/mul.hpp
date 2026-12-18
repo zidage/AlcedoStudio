@@ -9,7 +9,7 @@
 
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Element-wise multiply: out = a * b, f32 only.
 //
@@ -28,4 +28,4 @@ void Mul(const DeviceTensor& a, const DeviceTensor& b, DeviceTensor& out,
          cudaStream_t stream = nullptr);
 void MulInplace(DeviceTensor& a, const DeviceTensor& b, cudaStream_t stream = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

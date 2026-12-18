@@ -10,7 +10,7 @@
 
 #include <opencv2/core/cuda.hpp>
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Maximum supported rank for intermediate CNN activations (N,C,H,W and variants).
 constexpr int kMaxTensorRank = 8;
@@ -123,4 +123,4 @@ struct DeviceTensor {
   }
 };
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

@@ -21,7 +21,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "ui/alcedo_main/album_backend/mask_thumbnail_image_provider.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief GUI binding owner for Mask Group thumbnails.
@@ -36,18 +36,18 @@ class MaskThumbnailCoordinator final : public QObject {
  public:
   explicit MaskThumbnailCoordinator(QObject* parent = nullptr);
 
-  void SetService(std::shared_ptr<alcedo::MaskThumbnailService> service);
+  void SetService(std::shared_ptr<altraw::MaskThumbnailService> service);
   void SetImageStore(std::shared_ptr<MaskThumbnailImageStore> store);
 
   /**
    * @brief Store photograph full-reference size used in specs.
    * @return true when the extent changed.
    */
-  auto SetFullReference(alcedo::Extent2D extent) -> bool;
+  auto SetFullReference(altraw::Extent2D extent) -> bool;
 
   /// Rebuild bindings from the committed Mask Groups snapshot and document.
-  void Sync(const alcedo::PipelineDocument&            document,
-            const alcedo::EditorMaskGroupSnapshot&     groups);
+  void Sync(const altraw::PipelineDocument&            document,
+            const altraw::EditorMaskGroupSnapshot&     groups);
 
   /// Drop every binding. Used on image switch and snapshot clear.
   void Clear();
@@ -75,15 +75,15 @@ class MaskThumbnailCoordinator final : public QObject {
   [[nodiscard]] auto request_id(const QString& node_id, const QString& mask_id) const
       -> std::uint64_t;
   [[nodiscard]] auto current_spec(const QString& node_id, const QString& mask_id) const
-      -> std::optional<alcedo::MaskThumbnailSpec>;
+      -> std::optional<altraw::MaskThumbnailSpec>;
 
  signals:
   void thumbnailUrlChanged(const QString& nodeId, const QString& maskId);
 
  private:
   struct Target {
-    alcedo::NodeId node_id;
-    alcedo::MaskId mask_id;
+    altraw::NodeId node_id;
+    altraw::MaskId mask_id;
 
     auto operator==(const Target&) const -> bool = default;
   };
@@ -94,23 +94,23 @@ class MaskThumbnailCoordinator final : public QObject {
 
   struct Binding {
     std::uint64_t                              request_id = 0;
-    std::optional<alcedo::MaskThumbnailSpec>   spec;
+    std::optional<altraw::MaskThumbnailSpec>   spec;
     QString                                    url;
   };
 
-  void Request(const Target& target, alcedo::MaskThumbnailSpec spec);
+  void Request(const Target& target, altraw::MaskThumbnailSpec spec);
   void Invalidate(const Target& target);
-  void OnResult(const Target& target, std::uint64_t request_id, alcedo::MaskThumbnailSpec spec,
+  void OnResult(const Target& target, std::uint64_t request_id, altraw::MaskThumbnailSpec spec,
                 QImage image, QString error);
-  [[nodiscard]] auto MakeGeometry(const alcedo::PipelineDocument& document) const
-      -> std::optional<alcedo::MaskThumbnailGeometry>;
+  [[nodiscard]] auto MakeGeometry(const altraw::PipelineDocument& document) const
+      -> std::optional<altraw::MaskThumbnailGeometry>;
   [[nodiscard]] static auto MakeTarget(const QString& node_id, const QString& mask_id) -> Target;
 
-  std::shared_ptr<alcedo::MaskThumbnailService>           service_;
+  std::shared_ptr<altraw::MaskThumbnailService>           service_;
   std::shared_ptr<MaskThumbnailImageStore>                store_;
-  alcedo::Extent2D                                        full_reference_{};
+  altraw::Extent2D                                        full_reference_{};
   std::uint64_t                                           next_request_id_ = 1;
   std::unordered_map<Target, Binding, TargetHash>         bindings_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

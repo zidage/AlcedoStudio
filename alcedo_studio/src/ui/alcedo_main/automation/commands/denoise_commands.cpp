@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/automation/automation_denoise_commands.hpp"
 #include "ui/alcedo_main/automation/automation_editor_operation.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ui::EditorAiDenoiseControl;
@@ -340,4 +340,4 @@ auto RegisterAutomationDenoiseCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

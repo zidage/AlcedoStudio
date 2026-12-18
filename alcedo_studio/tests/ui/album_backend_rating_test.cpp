@@ -19,7 +19,7 @@
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class RatingTests : public ApplicationModuleHostTestFixture {
@@ -420,4 +420,4 @@ TEST_F(RatingTests, ImageMetadata_NormalizesRatingToFiveStarStandard) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

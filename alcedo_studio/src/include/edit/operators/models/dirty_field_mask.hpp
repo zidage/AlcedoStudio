@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <type_traits>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Bit mask that selects parameter fields of one Model.
@@ -55,4 +55,4 @@ class DirtyFieldMask {
   std::uint64_t bits_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

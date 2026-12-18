@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 // Keep at most this many finished tasks in the recent list so the popover can
@@ -453,4 +453,4 @@ void BackgroundTaskController::EmitChanged() {
   emit TasksChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

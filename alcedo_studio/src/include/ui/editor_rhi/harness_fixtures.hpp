@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 enum class HarnessFixtureKind {
   Fp32Gradient,
@@ -74,4 +74,4 @@ inline constexpr float kHarnessPixelAbsTolerance = 2.0e-3f;
 // Phase 0 only records the path contract; it does not require decoding here.
 [[nodiscard]] auto SmallRealRawFixtureRelativePath() -> std::string;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -28,7 +28,7 @@
 #include "utils/import/import_error_code.hpp"
 #include "utils/import/import_log.hpp"
 
-namespace alcedo {
+namespace altraw {
 class Image;
 class PipelineMgmtService;
 
@@ -275,4 +275,4 @@ class ImportServiceImpl final : public ImportService, public MountFileImporter {
                                    const std::shared_ptr<OrdinaryImportSources>& sources,
                                    const std::shared_ptr<const RawImportLook>&   raw_import_look);
 };
-};  // namespace alcedo
+};  // namespace altraw

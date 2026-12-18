@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 auto RequireBufferRange(const VulkanBufferView& view, std::size_t bytes, std::size_t alignment,
                         const char* operation, const char* label) -> VkDeviceAddress {
@@ -30,6 +30,6 @@ auto RequireBufferRange(const VulkanBufferView& view, std::size_t bytes, std::si
   return view.buffer->DeviceAddress() + view.offset_bytes;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

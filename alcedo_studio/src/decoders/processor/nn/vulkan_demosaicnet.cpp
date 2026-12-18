@@ -39,7 +39,7 @@
 #include "vulkan/vulkan_demosaicnet_kernels.hpp"
 #include "vulkan/vulkan_nn_conv_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs      = std::filesystem;
@@ -809,6 +809,6 @@ auto RecordVulkanDemosaicNetTiles(VulkanBackend& backend, VulkanCommandContext& 
   return {.tile_count = tiles};
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

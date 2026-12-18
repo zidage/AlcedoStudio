@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MutableAldrtValue(AldrtParams& params, AldrtField field) -> float& {
@@ -133,4 +133,4 @@ auto AldrtParamsToJson(const AldrtParams& params) -> nlohmann::json {
   return json;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

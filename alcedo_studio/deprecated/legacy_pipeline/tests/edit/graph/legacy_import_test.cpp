@@ -14,7 +14,7 @@
 #include "grade_owned_mask_support.hpp"
 #include "test_camera_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -199,4 +199,4 @@ TEST(GpuDagModelGraph, ApplyOntoRejectsUnknownTypeWithoutMutatingDocument) {
   EXPECT_FLOAT_EQ(exposure->Value(), kDefaultPipelineExposureEv);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/lmt_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                           = std::filesystem;
@@ -530,4 +530,4 @@ auto PresetLibraryService::Delete(std::string_view id) -> Status {
   return Status::kOk;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

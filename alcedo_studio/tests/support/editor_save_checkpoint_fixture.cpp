@@ -7,7 +7,7 @@
 
 #include "app/editor_session_command_queue.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 void EditorSaveCheckpointFixture::SetUp() {
   tasks_            = std::make_shared<FakeEditorTaskPort>();
@@ -104,4 +104,4 @@ void EditorSaveCheckpointFixture::CancelAndWait() {
   DrainCompletions();
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

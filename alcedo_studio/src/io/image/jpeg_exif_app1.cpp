@@ -13,7 +13,7 @@
 
 #include "alcedo_version.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr uint16_t kExifIfdTag          = 0x8769;
@@ -509,4 +509,4 @@ auto ApplyJpegExifApp1Metadata(const std::filesystem::path& path, const ExportEx
   return ReplaceJpegExifApp1Segment(path, exif_payload);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

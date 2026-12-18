@@ -40,7 +40,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -1713,4 +1713,4 @@ TEST_F(OpenClFilmPrintFixture, DISABLED_DrtCostRecordAtEditorSizes) {
 #endif  // ALCEDO_FILM_PRINT_EXPECTED_DIR
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

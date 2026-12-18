@@ -44,7 +44,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// True for the photo `e` when no folder other than the library root holds it: the photos of
@@ -1582,4 +1582,4 @@ auto ElementStore::RemovePipelinesByElementIds(std::span<const sl_element_id_t> 
   PipelineMapper(guard.conn_).RemoveByIds(element_ids);
 }
 
-};  // namespace alcedo
+};  // namespace altraw

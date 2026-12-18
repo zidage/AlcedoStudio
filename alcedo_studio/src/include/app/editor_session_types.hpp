@@ -8,7 +8,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Explicit editor-session lifecycle states (Phase 5A).
 /// UI shell observes these; it never drives pipeline scheduling directly.
@@ -177,4 +177,4 @@ struct HistoryOperationEvent {
   return false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

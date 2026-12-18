@@ -12,7 +12,7 @@
 
 #include <json.hpp>
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 constexpr std::uint64_t kMaxHeaderBytes = 1ull << 28;  // 256 MiB header cap
@@ -261,4 +261,4 @@ auto RequireF32Tensor(const SafetensorsTensorMap& map, std::string_view key,
   return *t;
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

@@ -15,7 +15,7 @@
 #include "ui/edit_viewer/mask_edit_geometry.hpp"
 #include "ui/edit_viewer/mask_overlay_layout.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 [[nodiscard]] auto PointsOf(const QVariant& value) -> std::vector<QPointF> {
@@ -297,4 +297,4 @@ auto AiMaskInputOverlayItem::updatePaintNode(QSGNode* old_node, UpdatePaintNodeD
   return node;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

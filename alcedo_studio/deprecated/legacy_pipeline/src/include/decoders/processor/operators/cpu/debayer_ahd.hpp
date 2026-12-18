@@ -5,8 +5,8 @@
 
 #include <opencv2/core.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 void BayerRGGB2RGB_AHD(cv::Mat& bayer);
 };
-};  // namespace alcedo
+};  // namespace altraw

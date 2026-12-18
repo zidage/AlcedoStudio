@@ -23,7 +23,7 @@
 #include <unistd.h>
 #endif
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 /// Read-only memory mapping of a whole file.
 ///
@@ -110,4 +110,4 @@ class ReadOnlyFileMapping {
   size_t         size_ = 0;
 };
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

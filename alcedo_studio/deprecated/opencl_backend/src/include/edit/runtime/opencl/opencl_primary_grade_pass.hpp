@@ -14,7 +14,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/opencl/opencl_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct OpenClPrimaryGradeResult {
   GraphValueId      output{NodeId{""}, PortId{"image"}};
@@ -61,6 +61,6 @@ struct OpenClPrimaryGradeResult {
                                              CurveInputHistogramRecord* histogram = nullptr)
     -> OpenClPrimaryGradeResult;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

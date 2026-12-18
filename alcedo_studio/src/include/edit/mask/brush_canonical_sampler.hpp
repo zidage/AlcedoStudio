@@ -9,7 +9,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/mask/brush_raster_encoding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Converts ordered reference-pixel pointer events into canonical Brush samples.
@@ -96,4 +96,4 @@ class BrushCanonicalSampler {
   std::vector<BrushCanonicalSample> samples_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

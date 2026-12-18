@@ -32,7 +32,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 /// The longest host wait of a producer for the QRhi frames that sample a target.
@@ -305,7 +305,7 @@ void VulkanLeaseAdapter::NoteRendererFrameSubmitted() {
     pool->release();
     // The value does not advance: a producer that waits for it reports the failure after
     // kReuseWait instead of writing an image that a frame still samples.
-    qCWarning(alcedo::diag::editorPresentLog,
+    qCWarning(altraw::diag::editorPresentLog,
               "[EditorPresent] Vulkan frame signal failed: no Metal command buffer");
     return;
   }
@@ -339,7 +339,7 @@ auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool {
             (PreviewPerformance::NowNs() - start) * 1.0e-6);
   }
   if (!reused) {
-    qCWarning(alcedo::diag::editorPresentLog,
+    qCWarning(altraw::diag::editorPresentLog,
               "[EditorPresent] Vulkan frame image is still sampled by display frame %llu "
               "(completed %llu)",
               static_cast<unsigned long long>(value),
@@ -358,6 +358,6 @@ auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool {
   return value == 0 || target->clock->Completed() >= value;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 #endif

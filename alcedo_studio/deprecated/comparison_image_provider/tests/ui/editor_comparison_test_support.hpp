@@ -30,7 +30,7 @@
 #include "image/image_buffer.hpp"
 #include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /// Real renderer geometry for a full-source render with @p crop and @p rotation_degrees.
 inline auto ResolveComparisonGeometry(Extent2D source, NormalizedRect crop = {},
@@ -180,4 +180,4 @@ inline auto ComparisonQmlDirectory() -> QString {
       (std::filesystem::path(ALCEDO_TEST_SRC_DIR) / "ui" / "alcedo_main" / "qml").string());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

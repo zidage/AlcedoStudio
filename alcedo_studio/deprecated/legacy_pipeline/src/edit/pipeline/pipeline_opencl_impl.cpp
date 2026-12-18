@@ -30,7 +30,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr uint32_t kOpenClNeighborMaxTapCount = 64;
@@ -747,6 +747,6 @@ auto CreateOpenCLGPUPipeline() -> std::unique_ptr<GPUPipelineImpl> {
   return std::make_unique<OpenCLGPUPipeline>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

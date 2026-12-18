@@ -43,7 +43,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace stdfs        = std::filesystem;
@@ -1296,4 +1296,4 @@ TEST_F(MountServiceTest, RemoveMissingPhotosRepairsStacksAndKeepsOtherPhotos) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

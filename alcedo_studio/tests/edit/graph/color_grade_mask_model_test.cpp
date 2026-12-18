@@ -21,7 +21,7 @@
 #include "grade_owned_mask_support.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 TEST(GpuDagModelGraph, MultipleMasksBelongToOneColorGrade) {
   auto  document = CreateDefaultPipelineDocument();
@@ -572,4 +572,4 @@ TEST(GpuDagModelGraph, ExistingMaskJsonBytesAreUnchanged) {
             R"("transition_distance":0.20000000298023224}})");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

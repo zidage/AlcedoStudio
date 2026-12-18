@@ -19,7 +19,7 @@
 
 #include "color/color_encoding_catalog.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Container format of a raster file. The caller classifies the file content.
 enum class RasterFileKind : uint8_t { Jpeg, Png, Tiff, OpenExr };
@@ -141,4 +141,4 @@ auto RasterColorDescriptionToJson(const RasterColorDescription& description) -> 
 /// @throws std::invalid_argument when a required key is missing or a value is invalid.
 auto RasterColorDescriptionFromJson(const nlohmann::json& value) -> RasterColorDescription;
 
-}  // namespace alcedo
+}  // namespace altraw

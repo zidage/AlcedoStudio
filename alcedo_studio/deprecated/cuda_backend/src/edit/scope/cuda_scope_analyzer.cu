@@ -17,7 +17,7 @@
 
 #include "edit/scope/detail/scope_cuda_shared.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int kScopeSlotCount = 3;
@@ -497,6 +497,6 @@ auto CreateCudaScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   return std::make_shared<CudaScopeAnalyzerImpl>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

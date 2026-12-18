@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 PlotPolylineLayer::PlotPolylineLayer(QObject* parent) : PlotLayer(parent) {}
 
@@ -138,4 +138,4 @@ void PlotPolylineLayer::AppendGeometry(const PlotViewTransform& view,
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

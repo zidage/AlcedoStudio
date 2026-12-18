@@ -8,7 +8,7 @@
 #include "alcedo_version.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                     \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, \
@@ -118,9 +118,9 @@ auto ErrorRecordService::Report(const ErrorRecord& record, FunctionErrorDisplay 
     -> ErrorDisplayPosition {
   const QString line = QString::fromStdString(ErrorRecordLogLine(record));
   if (record.scope == ErrorScope::Backend) {
-    qCWarning(alcedo::diag::gpuLog).noquote() << line;
+    qCWarning(altraw::diag::gpuLog).noquote() << line;
   } else {
-    qCWarning(alcedo::diag::renderLog).noquote() << line;
+    qCWarning(altraw::diag::renderLog).noquote() << line;
   }
 
   const auto position = ErrorDisplayPositionForScope(record.scope);
@@ -225,4 +225,4 @@ auto ErrorRecordService::last_multi_backend_release_url() const -> QString {
   return QString::fromLatin1(kLastMultiBackendReleaseUrl);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

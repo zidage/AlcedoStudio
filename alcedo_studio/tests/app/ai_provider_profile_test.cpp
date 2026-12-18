@@ -74,7 +74,7 @@ class AiProviderProfileTest : public ::testing::Test {
     QCoreApplication::setApplicationName(QStringLiteral("AiProviderProfileTest"));
   }
 
-  AiProviderProfileTest() : store_(std::make_shared<alcedo::InMemoryAiCredentialStore>()) {}
+  AiProviderProfileTest() : store_(std::make_shared<altraw::InMemoryAiCredentialStore>()) {}
 
   auto StorageFileQt() const -> QString {
     return temp_.filePath(QStringLiteral("ai_providers.json"));
@@ -141,13 +141,13 @@ class AiProviderProfileTest : public ::testing::Test {
 
   static QCoreApplication*                           app_;
   QTemporaryDir                                      temp_;
-  std::shared_ptr<alcedo::InMemoryAiCredentialStore> store_;
+  std::shared_ptr<altraw::InMemoryAiCredentialStore> store_;
 };
 
 QCoreApplication* AiProviderProfileTest::app_ = nullptr;
 
 TEST_F(AiProviderProfileTest, MissingProfileFileListsNoProfiles) {
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
   EXPECT_TRUE(controller.Profiles().isEmpty());
   EXPECT_FALSE(controller.HasProfiles());
   EXPECT_FALSE(controller.HasSavedCredentials());
@@ -160,7 +160,7 @@ TEST_F(AiProviderProfileTest, LoadListsStoredProfilesWithTheirCredentialState) {
   SaveCredential(kApiKeySlot, "sk-stored-api-key-123456");
   SaveCredential(kCodexSlot, R"({"tokens":{"access_token":"codex"}})");
 
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
   ASSERT_EQ(controller.Profiles().size(), 3);
   EXPECT_TRUE(controller.HasProfiles());
   EXPECT_TRUE(controller.HasSavedCredentials());
@@ -186,7 +186,7 @@ TEST_F(AiProviderProfileTest, LoadListsStoredProfilesWithTheirCredentialState) {
 TEST_F(AiProviderProfileTest, DeleteApiKeyDeletesCredentialAndKeepsTheOtherStoredFields) {
   WriteStoredProfiles();
   SaveCredential(kApiKeySlot, "sk-stored-api-key-123456");
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
 
   controller.DeleteApiKey(QString::fromLatin1(kApiKeyProfileId));
 
@@ -215,14 +215,14 @@ TEST_F(AiProviderProfileTest, DeleteApiKeyDeletesCredentialAndKeepsTheOtherStore
 TEST_F(AiProviderProfileTest, DeleteProfileRemovesProfileAndItsCredential) {
   WriteStoredProfiles();
   SaveCredential(kCodexSlot, "codex-token-json");
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
 
   EXPECT_TRUE(controller.DeleteProfile(QString::fromLatin1(kCodexProfileId), true));
   EXPECT_FALSE(store_->HasCredential(kCodexSlot));
   EXPECT_EQ(controller.Profiles().size(), 2);
   EXPECT_TRUE(controller.Profile(QString::fromLatin1(kCodexProfileId)).isEmpty());
 
-  alcedo::AiProviderProfileController reloaded(StorageFile(), store_);
+  altraw::AiProviderProfileController reloaded(StorageFile(), store_);
   EXPECT_EQ(reloaded.Profiles().size(), 2);
   EXPECT_TRUE(reloaded.Profile(QString::fromLatin1(kCodexProfileId)).isEmpty());
   EXPECT_FALSE(controller.DeleteProfile(QString::fromLatin1(kCodexProfileId), true));
@@ -231,7 +231,7 @@ TEST_F(AiProviderProfileTest, DeleteProfileRemovesProfileAndItsCredential) {
 TEST_F(AiProviderProfileTest, DeleteProfileCanKeepCredentialWhenRequested) {
   WriteStoredProfiles();
   SaveCredential(kApiKeySlot, "sk-keep-me-secret-123456");
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
 
   EXPECT_TRUE(controller.DeleteProfile(QString::fromLatin1(kApiKeyProfileId), false));
   EXPECT_TRUE(store_->HasCredential(kApiKeySlot));
@@ -242,7 +242,7 @@ TEST_F(AiProviderProfileTest, DeleteAllApiKeysDeletesEveryStoredCredentialAndRet
   WriteStoredProfiles();
   SaveCredential(kApiKeySlot, "sk-stored-api-key-123456");
   SaveCredential(kCodexSlot, "codex-token-json");
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
   ASSERT_TRUE(controller.HasSavedCredentials());
 
   EXPECT_EQ(controller.DeleteAllApiKeys(), 2);
@@ -276,7 +276,7 @@ TEST_F(AiProviderProfileTest, ProfileListShowsNoTextThatLooksLikeAnApiKey) {
   file.write(QJsonDocument(root).toJson());
   file.close();
 
-  alcedo::AiProviderProfileController controller(StorageFile(), store_);
+  altraw::AiProviderProfileController controller(StorageFile(), store_);
   const QVariantMap profile = controller.Profile(QString::fromLatin1(kApiKeyProfileId));
   EXPECT_TRUE(profile.value(QStringLiteral("displayName")).toString().isEmpty());
   EXPECT_TRUE(profile.value(QStringLiteral("baseUrl")).toString().isEmpty());

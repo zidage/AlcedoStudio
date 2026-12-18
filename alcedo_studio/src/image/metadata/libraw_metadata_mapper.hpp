@@ -12,7 +12,7 @@
 #include "image/metadata.hpp"
 
 /// LibRaw fields of an opened RAW file to RawRuntimeColorContext and ExifDisplayMetaData.
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 /// EXIF date text of a RAW file, read while LibRaw parses the TIFF and EXIF IFDs of the file.
 ///
@@ -56,4 +56,4 @@ void PopulateDngMetadataHintFromOpenLibRaw(LibRaw& raw_processor, const LensIden
 /// @p metadata_hint is null.
 void MergeMetadataHint(const ExifDisplayMetaData* metadata_hint, RawRuntimeColorContext& ctx);
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

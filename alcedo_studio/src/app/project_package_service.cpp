@@ -10,7 +10,7 @@
 
 #include "app/project_package_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto PublicationMutexFor(const std::filesystem::path& path) -> std::shared_ptr<std::mutex> {
@@ -157,4 +157,4 @@ auto ProjectPackageService::UnpackProjectToWorkspace(const std::filesystem::path
                                                 opened_checksum);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

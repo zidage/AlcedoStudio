@@ -11,7 +11,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeXTransPattern() -> XTransPattern6x6 {
@@ -78,4 +78,4 @@ TEST(OpenClRawOpsTest, XTransInterpolateProducesRGBAAndPreservesKnownSamples) {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

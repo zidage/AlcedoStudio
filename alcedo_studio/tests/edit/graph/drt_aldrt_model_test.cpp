@@ -16,7 +16,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// A value inside the range of @p spec that differs from its default.
@@ -204,4 +204,4 @@ TEST(DrtAldrtModel, MethodAldrtKeepsTheOtherFieldsOfTheDocument) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

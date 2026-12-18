@@ -19,14 +19,14 @@
 #include "ui/alcedo_main/album_backend/semantic_generation_controller.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                     \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, \
                           QT_TRANSLATE_NOOP(ALCEDO_I18N_CONTEXT, text) __VA_OPT__(, ) __VA_ARGS__)
 
 namespace {
-auto ToStatsRows(const std::vector<alcedo::StatsBucket>& buckets, bool uppercase_labels = false,
+auto ToStatsRows(const std::vector<altraw::StatsBucket>& buckets, bool uppercase_labels = false,
                  bool semantic_labels = false) -> QVariantList {
   QString code =
       QSettings{}.value(QStringLiteral("ui/language"), QStringLiteral("system")).toString();
@@ -350,6 +350,6 @@ bool StatsEngine::MatchesActiveFilters(const AlbumItem& image) const {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

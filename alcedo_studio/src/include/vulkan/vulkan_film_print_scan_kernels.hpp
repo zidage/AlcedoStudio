@@ -18,7 +18,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::film_print_scan_kernels {
+namespace altraw::vulkan::film_print_scan_kernels {
 
 inline constexpr std::string_view kPrescanRows        = "film_print_scan_prescan_rows";
 inline constexpr std::string_view kPrescanColumns     = "film_print_scan_prescan_columns";
@@ -107,4 +107,4 @@ static_assert(sizeof(DisplayPushConstants) == 72);
           DisplayGrainDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::film_print_scan_kernels
+}  // namespace altraw::vulkan::film_print_scan_kernels

@@ -15,7 +15,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeExposureTx(float exposure) -> EditTransaction {
@@ -431,4 +431,4 @@ TEST_F(EditorTransactionJournalTest, EditorTransactionJournalIgnoresAlreadyMater
   ExpectSnapshotsEqual(SnapshotSimulator(sim), SnapshotSimulator(sim2));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

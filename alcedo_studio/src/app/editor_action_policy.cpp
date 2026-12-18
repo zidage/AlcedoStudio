@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[nodiscard]] auto LeaseBlocks(const EditorCommandContext& context, EditorAction action,
@@ -457,4 +457,4 @@ auto EditorActionPolicy::EvaluateAll(const EditorCommandContext& context,
   return availability;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

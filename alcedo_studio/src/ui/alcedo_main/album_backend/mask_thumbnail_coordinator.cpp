@@ -13,21 +13,21 @@
 
 #include "edit/graph/color_grade_node_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-[[nodiscard]] auto TargetNodeString(const alcedo::NodeId& node_id) -> QString {
+[[nodiscard]] auto TargetNodeString(const altraw::NodeId& node_id) -> QString {
   return QString::fromStdString(std::string(node_id.Value()));
 }
 
-[[nodiscard]] auto TargetMaskString(const alcedo::MaskId& mask_id) -> QString {
+[[nodiscard]] auto TargetMaskString(const altraw::MaskId& mask_id) -> QString {
   return QString::fromStdString(std::string(mask_id.Value()));
 }
 
-[[nodiscard]] auto GradeFor(const alcedo::PipelineDocument& document, const alcedo::NodeId& node_id)
-    -> const alcedo::ColorGradeNodeModel* {
+[[nodiscard]] auto GradeFor(const altraw::PipelineDocument& document, const altraw::NodeId& node_id)
+    -> const altraw::ColorGradeNodeModel* {
   const auto* node = document.Graph().FindNode(node_id);
-  return dynamic_cast<const alcedo::ColorGradeNodeModel*>(node);
+  return dynamic_cast<const altraw::ColorGradeNodeModel*>(node);
 }
 
 }  // namespace
@@ -42,7 +42,7 @@ auto MaskThumbnailCoordinator::TargetHash::operator()(const Target& target) cons
 MaskThumbnailCoordinator::MaskThumbnailCoordinator(QObject* parent)
     : QObject(parent), store_(SharedMaskThumbnailImageStore()) {}
 
-void MaskThumbnailCoordinator::SetService(std::shared_ptr<alcedo::MaskThumbnailService> service) {
+void MaskThumbnailCoordinator::SetService(std::shared_ptr<altraw::MaskThumbnailService> service) {
   if (service_ == service) {
     return;
   }
@@ -58,7 +58,7 @@ void MaskThumbnailCoordinator::SetImageStore(std::shared_ptr<MaskThumbnailImageS
   }
 }
 
-auto MaskThumbnailCoordinator::SetFullReference(alcedo::Extent2D extent) -> bool {
+auto MaskThumbnailCoordinator::SetFullReference(altraw::Extent2D extent) -> bool {
   if (full_reference_.width == extent.width && full_reference_.height == extent.height) {
     return false;
   }
@@ -79,7 +79,7 @@ void MaskThumbnailCoordinator::Clear() {
 
 auto MaskThumbnailCoordinator::MakeTarget(const QString& node_id, const QString& mask_id)
     -> Target {
-  return Target{alcedo::NodeId{node_id.toStdString()}, alcedo::MaskId{mask_id.toStdString()}};
+  return Target{altraw::NodeId{node_id.toStdString()}, altraw::MaskId{mask_id.toStdString()}};
 }
 
 void MaskThumbnailCoordinator::invalidateTarget(const QString& node_id, const QString& mask_id) {
@@ -87,7 +87,7 @@ void MaskThumbnailCoordinator::invalidateTarget(const QString& node_id, const QS
 }
 
 void MaskThumbnailCoordinator::invalidateNode(const QString& node_id) {
-  const alcedo::NodeId node{node_id.toStdString()};
+  const altraw::NodeId node{node_id.toStdString()};
   std::vector<Target>  matches;
   for (const auto& [target, binding] : bindings_) {
     if (target.node_id == node) {
@@ -127,7 +127,7 @@ auto MaskThumbnailCoordinator::request_id(const QString& node_id, const QString&
 }
 
 auto MaskThumbnailCoordinator::current_spec(const QString& node_id, const QString& mask_id) const
-    -> std::optional<alcedo::MaskThumbnailSpec> {
+    -> std::optional<altraw::MaskThumbnailSpec> {
   const auto found = bindings_.find(MakeTarget(node_id, mask_id));
   if (found == bindings_.end()) {
     return std::nullopt;
@@ -135,19 +135,19 @@ auto MaskThumbnailCoordinator::current_spec(const QString& node_id, const QStrin
   return found->second.spec;
 }
 
-auto MaskThumbnailCoordinator::MakeGeometry(const alcedo::PipelineDocument& document) const
-    -> std::optional<alcedo::MaskThumbnailGeometry> {
+auto MaskThumbnailCoordinator::MakeGeometry(const altraw::PipelineDocument& document) const
+    -> std::optional<altraw::MaskThumbnailGeometry> {
   if (full_reference_.Empty()) {
     return std::nullopt;
   }
-  alcedo::MaskThumbnailGeometry geometry;
+  altraw::MaskThumbnailGeometry geometry;
   geometry.full_reference    = full_reference_;
   geometry.crop_rect         = document.Geometry().CropRect();
   geometry.rotation_degrees  = document.Geometry().RotationDegrees();
   return geometry;
 }
 
-void MaskThumbnailCoordinator::Request(const Target& target, alcedo::MaskThumbnailSpec spec) {
+void MaskThumbnailCoordinator::Request(const Target& target, altraw::MaskThumbnailSpec spec) {
   auto& binding = bindings_[target];
   if (binding.spec.has_value() && *binding.spec == spec && !binding.url.isEmpty()) {
     return;
@@ -163,7 +163,7 @@ void MaskThumbnailCoordinator::Request(const Target& target, alcedo::MaskThumbna
     return;
   }
   service_->Request(spec, this, binding.request_id,
-                    [this, target](std::uint64_t request_id, alcedo::MaskThumbnailSpec result_spec,
+                    [this, target](std::uint64_t request_id, altraw::MaskThumbnailSpec result_spec,
                                    QImage image, QString error) {
                       OnResult(target, request_id, std::move(result_spec), std::move(image),
                                std::move(error));
@@ -179,7 +179,7 @@ void MaskThumbnailCoordinator::Invalidate(const Target& target) {
 }
 
 void MaskThumbnailCoordinator::OnResult(const Target& target, std::uint64_t request_id,
-                                        alcedo::MaskThumbnailSpec spec, QImage image,
+                                        altraw::MaskThumbnailSpec spec, QImage image,
                                         QString error) {
   auto found = bindings_.find(target);
   if (found == bindings_.end()) {
@@ -200,8 +200,8 @@ void MaskThumbnailCoordinator::OnResult(const Target& target, std::uint64_t requ
   emit thumbnailUrlChanged(TargetNodeString(target.node_id), TargetMaskString(target.mask_id));
 }
 
-void MaskThumbnailCoordinator::Sync(const alcedo::PipelineDocument&        document,
-                                    const alcedo::EditorMaskGroupSnapshot& groups) {
+void MaskThumbnailCoordinator::Sync(const altraw::PipelineDocument&        document,
+                                    const altraw::EditorMaskGroupSnapshot& groups) {
   const auto geometry = MakeGeometry(document);
   std::unordered_set<Target, TargetHash> live;
   if (!geometry.has_value()) {
@@ -216,7 +216,7 @@ void MaskThumbnailCoordinator::Sync(const alcedo::PipelineDocument&        docum
     if (grade->Masks().empty()) {
       continue;
     }
-    const Target group_target{group.node_id, alcedo::MaskId{}};
+    const Target group_target{group.node_id, altraw::MaskId{}};
     live.insert(group_target);
     try {
       Request(group_target, MakeGroupMaskThumbnailSpec(*geometry, grade->Masks()));
@@ -246,4 +246,4 @@ void MaskThumbnailCoordinator::Sync(const alcedo::PipelineDocument&        docum
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

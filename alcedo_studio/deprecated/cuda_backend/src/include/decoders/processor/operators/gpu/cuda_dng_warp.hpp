@@ -7,7 +7,7 @@
 
 #include "decoders/dng_default_crop.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 /**
@@ -23,4 +23,4 @@ void ApplyDngWarpRectilinear(cv::cuda::GpuMat& img, const dng::WarpRectilinear& 
                              cv::cuda::Stream* stream = nullptr);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 #include "image/image_buffer.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct HighlightCurveParams {
   float       control_;
   float       knee_start_;
@@ -52,4 +52,4 @@ class HighlightsOp : public OperatorBase<HighlightsOp> {
   void        SetGlobalParams(OperatorParams& params) const override;
   void        EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

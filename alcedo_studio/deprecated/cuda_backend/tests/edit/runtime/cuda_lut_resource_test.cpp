@@ -15,7 +15,7 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "lut_resource_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using lut_resource_test::RenderedGrades;
@@ -132,4 +132,4 @@ TEST_F(CudaLutResourceFixture, NonDefaultEncodingRendersHostCompositeTableWithin
   lut_resource_test::CheckNonDefaultEncodingSamplesHostCompositeTable(*harness_, "cuda");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

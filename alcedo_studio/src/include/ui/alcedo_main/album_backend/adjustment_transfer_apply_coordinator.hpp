@@ -18,7 +18,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class LibraryModule;
 class ProjectModule;
@@ -55,9 +55,9 @@ class AdjustmentTransferApplyCoordinator final : public QObject {
    * and receives no metadata or thumbnail refresh.
    */
   [[nodiscard]] auto ApplyToTargets(
-      const alcedo::AdjustmentTransferPackage& package,
+      const altraw::AdjustmentTransferPackage& package,
       const std::vector<sl_element_id_t>& target_ids, const QString& version_display_name,
-      std::optional<alcedo::EditCommitAttribution> attribution = std::nullopt) -> QVariantMap;
+      std::optional<altraw::EditCommitAttribution> attribution = std::nullopt) -> QVariantMap;
 
   /**
    * @brief Start the same Paste on a worker thread and return immediately.
@@ -74,10 +74,10 @@ class AdjustmentTransferApplyCoordinator final : public QObject {
    * @return false with @p error when another Paste is running or the pipeline
    *         service is unavailable; nothing starts in that case.
    */
-  auto StartApplyToTargets(const alcedo::AdjustmentTransferPackage& package,
+  auto StartApplyToTargets(const altraw::AdjustmentTransferPackage& package,
                            std::vector<sl_element_id_t>             target_ids,
                            const QString& version_display_name, QString* error,
-                           std::optional<alcedo::EditCommitAttribution> attribution = std::nullopt)
+                           std::optional<altraw::EditCommitAttribution> attribution = std::nullopt)
       -> bool;
 
   [[nodiscard]] bool running() const { return running_; }
@@ -107,7 +107,7 @@ class AdjustmentTransferApplyCoordinator final : public QObject {
   /// Result of the worker-side loop: the apply result plus the HDR display
   /// encoding and the edit state of every applied target, read from its pasted history.
   struct TargetApplyOutcome {
-    alcedo::AdjustmentApplyResult                        result_;
+    altraw::AdjustmentApplyResult                        result_;
     std::unordered_map<sl_element_id_t, bool>            hdr_by_target_;
     std::unordered_map<sl_element_id_t, TargetEditState> edit_state_by_target_;
   };
@@ -115,10 +115,10 @@ class AdjustmentTransferApplyCoordinator final : public QObject {
   /// Per-target Paste, rebuild, and persistence. Uses only the pipeline
   /// service, so it runs on a worker thread.
   [[nodiscard]] static auto ApplyPackageToTargets(
-      alcedo::PipelineMgmtService&             pipeline_service,
-      const alcedo::AdjustmentTransferPackage& package,
+      altraw::PipelineMgmtService&             pipeline_service,
+      const altraw::AdjustmentTransferPackage& package,
       const std::vector<sl_element_id_t>& target_ids, const std::string& version_display_name,
-      const std::optional<alcedo::EditCommitAttribution>& attribution) -> TargetApplyOutcome;
+      const std::optional<altraw::EditCommitAttribution>& attribution) -> TargetApplyOutcome;
 
   /// Owner-thread completion: HDR flag, thumbnail refresh, and the result map.
   auto           FinishApply(const TargetApplyOutcome& outcome) -> QVariantMap;
@@ -135,4 +135,4 @@ class AdjustmentTransferApplyCoordinator final : public QObject {
   QVariantMap               finished_result_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

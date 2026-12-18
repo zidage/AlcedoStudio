@@ -26,12 +26,12 @@
 #include "ui/edit_viewer/mask_edit_geometry.hpp"
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 class EditorInteractionController;
 class EditorOverlayItem;
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorNodeController;
 class EditorSessionController;
@@ -396,7 +396,7 @@ class EditorMaskCreationAdapter : public QObject {
   MaskEditMappingIdentity                           published_mapping_identity_{};
   /// Pins the published document snapshot backing the last SelectedMask()
   /// pointer so the MaskModel address stays valid between adapter calls.
-  mutable std::shared_ptr<const alcedo::PipelineDocument> selected_mask_document_;
+  mutable std::shared_ptr<const altraw::PipelineDocument> selected_mask_document_;
   QString                                           tool_kind_;
   QString                                           selected_mask_id_;
   NodeId                                            edit_node_id_;
@@ -455,4 +455,4 @@ class EditorMaskCreationAdapter : public QObject {
   RangeTarget   shown_range_coverage_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

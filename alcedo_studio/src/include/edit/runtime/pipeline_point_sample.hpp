@@ -39,7 +39,7 @@
  * into the workspace value PipelinePointSampleSumsId. The renderer reads the sums after the render
  * and gives the mean, or the reason of a failure, to the sink of the request.
  */
-namespace alcedo {
+namespace altraw {
 
 /// The pipeline value that a point sample reads.
 enum class PipelineSampleStage : std::uint8_t {
@@ -237,4 +237,4 @@ template <class Device>
   return sums;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

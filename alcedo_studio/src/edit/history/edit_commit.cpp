@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void AppendBytes(std::vector<std::uint8_t>& out, const void* data, std::size_t size) {
@@ -309,4 +309,4 @@ auto FoldFirstParentChain(const root_id_t&                  root_id,
   return chain;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tonic::{Request, Response, Status};
 use tracing::info;
 
-use crate::proto::alcedo::ai::{
+use crate::proto::altraw::ai::{
     AiCapability, AiRequestHeader, AiResponseHeader, AiResponseStatus, CancelTaskRequest,
     CancelTaskResponse, ListCapabilitiesRequest, ListCapabilitiesResponse,
     RegisterCredentialRequest, RegisterCredentialResponse, RevokeCredentialRequest,
@@ -135,7 +135,7 @@ impl AiRuntimeService for AiRuntimeServiceImpl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::proto::alcedo::ai::AiRequestHeader;
+    use crate::proto::altraw::ai::AiRequestHeader;
     use crate::service::capabilities::build_capability_descriptors;
     use crate::service::embedding::MockEmbeddingEngine;
     use tonic::Request;

@@ -21,7 +21,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "sidecar_client/dto/segmentation.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The input of the AI Mask tool: prompts (strokes, clicks, boxes) or task masks.
 enum class AiMaskInputMode : std::uint8_t { Prompt, Task };
@@ -219,4 +219,4 @@ class AiMaskEditSession {
   std::shared_ptr<const std::vector<std::uint8_t>>                   coverage_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

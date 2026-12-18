@@ -25,7 +25,7 @@
 #include "vulkan/vulkan_test_fill_kernels.hpp"
 #include "vulkan_test_device.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 using test_support::OptionsOfThisRun;
@@ -271,4 +271,4 @@ TEST_F(VulkanShaderModuleRegistryTest, InventoryKernelWithoutAnEntryPointReports
 }
 
 }  // namespace
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

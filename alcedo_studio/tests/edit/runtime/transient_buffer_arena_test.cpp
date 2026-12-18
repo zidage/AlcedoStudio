@@ -16,7 +16,7 @@
 #include "gpu/transient_buffer_arena.hpp"
 #include "gpu/transient_buffer_scope.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct RecordingBackend {
@@ -315,4 +315,4 @@ TEST(TransientBufferArena, ExactReleaseCanFreeAFinishedSlabWhileLaterSlabsStay) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

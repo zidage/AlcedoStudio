@@ -18,7 +18,7 @@
 #include "libraw_metadata_mapper.hpp"
 #include "metadata_values.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 OIIO_NAMESPACE_USING
 
@@ -123,4 +123,4 @@ auto ExtractDngMetadataToImageFast(const image_path_t& image_path, Image& image)
   return true;
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

@@ -42,7 +42,7 @@
 #include "edit/operators/models/tone_curve_presets.hpp"
 #include "ui/alcedo_main/editor_support/modules/hls_math.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr double kRoundTripTolerance = 1e-6;
@@ -2082,4 +2082,4 @@ TEST(EditorParameterCatalogTest, EveryCatalogFieldCoversEveryFieldKey) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

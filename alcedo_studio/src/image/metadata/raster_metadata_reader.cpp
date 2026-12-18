@@ -22,7 +22,7 @@
 #include "image/metadata_extractor.hpp"
 #include "read_only_file_mapping.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 OIIO_NAMESPACE_USING
 
@@ -192,4 +192,4 @@ void ExtractRasterMetadataToImage(const image_path_t& image_path, RasterFileKind
   image.SetRasterColorDescription(std::move(description));
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

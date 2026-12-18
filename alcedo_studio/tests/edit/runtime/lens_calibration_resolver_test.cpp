@@ -25,7 +25,7 @@
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto LensDatabasePath() -> std::string {
@@ -988,4 +988,4 @@ TEST(LensCalibDevelopResolve, FixedLensCameraRawsResolveProfileWithoutUserSelect
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -19,7 +19,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo::diag {
+namespace altraw::diag {
 namespace {
 
 /// Owns one temporary log directory and initializes production logging exactly
@@ -336,4 +336,4 @@ TEST_F(ApplicationLogRetentionTest, FileThatCannotBeRemovedStaysAndWritesOneWarn
 #endif
 
 }  // namespace
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

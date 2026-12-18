@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/thumbnail_image_provider.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class LibraryModule;
 
@@ -204,4 +204,4 @@ class ThumbnailManager {
       thumbnail_active_flags_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

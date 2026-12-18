@@ -10,7 +10,7 @@
 
 #include "image/raster_container_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto StartsWith(std::span<const std::byte> bytes, std::initializer_list<unsigned char> magic)
@@ -79,4 +79,4 @@ auto RasterFileKindFor(ImageContentClass content_class) -> std::optional<RasterF
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

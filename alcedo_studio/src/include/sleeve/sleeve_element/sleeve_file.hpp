@@ -10,7 +10,7 @@
 #include "sleeve_element.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief A file element: binds one image and its metadata to a Sleeve element id.
@@ -44,4 +44,4 @@ class SleeveFile : public SleeveElement {
   void SetImage(const std::shared_ptr<Image> img);
   ~SleeveFile();
 };
-};  // namespace alcedo
+};  // namespace altraw

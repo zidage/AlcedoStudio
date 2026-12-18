@@ -22,7 +22,7 @@
 #include "type/source_file_record.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr mount_id_t kMount = 1;
@@ -166,4 +166,4 @@ TEST_F(AlbumBrowseServiceMountTest, FolderTreeGivesEachFolderItsMountAfterReopen
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -3,7 +3,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 
 template <class Backend>
 class BasicRenderDevice;
@@ -19,4 +19,4 @@ struct RenderDeviceType {
   using Type = BasicRenderDevice<Backend>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

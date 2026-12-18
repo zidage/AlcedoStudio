@@ -22,7 +22,7 @@
 #include "edit/operators/models/lmt_model.hpp"
 #include "edit/operators/models/lut_reference.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class PipelineDocument;
 
@@ -298,4 +298,4 @@ auto ProjectEditorPanelFields(const PipelineDocument& document,
 auto ProjectCurrentPanelFields(const PipelineDocument& document, std::uint64_t session_generation,
                                EditorPanelProjection* out, std::string* error) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

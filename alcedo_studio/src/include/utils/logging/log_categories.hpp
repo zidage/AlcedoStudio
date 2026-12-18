@@ -10,7 +10,7 @@
 /// The one list of log categories. Each entry is
 /// `X(core_id, qt_category_function, "category.name")`:
 ///
-/// - `core_id` is the `alcedo::log::Category` enumerator that the Qt-free macros in
+/// - `core_id` is the `altraw::log::Category` enumerator that the Qt-free macros in
 ///   `utils/logging/log.hpp` take (`ALCEDO_LOG_WARN(Render)`).
 /// - `qt_category_function` is the `QLoggingCategory` function that
 ///   `utils/diagnostics/app_logging.hpp` declares for the Qt code (`qCWarning(renderLog)`).
@@ -42,7 +42,7 @@
   X(Export, exportLog, "alcedo.export")                       \
   X(Update, updateLog, "alcedo.update")
 
-namespace alcedo::log {
+namespace altraw::log {
 
 #define ALCEDO_LOG_CATEGORY_ENUMERATOR_(core_id, qt_category_function, name) core_id,
 enum class Category : std::uint8_t { ALCEDO_LOG_CATEGORY_LIST(ALCEDO_LOG_CATEGORY_ENUMERATOR_) };
@@ -65,4 +65,4 @@ inline constexpr std::size_t kCategoryCount =
   return "alcedo";
 }
 
-}  // namespace alcedo::log
+}  // namespace altraw::log

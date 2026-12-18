@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 void EditorHistoryState::SetServices(Services services) {
   std::scoped_lock lock(mutex_);
@@ -96,7 +96,7 @@ auto EditorHistoryState::AcquireWorkingState(sl_element_id_t element_id, std::st
     if (error) *error = "Failed to resolve Mini-Git journal path";
     return nullptr;
   }
-  auto journal = std::make_shared<alcedo::MiniGitJournal>(std::move(path));
+  auto journal = std::make_shared<altraw::MiniGitJournal>(std::move(path));
   if (!journal->Load(error)) return nullptr;
   state->journal             = journal;
 
@@ -104,10 +104,10 @@ auto EditorHistoryState::AcquireWorkingState(sl_element_id_t element_id, std::st
   const auto journal_records = journal->records();
   if (!journal_records.empty()) {
     const auto alignment =
-        alcedo::MiniGitWorkingHistory::AlignJournalWithStoredHead(*state->graph, journal_records);
+        altraw::MiniGitWorkingHistory::AlignJournalWithStoredHead(*state->graph, journal_records);
     if (!alignment.accepted || alignment.broken) {
       std::string isolate_error;
-      (void)alcedo::MiniGitJournal::IsolateJournalFile(journal->path(), &isolate_error);
+      (void)altraw::MiniGitJournal::IsolateJournalFile(journal->path(), &isolate_error);
       if (error) {
         *error = alignment.error.empty()
                      ? "Mini-Git journal cannot be recovered against stored history"
@@ -124,22 +124,22 @@ auto EditorHistoryState::AcquireWorkingState(sl_element_id_t element_id, std::st
       // is swapped in until both exist.
       const auto expected_materialized = state->graph->GetImageEditState();
       auto       recovered_graph       = *state->graph;
-      std::vector<alcedo::MiniGitJournalRecord> missing(
+      std::vector<altraw::MiniGitJournalRecord> missing(
           journal_records.begin() + static_cast<std::ptrdiff_t>(alignment.missing_from_index),
           journal_records.end());
       std::string replay_error;
-      if (!alcedo::MiniGitWorkingHistory::Replay(recovered_graph, missing, &replay_error)) {
+      if (!altraw::MiniGitWorkingHistory::Replay(recovered_graph, missing, &replay_error)) {
         if (error) *error = replay_error;
         std::string isolate_error;
-        (void)alcedo::MiniGitJournal::IsolateJournalFile(journal->path(), &isolate_error);
+        (void)altraw::MiniGitJournal::IsolateJournalFile(journal->path(), &isolate_error);
         return nullptr;
       }
       const auto recovered_head = recovered_graph.GetActiveVersionRef().head_commit_hash;
       auto       recovered_document =
-          alcedo::BuildDocumentFromRoot(recovered_graph, *state->root, recovered_head, error);
+          altraw::BuildDocumentFromRoot(recovered_graph, *state->root, recovered_head, error);
       if (!recovered_document) {
         std::string isolate_error;
-        (void)alcedo::MiniGitJournal::IsolateJournalFile(journal->path(), &isolate_error);
+        (void)altraw::MiniGitJournal::IsolateJournalFile(journal->path(), &isolate_error);
         return nullptr;
       }
 
@@ -164,7 +164,7 @@ auto EditorHistoryState::AcquireWorkingState(sl_element_id_t element_id, std::st
     }
   }
 
-  state->history = std::make_unique<alcedo::MiniGitWorkingHistory>(state->graph, journal);
+  state->history = std::make_unique<altraw::MiniGitWorkingHistory>(state->graph, journal);
 
   std::scoped_lock lock(mutex_);
   const auto [it, inserted] = working_states_.emplace(element_id, state);
@@ -194,7 +194,7 @@ void EditorHistoryState::ReleaseState(sl_element_id_t element_id, bool discard_u
   if (discard_unmaterialized && state->journal) {
     std::string error;
     if (!state->journal->TruncateMaterialized(&error)) {
-      qCWarning(alcedo::diag::editorLog,
+      qCWarning(altraw::diag::editorLog,
                 "Editor history of image %llu: discarded changes stay in the journal: %s",
                 static_cast<unsigned long long>(element_id), error.c_str());
     }
@@ -208,7 +208,7 @@ auto EditorHistoryState::PipelinePort() const -> std::shared_ptr<EditorSessionPi
 }
 
 auto EditorHistoryState::PipelineMapper() const
-    -> std::shared_ptr<alcedo::PipelineMgmtService> {
+    -> std::shared_ptr<altraw::PipelineMgmtService> {
   auto port = PipelinePort();
   return port ? port->PipelineMapper() : nullptr;
 }
@@ -236,11 +236,11 @@ void EditorHistoryState::PublishWorkingSnapshots(sl_element_id_t element_id) {
   if (!state || !state->history) {
     return;
   }
-  std::shared_ptr<const alcedo::PipelineGraphSnapshot> preview;
+  std::shared_ptr<const altraw::PipelineGraphSnapshot> preview;
   try {
     preview = state->document->PublishPreview();
   } catch (const std::exception& ex) {
-    qCWarning(alcedo::diag::editorLog,
+    qCWarning(altraw::diag::editorLog,
               "Editor history: preview snapshot of image %llu was not published: %s",
               static_cast<unsigned long long>(element_id), ex.what());
     return;
@@ -262,37 +262,37 @@ void EditorHistoryState::PublishWorkingSnapshots(sl_element_id_t element_id) {
   }
   try {
     // The preview froze a document without uncommitted values, so it is the committed document.
-    service->PublishCommitted(alcedo::PipelineGraphSnapshot::Committed(
+    service->PublishCommitted(altraw::PipelineGraphSnapshot::Committed(
         preview->SharedDocument(), element_id, lineage, head, chain));
     state->last_published_commit = HistoryWorkingState::PublishedCommit{lineage, head, chain};
   } catch (const std::exception& ex) {
-    qCWarning(alcedo::diag::editorLog,
+    qCWarning(altraw::diag::editorLog,
               "Editor history: committed snapshot of image %llu was not published: %s",
               static_cast<unsigned long long>(element_id), ex.what());
   }
 }
 
 void EditorHistoryState::RecordPublishedRenderReason(
-    std::optional<alcedo::EditorRenderReason> reason) {
+    std::optional<altraw::EditorRenderReason> reason) {
   std::scoped_lock lock(mutex_);
   last_published_render_reason_ = reason;
 }
 
 auto EditorHistoryState::LastPublishedRenderReason() const
-    -> std::optional<alcedo::EditorRenderReason> {
+    -> std::optional<altraw::EditorRenderReason> {
   std::scoped_lock lock(mutex_);
   return last_published_render_reason_;
 }
 
 auto EditorHistoryState::BuildDocumentForHead(const HistoryWorkingState&        state,
-                                              const alcedo::head_commit_hash_t& head,
+                                              const altraw::head_commit_hash_t& head,
                                               std::string*                      error)
-    -> std::shared_ptr<alcedo::PipelineDocument> {
+    -> std::shared_ptr<altraw::PipelineDocument> {
   if (!state.graph || !state.root) {
     if (error) *error = "Editor history root is unavailable for Version replay";
     return nullptr;
   }
-  return alcedo::BuildDocumentFromRoot(*state.graph, *state.root, head, error);
+  return altraw::BuildDocumentFromRoot(*state.graph, *state.root, head, error);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

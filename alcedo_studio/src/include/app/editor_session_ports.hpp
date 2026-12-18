@@ -26,7 +26,7 @@
 #include "edit/operators/models/lmt_model.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class CommitGraph;
 class Hash128;
@@ -693,4 +693,4 @@ class IEditorRenderSubmitPort {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

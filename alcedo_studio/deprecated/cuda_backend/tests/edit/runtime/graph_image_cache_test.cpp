@@ -7,7 +7,7 @@
 #include "edit/runtime/runtime_revision.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using cuda_workspace_test::CudaWorkspaceFixture;
@@ -269,4 +269,4 @@ TEST_F(CudaWorkspaceFixture, DelayedOldFrameCannotReplaceNewMaskPosition) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

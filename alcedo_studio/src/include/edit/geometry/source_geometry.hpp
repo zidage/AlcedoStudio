@@ -8,7 +8,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Decoded buffer size and the stable full-image reference it maps onto.
@@ -53,4 +53,4 @@ struct SourceGeometry {
   return source;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

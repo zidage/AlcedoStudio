@@ -13,7 +13,7 @@
 #include "edit/runtime/mask_coverage_display.hpp"
 #include "edit/runtime/mask_coverage_texture_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CudaMaskResult {
   GraphValueId output;
@@ -109,4 +109,4 @@ void RecordMaskCandidateRangeDisplay(CudaRenderDevice& device, const ExecutionPl
 void RecordMaskValueDisplay(CudaRenderDevice& device, const CudaBackend::Texture2D& mask,
                             CudaBackend::Texture2D& output);
 
-}  // namespace alcedo
+}  // namespace altraw

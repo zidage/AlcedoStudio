@@ -11,7 +11,7 @@
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ContainsNode(const std::vector<NodeId>& ids, const NodeId& id) -> bool {
@@ -146,4 +146,4 @@ auto EditorNodeGraphProjection::BuildMaskGroups(const PipelineDocument& document
   return snapshot;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

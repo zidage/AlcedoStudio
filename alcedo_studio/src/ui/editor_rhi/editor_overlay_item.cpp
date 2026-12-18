@@ -20,7 +20,7 @@
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 #include "ui/edit_viewer/overlay_cursor.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr int kCapSegments = 10;
@@ -276,7 +276,7 @@ void UpsertTriangleNode(QSGNode* root, QSGGeometryNode*& slot, const std::vector
 }
 
 void FillPremultipliedGeometry(QSGGeometry* geometry,
-                               const std::vector<alcedo::MaskOverlayVertex>& points) {
+                               const std::vector<altraw::MaskOverlayVertex>& points) {
   geometry->allocate(static_cast<int>(points.size()));
   geometry->setDrawingMode(QSGGeometry::DrawTriangles);
   auto* vertices = geometry->vertexDataAsColoredPoint2D();
@@ -287,7 +287,7 @@ void FillPremultipliedGeometry(QSGGeometry* geometry,
 }
 
 void UpsertPremultipliedTriangleNode(QSGNode* root, QSGGeometryNode*& slot,
-                                     const std::vector<alcedo::MaskOverlayVertex>& points,
+                                     const std::vector<altraw::MaskOverlayVertex>& points,
                                      int& create_count) {
   if (points.empty()) {
     if (slot) {
@@ -751,4 +751,4 @@ auto EditorOverlayItem::updatePaintNode(QSGNode* old_node, UpdatePaintNodeData*)
   return root;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

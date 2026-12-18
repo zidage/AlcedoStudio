@@ -5,7 +5,7 @@
 
 #include <QByteArray>
 
-namespace alcedo {
+namespace altraw {
 
 enum class DetachedSignatureCheck {
   kValid,
@@ -24,4 +24,4 @@ enum class DetachedSignatureCheck {
                                            const QByteArray& signature_text,
                                            const QByteArray& public_key) -> DetachedSignatureCheck;
 
-}  // namespace alcedo
+}  // namespace altraw

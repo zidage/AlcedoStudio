@@ -11,7 +11,7 @@
 #include <span>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 /// SHA-256 digest of @p bytes.
 auto ComputeSha256(std::span<const std::byte> bytes) -> std::array<uint8_t, 32>;
@@ -19,4 +19,4 @@ auto ComputeSha256(std::span<const std::byte> bytes) -> std::array<uint8_t, 32>;
 /// Lower-case hexadecimal SHA-256 digest of @p bytes (64 characters).
 auto ComputeSha256Hex(std::span<const std::byte> bytes) -> std::string;
 
-}  // namespace alcedo
+}  // namespace altraw

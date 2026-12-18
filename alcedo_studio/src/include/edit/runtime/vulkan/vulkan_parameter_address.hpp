@@ -12,7 +12,7 @@
 #include "edit/runtime/parameter_arena.hpp"
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The device address of the parameter slot @p key of @p arena, for a kernel that reads
@@ -40,6 +40,6 @@ namespace alcedo {
   return buffer.DeviceAddress() + binding.offset;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

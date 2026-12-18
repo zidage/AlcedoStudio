@@ -11,7 +11,7 @@
 #include <cwchar>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Default ICC profile of the monitor @p device_name, or an empty path when it has none.
@@ -99,4 +99,4 @@ auto QueryMonitorColorProfile(void* native_window) -> std::optional<MonitorColor
   return profile;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,5 +15,5 @@ int main(int argc, char** argv) {
 
   QStringList      arguments = QCoreApplication::arguments();
   arguments.removeFirst();
-  return alcedo::cli::RunAlcedoCli(arguments);
+  return altraw::cli::RunAlcedoCli(arguments);
 }

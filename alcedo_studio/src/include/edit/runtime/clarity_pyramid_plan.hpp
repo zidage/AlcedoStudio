@@ -8,7 +8,7 @@
 
 #include "edit/runtime/adjustment_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The deepest level of the Clarity pyramids. The band starts at most 5 levels below it.
 inline constexpr int kClarityMaxLevel   = 14;
@@ -115,4 +115,4 @@ struct ClarityPyramidPlan {
 /// The extent of pyramid level @p level of an image of @p extent pixels along one axis.
 [[nodiscard]] auto ClarityLevelExtent(std::uint32_t extent, int level) -> std::uint32_t;
 
-}  // namespace alcedo
+}  // namespace altraw

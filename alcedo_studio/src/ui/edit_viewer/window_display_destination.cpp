@@ -17,10 +17,10 @@
 #include "ui/edit_viewer/display_color_transform.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
-using alcedo::diag::editorLog;
+using altraw::diag::editorLog;
 
 constexpr const char* kSrgbDescription = "sRGB";
 
@@ -292,4 +292,4 @@ void WindowDisplayDestination::ApplyMonitorReading(
   emit DestinationChanged();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Identity setting: the ACES AP1 white point (x 0.32168, y 0.33767) under the RAW Custom WB
 /// CCT/tint mapping. `AcesWhiteTemperatureTint()` in develop_color_transform.hpp solves the same
@@ -83,4 +83,4 @@ class Cat02WhiteBalanceModel final
   void                              LoadJson(const nlohmann::json& json) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

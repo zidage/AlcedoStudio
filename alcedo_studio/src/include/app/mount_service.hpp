@@ -26,7 +26,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Why a mount operation was refused or failed (Mounted Folder Plan, section 6.2).
 enum class MountError : std::uint8_t {
@@ -390,4 +390,4 @@ class MountService {
   std::unordered_map<mount_id_t, MountSessionState> session_states_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

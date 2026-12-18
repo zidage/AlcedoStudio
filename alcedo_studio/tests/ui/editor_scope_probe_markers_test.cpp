@@ -17,7 +17,7 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto Reading(int number, float u, float v, float red, float green, float blue, float column)
@@ -152,4 +152,4 @@ TEST(ScopeProbeMarkersTest, MarkersFollowTheSamplesOfTheModel) {
   EXPECT_TRUE(scope_probe::MarkersWithValue(model, 2).empty());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

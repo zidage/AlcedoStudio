@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 DownloadServicePackageArchiveDownloader::DownloadServicePackageArchiveDownloader(
     DownloadService& downloads, QObject* parent)
@@ -41,4 +41,4 @@ void DownloadServicePackageArchiveDownloader::Cancel(const QString& request_id) 
   downloads_.Cancel(request_id);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

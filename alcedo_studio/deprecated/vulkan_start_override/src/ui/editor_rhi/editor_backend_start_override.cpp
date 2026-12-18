@@ -24,7 +24,7 @@
 #define ALCEDO_APP_VERSION "0.0.0"
 #endif
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr auto kCategoryKey       = "gpu/vulkanStartOverride/category";
@@ -154,4 +154,4 @@ auto VulkanStartOverrideLogLine(const VulkanStartOverrideResolution& resolution)
          " stored_app=" + stored.app_version;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

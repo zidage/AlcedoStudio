@@ -9,7 +9,7 @@
 
 #include "edit/operators/models/curve_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Id of the Cl. Digit preset, the RGB curve of the RAW import look
 /// (CreateDefaultPipelineDocument).
@@ -77,4 +77,4 @@ struct ToneCurvePreset {
 /// (@ref ClDigitalToneCurveEarlierPoints).
 [[nodiscard]] auto IsClDigitalToneCurve(std::span<const CurvePoint> points) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -1019,7 +1019,7 @@ The models already depend in the right direction:
 L5 uses that chain and adds one general hook to the model base:
 
 - `EditorAdjustmentModelBase` gains
-  `protected: virtual void onSettledWriteAccepted(const alcedo::EditorParameterWrite& write)`
+  `protected: virtual void onSettledWriteAccepted(const altraw::EditorParameterWrite& write)`
   (default: nothing). `submitNow` calls it after `submitWrite` returns true for a `settled` write.
   `submitNow` is reached only from user edits (`selectIndex`, `reset`, value commits, toggles,
   and `submitJsonBoundary`), never from the load setters. So the hook fires once per user edit

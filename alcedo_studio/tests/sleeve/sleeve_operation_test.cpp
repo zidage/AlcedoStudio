@@ -17,7 +17,7 @@
 
 
 TEST(SleeveOperationTest, NormalTest1) {
-  using namespace alcedo;
+  using namespace altraw;
   TimeProvider::Refresh();
   SleeveBase sl{0};
 
@@ -48,7 +48,7 @@ TEST(SleeveOperationTest, NormalTest1) {
 }
 
 TEST(SleeveOperationTest, NormalTest2) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"test", ElementType::FOLDER);
@@ -80,7 +80,7 @@ TEST(SleeveOperationTest, NormalTest2) {
  *
  */
 TEST(SleeveOperationTest, EdgeTest1) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"test", ElementType::FOLDER);
@@ -96,7 +96,7 @@ TEST(SleeveOperationTest, EdgeTest1) {
  *
  */
 TEST(SleeveOperationTest, EdgeTest2) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"test", ElementType::FOLDER);
@@ -112,7 +112,7 @@ TEST(SleeveOperationTest, EdgeTest2) {
  *
  */
 TEST(SleeveOperationTest, EdgeTest3) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"test", ElementType::FOLDER);
@@ -137,7 +137,7 @@ TEST(SleeveOperationTest, EdgeTest3) {
  *
  */
 TEST(SleeveOperationTest, CopyTest1) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"monday", ElementType::FOLDER);
@@ -168,7 +168,7 @@ TEST(SleeveOperationTest, CopyTest1) {
  *
  */
 TEST(SleeveOperationTest, CopyTest2) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"monday", ElementType::FOLDER);
@@ -209,7 +209,7 @@ TEST(SleeveOperationTest, CopyTest2) {
  *
  */
 TEST(SleeveOperationTest, CopyEdgeTest1) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"monday", ElementType::FOLDER);
@@ -247,7 +247,7 @@ TEST(SleeveOperationTest, CopyEdgeTest1) {
  *
  */
 TEST(SleeveOperationTest, CopyEdgeTest2) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"B", ElementType::FOLDER);
@@ -268,7 +268,7 @@ TEST(SleeveOperationTest, CopyEdgeTest2) {
  *
  */
 TEST(SleeveOperationTest, CopyEdgeTest3) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"B", ElementType::FOLDER);
@@ -289,7 +289,7 @@ TEST(SleeveOperationTest, CopyEdgeTest3) {
  *
  */
  TEST(SleeveOperationTest, CopyEdgeTest4) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"B", ElementType::FOLDER);
@@ -314,7 +314,7 @@ TEST(SleeveOperationTest, CopyEdgeTest3) {
  *
  */
 TEST(SleeveOperationTest, CopyRemoveTest2) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"monday", ElementType::FOLDER);
@@ -360,7 +360,7 @@ TEST(SleeveOperationTest, CopyRemoveTest2) {
  *
  */
 TEST(SleeveOperationTest, MoveTest1) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"B", ElementType::FOLDER);
@@ -378,7 +378,7 @@ TEST(SleeveOperationTest, MoveTest1) {
  *
  */
  TEST(SleeveOperationTest, MoveTest2) {
-  using namespace alcedo;
+  using namespace altraw;
   SleeveBase sl{0};
 
   sl.CreateElementToPath(L"root", L"B", ElementType::FOLDER);
@@ -405,7 +405,7 @@ TEST(SleeveOperationTest, MoveTest1) {
  *
  */
 TEST(SleeveOperationTest, SubFolderTest1) {
-  using namespace alcedo;
+  using namespace altraw;
 
   SleeveBase sl{0};
 
@@ -424,7 +424,7 @@ TEST(SleeveOperationTest, SubFolderTest1) {
  *
  */
 TEST(SleeveOperationTest, FuzzingTest1) {
-  using namespace alcedo;
+  using namespace altraw;
 
   class SleeveBaseFuzzTest {
    public:

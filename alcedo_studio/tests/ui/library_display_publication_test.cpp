@@ -29,7 +29,7 @@
 #include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 class LibraryDisplayPublicationTests : public ApplicationModuleHostTestFixture {
  protected:
@@ -127,7 +127,7 @@ class LibraryDisplayPublicationTests : public ApplicationModuleHostTestFixture {
   /// Test-only SQL: a renamed stack table makes the next library read fail.
   void Execute(const std::string& sql) {
     auto guard =
-        alcedo::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
+        altraw::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
             .GetConnectionGuard();
     auto               lock = guard.Lock();
     duckorm::Statement statement(guard.conn_, sql);
@@ -529,4 +529,4 @@ TEST_F(LibraryDisplayPublicationTests,
   CheckComplete();
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

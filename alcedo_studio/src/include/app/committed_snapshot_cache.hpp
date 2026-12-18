@@ -18,7 +18,7 @@
 #include "type/type.hpp"
 #include "utils/cache/lru_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Build the committed pipeline graph snapshot of one image from storage.
@@ -178,4 +178,4 @@ class CommittedSnapshotCache {
   std::size_t storage_load_count_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -23,7 +23,7 @@
 #include "io/image/export_icc_profile_resolver.hpp"
 #include "io/image/jpeg_exif_app1.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 OIIO_NAMESPACE_USING
 
@@ -366,4 +366,4 @@ void UltraHdrWriter::WriteImageToPath(const image_path_t& /*src_path*/,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

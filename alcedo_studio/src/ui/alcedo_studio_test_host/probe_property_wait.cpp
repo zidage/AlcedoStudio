@@ -12,7 +12,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr int kDefaultWaitTimeoutMs = 8000;
@@ -286,4 +286,4 @@ auto ProbePropertyWait::ParseMatcher(const QJsonObject& request)
   return {};
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

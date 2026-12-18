@@ -7,7 +7,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Wraps @p degrees into [-180, 180]. Non-finite input returns 0.
@@ -39,4 +39,4 @@ namespace alcedo {
 [[nodiscard]] auto CropFrameCornersInReference(NormalizedRect crop, float rotation_degrees,
                                                Extent2D source) -> std::array<Vector2, 4>;
 
-}  // namespace alcedo
+}  // namespace altraw

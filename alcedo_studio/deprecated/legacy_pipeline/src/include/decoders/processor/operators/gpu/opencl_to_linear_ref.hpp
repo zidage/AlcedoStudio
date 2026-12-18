@@ -11,7 +11,7 @@
 #include "decoders/processor/raw_rgb_linearization_params.hpp"
 #include "image/opencl_image.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OpenCL {
 
 void LinearizeRgb(opencl::OpenClImage& img, const RawRgbLinearizationParams& params);
@@ -19,6 +19,6 @@ void LinearizeRgb(opencl::OpenClImage& img, const RawRgbLinearizationParams& par
 void ToLinearRef(opencl::OpenClImage& img, LibRaw& raw_processor, const RawCfaPattern& pattern);
 
 }  // namespace OpenCL
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

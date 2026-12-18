@@ -5,7 +5,7 @@
 
 #ifdef HAVE_OPENCL
 
-namespace alcedo::OpenCL::DemosaicNet {
+namespace altraw::OpenCL::DemosaicNet {
 
 // Central registry manifest name. Activated only through RegisterOpenClBackendPrograms.
 inline constexpr const char* kManifestName              = "raw_demosaicnet";
@@ -64,14 +64,14 @@ inline constexpr const char* kXTransConvBuildOptions =
 
 inline constexpr const char* kStructuralBuildOptions = "-cl-std=CL1.2";
 
-}  // namespace alcedo::OpenCL::DemosaicNet
+}  // namespace altraw::OpenCL::DemosaicNet
 
-namespace alcedo {
+namespace altraw {
 
 // Registers the DemosaicNet program manifest with OpenClBackendProgramRegistry.
 // Invoked only from the central RegisterOpenClBackendPrograms aggregation point.
 void RegisterOpenClDemosaicNetPrograms();
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

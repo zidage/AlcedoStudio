@@ -5,7 +5,7 @@
 #include "image/dcp_camera_profile.hpp"
 #include "image/dng_color_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The tables of a DCP profile for one DNG source (dcp_camera_profile_plan.md, phase C6).
@@ -27,4 +27,4 @@ namespace alcedo {
                                                        const DngColorProfile&  source)
     -> DngColorProfilePtr;
 
-}  // namespace alcedo
+}  // namespace altraw

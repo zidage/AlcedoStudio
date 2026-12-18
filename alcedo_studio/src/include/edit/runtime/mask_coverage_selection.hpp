@@ -10,7 +10,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/ai_mask_coverage_work.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The AI Mask candidate of the edit session: its shared original coverage and edge values.
 struct MaskCoverageCandidateSelection {
@@ -32,4 +32,4 @@ struct MaskCoverageInvertOpacity {
   float opacity = 1.0f;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

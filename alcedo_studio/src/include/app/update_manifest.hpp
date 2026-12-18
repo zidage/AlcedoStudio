@@ -10,7 +10,7 @@
 #include <QUrl>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 struct UpdateArtifact {
   QUrl       url;
@@ -48,4 +48,4 @@ struct UpdateManifestResult {
     const QByteArray& public_key, const QString& platform_key, const QUrl& feed_url,
     quint64 minimum_sequence, const QDateTime& now_utc = QDateTime::currentDateTimeUtc());
 
-}  // namespace alcedo
+}  // namespace altraw

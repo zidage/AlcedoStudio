@@ -10,7 +10,7 @@
 #include "image/image_buffer.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto TryEnsureOpenClContext() -> bool { return OpenClContext::Instance().TryInitialize(); }
@@ -71,6 +71,6 @@ TEST(ImageBufferOpenClTest, ConvertGPUDataToFloat) {
   EXPECT_NEAR(converted.at<float>(2, 3), static_cast<float>(11.0 / 65535.0), 1e-6f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

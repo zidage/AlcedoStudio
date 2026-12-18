@@ -19,7 +19,7 @@
 #define ALCEDO_UPDATE_PUBLIC_KEY_BASE64 ""
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                                 = std::filesystem;
@@ -620,4 +620,4 @@ auto LutPackageService::RemovePackage(const QString& package_id) -> bool {
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

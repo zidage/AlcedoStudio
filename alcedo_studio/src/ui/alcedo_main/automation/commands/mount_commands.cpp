@@ -30,7 +30,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_library_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 /// The poll interval of library.mounts.wait_idle. The coordinator has no signal for its timers.
@@ -737,4 +737,4 @@ auto RegisterAutomationMountCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

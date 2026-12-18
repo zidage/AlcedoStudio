@@ -34,7 +34,7 @@
 #include <unistd.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -374,4 +374,4 @@ TEST(MountDirectoryListingTest, TenThousandFilesAreListedWhileNoFileCanBeOpened)
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

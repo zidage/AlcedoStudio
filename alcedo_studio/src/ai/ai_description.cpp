@@ -9,7 +9,7 @@
 
 #include <json.hpp>
 
-namespace alcedo {
+namespace altraw {
 
 auto AiDescription::Tags() const -> std::vector<std::string> {
   if (tags_json_.empty()) {
@@ -32,4 +32,4 @@ auto AiDescription::IsValid() const -> bool {
   return file_id_ != 0 && !task_id_.empty() && !provider_id_.empty() && !model_id_.empty();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

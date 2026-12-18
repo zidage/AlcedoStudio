@@ -43,7 +43,7 @@
 #include "ui/alcedo_main/album_backend/search_controller.hpp"
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using SearchWorkerTests                    = ApplicationModuleHostTestFixture;
@@ -1035,4 +1035,4 @@ TEST_F(SearchWorkerTests, SearchSettingsPanelOpenStatePersistsInSettings) {
   EXPECT_TRUE(QSettings{}.value(QStringLiteral("search/settingsPanelOpen")).toBool());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

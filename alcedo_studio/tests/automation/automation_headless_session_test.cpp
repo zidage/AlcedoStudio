@@ -42,7 +42,7 @@
 #error "ALCEDO_CLI_PATH must name the alcedo-cli program"
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ui::ApplicationModuleHost;
@@ -425,4 +425,4 @@ TEST_F(AutomationHeadlessSessionBackendTest, EditorOpenReachesInteractiveWithHea
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

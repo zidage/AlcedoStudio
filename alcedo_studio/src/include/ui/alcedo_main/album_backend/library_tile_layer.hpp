@@ -29,7 +29,7 @@
 #include "ui/alcedo_main/album_backend/library_grid_layout_model.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The photo tiles of a Library grid, drawn by one scene graph item (#1550).
@@ -643,4 +643,4 @@ class LibraryTileLayer : public QQuickItem {
 /// Register LibraryTileLayer as `Alcedo.Main 1.0 LibraryTileLayer`.
 void RegisterLibraryTileLayerQmlType();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -31,7 +31,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct PrimaryGradeDispatchParams {
@@ -402,4 +402,4 @@ auto ExecuteMetalPrimaryGrade(MetalRenderDevice& device, const ExecutionPlan& pl
   return last;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

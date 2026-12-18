@@ -77,7 +77,7 @@
 #endif
 
 // ---------------------------------------------------------------------------------------------
-// Transfer function ids. Equal to alcedo::color::TransferFunctionId; ids 0 to 7 are also equal to
+// Transfer function ids. Equal to altraw::color::TransferFunctionId; ids 0 to 7 are also equal to
 // ColorUtils::EOTF, DrtEotf and CudaDrtEotf, whose values are serialized and uploaded.
 // ---------------------------------------------------------------------------------------------
 

@@ -9,7 +9,7 @@
 #include "sidecar_client/model_manager_client.hpp"
 #include "sidecar_client/semantic_embedding_client.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 class Client {
  public:
@@ -22,4 +22,4 @@ class Client {
 
 auto MakeGrpcClient(std::string endpoint) -> std::shared_ptr<Client>;
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

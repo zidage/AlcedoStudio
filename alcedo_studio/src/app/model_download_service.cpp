@@ -12,7 +12,7 @@
 
 #include "app/model_asset_catalog.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ToQString(const std::filesystem::path& path) -> QString {
@@ -42,7 +42,7 @@ ModelDownloadService::ModelDownloadService(DownloadService& downloads, QObject* 
 ModelDownloadService::ModelDownloadService(DownloadService&              downloads,
                                            std::vector<ModelProfileSpec> profiles, QObject* parent)
     : QObject(parent), downloads_(downloads), profiles_(std::move(profiles)) {
-  qRegisterMetaType<alcedo::ModelDownloadProgress>("alcedo::ModelDownloadProgress");
+  qRegisterMetaType<altraw::ModelDownloadProgress>("altraw::ModelDownloadProgress");
   connect(&downloads_, &DownloadService::ProgressChanged, this,
           [this](const DownloadProgress& progress) {
             if (!running_ || progress.id != request_id_) {
@@ -208,4 +208,4 @@ auto ModelDownloadService::FindProfile(const std::string& profile_or_model_id) c
   return nullptr;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,9 +8,9 @@
 
 #include "decoders/processor/neural_tile_jobs.hpp"
 
-namespace alcedo::detail {
+namespace altraw::detail {
 
 using CudaTilePolicy = NeuralTilePolicy;
 using CudaTileJob    = NeuralTileJob;
 
-}  // namespace alcedo::detail
+}  // namespace altraw::detail

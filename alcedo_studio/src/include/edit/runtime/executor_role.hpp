@@ -8,7 +8,7 @@
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The kind of work one renderer does. Each renderer has exactly one role.
@@ -45,4 +45,4 @@ struct RenderBindingKey {
   friend auto operator==(const RenderBindingKey&, const RenderBindingKey&) -> bool = default;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

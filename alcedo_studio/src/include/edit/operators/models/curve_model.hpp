@@ -13,7 +13,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CurvePoint {
   float x = 0.0f;
@@ -125,4 +125,4 @@ class CurveModel final : public OperatorModelBase<CurveModel, CurvePayload, Curv
   void                              LoadJson(const nlohmann::json& json) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 #include <QString>
 #include <optional>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// The first location where a schema or a value fails a check.
 struct AutomationSchemaViolation {
@@ -29,4 +29,4 @@ auto CheckAutomationSchemaKeywords(const QJsonObject& schema)
 auto ValidateAutomationJson(const QJsonValue& value, const QJsonObject& schema)
     -> std::optional<AutomationSchemaViolation>;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

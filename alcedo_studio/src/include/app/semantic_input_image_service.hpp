@@ -17,7 +17,7 @@
 #include "renderer/pipeline_scheduler.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Where the pixels of a semantic model input came from.
 enum class SemanticInputImageSource : uint8_t {
@@ -124,4 +124,4 @@ class SemanticInputImageService final : public ISemanticInputImageSource {
   ThreadPool                           workers_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

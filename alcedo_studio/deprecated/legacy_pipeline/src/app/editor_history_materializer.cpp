@@ -9,7 +9,7 @@
 #include "edit/history/version.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ResolveVersion(EditHistory& history, const EditorJournalIdentity& identity) -> Version& {
@@ -402,4 +402,4 @@ auto EditorHistoryMaterializer::RecoverAndMaterialize(
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

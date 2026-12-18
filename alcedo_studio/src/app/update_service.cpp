@@ -36,7 +36,7 @@
 #define ALCEDO_UPDATE_ALLOW_INSTALL 0
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr auto   kTrustedSequenceKey    = "updates/" ALCEDO_UPDATE_CHANNEL "/highestTrustedSequence";
@@ -50,7 +50,7 @@ auto SafePackageName(const QUrl& url) -> QString {
 }
 
 auto DisplayVersion(const QString& version, quint64 build) -> QString {
-  return QCoreApplication::translate("alcedo::UpdateService", "%1 (build %2)")
+  return QCoreApplication::translate("altraw::UpdateService", "%1 (build %2)")
       .arg(version)
       .arg(build);
 }
@@ -83,16 +83,16 @@ auto FormatEta(qint64 downloaded, qint64 total, qint64 bytes_per_second) -> QStr
     return {};
   }
   if (seconds >= 3600) {
-    return QCoreApplication::translate("alcedo::UpdateService", "About %1 h %2 min remaining")
+    return QCoreApplication::translate("altraw::UpdateService", "About %1 h %2 min remaining")
         .arg(seconds / 3600)
         .arg((seconds % 3600) / 60);
   }
   if (seconds >= 60) {
-    return QCoreApplication::translate("alcedo::UpdateService", "About %1 min %2 s remaining")
+    return QCoreApplication::translate("altraw::UpdateService", "About %1 min %2 s remaining")
         .arg(seconds / 60)
         .arg(seconds % 60);
   }
-  return QCoreApplication::translate("alcedo::UpdateService", "About %1 s remaining")
+  return QCoreApplication::translate("altraw::UpdateService", "About %1 s remaining")
       .arg(seconds);
 }
 
@@ -512,4 +512,4 @@ QString UpdateService::CurrentInstallPath() const {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

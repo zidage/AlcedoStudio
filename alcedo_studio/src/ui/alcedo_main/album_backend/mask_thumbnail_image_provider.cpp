@@ -5,7 +5,7 @@
 
 #include <QSize>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 auto MaskThumbnailImageStore::MakeUrl(std::uint64_t request_id) -> QString {
   return QStringLiteral("image://%1/%2")
@@ -76,4 +76,4 @@ auto SharedMaskThumbnailImageStore() -> std::shared_ptr<MaskThumbnailImageStore>
   return store;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

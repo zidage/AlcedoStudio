@@ -62,7 +62,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -583,4 +583,4 @@ TEST_F(LibraryConcurrentAccessTest, ConcurrentReadsAndWritesKeepStorageInvariant
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

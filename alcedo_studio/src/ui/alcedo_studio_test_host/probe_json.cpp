@@ -7,7 +7,7 @@
 #include <QJsonArray>
 #include <QUrl>
 
-namespace alcedo::ui::probe_json {
+namespace altraw::ui::probe_json {
 
 auto BaseResponse(const QJsonObject& request) -> QJsonObject {
   QJsonObject response;
@@ -105,4 +105,4 @@ auto VariantToJson(const QVariant& value) -> QJsonValue {
   }
 }
 
-}  // namespace alcedo::ui::probe_json
+}  // namespace altraw::ui::probe_json

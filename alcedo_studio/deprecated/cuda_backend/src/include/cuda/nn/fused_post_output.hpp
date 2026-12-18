@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Fuse student post 3×3 (6 → width) + bias + ReLU + output 1×1 (width → 3)
 // + optional bias + optional signed gamma decode, without materializing the
@@ -47,4 +47,4 @@ void FusedPostOutputNhwcToHwc(const float* cat_nhwc, int batch, int cat_h, int c
                               const FusedPostOutputParams& params,
                               cudaStream_t stream = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

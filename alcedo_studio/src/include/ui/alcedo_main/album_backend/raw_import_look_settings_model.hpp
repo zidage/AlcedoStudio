@@ -14,13 +14,13 @@
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Settings page model of the RAW import look (#920): the RAW Import section of
  *        Settings > Default Behavior.
  *
- * Owns one @ref alcedo::RawImportLookSettings and the pending values of the five rows. The page
+ * Owns one @ref altraw::RawImportLookSettings and the pending values of the five rows. The page
  * edits the pending values; @ref apply writes them through the setters of the settings. Values are
  * in the units of the page:
  *
@@ -28,11 +28,11 @@ namespace alcedo::ui {
  * | --- | --- | --- |
  * | `exposureEv` | EV, -10 to +10, rounded to 0.01 | +1.50 |
  * | `saturation` | editor Saturation value, -100 to +100, rounded to 1 | +15 |
- * | `toneCurvePreset` | id of a Tone Curve preset (`alcedo::ToneCurvePresets`) | `cl_digital` |
+ * | `toneCurvePreset` | id of a Tone Curve preset (`altraw::ToneCurvePresets`) | `cl_digital` |
  * | `drtMethod` | `aldrt` or `aces_2_0` | `aldrt` |
  * | `lensCorrection` | bool | false |
  *
- * The app default of each row is the value of a value-initialized `alcedo::RawImportLook`.
+ * The app default of each row is the value of a value-initialized `altraw::RawImportLook`.
  *
  * Load: @ref load reads the stored look (`RawImportLookSettings::Read`), so a value written by
  * another window or by `alcedo-cli` appears. It sets the pending values and the loaded values.
@@ -115,7 +115,7 @@ class RawImportLookSettingsModel final : public QObject {
   [[nodiscard]] static auto exposure_ev_default() -> double;
   [[nodiscard]] static auto saturation_default() -> double;
   /// True when the pending value of @p field differs from its app default.
-  [[nodiscard]] auto        IsModified(alcedo::RawImportLookField field) const -> bool;
+  [[nodiscard]] auto        IsModified(altraw::RawImportLookField field) const -> bool;
 
   [[nodiscard]] static auto tone_curve_presets() -> QVariantList;
   [[nodiscard]] static auto drt_methods() -> QVariantList;
@@ -140,7 +140,7 @@ class RawImportLookSettingsModel final : public QObject {
   /// its app default. Returns false for an unknown row name.
   Q_INVOKABLE bool          resetRow(const QString& row);
   /// Set the pending value of @p field to its app default.
-  void                      ResetField(alcedo::RawImportLookField field);
+  void                      ResetField(altraw::RawImportLookField field);
   /// Set every pending value to its app default.
   Q_INVOKABLE void          resetAll();
 
@@ -168,11 +168,11 @@ class RawImportLookSettingsModel final : public QObject {
     bool        lens_correction = false;
   };
 
-  [[nodiscard]] static auto     RowValuesOf(const alcedo::RawImportLook& look) -> RowValues;
+  [[nodiscard]] static auto     RowValuesOf(const altraw::RawImportLook& look) -> RowValues;
   [[nodiscard]] static auto     AppDefaults() -> const RowValues&;
-  [[nodiscard]] static auto     FieldEqual(alcedo::RawImportLookField field, const RowValues& lhs,
+  [[nodiscard]] static auto     FieldEqual(altraw::RawImportLookField field, const RowValues& lhs,
                                            const RowValues& rhs) -> bool;
-  void                          WriteField(alcedo::RawImportLookField field);
+  void                          WriteField(altraw::RawImportLookField field);
   void                          RebuildCurve();
   void                          SetErrorMessage(QString message);
   /// Rejects an edit: keeps the pending value, names the error, and returns false.
@@ -180,7 +180,7 @@ class RawImportLookSettingsModel final : public QObject {
   /// Accepts an edit: clears the error and notifies the page.
   void                          Accepted(bool curve_changed);
 
-  alcedo::RawImportLookSettings settings_;
+  altraw::RawImportLookSettings settings_;
   RowValues                     pending_;
   RowValues                     loaded_;
   QList<QPointF>                curve_line_;
@@ -188,4 +188,4 @@ class RawImportLookSettingsModel final : public QObject {
   QString                       error_message_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

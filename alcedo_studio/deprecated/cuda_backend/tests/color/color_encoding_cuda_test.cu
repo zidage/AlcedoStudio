@@ -14,7 +14,7 @@
 #include "color/color_encoding_math.h"
 #include "color_encoding_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// out[tf * n + i] = decode (or encode) of in[i] with transfer tf.
@@ -83,4 +83,4 @@ TEST(ColorEncodingCuda, EncodeOnCudaMatchesHostWithin1e6ForEveryCurve) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

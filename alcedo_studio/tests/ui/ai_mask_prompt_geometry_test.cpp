@@ -24,7 +24,7 @@
 #include "ui/edit_viewer/mask_edit_geometry.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr Extent2D kFullReference{400, 300};
@@ -282,4 +282,4 @@ TEST(MaskEditGeometryTest, PathStrokeSamplesEqualArcLengthUpToTheLimit) {
                   .empty());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

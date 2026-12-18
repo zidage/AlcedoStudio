@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(ErrorRecordTest, VulkanDeviceLostTextGivesBackendRecordWithoutRetry) {
@@ -236,4 +236,4 @@ TEST(ErrorRecordTest, LogLineStartsWithTheCategoryKey) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

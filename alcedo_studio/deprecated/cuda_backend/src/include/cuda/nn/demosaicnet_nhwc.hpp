@@ -5,7 +5,7 @@
 
 #include <cuda_runtime.h>
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // One-time host prepack: OIHW [12,C,1,1] -> channel-major [C,12].
 void TransformDemosaicNetResidualWeightsNhwc(const float* src_oihw, int channels, float* dst_cio);
@@ -24,4 +24,4 @@ void DemosaicNetUnpackCropConcatNhwc(const float* mosaic_nchw, int input_h, int 
                                      const float* residual_nhwc, int residual_h, int residual_w,
                                      float* cat_nhwc, int batch, cudaStream_t stream = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

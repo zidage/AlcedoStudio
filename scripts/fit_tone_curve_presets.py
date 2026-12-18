@@ -576,7 +576,7 @@ def write_study_header(path: Path, results, fits, film_tones):
              "#include <array>",
              "#include <string_view>",
              "",
-             "namespace alcedo::tone_curve_study {",
+             "namespace altraw::tone_curve_study {",
              "",
              "/// Film tone samples: display light (white 1) of the AP1 neutral 0.18 * 2^ev, for",
              "/// ev = kFilmSampleFirstEv + i * kFilmSampleStepEv.",
@@ -626,7 +626,7 @@ def write_study_header(path: Path, results, fits, film_tones):
               "/// N of the study (the ACES 2.0 SDR tone scale) at each axis sample, as display light.",
               f"inline constexpr std::array<double, kAxisSampleCount> kStudyNeutralResponse{{{{{neutral}}}}};",
               "",
-              "}  // namespace alcedo::tone_curve_study",
+              "}  // namespace altraw::tone_curve_study",
               "// clang-format on"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 

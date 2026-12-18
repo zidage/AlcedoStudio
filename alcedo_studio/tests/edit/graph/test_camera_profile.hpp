@@ -6,7 +6,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace gpu_dag_test {
 
 /**
@@ -53,4 +53,4 @@ inline void ApplyImportedCameraProfile(PipelineDocument& document,
 }
 
 }  // namespace gpu_dag_test
-}  // namespace alcedo
+}  // namespace altraw

@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/album_backend/semantic_generation_controller.hpp"
 #include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace std::chrono_literals;
 
@@ -1225,7 +1225,7 @@ auto ReadSemanticLabelDisplayText(Storage& storage, sl_element_id_t file_id,
 auto FormatSemanticLabelDisplayText(const std::string& label, const std::string& top_scores_json,
                                     SemanticLabelLanguage language) -> QString {
   const auto display_label = [&](const std::string& value) {
-    return QString::fromUtf8(::alcedo::SemanticLabelDisplayText(value, language).c_str());
+    return QString::fromUtf8(::altraw::SemanticLabelDisplayText(value, language).c_str());
   };
   // top_scores_json is already elbow-truncated at assignment time, so it holds exactly
   // the tags worth showing for this image (a single entry when top-1 dominates, several
@@ -1251,6 +1251,6 @@ auto FormatSemanticLabelDisplayText(const std::string& label, const std::string&
   return labels.isEmpty() ? display_label(label) : labels.join(QStringLiteral(", "));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

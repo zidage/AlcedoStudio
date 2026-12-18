@@ -32,7 +32,7 @@
 #include "utils/string/convert.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo::library_search_test {
+namespace altraw::library_search_test {
 
 /// One synthetic library file. `image_path_` is the full source path; its parent folder name
 /// is the "path tail" that search can match.
@@ -210,4 +210,4 @@ inline auto SearchFileNames(const SleeveFilterService& filter_service, sl_elemen
   return names;
 }
 
-}  // namespace alcedo::library_search_test
+}  // namespace altraw::library_search_test

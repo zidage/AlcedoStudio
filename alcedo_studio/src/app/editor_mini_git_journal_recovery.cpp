@@ -9,7 +9,7 @@
 #include "edit/history/mini_git_working_history.hpp"
 #include "storage/store/storage_session.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void SetError(std::string* error, std::string message) {
@@ -138,4 +138,4 @@ auto EditorMiniGitJournalRecovery::TruncateJournalFile(const std::filesystem::pa
   return false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

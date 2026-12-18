@@ -16,7 +16,7 @@
 #include "opencl/opencl_geometry_programs.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo::OpenCL::Geometry {
+namespace altraw::OpenCL::Geometry {
 namespace {
 
 struct CropRectPx {
@@ -219,6 +219,6 @@ void ApplyLensCalibration(opencl::OpenClImage& image, const LensCalibGpuParams& 
   Check(clFinish(OpenClContext::Instance().Queue()), "clFinish");
 }
 
-}  // namespace alcedo::OpenCL::Geometry
+}  // namespace altraw::OpenCL::Geometry
 
 #endif

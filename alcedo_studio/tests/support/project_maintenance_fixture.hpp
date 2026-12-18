@@ -13,7 +13,7 @@
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 auto MaintenanceTestDirectory() -> QString {
   const auto root = std::filesystem::path(__FILE__)
                         .lexically_normal()
@@ -92,4 +92,4 @@ class MaintenanceStorageFixture : public ::testing::Test {
   ProjectMaintenanceService service_;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

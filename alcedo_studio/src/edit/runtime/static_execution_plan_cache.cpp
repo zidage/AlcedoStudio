@@ -5,7 +5,7 @@
 
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 StaticExecutionPlanCache::StaticExecutionPlanCache(std::uint32_t backend_capability_version)
     : backend_capability_version_(backend_capability_version) {}
@@ -33,4 +33,4 @@ auto StaticExecutionPlanCache::GetOrCompile(const PipelineDocument&     document
   return plan;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

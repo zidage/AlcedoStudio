@@ -64,7 +64,7 @@
 #include "vulkan/vulkan_context.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -449,11 +449,11 @@ auto Run(const Options& options) -> int {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 auto main(int argc, char** argv) -> int {
   try {
-    return alcedo::Run(alcedo::ParseOptions(argc, argv));
+    return altraw::Run(altraw::ParseOptions(argc, argv));
   } catch (const std::exception& error) {
     std::fprintf(stderr, "[bench] error: %s\n", error.what());
     return 1;

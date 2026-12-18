@@ -9,7 +9,7 @@
 #include <QVector>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 /// Download descriptor of one package archive (exact 7z bytes).
 struct LutPackageArtifact {
@@ -58,4 +58,4 @@ struct LutPackageManifestResult {
                                             const QByteArray& public_key, const QUrl& feed_url,
                                             quint64 minimum_sequence) -> LutPackageManifestResult;
 
-}  // namespace alcedo
+}  // namespace altraw

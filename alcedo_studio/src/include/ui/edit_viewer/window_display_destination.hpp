@@ -23,7 +23,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/monitor_color_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// What the destination of a window is, and why.
 enum class DisplayDestinationKind : std::uint8_t {
@@ -229,4 +229,4 @@ class WindowDisplayDestination final : public QObject {
   DisplayDestinationTracker tracker_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

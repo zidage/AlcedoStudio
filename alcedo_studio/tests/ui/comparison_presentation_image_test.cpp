@@ -27,7 +27,7 @@
 #include "edit/runtime/rendered_pipeline_image.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr Extent2D kSource{40, 30};
@@ -178,4 +178,4 @@ TEST(ComparisonPresentationImageTest, PlacementRejectsEmptyOrNonInvertibleGeomet
   EXPECT_THROW((void)ComparisonPlacementFromGeometry(not_finite), std::invalid_argument);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

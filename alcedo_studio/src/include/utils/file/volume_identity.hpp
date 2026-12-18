@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Read a stable identity of the volume that holds @p directory.
@@ -109,4 +109,4 @@ struct VolumeMountPoint {
  */
 [[nodiscard]] auto ListMountPointPaths() -> std::vector<std::filesystem::path>;
 
-}  // namespace alcedo
+}  // namespace altraw

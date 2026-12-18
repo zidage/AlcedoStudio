@@ -21,7 +21,7 @@
 #include "edit/operators/models/lut_reference.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::InProcessAutomationSession;
@@ -33,19 +33,19 @@ class AutomationLutCommandsTest : public ui::test::ApplicationModuleHostTestFixt
   void SetUp() override {
     ApplicationModuleHostTestFixture::SetUp();
     root_ = std::filesystem::weakly_canonical(temp_dir_) / "luts";
-    alcedo::test::WriteBytes(root_ / "user" / "Teal Orange.cube",
-                             alcedo::test::UserCube("Teal Orange"));
-    alcedo::test::WriteBytes(root_ / "user" / "shaper.cube", kShaperOnlyCube);
-    alcedo::test::WriteBytes(root_ / "films" / "kodak_vision3_250d_5207.cube",
-                             alcedo::test::OfficialCube());
-    preferences_ = std::make_shared<alcedo::test::PreferenceStore>();
+    altraw::test::WriteBytes(root_ / "user" / "Teal Orange.cube",
+                             altraw::test::UserCube("Teal Orange"));
+    altraw::test::WriteBytes(root_ / "user" / "shaper.cube", kShaperOnlyCube);
+    altraw::test::WriteBytes(root_ / "films" / "kodak_vision3_250d_5207.cube",
+                             altraw::test::OfficialCube());
+    preferences_ = std::make_shared<altraw::test::PreferenceStore>();
   }
 
   auto LutServices() -> ui::ApplicationModuleHost::PackageServiceFactories {
     ui::ApplicationModuleHost::PackageServiceFactories factories;
     factories.library_options = [this] {
       LutLibraryServiceOptions options;
-      options.preferences       = std::make_unique<alcedo::test::MemoryPreferences>(preferences_);
+      options.preferences       = std::make_unique<altraw::test::MemoryPreferences>(preferences_);
       options.default_root      = root_;
       options.scan_worker_count = 1;
       options.open_url          = [](const QUrl&) { return true; };
@@ -72,7 +72,7 @@ class AutomationLutCommandsTest : public ui::test::ApplicationModuleHostTestFixt
   }
 
   std::filesystem::path                          root_;
-  std::shared_ptr<alcedo::test::PreferenceStore> preferences_;
+  std::shared_ptr<altraw::test::PreferenceStore> preferences_;
 };
 
 TEST_F(AutomationLutCommandsTest, ListsTheLibraryInBrowserOrderWithEditorValues) {
@@ -169,4 +169,4 @@ TEST_F(AutomationLutCommandsTest, RejectsInvalidParameters) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

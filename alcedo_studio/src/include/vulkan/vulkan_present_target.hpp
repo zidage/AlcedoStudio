@@ -9,7 +9,7 @@
 #include <volk.h>
 // clang-format on
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /**
  * @brief The pipeline side of one writable frame target of the editor viewport (phase VK18).
@@ -27,4 +27,4 @@ struct VulkanPresentTarget {
   std::uint32_t height = 0;
 };
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

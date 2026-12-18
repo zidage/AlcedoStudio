@@ -57,7 +57,7 @@ extern char** environ;
 #error "ALCEDO_CLI_TEST_HOST_PATH must name the alcedo_cli_test_host program"
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 struct CliRun {
@@ -660,4 +660,4 @@ TEST_F(AlcedoCliTest, SessionStartOutputPipeClosesWhenTheCliExits) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

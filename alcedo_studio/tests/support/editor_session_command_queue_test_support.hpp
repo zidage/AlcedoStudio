@@ -43,7 +43,7 @@
 #include "app/editor_session_types.hpp"
 #include "support/editor_session_test_ports.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace test {
 
 /// Manual single-thread executor. Posted closures queue until the test calls
@@ -274,4 +274,4 @@ class OrderRecordingCheckpointStore final : public FakeEditorCheckpointStore {
 };
 
 }  // namespace test
-}  // namespace alcedo
+}  // namespace altraw

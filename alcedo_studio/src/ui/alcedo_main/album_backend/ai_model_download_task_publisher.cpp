@@ -6,31 +6,31 @@
 #include <QPointer>
 #include <cmath>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
-AiModelDownloadTaskPublisher::AiModelDownloadTaskPublisher(alcedo::AiModelPackageService& packages,
+AiModelDownloadTaskPublisher::AiModelDownloadTaskPublisher(altraw::AiModelPackageService& packages,
                                                            BackgroundTaskController&      tasks,
                                                            QObject*                       parent)
     : QObject(parent), packages_(packages), tasks_(tasks) {
-  connect(&packages_, &alcedo::AiModelPackageService::InstallStarted, this,
+  connect(&packages_, &altraw::AiModelPackageService::InstallStarted, this,
           &AiModelDownloadTaskPublisher::OnInstallStarted);
-  connect(&packages_, &alcedo::AiModelPackageService::PackageChanged, this,
+  connect(&packages_, &altraw::AiModelPackageService::PackageChanged, this,
           &AiModelDownloadTaskPublisher::OnPackageChanged);
-  connect(&packages_, &alcedo::AiModelPackageService::InstallFinished, this,
+  connect(&packages_, &altraw::AiModelPackageService::InstallFinished, this,
           &AiModelDownloadTaskPublisher::OnInstallFinished);
 }
 
 auto AiModelDownloadTaskPublisher::Title(const QString& package_id) const -> QString {
-  const alcedo::AiModelPackageService::PackageState* package = packages_.Package(package_id);
-  const QString name = package_id == QLatin1String(alcedo::kAiMaskModelPackageId.data(),
-                                                   alcedo::kAiMaskModelPackageId.size())
+  const altraw::AiModelPackageService::PackageState* package = packages_.Package(package_id);
+  const QString name = package_id == QLatin1String(altraw::kAiMaskModelPackageId.data(),
+                                                   altraw::kAiMaskModelPackageId.size())
                            ? tr("AI Mask models")
                            : package_id;
   if (package == nullptr) return name;
   switch (package->status) {
-    case alcedo::AiModelPackageStatus::kVerifying:
+    case altraw::AiModelPackageStatus::kVerifying:
       return tr("Verifying %1").arg(name);
-    case alcedo::AiModelPackageStatus::kInstalling:
+    case altraw::AiModelPackageStatus::kInstalling:
       return tr("Installing %1").arg(name);
     default:
       return tr("Downloading %1").arg(name);
@@ -49,7 +49,7 @@ void AiModelDownloadTaskPublisher::OnInstallStarted(const QString& package_id) {
   snapshot.locks_.push_back(
       InteractionLock{InteractionCapability::ChangeModelDownloadSettings, 0,
                       tr("An AI model download is running; wait for it to finish or cancel it.")});
-  QPointer<alcedo::AiModelPackageService> packages(&packages_);
+  QPointer<altraw::AiModelPackageService> packages(&packages_);
   task_ids_.insert(package_id, tasks_.RegisterTask(snapshot, [packages, package_id] {
     if (packages) packages->CancelInstall(package_id);
   }));
@@ -58,10 +58,10 @@ void AiModelDownloadTaskPublisher::OnInstallStarted(const QString& package_id) {
 void AiModelDownloadTaskPublisher::OnPackageChanged(const QString& package_id) {
   const QString task_id = task_ids_.value(package_id);
   if (task_id.isEmpty()) return;
-  const alcedo::AiModelPackageService::PackageState* package = packages_.Package(package_id);
+  const altraw::AiModelPackageService::PackageState* package = packages_.Package(package_id);
   if (package == nullptr) return;
   // Verification and extraction report no fraction; the bar is indeterminate then.
-  const int percent = package->status == alcedo::AiModelPackageStatus::kDownloading
+  const int percent = package->status == altraw::AiModelPackageStatus::kDownloading
                           ? static_cast<int>(std::lround(package->progress * 100.0))
                           : -1;
   tasks_.UpdateTask(task_id, Title(package_id), QString(), percent);
@@ -77,4 +77,4 @@ void AiModelDownloadTaskPublisher::OnInstallFinished(const QString& package_id, 
   tasks_.FinishTask(task_id, state, installed ? tr("AI models installed.") : message);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

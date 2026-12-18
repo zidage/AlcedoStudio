@@ -18,7 +18,7 @@
  * Widths and radii are the visible size in item pixels: a stroke of width 1.25 covers 1.25 pixels
  * across, with its antialiased edge included.
  */
-namespace alcedo::ui::plot_primitives {
+namespace altraw::ui::plot_primitives {
 
 /// Width of the antialiased edge of every plot primitive, in item pixels.
 inline constexpr float kAntialiasWidth = 1.0f;
@@ -52,4 +52,4 @@ void AppendRect(std::vector<MaskOverlayVertex>& triangles, const QRectF& rect, c
 [[nodiscard]] auto AdditiveVertex(const QPointF& point, const QColor& color, float scale)
     -> MaskOverlayVertex;
 
-}  // namespace alcedo::ui::plot_primitives
+}  // namespace altraw::ui::plot_primitives

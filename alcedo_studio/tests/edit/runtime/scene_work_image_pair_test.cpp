@@ -11,7 +11,7 @@
 
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct HostSceneWorkBackend {
@@ -122,4 +122,4 @@ TEST(FrameSceneBinding, DisabledAndZeroMixGradesAliasFrameInputWithoutCopy) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

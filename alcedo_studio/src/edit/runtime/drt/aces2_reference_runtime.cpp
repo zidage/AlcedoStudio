@@ -29,7 +29,7 @@
 #pragma clang fp contract(off)
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // The port keeps OCIO's single-precision arithmetic so that its tables match OCIO's.
@@ -899,4 +899,4 @@ auto PackSceneLinearToAp1(const std::array<float, 8>& source_primaries_xy)
   return packed;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

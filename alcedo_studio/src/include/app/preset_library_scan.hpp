@@ -12,7 +12,7 @@
 
 #include "app/preset_file.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Most preset files that one scan reads (edit presets plan 3.5).
 inline constexpr std::size_t kPresetLibraryMaxFiles = 2000;
@@ -65,4 +65,4 @@ struct PresetLibraryInventory {
 [[nodiscard]] auto FindPresetEntry(const PresetLibraryInventory& inventory, std::string_view id)
     -> const PresetEntry*;
 
-}  // namespace alcedo
+}  // namespace altraw

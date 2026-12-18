@@ -35,7 +35,7 @@
 
 #include "app/pipeline_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasExportMetadata(const ExifDisplayMetaData& metadata) -> bool {
@@ -474,4 +474,4 @@ void ExportService::ExportAll(
     });
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

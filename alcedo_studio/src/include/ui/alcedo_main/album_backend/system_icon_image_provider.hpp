@@ -8,7 +8,7 @@
 #include <QSize>
 #include <QString>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 inline constexpr const char* kSystemIconImageProviderId = "alcedo-system-icon";
 
@@ -27,4 +27,4 @@ class SystemIconImageProvider final : public QQuickImageProvider {
   QPixmap requestPixmap(const QString& id, QSize* size, const QSize& requestedSize) override;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

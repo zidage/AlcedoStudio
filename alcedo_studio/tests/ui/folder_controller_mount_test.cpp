@@ -35,7 +35,7 @@
 #include "ui/alcedo_main/album_backend/folder_controller.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -450,4 +450,4 @@ TEST_F(FolderControllerMountTest, NoScanRunsFromTheStartToTheFinalizeOfAUserImpo
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

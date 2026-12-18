@@ -9,7 +9,7 @@
 
 #include "utils/file/source_file.hpp"
 
-namespace alcedo {
+namespace altraw {
 auto ProjectMaintenanceService::CheckSource(const image_path_t& path) -> MaintenanceSourceCheck {
   return CheckSourceImageStatus(path);
 }
@@ -200,4 +200,4 @@ auto ProjectMaintenanceService::RemovePristineEntries(
   }
   return store.RemovePristineProjectEntries(checked, progress);
 }
-}  // namespace alcedo
+}  // namespace altraw

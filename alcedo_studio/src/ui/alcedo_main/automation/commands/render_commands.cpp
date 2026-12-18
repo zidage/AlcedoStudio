@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_editor_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr int kDefaultPreviewLongEdge = 2048;
@@ -279,4 +279,4 @@ auto RegisterAutomationRenderCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(preview), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

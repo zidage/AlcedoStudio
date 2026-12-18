@@ -35,7 +35,7 @@
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/diagnostics/preview_performance_format.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 editor_rhi::EditorStartupResult g_startup{};
@@ -899,7 +899,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
   const auto document = session->pipeline_document();
   ASSERT_NE(document, nullptr);
   std::string target_error;
-  const auto  shadows_target = alcedo::CompleteSelectedNodeParameterTarget(
+  const auto  shadows_target = altraw::CompleteSelectedNodeParameterTarget(
       *document, NodeId{last_grade.toStdString()}, "shadows", &target_error);
   ASSERT_TRUE(shadows_target.has_value()) << target_error;
   ASSERT_TRUE(EnableLlfOnSelectedGrade(session))
@@ -966,7 +966,7 @@ TEST_F(EditorPreviewPresentTrajectoryTest,
 #endif
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 int main(int argc, char** argv) {
 #ifdef _WIN32
@@ -974,11 +974,11 @@ int main(int argc, char** argv) {
     qputenv("QT_QPA_PLATFORM", QByteArray("windows"));
   }
 #endif
-  alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
+  altraw::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
 
   QApplication app(argc, argv);
-  alcedo::ui::test::g_startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
+  altraw::ui::test::g_startup = altraw::editor_rhi::ApplyEditorBackendBeforeWindow();
   testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
 }

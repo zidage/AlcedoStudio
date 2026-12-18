@@ -19,7 +19,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * @brief Copy of the CommitGraph that the editor history of @p element_id works on, read through
@@ -95,4 +95,4 @@ namespace alcedo::test {
   };
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

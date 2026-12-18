@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 auto RoundUp(int value, int alignment) -> int {
@@ -62,4 +62,4 @@ auto PlanOverlapTiles(int width, int height, int tile, int overlap, int alignmen
   return tiles;
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

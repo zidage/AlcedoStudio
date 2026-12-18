@@ -10,19 +10,19 @@
 #include "image/color_label.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-// Source names of the codes in code order (alcedo::ColorLabel); translated in the context of
+// Source names of the codes in code order (altraw::ColorLabel); translated in the context of
 // LibraryViewPreferences.
 constexpr std::array<const char*, kColorLabelCount> kColorLabelSourceNames = {
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Red"),
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Orange"),
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Yellow"),
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Green"),
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Blue"),
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Purple"),
-    QT_TRANSLATE_NOOP("alcedo::ui::LibraryViewPreferences", "Gray"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Red"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Orange"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Yellow"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Green"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Blue"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Purple"),
+    QT_TRANSLATE_NOOP("altraw::ui::LibraryViewPreferences", "Gray"),
 };
 
 /// True for a character that a name keeps as a space: a line break or a tab.
@@ -133,7 +133,7 @@ auto LibraryViewPreferences::DefaultColorLabelName(int code) -> QString {
   if (!ColorLabelFromIndex(code).has_value()) {
     return {};
   }
-  return QCoreApplication::translate("alcedo::ui::LibraryViewPreferences",
+  return QCoreApplication::translate("altraw::ui::LibraryViewPreferences",
                                      kColorLabelSourceNames[static_cast<std::size_t>(code)]);
 }
 
@@ -176,4 +176,4 @@ bool LibraryViewPreferences::SetColorLabelName(int code, const QString& name) {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

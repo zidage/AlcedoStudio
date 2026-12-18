@@ -17,7 +17,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// The kind of work that a band of the export split divides (plan section 4.2, phase VK17).
 enum class VulkanBandKind : std::uint32_t {
@@ -187,6 +187,6 @@ class VulkanSubmissionSplit {
   std::uint64_t                                                       pool_create_count_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

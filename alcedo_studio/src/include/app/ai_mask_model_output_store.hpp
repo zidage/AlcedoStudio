@@ -16,7 +16,7 @@
 #include "edit/mask/ai_mask_recipe.hpp"
 #include "sidecar_client/dto/segmentation.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Outcome kind of one AI Mask session step.
 enum class AiMaskStepStatus : std::uint8_t {
@@ -127,4 +127,4 @@ class AiMaskModelOutputStore {
   std::vector<SegmentationPerson>            people_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

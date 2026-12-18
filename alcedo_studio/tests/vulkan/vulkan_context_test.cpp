@@ -27,7 +27,7 @@
 #include <alcedo/metal/Metal.hpp>
 #endif
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 // One physical device as a separate instance of the test sees it.
@@ -355,4 +355,4 @@ TEST_F(VulkanContextTest, MacOsEditorDisplayExportsTheDeviceAndTheFrameImageText
 }
 
 }  // namespace
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

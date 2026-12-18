@@ -14,7 +14,7 @@
 #include "storage/store/semantic/semantic_label_config.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -240,4 +240,4 @@ SearchQueryClassification ClassifySearchQuery(const std::wstring& query,
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

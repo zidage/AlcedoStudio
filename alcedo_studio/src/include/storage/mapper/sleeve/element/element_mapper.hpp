@@ -15,7 +15,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /// One Element row (see the `Element` table in database.hpp), in table order:
 /// id, type, element_name, added_time, modified_time, ref_count, mount_id.
 struct ElementMapperParams {
@@ -70,4 +70,4 @@ class ElementMapper
   friend struct FieldReflectable<ElementMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

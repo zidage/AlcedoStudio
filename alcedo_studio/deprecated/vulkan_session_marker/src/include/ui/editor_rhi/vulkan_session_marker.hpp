@@ -12,7 +12,7 @@
 
 class QSettings;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // The Vulkan session marker (#1303). A GUI start on Vulkan writes it to the application settings,
 // under gpu/vulkanSessionMarker/, before it creates the Vulkan context. The session removes it when
@@ -103,4 +103,4 @@ struct VulkanSessionMarkerResolution {
 // it at its first frame; when no frame showed, the marker stays.
 auto ClearVulkanSessionMarkerAtExit(QSettings& settings, int exit_code, bool photo_opened) -> bool;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

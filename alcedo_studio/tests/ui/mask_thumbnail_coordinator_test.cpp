@@ -20,10 +20,10 @@
 #include "edit/mask/mask_model.hpp"
 #include "grade_owned_mask_support.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-void RunInline(alcedo::MaskThumbnailService* service) {
+void RunInline(altraw::MaskThumbnailService* service) {
   service->SetJobRunner([](std::function<void()> job) { job(); });
   service->SetResultDispatcher([](QObject*, std::function<void()> fn) { fn(); });
 }
@@ -44,7 +44,7 @@ auto GroupsOf(const PipelineDocument& document) -> EditorMaskGroupSnapshot {
 }  // namespace
 
 TEST(MaskThumbnailCoordinator, EmptyGradeDoesNotRequestAndDisabledMembersStayBlack) {
-  auto service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto service = std::make_shared<altraw::MaskThumbnailService>(8);
   RunInline(service.get());
   MaskThumbnailCoordinator coordinator;
   auto                     store = std::make_shared<MaskThumbnailImageStore>();
@@ -70,7 +70,7 @@ TEST(MaskThumbnailCoordinator, EmptyGradeDoesNotRequestAndDisabledMembersStayBla
 }
 
 TEST(MaskThumbnailCoordinator, SameContentDifferentMaskIdsShareGeneratedPixels) {
-  auto service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto service = std::make_shared<altraw::MaskThumbnailService>(8);
   RunInline(service.get());
   MaskThumbnailCoordinator coordinator;
   coordinator.SetImageStore(std::make_shared<MaskThumbnailImageStore>());
@@ -91,7 +91,7 @@ TEST(MaskThumbnailCoordinator, SameContentDifferentMaskIdsShareGeneratedPixels) 
 }
 
 TEST(MaskThumbnailCoordinator, StaleRequestIdDoesNotPublish) {
-  auto                                 service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto                                 service = std::make_shared<altraw::MaskThumbnailService>(8);
   std::vector<std::function<void()>> held;
   service->SetJobRunner([&](std::function<void()> job) { held.push_back(std::move(job)); });
   service->SetResultDispatcher([](QObject*, std::function<void()> fn) { fn(); });
@@ -120,7 +120,7 @@ TEST(MaskThumbnailCoordinator, StaleRequestIdDoesNotPublish) {
 }
 
 TEST(MaskThumbnailCoordinator, RemovedRowDropsLateResultAndLeavesCacheFilled) {
-  auto                                 service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto                                 service = std::make_shared<altraw::MaskThumbnailService>(8);
   std::vector<std::function<void()>> held;
   service->SetJobRunner([&](std::function<void()> job) { held.push_back(std::move(job)); });
   service->SetResultDispatcher([](QObject*, std::function<void()> fn) { fn(); });
@@ -147,7 +147,7 @@ TEST(MaskThumbnailCoordinator, RemovedRowDropsLateResultAndLeavesCacheFilled) {
 }
 
 TEST(MaskThumbnailCoordinator, SecondSyncOfUnchangedSpecDoesNotGenerateAgain) {
-  auto service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto service = std::make_shared<altraw::MaskThumbnailService>(8);
   RunInline(service.get());
   MaskThumbnailCoordinator coordinator;
   coordinator.SetImageStore(std::make_shared<MaskThumbnailImageStore>());
@@ -163,7 +163,7 @@ TEST(MaskThumbnailCoordinator, SecondSyncOfUnchangedSpecDoesNotGenerateAgain) {
 }
 
 TEST(MaskThumbnailCoordinator, DestroyedReceiverDropsQueuedCallback) {
-  auto                                 service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto                                 service = std::make_shared<altraw::MaskThumbnailService>(8);
   std::vector<std::function<void()>> held;
   service->SetJobRunner([&](std::function<void()> job) { held.push_back(std::move(job)); });
 
@@ -183,7 +183,7 @@ TEST(MaskThumbnailCoordinator, DestroyedReceiverDropsQueuedCallback) {
 }
 
 TEST(MaskThumbnailCoordinator, InvalidateThenSyncSameDocumentPublishesFromCache) {
-  auto                                 service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto                                 service = std::make_shared<altraw::MaskThumbnailService>(8);
   std::vector<std::function<void()>> held;
   service->SetJobRunner([&](std::function<void()> job) { held.push_back(std::move(job)); });
   service->SetResultDispatcher([](QObject*, std::function<void()> fn) { fn(); });
@@ -220,7 +220,7 @@ TEST(MaskThumbnailCoordinator, InvalidateThenSyncSameDocumentPublishesFromCache)
 }
 
 TEST(MaskThumbnailCoordinator, InvalidateOneMaskLeavesSiblingRequestId) {
-  auto service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto service = std::make_shared<altraw::MaskThumbnailService>(8);
   RunInline(service.get());
   MaskThumbnailCoordinator coordinator;
   coordinator.SetImageStore(std::make_shared<MaskThumbnailImageStore>());
@@ -243,7 +243,7 @@ TEST(MaskThumbnailCoordinator, InvalidateOneMaskLeavesSiblingRequestId) {
 }
 
 TEST(MaskThumbnailCoordinator, MissingGeometryClearsBindings) {
-  auto service = std::make_shared<alcedo::MaskThumbnailService>(8);
+  auto service = std::make_shared<altraw::MaskThumbnailService>(8);
   RunInline(service.get());
   MaskThumbnailCoordinator coordinator;
   coordinator.SetImageStore(std::make_shared<MaskThumbnailImageStore>());
@@ -256,4 +256,4 @@ TEST(MaskThumbnailCoordinator, MissingGeometryClearsBindings) {
                   .isEmpty());
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

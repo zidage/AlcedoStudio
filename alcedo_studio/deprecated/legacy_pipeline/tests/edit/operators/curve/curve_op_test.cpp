@@ -6,7 +6,7 @@
 #include "../op_test_fixation.hpp"
 #include "sleeve/sleeve_manager.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 static void GetWaveform(cv::Mat& input, cv::Mat& wave) {
   cv::Mat input_resized;
   cv::resize(input, input_resized, cv::Size(256, 256));

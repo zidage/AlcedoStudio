@@ -32,7 +32,7 @@
 #include "gpu/gpu_device_memory.hpp"
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr std::uint32_t kVulkanDagBackendCapabilityVersion = 1;
 
@@ -710,6 +710,6 @@ class VulkanBackend {
   Texture2D                  dummy_r8_image_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

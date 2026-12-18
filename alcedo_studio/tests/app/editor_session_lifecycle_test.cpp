@@ -10,7 +10,7 @@
 
 #include "support/editor_session_test_ports.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSessionLifecycleTest : public ::testing::Test {
@@ -193,4 +193,4 @@ TEST_F(EditorSessionLifecycleTest, BeginRetryFromDiscardTransitionsToLoading) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

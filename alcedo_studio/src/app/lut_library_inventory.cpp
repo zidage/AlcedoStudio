@@ -15,7 +15,7 @@
 #include "utils/lut/lut_inventory_digest.hpp"
 #include "utils/lut/lut_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Json                                  = nlohmann::json;
@@ -415,4 +415,4 @@ auto ChangedLutLibraryEntryPaths(const LutLibraryInventory& before,
   return changed;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

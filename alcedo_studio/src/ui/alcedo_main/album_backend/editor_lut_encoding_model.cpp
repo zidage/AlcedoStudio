@@ -10,7 +10,7 @@
 #include "edit/operators/models/lmt_model.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ToQString(std::string_view text) -> QString {
@@ -89,8 +89,8 @@ void EditorLutEncodingModel::loadFromTarget() {
 }
 
 auto EditorLutEncodingModel::selectionWrite(const QString& value) const
-    -> alcedo::EditorParameterWrite {
-  alcedo::EditorLutWrite write;
+    -> altraw::EditorParameterWrite {
+  altraw::EditorLutWrite write;
   if (output_side_) {
     write.output_encoding = value.toStdString();
   } else {
@@ -105,4 +105,4 @@ void EditorLutEncodingModel::onSettledWriteAccepted() {
                                 currentValue());
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

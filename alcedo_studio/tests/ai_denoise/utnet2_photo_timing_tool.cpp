@@ -51,14 +51,14 @@
 
 namespace {
 
-using alcedo::nn::DenoiseBayerMosaic;
-using alcedo::nn::DenoiseDeviceTooSlowError;
-using alcedo::nn::DirectMlAdapterPreference;
-using alcedo::nn::PackedMosaicView;
-using alcedo::nn::RgbPlanesView;
-using alcedo::nn::UtNet2DirectMlSession;
-using alcedo::nn::UtNet2TileLoopOptions;
-using alcedo::nn::UtNet2TileResult;
+using altraw::nn::DenoiseBayerMosaic;
+using altraw::nn::DenoiseDeviceTooSlowError;
+using altraw::nn::DirectMlAdapterPreference;
+using altraw::nn::PackedMosaicView;
+using altraw::nn::RgbPlanesView;
+using altraw::nn::UtNet2DirectMlSession;
+using altraw::nn::UtNet2TileLoopOptions;
+using altraw::nn::UtNet2TileResult;
 
 struct Arguments {
   std::filesystem::path     graph;

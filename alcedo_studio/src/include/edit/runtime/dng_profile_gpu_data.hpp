@@ -10,7 +10,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/graph_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief Linear ProPhoto RGB (D50) to linear AP1 with @p xyz_d50_to_ap1
  *        (DevelopColorTransform::xyz_d50_to_ap1, which equals XyzD50ToAp1Matrix).
@@ -49,4 +49,4 @@ auto UploadDngProfileGpuData(Workspace& workspace, const NodeId& node,
   workspace.Device().UploadBufferRange(*buffer, 0, bytes, context);
   return *buffer;
 }
-}  // namespace alcedo
+}  // namespace altraw

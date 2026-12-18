@@ -27,7 +27,7 @@
 #include "edit/history/edit_commit_attribution.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Stable identifier assigned when a user command enters the session queue.
 struct EditorSessionOperationId {
@@ -391,4 +391,4 @@ class EditorSessionCommandQueue final {
   std::shared_ptr<SharedState>                   state_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,7 +10,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/profiler/profiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 class SleeveFilterTests : public ::testing::Test {
  protected:
   std::filesystem::path db_path_;
@@ -44,4 +44,4 @@ class SleeveFilterTests : public ::testing::Test {
 
   auto GetDBPath() const -> std::filesystem::path { return db_path_; }
 };
-}  // namespace alcedo
+}  // namespace altraw

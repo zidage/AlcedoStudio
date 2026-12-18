@@ -17,7 +17,7 @@
 #include "type/type.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 using version_id_t = Hash128;
 
 class WorkingVersion;
@@ -147,4 +147,4 @@ class WorkingVersion {
   auto ToJSON() const -> nlohmann::json;
   void FromJSON(const nlohmann::json& j);
 };
-};  // namespace alcedo
+};  // namespace altraw

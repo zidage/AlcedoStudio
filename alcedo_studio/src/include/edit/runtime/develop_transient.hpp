@@ -12,7 +12,7 @@
 #include "decoders/processor/raw_demosaic_method.hpp"
 #include "edit/runtime/develop_compile_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr std::size_t kConservativeDevelopBytesPerPixel       = 16;
 inline constexpr std::size_t kConservativeNeuralDevelopBytesPerPixel = 24;
@@ -87,4 +87,4 @@ inline auto DescribeDevelopTransientFailure(const DevelopCompileSource& source,
   return message;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,7 +15,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::geometry_camera_kernels {
+namespace altraw::vulkan::geometry_camera_kernels {
 
 /// The bilinear or bicubic resample of the decoded image into the render extent.
 inline constexpr std::string_view kGeometryResample   = "geometry_resample_rgba32f";
@@ -71,4 +71,4 @@ static_assert(sizeof(CameraColorPushConstants) == 24);
           {}};
 }
 
-}  // namespace alcedo::vulkan::geometry_camera_kernels
+}  // namespace altraw::vulkan::geometry_camera_kernels

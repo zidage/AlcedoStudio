@@ -4,7 +4,7 @@
 #include "storage/store/image/image_store.hpp"
 #include "storage/store/mask_asset/mask_asset_store.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using ProjectMaintenanceStorageTest = test::MaintenanceStorageFixture;
 
@@ -215,4 +215,4 @@ TEST_F(ProjectMaintenanceStorageTest, RetainedHistoryAndMasksMatchBeforeRemoval)
   EXPECT_FALSE(store.Inspect(3).protection_reasons.empty());
 }
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

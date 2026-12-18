@@ -12,7 +12,7 @@
 // lab). The platform sessions (UtNet2DirectMlSession on Windows) check a graph against these
 // values when they load it.
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// The device memory that a run with tiles of `tile_size` packed px needs.
 struct UtNet2TileMemory {
@@ -82,4 +82,4 @@ struct UtNet2Spec {
   static constexpr std::string_view kMetadataWeightsSha256           = "weights_sha256";
 };
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

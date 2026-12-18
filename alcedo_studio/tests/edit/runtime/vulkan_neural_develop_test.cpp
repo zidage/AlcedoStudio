@@ -35,7 +35,7 @@
 #include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace vulkan_pass_test;  // NOLINT(google-build-using-namespace)
@@ -340,4 +340,4 @@ TEST_F(VulkanNeuralDevelopTest, InvalidFrameIsRejectedBeforeACommand) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

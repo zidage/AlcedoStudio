@@ -7,8 +7,8 @@
 
 #include <opencv2/core.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 void ToLinearRef(cv::Mat& img, LibRaw& raw_processor);
 };
-};  // namespace alcedo
+};  // namespace altraw

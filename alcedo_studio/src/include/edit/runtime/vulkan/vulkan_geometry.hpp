@@ -8,7 +8,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 
-namespace alcedo::vulkan::geometry {
+namespace altraw::vulkan::geometry {
 
 /**
  * @brief Records the bilinear resize of @p crop of @p source into all of @p destination (phase
@@ -30,6 +30,6 @@ void EncodeCropResize(VulkanBackend& backend, VulkanCommandContext& command_cont
                       const VulkanBackend::Texture2D& source, VulkanBackend::Texture2D& destination,
                       RectI crop);
 
-}  // namespace alcedo::vulkan::geometry
+}  // namespace altraw::vulkan::geometry
 
 #endif  // HAVE_VULKAN

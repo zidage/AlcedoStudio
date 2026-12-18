@@ -13,7 +13,7 @@
 
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 
-namespace alcedo::album_edit_state_sql {
+namespace altraw::album_edit_state_sql {
 
 /**
  * @brief Join chain from each image edit state to the commit at the head of its active Version.
@@ -44,4 +44,4 @@ inline constexpr const char* kActiveHeadCommitJoin =
 [[nodiscard]] auto EditStateRelation(const std::string& time_zone, std::string_view match_set_table)
     -> duckorm::SqlFragment;
 
-}  // namespace alcedo::album_edit_state_sql
+}  // namespace altraw::album_edit_state_sql

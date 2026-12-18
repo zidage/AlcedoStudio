@@ -15,7 +15,7 @@
 #include "storage/mapper/image/image_mapper.hpp"
 #include "utils/queue/queue.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief Construct a new Image Controller:: Image Controller object
  *
@@ -198,4 +198,4 @@ auto ImageStore::GetImageByPath(const std::filesystem::path path)
   auto db_lock = guard_.Lock();
   return image_mapper_.GetImageByPath(path);
 }
-};  // namespace alcedo
+};  // namespace altraw

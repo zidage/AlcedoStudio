@@ -16,7 +16,7 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Process-wide registry handing out per-thread OpenCL kernel objects.
@@ -87,6 +87,6 @@ class OpenClKernelCache {
   std::atomic<std::uint64_t> hit_count_{0};
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -16,7 +16,7 @@
 
 #include "vulkan/vulkan_kernel_inventory.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The names of the `OpEntryPoint` instructions of a SPIR-V module, in module order.
 /// @throws std::runtime_error When @p words is not a SPIR-V module (magic number, word count).
@@ -82,4 +82,4 @@ class VulkanShaderModuleRegistry {
   std::map<std::string, LoadedModule, std::less<>> modules_;
 };
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

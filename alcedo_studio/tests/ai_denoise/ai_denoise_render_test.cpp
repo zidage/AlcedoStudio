@@ -40,7 +40,7 @@
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #include "../edit/runtime/vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ai_denoise_test::BayerPattern;
@@ -465,4 +465,4 @@ TEST_F(AiDenoiseVulkanRenderTest, RawPhotoRendersWithTheFp16GraphOfThePlatform) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

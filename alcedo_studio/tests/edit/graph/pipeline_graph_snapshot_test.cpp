@@ -16,7 +16,7 @@
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/history/commit_types.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto FrozenDefaultDocument() -> std::shared_ptr<const PipelineDocument> {
@@ -109,4 +109,4 @@ TEST(PipelineLineageId, DefaultIdIsEmptyAndNextIdsAreUniqueAcrossThreads) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include <cmath>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Whether @p triangles has an opaque vertex of @p color (premultiplied at alpha 255).
@@ -121,4 +121,4 @@ TEST(MaskEditGeometryTest, BusyCursorUsesTheInactiveColorWithoutModeBadge) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

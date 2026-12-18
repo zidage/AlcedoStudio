@@ -22,7 +22,7 @@
 #include "edit/runtime/film/film_stock_bundle.hpp"
 #include "edit/runtime/film_grain_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Grain data with the constants of the shipped bundle (lab step P15). The layer curves have no
@@ -195,4 +195,4 @@ TEST(FilmGrainNegativeApply, ReversalFilmChangesTheDyeAmountDyeMaxMinusRecord) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

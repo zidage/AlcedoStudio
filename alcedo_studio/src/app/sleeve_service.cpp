@@ -22,7 +22,7 @@
 #include "utils/logging/log.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto SleeveErrorName(const SleeveError code) -> const char* {
   switch (code) {
@@ -524,32 +524,32 @@ auto SleeveServiceImpl::RenameFolder(const std::filesystem::path& folder_path,
 auto SleeveServiceImpl::ReadMountFolders(sl_element_id_t root_folder_id, mount_id_t mount_id)
     -> std::vector<MountTreeFolder> {
   return Read<std::vector<MountTreeFolder>>([root_folder_id, mount_id](FileSystem& fs) {
-    return alcedo::ReadMountFolders(fs, root_folder_id, mount_id);
+    return altraw::ReadMountFolders(fs, root_folder_id, mount_id);
   });
 }
 
 auto SleeveServiceImpl::ReadMountTree(sl_element_id_t root_folder_id, mount_id_t mount_id)
     -> MountTree {
   return Read<MountTree>([root_folder_id, mount_id](FileSystem& fs) {
-    return alcedo::ReadMountTree(fs, root_folder_id, mount_id);
+    return altraw::ReadMountTree(fs, root_folder_id, mount_id);
   });
 }
 
 auto SleeveServiceImpl::ApplyMountTreeChanges(const MountTreeChanges& changes) -> SyncResult {
-  return Write<void>([&changes](FileSystem& fs) { alcedo::ApplyMountTreeChanges(fs, changes); });
+  return Write<void>([&changes](FileSystem& fs) { altraw::ApplyMountTreeChanges(fs, changes); });
 }
 
 auto SleeveServiceImpl::CreateMountRootFolder(const file_name_t& name, mount_id_t mount_id)
     -> std::pair<std::shared_ptr<SleeveFolder>, SyncResult> {
   return Write<std::shared_ptr<SleeveFolder>>([&name, mount_id](FileSystem& fs) {
-    return alcedo::CreateMountRootFolder(fs, name, mount_id);
+    return altraw::CreateMountRootFolder(fs, name, mount_id);
   });
 }
 
 auto SleeveServiceImpl::RemoveMountTree(sl_element_id_t root_folder_id, mount_id_t mount_id,
                                         std::span<const sl_element_id_t> file_ids) -> SyncResult {
   return Write<void>([root_folder_id, mount_id, file_ids](FileSystem& fs) {
-    alcedo::RemoveMountTree(fs, root_folder_id, mount_id, file_ids);
+    altraw::RemoveMountTree(fs, root_folder_id, mount_id, file_ids);
   });
 }
 
@@ -589,4 +589,4 @@ auto SleeveServiceImpl::MoveFolder(const std::filesystem::path& folder_path,
     fs.MoveFolder(folder_path, new_parent_path);
   });
 }
-};  // namespace alcedo
+};  // namespace altraw

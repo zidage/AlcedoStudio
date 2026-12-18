@@ -13,7 +13,7 @@
 
 #include "decoders/processor/operators/gpu/cuda_raw_proc_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -246,4 +246,4 @@ void DownsampleRaw(cv::cuda::GpuMat& image, RawCfaPattern& pattern, const int pa
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

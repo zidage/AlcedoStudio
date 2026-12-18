@@ -13,9 +13,9 @@
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-using alcedo::diag::editorPresentLog;
+using altraw::diag::editorPresentLog;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 /// Same limit as the photo sink: a viewport that never synchronizes must not hold the producer.
@@ -296,4 +296,4 @@ auto ViewportMaskCoverageSink::TakeDisplayLost() -> bool {
   return std::exchange(display_lost_, false);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

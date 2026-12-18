@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `curve.presets`. It lists the Tone Curve presets (ToneCurvePresets) in menu order
 /// with their id, name, group, and points. `editor.set` on `curve` applies one by id, for example
@@ -16,4 +16,4 @@ namespace alcedo::automation {
 [[nodiscard]] auto RegisterAutomationCurveCommands(AutomationCommandRegistry& registry,
                                                    QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

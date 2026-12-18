@@ -11,7 +11,7 @@
 #include "sleeve/photo_stack.hpp"
 #include "sleeve/storage.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Application commands for project-wide photo organization.
@@ -55,4 +55,4 @@ class PhotoStackService {
   std::shared_ptr<Storage> storage_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

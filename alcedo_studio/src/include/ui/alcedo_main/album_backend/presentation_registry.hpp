@@ -15,7 +15,7 @@
 #include "ui/edit_viewer/frame_sink_tap.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The lock of a @ref PresentationRegistry, shared with its leases so that a lease may end after
 /// the registry.
@@ -33,14 +33,14 @@ struct PresentationRegistryLock {
  */
 struct PresentationTarget {
   /// The consumer of the frames. A target without it is not registered.
-  alcedo::IFrameSink*        frame_sink                = nullptr;
+  altraw::IFrameSink*        frame_sink                = nullptr;
   /// Coverage channel of the whole frame (SM8.5); null when the target shows no coverage.
-  alcedo::IMaskCoverageSink* mask_coverage_sink        = nullptr;
+  altraw::IMaskCoverageSink* mask_coverage_sink        = nullptr;
   /// Coverage channel of the detail ROI (Mask ranges D10); null when the target shows none.
-  alcedo::IMaskCoverageSink* detail_mask_coverage_sink = nullptr;
+  altraw::IMaskCoverageSink* detail_mask_coverage_sink = nullptr;
   /// The sink whose GetViewportRenderRegion gives the render region of a detail frame of the
   /// target. Null reads the region of @ref frame_sink.
-  alcedo::IFrameSink*        region_source             = nullptr;
+  altraw::IFrameSink*        region_source             = nullptr;
 };
 
 /**
@@ -57,9 +57,9 @@ class PresentationTargetLease {
   [[nodiscard]] explicit operator bool() const { return use_ != nullptr; }
   /// The route of the target: it presents to the frame sink of the target, also after a tap moves
   /// to another target, and lets the taps attached to the target observe the frames.
-  [[nodiscard]] auto frame_sink() const -> alcedo::IFrameSink*;
-  [[nodiscard]] auto mask_coverage_sink() const -> alcedo::IMaskCoverageSink*;
-  [[nodiscard]] auto detail_mask_coverage_sink() const -> alcedo::IMaskCoverageSink*;
+  [[nodiscard]] auto frame_sink() const -> altraw::IFrameSink*;
+  [[nodiscard]] auto mask_coverage_sink() const -> altraw::IMaskCoverageSink*;
+  [[nodiscard]] auto detail_mask_coverage_sink() const -> altraw::IMaskCoverageSink*;
 
  private:
   friend class PresentationRegistry;
@@ -98,7 +98,7 @@ class PresentationRegistry {
    *        after its leases end, as by @ref Unregister; its taps move to the new target.
    * @return False, with nothing changed, when @p id is 0 or @p target has no frame sink.
    */
-  auto Register(alcedo::PresentationSinkId id, PresentationTarget target) -> bool;
+  auto Register(altraw::PresentationSinkId id, PresentationTarget target) -> bool;
   /**
    * @brief Remove the target @p id: no new lease names it. Then wait until every lease of it
    *        ends, and detach its taps.
@@ -109,7 +109,7 @@ class PresentationRegistry {
    * once. Unregistering the primary target clears the primary target. No effect for an id that
    * is not registered.
    */
-  void Unregister(alcedo::PresentationSinkId id);
+  void Unregister(altraw::PresentationSinkId id);
 
   /**
    * @brief Attach @p tap to the target @p id, after its other taps. A tap observes one target:
@@ -117,30 +117,30 @@ class PresentationRegistry {
    *        @ref RemoveTap, until its target goes, or until the registry is destroyed.
    * @return False, with nothing changed, when @p id is not registered or @p tap is null.
    */
-  auto AddTap(alcedo::PresentationSinkId id, alcedo::IFrameSinkTap* tap) -> bool;
+  auto AddTap(altraw::PresentationSinkId id, altraw::IFrameSinkTap* tap) -> bool;
   /// Detach @p tap from its target. No effect for an unknown tap.
-  void RemoveTap(alcedo::IFrameSinkTap* tap);
+  void RemoveTap(altraw::IFrameSinkTap* tap);
 
   /// Make @p id the primary target; 0 clears it. An id that is not registered clears it too.
-  void SetPrimaryTarget(alcedo::PresentationSinkId id);
-  [[nodiscard]] auto primary_target() const -> alcedo::PresentationSinkId;
+  void SetPrimaryTarget(altraw::PresentationSinkId id);
+  [[nodiscard]] auto primary_target() const -> altraw::PresentationSinkId;
 
   /// A lease of the target @p id, or an empty lease when @p id is not registered.
-  [[nodiscard]] auto Acquire(alcedo::PresentationSinkId id) const -> PresentationTargetLease;
+  [[nodiscard]] auto Acquire(altraw::PresentationSinkId id) const -> PresentationTargetLease;
   /// @ref Acquire of the primary target.
   [[nodiscard]] auto AcquirePrimary() const -> PresentationTargetLease;
 
-  [[nodiscard]] auto Contains(alcedo::PresentationSinkId id) const -> bool;
+  [[nodiscard]] auto Contains(altraw::PresentationSinkId id) const -> bool;
   /// The route of @p id without a lease, or null. For a caller that reads the target and
   /// presents nothing, on the thread that owns the registration.
-  [[nodiscard]] auto FrameSink(alcedo::PresentationSinkId id) const -> alcedo::IFrameSink*;
+  [[nodiscard]] auto FrameSink(altraw::PresentationSinkId id) const -> altraw::IFrameSink*;
   /// The frame sink that @p id registered, without its route, or null. For a caller that reads
   /// the state of that sink itself, such as the source size of a headless sink.
-  [[nodiscard]] auto TargetFrameSink(alcedo::PresentationSinkId id) const -> alcedo::IFrameSink*;
+  [[nodiscard]] auto TargetFrameSink(altraw::PresentationSinkId id) const -> altraw::IFrameSink*;
   /// The render region of a detail frame of @p id from its region source, or nullopt when @p id
   /// is not registered or the source has no region.
-  [[nodiscard]] auto ViewportRenderRegion(alcedo::PresentationSinkId id) const
-      -> std::optional<alcedo::ViewportRenderRegion>;
+  [[nodiscard]] auto ViewportRenderRegion(altraw::PresentationSinkId id) const
+      -> std::optional<altraw::ViewportRenderRegion>;
 
  private:
   class Route;
@@ -154,13 +154,13 @@ class PresentationRegistry {
   };
 
   /// True when @p tap is attached to a target. Caller holds the mutex.
-  [[nodiscard]] auto TapAttachedLocked(const alcedo::IFrameSinkTap* tap) const -> bool;
+  [[nodiscard]] auto TapAttachedLocked(const altraw::IFrameSinkTap* tap) const -> bool;
   /// Wait until the uses counted in @p in_flight end; see @ref Unregister.
   void WaitForLeases(const std::shared_ptr<std::size_t>& in_flight) const;
 
   std::shared_ptr<PresentationRegistryLock>   shared_;
-  std::map<alcedo::PresentationSinkId, Entry> entries_;
-  alcedo::PresentationSinkId                  primary_target_ = 0;
+  std::map<altraw::PresentationSinkId, Entry> entries_;
+  altraw::PresentationSinkId                  primary_target_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

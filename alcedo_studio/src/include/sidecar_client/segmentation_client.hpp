@@ -12,7 +12,7 @@
 
 #include "sidecar_client/dto/segmentation.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 /**
  * @brief Client of the sidecar `SegmentationService` (AI Mask, SM3.A, SM3.B, and SM3.C).
@@ -59,4 +59,4 @@ class SegmentationClient {
  */
 auto MakeGrpcSegmentationClient(std::string endpoint) -> std::unique_ptr<SegmentationClient>;
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

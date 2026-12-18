@@ -17,7 +17,7 @@
 #include "edit/input/ai_denoise_model_session.hpp"
 #include "edit/input/raw_sensor_layout.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ai_denoise_test::TestPlatform;
@@ -95,4 +95,4 @@ TEST(AiDenoiseErrorTest, SensorLayoutOfAFileThatLibRawCannotOpenIsAnError) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

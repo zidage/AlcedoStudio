@@ -10,7 +10,7 @@
 #include "image/raster_color_description.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Decode JPEG, PNG, TIFF and OpenEXR pixels into a RasterRgb PreparedRawInput
@@ -49,4 +49,4 @@ class RasterInputLoader {
 [[nodiscard]] auto LoadEncodedImage(std::span<const std::byte> encoded, DecodeRes decode_res)
     -> PreparedRawInput;
 
-}  // namespace alcedo
+}  // namespace altraw

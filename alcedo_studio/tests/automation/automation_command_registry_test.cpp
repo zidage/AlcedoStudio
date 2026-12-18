@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/automation/automation_json_schema.hpp"
 #include "ui/alcedo_main/automation/automation_session_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto RatingCommand() -> AutomationCommandSpec {
@@ -295,4 +295,4 @@ TEST(AutomationCommandRegistryTest, DescribeListsSessionCommandsWithSchemas) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

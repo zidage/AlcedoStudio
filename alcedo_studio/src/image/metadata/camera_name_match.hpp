@@ -8,7 +8,7 @@
 
 /// Camera name normalization and tokens, for the camera color matrix lookup and the DNG camera
 /// model choice.
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 /// Lower-case alphanumeric words of @p input, with a space at each letter and digit boundary
 /// ("Z5" becomes "z 5").
@@ -23,4 +23,4 @@ auto ContainsCameraTokenFragment(const std::vector<std::string>& tokens,
                                  const std::string&              fragment) -> bool;
 auto HasMeaningfulCameraModelToken(const std::string& camera_model) -> bool;
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

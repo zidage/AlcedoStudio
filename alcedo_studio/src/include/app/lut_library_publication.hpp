@@ -16,7 +16,7 @@
 #include "edit/operators/models/lut_reference.hpp"
 #include "edit/runtime/lut_resource_resolver.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The published state of the LUT library and the render-side resolver that reads it.
@@ -117,4 +117,4 @@ class LutLibraryPublication final : public LutResourceResolver {
   std::function<void(const LutReference&)> missing_observer_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

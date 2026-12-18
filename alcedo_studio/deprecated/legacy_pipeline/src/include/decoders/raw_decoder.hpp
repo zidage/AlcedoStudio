@@ -10,7 +10,7 @@
 #include "data_decoder.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 enum class OutputColorSpace : int {
   RAW         = 0,
   sRGB        = 1,
@@ -37,4 +37,4 @@ class RawDecoder : public DataDecoder {
   void Decode(std::vector<char>&& buffer, std::shared_ptr<Image> source_img);
 };
 
-};  // namespace alcedo
+};  // namespace altraw

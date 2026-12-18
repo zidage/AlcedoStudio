@@ -24,7 +24,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct DiffStats {
@@ -460,4 +460,4 @@ TEST(OpenClGeometryUtilsTest, GeometryKernelsReportCudaOpenClPerformance) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

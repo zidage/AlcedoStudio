@@ -26,7 +26,7 @@
 #include "edit/runtime/raster_linearize_math.h"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo::raster_render_test {
+namespace altraw::raster_render_test {
 
 struct Rgba {
   float r = 0.0f;
@@ -149,4 +149,4 @@ inline auto AcesccDecode(float v) -> float {
   return std::exp2(v * kB - kA);
 }
 
-}  // namespace alcedo::raster_render_test
+}  // namespace altraw::raster_render_test

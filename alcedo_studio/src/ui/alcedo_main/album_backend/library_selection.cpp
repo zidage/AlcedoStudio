@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto SameImage(const LibrarySelection::SelectedImage& lhs,
@@ -224,4 +224,4 @@ void LibrarySelection::NotifyChanged() {
   emit SelectionChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

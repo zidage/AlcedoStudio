@@ -9,7 +9,7 @@
 #include "edit/geometry/types.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Width and height of a custom crop aspect ratio. Only the quotient is meaningful.
@@ -117,4 +117,4 @@ class ImageGeometryModel {
   CropAspectRatio aspect_ratio_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

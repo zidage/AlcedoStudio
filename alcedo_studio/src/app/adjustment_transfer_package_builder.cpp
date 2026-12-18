@@ -17,7 +17,7 @@
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void Fail(std::string message) { throw std::runtime_error(std::move(message)); }
@@ -359,4 +359,4 @@ auto SelectPresetItems(const PipelineDocument& document) -> AdjustmentTransferSe
   return selection;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

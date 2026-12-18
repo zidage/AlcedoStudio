@@ -15,7 +15,7 @@
 #include "color/color_encoding_math.h"
 #include "edit/operators/models/tone_curve_spline.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Axis range of the L* table of the fit: below the ACEScc floor up to the top of the axis.
@@ -265,4 +265,4 @@ auto ProfileToneCurvePoints(const DngToneCurvePtr& curve, DrtMethod method)
   return fits.emplace(key, std::move(fit)).first->second;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

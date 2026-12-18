@@ -12,7 +12,7 @@
 #include <QQuickWindow>
 #include <functional>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto SceneRectForItem(QQuickItem* item) -> QRectF {
@@ -181,4 +181,4 @@ auto ProbeItemTree::TestId(QQuickItem* item) -> QString {
   return value.isValid() ? value.toString() : QString();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

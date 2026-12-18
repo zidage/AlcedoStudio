@@ -35,7 +35,7 @@
 #include "edit/runtime/result_content_key.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using CudaAdjustmentParams  = GradeAdjustmentParams;
@@ -644,4 +644,4 @@ auto ExecuteCudaPrimaryGrade(CudaRenderDevice& device, const ExecutionPlan& plan
   return last;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

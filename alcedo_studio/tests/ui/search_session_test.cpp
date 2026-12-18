@@ -14,7 +14,7 @@
 #include <QVariantMap>
 #include <vector>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 struct RecordedRequest {
@@ -193,4 +193,4 @@ TEST(SearchSessionTest, SemanticQueryWaitsForSubmitWhenNaturalLanguageSearchIsOn
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

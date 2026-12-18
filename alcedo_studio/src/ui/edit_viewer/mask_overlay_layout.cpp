@@ -17,7 +17,7 @@
 #include "ui/edit_viewer/crop_geometry.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float    kPi          = 3.14159265358979323846f;
@@ -789,4 +789,4 @@ auto MaskOverlayCursorForDisplay(const MaskOverlayDisplay& display) -> OverlayCu
   return OverlayResizeCursorForAxis(*handle - *anchor);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Focused command input. Owned by its worker until completion; contains no UI or stack state.
 struct PhotoStackCommand {
@@ -66,7 +66,7 @@ class PhotoStackController final : public QObject {
   void MenuOptionsChanged();
   void BusyChanged();
   /// Emitted on the GUI thread after refresh request and task completion.
-  void Finished(const alcedo::ui::PhotoStackCommandResult& result);
+  void Finished(const altraw::ui::PhotoStackCommandResult& result);
 
  private:
   ProjectModule*               project_;
@@ -80,4 +80,4 @@ class PhotoStackController final : public QObject {
   QString                      task_id_;
   ThreadPool worker_{1};  ///< Destroyed first, drains work before collaborators retire.
 };
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

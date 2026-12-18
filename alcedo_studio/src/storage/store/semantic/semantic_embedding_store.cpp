@@ -18,7 +18,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace expr = duckorm::expr;
 using semantic_tables::ImageEmbeddingTable;
@@ -392,4 +392,4 @@ auto SemanticEmbeddingStore::ListReadyLabeledImages(const std::string& model_key
   return images;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

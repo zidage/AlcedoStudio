@@ -12,7 +12,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Decode the ACEScc AP1 @p scene to linear AP1 and apply the diffusion filter.
@@ -37,6 +37,6 @@ namespace alcedo {
 
 void               AppendMetalDiffusionFilterWarmup(std::vector<MetalPipelineWarmup>& pipelines);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

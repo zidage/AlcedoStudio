@@ -23,7 +23,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_present_target.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -257,6 +257,6 @@ auto FramePresenter<VulkanBackend>::Download(VulkanRenderDevice&         device,
   return std::make_shared<ImageBuffer>(std::move(pixels));
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

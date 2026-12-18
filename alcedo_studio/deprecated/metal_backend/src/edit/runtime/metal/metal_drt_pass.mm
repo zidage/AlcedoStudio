@@ -29,7 +29,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kDrtDirtyBits = static_cast<std::uint32_t>(DrtDirty::All);
@@ -270,4 +270,4 @@ auto ExecuteMetalDrt(MetalRenderDevice& device, const ExecutionPlan& plan,
   return {executed.output, executed.display_post, executed.post_neighborhood_count};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

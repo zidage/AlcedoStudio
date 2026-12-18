@@ -11,7 +11,7 @@
 #include "sleeve/sleeve_filesystem.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One mounted folder below the mount root: its element and its relative path (the folder names
 /// from the mount root, joined with `/`; Mounted Folder Plan, P3).
@@ -136,4 +136,4 @@ auto CreateMountRootFolder(FileSystem& fs, const file_name_t& name, mount_id_t m
 void RemoveMountTree(FileSystem& fs, sl_element_id_t root_folder_id, mount_id_t mount_id,
                      std::span<const sl_element_id_t> file_ids);
 
-}  // namespace alcedo
+}  // namespace altraw

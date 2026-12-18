@@ -35,7 +35,7 @@ class Node;
 class PortItem;
 }  // namespace qan
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Result of applying an immutable node-graph snapshot to a Qan graph.
@@ -163,7 +163,7 @@ class AlcedoQanGraph : public QObject {
    * @return Failure contains the original Qan error and any visual-reversal
    *         error encountered while restoring the prior projection.
    */
-  [[nodiscard]] auto ApplyMutation(const alcedo::EditorNodeGraphDraftMutation& mutation)
+  [[nodiscard]] auto ApplyMutation(const altraw::EditorNodeGraphDraftMutation& mutation)
       -> AlcedoQanGraphApplyResult;
 
   /**
@@ -541,4 +541,4 @@ class AlcedoQanGraph : public QObject {
   QString                                      selected_mask_id_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

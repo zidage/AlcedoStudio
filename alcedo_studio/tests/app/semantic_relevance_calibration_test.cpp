@@ -44,7 +44,7 @@
 #include "utils/string/convert.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr size_t kTopRowCount = 20;
@@ -209,4 +209,4 @@ TEST(SemanticRelevanceCalibrationTest, LiveRelevanceKeepsListedPhotosAndRejectsN
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 DngColorProfileCache::DngColorProfileCache(Loader loader, std::size_t capacity)
     : loader_(std::move(loader)), capacity_(capacity) {
@@ -122,4 +122,4 @@ auto DngColorProfileCache::LoaderCallCount() const -> std::uint64_t {
   return loader_calls_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

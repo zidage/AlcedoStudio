@@ -21,7 +21,7 @@
 
 class QNetworkReply;
 
-namespace alcedo {
+namespace altraw {
 
 /// Application service for signed, user-confirmed application updates.
 class UpdateService final : public QObject {
@@ -144,4 +144,4 @@ class UpdateService final : public QObject {
   bool                                deferred_  = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

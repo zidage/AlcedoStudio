@@ -18,7 +18,7 @@
 #include "sleeve/sleeve_filter/filter_combo.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 ElementAccessGuard::ElementAccessGuard(std::shared_ptr<SleeveElement> element) {
   access_element_          = element;
@@ -598,4 +598,4 @@ auto SleeveBase::TreeBFS(const sl_path_t& path) -> std::wstring {
   }
   return result;
 }
-};  // namespace alcedo
+};  // namespace altraw

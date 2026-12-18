@@ -6,7 +6,7 @@
 #include "cuda/cuda_check.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kInitialSlotCount = 16;
@@ -158,4 +158,4 @@ auto CudaGpuTimestampPool::InFlightCount() const -> std::size_t {
 
 auto CudaGpuTimestampPool::SlotCount() const -> std::size_t { return slots_.size(); }
 
-}  // namespace alcedo
+}  // namespace altraw

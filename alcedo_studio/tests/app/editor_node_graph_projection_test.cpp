@@ -15,7 +15,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeMask(MaskId id, MaskSource source) -> MaskModel {
@@ -269,4 +269,4 @@ TEST(EditorNodeGraphProjection, MaskGroupsInvalidBackboneIsRejected) {
                std::invalid_argument);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

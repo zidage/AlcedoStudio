@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 // Host-only safetensors DTO. File format → named host tensors only.
 // Backend-neutral: no CUDA / OpenCL dependencies.
@@ -163,4 +163,4 @@ class SafetensorsTensorMap {
                                     std::initializer_list<std::int64_t> expected_shape)
     -> const SafetensorsTensor&;
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/album_backend/adjustment_transfer_apply_coordinator.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 class LibraryStackActionsTest : public PhotoStackProjectFixture {
  protected:
@@ -409,4 +409,4 @@ TEST_F(LibraryStackActionsTest, ReturningToHiddenMatchingMemberExpandsOnlyItsPre
   EXPECT_GE(ready.front()[1].toLongLong(), 0);
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

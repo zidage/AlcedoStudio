@@ -39,7 +39,7 @@
 #include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace vulkan_pass_test;
@@ -633,4 +633,4 @@ TEST(PipelinePointSamplePixelTest, SumsWithoutPixelsGiveNoSample) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

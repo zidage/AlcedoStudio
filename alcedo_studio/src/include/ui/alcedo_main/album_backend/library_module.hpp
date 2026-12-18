@@ -45,7 +45,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Immutable input of one library read on the query worker.
@@ -632,4 +632,4 @@ class LibraryModule final : public QObject, public IAlbumCatalog {
   std::unique_ptr<LibrarySelectionOperations> selection_operations_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

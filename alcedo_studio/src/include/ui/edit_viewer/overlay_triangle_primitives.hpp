@@ -21,7 +21,7 @@
  * non-empty @p clip rectangle drops geometry outside it; an empty rectangle disables clipping.
  * Non-finite points add no triangles. GUI-thread, pure functions.
  */
-namespace alcedo::overlay_triangles {
+namespace altraw::overlay_triangles {
 
 /// Segments shorter than this are degenerate.
 inline constexpr float kOverlayMinLength = 1.0e-6f;
@@ -67,4 +67,4 @@ void AppendDashedHollowCircle(std::vector<MaskOverlayVertex>& triangles, const Q
                               float radius, float width, float aa, const QColor& color,
                               const QRectF& clip, float dash_len, float gap_len);
 
-}  // namespace alcedo::overlay_triangles
+}  // namespace altraw::overlay_triangles

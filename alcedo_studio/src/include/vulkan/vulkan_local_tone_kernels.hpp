@@ -19,7 +19,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::local_tone_kernels {
+namespace altraw::vulkan::local_tone_kernels {
 
 /// The log intensity of a scene image, resized to the plane (`local_tone_extract_scene`).
 inline constexpr std::string_view kExtract          = "local_tone_extract_scene";
@@ -231,4 +231,4 @@ template <class PushConstants>
           CopyPlaneToImageDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::local_tone_kernels
+}  // namespace altraw::vulkan::local_tone_kernels

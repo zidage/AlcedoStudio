@@ -16,7 +16,7 @@
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct DisplayingImage {
  private:
@@ -53,4 +53,4 @@ class SleeveView {
   void LoadPreview(uint32_t range_low, uint32_t range_high,
                    std::function<void(size_t, std::weak_ptr<Image>)> callback);
 };
-};  // namespace alcedo
+};  // namespace altraw

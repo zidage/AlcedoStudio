@@ -8,15 +8,15 @@
 #include "app/adjustment_transfer_package_builder.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-auto ParseVersionId(const QString& text, alcedo::version_ref_id_t* out) -> bool {
+auto ParseVersionId(const QString& text, altraw::version_ref_id_t* out) -> bool {
   if (out == nullptr || text.size() != 32) {
     return false;
   }
   try {
-    *out = alcedo::version_ref_id_t::FromString(text.toStdString());
+    *out = altraw::version_ref_id_t::FromString(text.toStdString());
     return true;
   } catch (...) {
     return false;
@@ -32,8 +32,8 @@ AdjustmentTransferDialogModel::AdjustmentTransferDialogModel(QObject* parent)
       items_(new AdjustmentTransferItemListModel(this)) {}
 
 auto AdjustmentTransferDialogModel::OpenSource(
-    std::shared_ptr<const alcedo::CommitGraph>      graph,
-    std::shared_ptr<const alcedo::PipelineDocument> root_document, std::string* error) -> bool {
+    std::shared_ptr<const altraw::CommitGraph>      graph,
+    std::shared_ptr<const altraw::PipelineDocument> root_document, std::string* error) -> bool {
   graph_         = std::move(graph);
   root_document_ = std::move(root_document);
   read_.reset();
@@ -55,7 +55,7 @@ auto AdjustmentTransferDialogModel::OpenSource(
     return false;
   }
 
-  const auto version_rows = alcedo::AdjustmentTransferCatalogService::ListVersions(*graph_);
+  const auto version_rows = altraw::AdjustmentTransferCatalogService::ListVersions(*graph_);
   if (version_rows.empty()) {
     if (error != nullptr) {
       *error = Tr("No source versions are available.").toStdString();
@@ -64,7 +64,7 @@ auto AdjustmentTransferDialogModel::OpenSource(
     return false;
   }
 
-  alcedo::version_ref_id_t initial_id = version_rows.front().version_id;
+  altraw::version_ref_id_t initial_id = version_rows.front().version_id;
   for (const auto& descriptor : version_rows) {
     if (descriptor.active) {
       initial_id = descriptor.version_id;
@@ -74,7 +74,7 @@ auto AdjustmentTransferDialogModel::OpenSource(
   versions_->SetRows(version_rows, initial_id);
 
   std::string read_error;
-  auto        read = alcedo::AdjustmentTransferCatalogService::ReadVersion(*graph_, *root_document_,
+  auto        read = altraw::AdjustmentTransferCatalogService::ReadVersion(*graph_, *root_document_,
                                                                            initial_id, &read_error);
   if (!read.has_value()) {
     // Open with an empty node column and the replay error visible; the user
@@ -91,7 +91,7 @@ void AdjustmentTransferDialogModel::SelectVersion(const QString& versionId) {
   if (graph_ == nullptr || root_document_ == nullptr) {
     return;
   }
-  alcedo::version_ref_id_t requested_id;
+  altraw::version_ref_id_t requested_id;
   if (!ParseVersionId(versionId, &requested_id)) {
     SetError(Tr("Source Version identity is invalid."));
     return;
@@ -100,7 +100,7 @@ void AdjustmentTransferDialogModel::SelectVersion(const QString& versionId) {
     return;
   }
   std::string read_error;
-  auto        read = alcedo::AdjustmentTransferCatalogService::ReadVersion(*graph_, *root_document_,
+  auto        read = altraw::AdjustmentTransferCatalogService::ReadVersion(*graph_, *root_document_,
                                                                            requested_id, &read_error);
   if (!read.has_value()) {
     // Keep the prior valid Version selection, rows, and document.
@@ -113,7 +113,7 @@ void AdjustmentTransferDialogModel::SelectVersion(const QString& versionId) {
 }
 
 void AdjustmentTransferDialogModel::FocusNode(const QString& nodeId) {
-  const auto index = FindNode(alcedo::NodeId{nodeId.toStdString()});
+  const auto index = FindNode(altraw::NodeId{nodeId.toStdString()});
   if (!index.has_value() || *index == focused_node_ || !read_.has_value()) {
     return;
   }
@@ -127,7 +127,7 @@ void AdjustmentTransferDialogModel::FocusNode(const QString& nodeId) {
 }
 
 void AdjustmentTransferDialogModel::SetNodeChecked(const QString& nodeId, bool checked) {
-  const auto index = FindNode(alcedo::NodeId{nodeId.toStdString()});
+  const auto index = FindNode(altraw::NodeId{nodeId.toStdString()});
   if (!index.has_value()) {
     return;
   }
@@ -136,7 +136,7 @@ void AdjustmentTransferDialogModel::SetNodeChecked(const QString& nodeId, bool c
 
 void AdjustmentTransferDialogModel::SetItemChecked(const QString& nodeId, const QString& itemKey,
                                                    bool checked) {
-  const auto node_index = FindNode(alcedo::NodeId{nodeId.toStdString()});
+  const auto node_index = FindNode(altraw::NodeId{nodeId.toStdString()});
   if (!node_index.has_value()) {
     return;
   }
@@ -256,20 +256,20 @@ auto AdjustmentTransferDialogModel::focused_items_check_state() const -> int {
   return NodeCheckState(node_states_[focused_node_]);
 }
 
-auto AdjustmentTransferDialogModel::BuildSelection() const -> alcedo::AdjustmentTransferSelection {
-  alcedo::AdjustmentTransferSelection selection;
+auto AdjustmentTransferDialogModel::BuildSelection() const -> altraw::AdjustmentTransferSelection {
+  altraw::AdjustmentTransferSelection selection;
   if (!read_.has_value()) {
     return selection;
   }
   selection.source_version_id = read_->version.version_id;
   for (const auto& node : node_states_) {
-    alcedo::AdjustmentTransferNodeSelection node_selection;
+    altraw::AdjustmentTransferNodeSelection node_selection;
     node_selection.node_id = node.descriptor.node_id;
     for (const auto& item : node.items) {
       if (!item.descriptor.enabled || !item.checked) {
         continue;
       }
-      node_selection.items.push_back(alcedo::AdjustmentTransferItemSelection{
+      node_selection.items.push_back(altraw::AdjustmentTransferItemSelection{
           item.descriptor.kind, item.descriptor.adjustment_id});
     }
     if (!node_selection.items.empty()) {
@@ -280,7 +280,7 @@ auto AdjustmentTransferDialogModel::BuildSelection() const -> alcedo::Adjustment
 }
 
 auto AdjustmentTransferDialogModel::BuildPackage(std::string* error) const
-    -> std::optional<alcedo::AdjustmentTransferPackage> {
+    -> std::optional<altraw::AdjustmentTransferPackage> {
   if (error != nullptr) {
     error->clear();
   }
@@ -298,7 +298,7 @@ auto AdjustmentTransferDialogModel::BuildPackage(std::string* error) const
     return std::nullopt;
   }
   try {
-    return alcedo::AdjustmentTransferPackageBuilder::Build(read_->document, selection);
+    return altraw::AdjustmentTransferPackageBuilder::Build(read_->document, selection);
   } catch (const std::exception& e) {
     if (error != nullptr) {
       *error = e.what();
@@ -316,7 +316,7 @@ auto AdjustmentTransferDialogModel::excluded_ai_mask_notice() const -> QString {
   if (!read_.has_value()) {
     return {};
   }
-  const auto excluded = alcedo::ListAiMasksExcludedFromTransfer(read_->document, BuildSelection());
+  const auto excluded = altraw::ListAiMasksExcludedFromTransfer(read_->document, BuildSelection());
   if (excluded.empty()) {
     return {};
   }
@@ -356,7 +356,7 @@ auto AdjustmentTransferDialogModel::SelectionSummary() const -> QVariantList {
   return rows;
 }
 
-auto AdjustmentTransferDialogModel::NodeCheckStateForTesting(const alcedo::NodeId& node_id) const
+auto AdjustmentTransferDialogModel::NodeCheckStateForTesting(const altraw::NodeId& node_id) const
     -> int {
   const auto index = FindNode(node_id);
   if (!index.has_value()) {
@@ -367,7 +367,7 @@ auto AdjustmentTransferDialogModel::NodeCheckStateForTesting(const alcedo::NodeI
 
 // --- Private helpers --------------------------------------------------------
 
-void AdjustmentTransferDialogModel::ApplyRead(alcedo::AdjustmentTransferCatalogRead read) {
+void AdjustmentTransferDialogModel::ApplyRead(altraw::AdjustmentTransferCatalogRead read) {
   read_ = std::move(read);
   node_states_.clear();
   node_states_.reserve(read_->nodes.size());
@@ -384,7 +384,7 @@ void AdjustmentTransferDialogModel::ApplyRead(alcedo::AdjustmentTransferCatalogR
   // backbone order, but Grade items are the common transfer.
   focused_node_ = 0;
   for (std::size_t index = 0; index < node_states_.size(); ++index) {
-    if (node_states_[index].descriptor.kind == alcedo::AdjustmentTransferNodeKind::ColorGrade) {
+    if (node_states_[index].descriptor.kind == altraw::AdjustmentTransferNodeKind::ColorGrade) {
       focused_node_ = index;
       break;
     }
@@ -448,7 +448,7 @@ void AdjustmentTransferDialogModel::SetError(const QString& text) {
   emit StateChanged();
 }
 
-auto AdjustmentTransferDialogModel::FindNode(const alcedo::NodeId& id) const
+auto AdjustmentTransferDialogModel::FindNode(const altraw::NodeId& id) const
     -> std::optional<std::size_t> {
   for (std::size_t index = 0; index < node_states_.size(); ++index) {
     if (node_states_[index].descriptor.node_id == id) {
@@ -459,25 +459,25 @@ auto AdjustmentTransferDialogModel::FindNode(const alcedo::NodeId& id) const
 }
 
 auto AdjustmentTransferDialogModel::ItemKeyFor(
-    const alcedo::AdjustmentTransferItemDescriptor& descriptor) -> QString {
+    const altraw::AdjustmentTransferItemDescriptor& descriptor) -> QString {
   switch (descriptor.kind) {
-    case alcedo::AdjustmentTransferItemKind::NodeEnabled:
+    case altraw::AdjustmentTransferItemKind::NodeEnabled:
       return QStringLiteral("enabled");
-    case alcedo::AdjustmentTransferItemKind::NodeMix:
+    case altraw::AdjustmentTransferItemKind::NodeMix:
       return QStringLiteral("mix");
-    case alcedo::AdjustmentTransferItemKind::Masks:
+    case altraw::AdjustmentTransferItemKind::Masks:
       return QStringLiteral("masks");
-    case alcedo::AdjustmentTransferItemKind::DrtParameters:
+    case altraw::AdjustmentTransferItemKind::DrtParameters:
       return QStringLiteral("drt-params");
-    case alcedo::AdjustmentTransferItemKind::RawDecode:
+    case altraw::AdjustmentTransferItemKind::RawDecode:
       return QStringLiteral("raw-decode");
-    case alcedo::AdjustmentTransferItemKind::WhiteBalance:
+    case altraw::AdjustmentTransferItemKind::WhiteBalance:
       return QStringLiteral("white-balance");
-    case alcedo::AdjustmentTransferItemKind::LensCalibration:
+    case altraw::AdjustmentTransferItemKind::LensCalibration:
       return QStringLiteral("lens-calibration");
-    case alcedo::AdjustmentTransferItemKind::Geometry:
+    case altraw::AdjustmentTransferItemKind::Geometry:
       return QStringLiteral("geometry");
-    case alcedo::AdjustmentTransferItemKind::Adjustment:
+    case altraw::AdjustmentTransferItemKind::Adjustment:
       if (descriptor.adjustment_id.has_value()) {
         return QStringLiteral("adj:") +
                QString::fromStdString(std::string{descriptor.adjustment_id->Value()});
@@ -517,4 +517,4 @@ auto AdjustmentTransferDialogModel::NodeRowFor(const NodeState& node, bool focus
   };
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

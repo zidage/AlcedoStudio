@@ -14,7 +14,7 @@
 #include "app/lut_library_inventory.hpp"
 #include "utils/lut/lut_library_scan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// File-system steps used by root migration. Each returns an empty string on
 /// success or the failure description. The defaults perform real I/O; a caller
@@ -115,4 +115,4 @@ struct LutLibraryMigrationCleanup {
                                                   const std::atomic<bool>&        stop)
     -> LutLibraryMigrationCleanup;
 
-}  // namespace alcedo
+}  // namespace altraw

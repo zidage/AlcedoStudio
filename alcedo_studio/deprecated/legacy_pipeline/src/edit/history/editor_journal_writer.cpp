@@ -21,7 +21,7 @@
 #include <cerrno>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ErrorText(const char* operation, const std::filesystem::path& path) -> std::string {
@@ -1214,4 +1214,4 @@ auto EditorJournalWriter::EmitDiagnosticBundle(const std::filesystem::path& jour
   return WriteEditorJournalDiagnosticBundle(journal_path, journal_->bytes(), reason, error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

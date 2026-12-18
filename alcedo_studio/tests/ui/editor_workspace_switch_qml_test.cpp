@@ -50,7 +50,7 @@
 #include "ui/main_qml_test_fixture.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using EditorWorkspaceSwitchQmlTest = MainQmlTestFixture;
@@ -465,4 +465,4 @@ TEST_F(EditorWorkspaceSwitchQmlTest, EditorFollowsManualSidebarToggleAndRendersO
 
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

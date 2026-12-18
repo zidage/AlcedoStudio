@@ -15,7 +15,7 @@
 #include "edit/runtime/metal/metal_scene_work.hpp"
 #include "lut_resource_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using lut_resource_test::RenderedGrades;
@@ -139,4 +139,4 @@ TEST_F(MetalLutResourceFixture, NonDefaultEncodingRendersHostCompositeTableWithi
   lut_resource_test::CheckNonDefaultEncodingSamplesHostCompositeTable(*harness_, "metal");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

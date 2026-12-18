@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 auto ClassicGridLayout::SetGeometry(const ClassicGridGeometry& geometry) -> bool {
   if (geometry == geometry_) {
@@ -146,4 +146,4 @@ auto ClassicGridLayout::HeightOf(int count) const -> double {
   return ((count + columns - 1) / columns) * geometry_.cell_height;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

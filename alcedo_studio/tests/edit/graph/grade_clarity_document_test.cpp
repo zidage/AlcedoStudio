@@ -19,7 +19,7 @@
 #include "edit/operators/models/clarity_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto GradeClarityOf(ColorGradeNodeModel& grade) -> GradeClarityModel* {
@@ -210,4 +210,4 @@ TEST(GpuDagModelGraph, ClarityRecordOfTheHotfixReadsItsScaleAndEdgeProtectionAsD
                 nlohmann::json{{"clarity", 35.0f}, {"midtone_emphasis", 40.0f}})));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -17,7 +17,7 @@
 #include "edit/runtime/film/film_tables.hpp"
 #include "utils/hash/sha256.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::string_view kManifestFileName = "manifest.json";
@@ -1059,4 +1059,4 @@ auto FilmStockBundle::NegativeScanSelection(std::string_view         negative,
   };
 }
 
-}  // namespace alcedo
+}  // namespace altraw

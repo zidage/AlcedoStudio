@@ -11,7 +11,7 @@
 #include "image/metal_image.hpp"
 #include "lens_warp_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasMetalDevice() -> bool {
@@ -54,4 +54,4 @@ TEST_F(MetalLensCalibFixture, VignettingOnlyDoesNotResample) {
   lens_warp_test::VerifyVignettingOnlyDoesNotResample(RunMetalLensPass);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/album_backend/preset_list_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Default file name of an exported Version (issue #1124).
@@ -49,8 +49,8 @@ namespace alcedo::ui {
  */
 class PresetController final : public QObject {
   Q_OBJECT
-  Q_PROPERTY(alcedo::ui::PresetListModel* presets READ presets CONSTANT)
-  Q_PROPERTY(alcedo::PresetLibraryService* library READ library CONSTANT)
+  Q_PROPERTY(altraw::ui::PresetListModel* presets READ presets CONSTANT)
+  Q_PROPERTY(altraw::PresetLibraryService* library READ library CONSTANT)
   /// Height of the preset part of the Versions panel, in pixels; stored in `presets/browserHeight`.
   Q_PROPERTY(
       double browserHeight READ browser_height WRITE SetBrowserHeight NOTIFY BrowserHeightChanged)
@@ -72,12 +72,12 @@ class PresetController final : public QObject {
    * @param open_url Defaults to QDesktopServices::openUrl. Tests pass a stand-in.
    * @param choose_save_file Defaults to QFileDialog::getSaveFileName. Tests pass a stand-in.
    */
-  PresetController(alcedo::PresetLibraryService*  library,
+  PresetController(altraw::PresetLibraryService*  library,
                    AdjustmentTransferDialogModel* copy_dialog, OpenUrl open_url = {},
                    ChooseSaveFile choose_save_file = {}, QObject* parent = nullptr);
 
   [[nodiscard]] auto      presets() -> PresetListModel* { return presets_; }
-  [[nodiscard]] auto      library() -> alcedo::PresetLibraryService* { return library_; }
+  [[nodiscard]] auto      library() -> altraw::PresetLibraryService* { return library_; }
   [[nodiscard]] auto      browser_height() const -> double { return browser_height_; }
   void                    SetBrowserHeight(double height);
   [[nodiscard]] auto      browser_view_mode() const -> QString { return browser_view_mode_; }
@@ -173,21 +173,21 @@ class PresetController final : public QObject {
   /// The checked package of the listed, available preset @p presetId and its name; null with
   /// @p error otherwise.
   auto ListedPackage(const QString& presetId, QString* name, QString* error)
-      -> std::shared_ptr<const alcedo::AdjustmentTransferPackage>;
+      -> std::shared_ptr<const altraw::AdjustmentTransferPackage>;
   /// The preset package of the Version @p versionId of the open photo (every transferable item
   /// except Crop and Rotate and Lens Correction) and its Version name; null with @p error.
   auto VersionPackage(const QString& versionId, QString* versionName, QString* error)
-      -> std::shared_ptr<const alcedo::AdjustmentTransferPackage>;
-  auto PasteIntoEditor(const alcedo::AdjustmentTransferPackage& package, const QString& name)
+      -> std::shared_ptr<const altraw::AdjustmentTransferPackage>;
+  auto PasteIntoEditor(const altraw::AdjustmentTransferPackage& package, const QString& name)
       -> QVariantMap;
-  auto PasteIntoTargets(const alcedo::AdjustmentTransferPackage& package,
+  auto PasteIntoTargets(const altraw::AdjustmentTransferPackage& package,
                         const QVariantList& targetEntries, const QString& name) -> QVariantMap;
-  auto SavePackage(const alcedo::AdjustmentTransferPackage& package, const QString& label)
+  auto SavePackage(const altraw::AdjustmentTransferPackage& package, const QString& label)
       -> QVariantMap;
   auto OpenFolder(const std::filesystem::path& folder) -> QVariantMap;
   void PublishOperation();
 
-  QPointer<alcedo::PresetLibraryService>  library_;
+  QPointer<altraw::PresetLibraryService>  library_;
   QPointer<AdjustmentTransferDialogModel> copy_dialog_;
   QPointer<EditorSessionController>       editor_session_;
   QPointer<AdjustmentTransferController>  adjustment_transfer_;
@@ -198,4 +198,4 @@ class PresetController final : public QObject {
   QString                                 browser_view_mode_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

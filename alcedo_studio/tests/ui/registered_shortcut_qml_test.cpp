@@ -26,7 +26,7 @@
 
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr int     kKeyChord   = static_cast<int>(ShortcutInputKind::KeyChord);
@@ -307,4 +307,4 @@ TEST(RegisteredShortcutQmlTest, AutoRepeatFollowsCommandSpec) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

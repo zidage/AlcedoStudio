@@ -9,7 +9,7 @@
 
 #include "edit/input/prepared_raw_input.hpp"
 
-namespace alcedo::input_detail {
+namespace altraw::input_detail {
 
 /**
  * @brief Mark @p input as RasterRgb and fill its output geometry and source key.
@@ -26,4 +26,4 @@ namespace alcedo::input_detail {
  */
 [[nodiscard]] auto FullSizeDecodeArea(const RawSensorGeometry& sensor, Extent2D host) -> RectI;
 
-}  // namespace alcedo::input_detail
+}  // namespace altraw::input_detail

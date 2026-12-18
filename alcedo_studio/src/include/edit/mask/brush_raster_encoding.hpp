@@ -9,7 +9,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/mask/mask_asset.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// First parameterized Brush source JSON identity. Loaders accept only this value.
 inline constexpr std::uint32_t kBrushSourceFormatVersion = 1;
@@ -154,4 +154,4 @@ void ValidateBrushCanonicalSample(const BrushCanonicalSample& sample);
   return previous < inverted ? previous : inverted;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

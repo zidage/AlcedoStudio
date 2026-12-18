@@ -17,7 +17,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 #include <lcms2.h>
 

@@ -14,7 +14,7 @@
 #include "utils/lut/lut_library_scan.hpp"
 #include "utils/lut/lut_metadata.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Query bounds (docs/roadmap/alcedo_studio/ui/lut_library_and_package_management_plan.md 6.3).
 inline constexpr int kLutQueryMaxCharacters = 256;
@@ -156,4 +156,4 @@ struct LutFacetFilter {
                                      std::optional<LutFacetDimension> ignored = std::nullopt)
     -> bool;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

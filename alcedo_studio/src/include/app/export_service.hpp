@@ -29,7 +29,7 @@
 #include "type/type.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ExportTask {
   sl_element_id_t                      sleeve_id_;
@@ -221,4 +221,4 @@ class ExportService {
   void ExportAll(std::function<void(const ExportProgress&)>                      progress_callback,
                  std::function<void(std::shared_ptr<std::vector<ExportResult>>)> callback);
 };
-};  // namespace alcedo
+};  // namespace altraw

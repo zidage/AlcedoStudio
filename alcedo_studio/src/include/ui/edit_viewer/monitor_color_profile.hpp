@@ -9,7 +9,7 @@
 #include <optional>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 struct MonitorColorProfile {
   /// GDI device name of the monitor, for example `\\.\DISPLAY1`.
@@ -37,4 +37,4 @@ struct MonitorColorProfile {
 [[nodiscard]] auto QueryMonitorColorProfile(void* native_window)
     -> std::optional<MonitorColorProfile>;
 
-}  // namespace alcedo
+}  // namespace altraw

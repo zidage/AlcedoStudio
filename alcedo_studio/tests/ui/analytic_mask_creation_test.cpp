@@ -36,7 +36,7 @@
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 #include "ui/edit_viewer/mask_overlay_layout.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr Extent2D kRaster{64, 32};
@@ -1213,4 +1213,4 @@ TEST(AnalyticMaskCreationTest, ToggleMaskInvertRejectsMissingMaskWithoutHistory)
   EXPECT_EQ(harness.history.working_head(), head_before);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

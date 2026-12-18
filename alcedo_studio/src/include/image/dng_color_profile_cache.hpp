@@ -14,7 +14,7 @@
 
 #include "image/dng_color_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Process-wide cache of DNG color profiles read from source files.
@@ -91,4 +91,4 @@ class DngColorProfileCache {
   std::uint64_t                                                           loader_calls_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -14,7 +14,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::dng_warp_kernels {
+namespace altraw::vulkan::dng_warp_kernels {
 
 /// The warp of an RGBA32F image with the coefficient set of each color plane.
 inline constexpr std::string_view kWarpRectilinear    = "warp_rectilinear_rgba32f";
@@ -47,4 +47,4 @@ static_assert(sizeof(WarpRectilinearPushConstants) == 92);
           {}};
 }
 
-}  // namespace alcedo::vulkan::dng_warp_kernels
+}  // namespace altraw::vulkan::dng_warp_kernels

@@ -8,7 +8,7 @@
 #include <QFileInfo>
 #include <QIcon>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr int kDefaultIconSize = 32;
@@ -52,4 +52,4 @@ QPixmap SystemIconImageProvider::requestPixmap(const QString& id, QSize* size,
   return pixmap;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

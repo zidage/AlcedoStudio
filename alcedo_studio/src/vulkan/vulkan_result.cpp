@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 auto VulkanResultName(VkResult result) -> std::string_view {
   switch (result) {
@@ -91,4 +91,4 @@ auto ToErrorRecord(const VulkanError& error) -> ErrorRecord {
       error.what());
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

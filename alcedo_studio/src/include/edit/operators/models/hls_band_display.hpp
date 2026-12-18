@@ -7,7 +7,7 @@
 
 #include "edit/operators/models/hls_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @file
@@ -73,4 +73,4 @@ using HlsRgb                                 = std::array<float, 3>;
  */
 [[nodiscard]] auto ApplyHlsToAcescc(const HlsRgb& acescc_ap1, const HlsPayload& payload) -> HlsRgb;
 
-}  // namespace alcedo
+}  // namespace altraw

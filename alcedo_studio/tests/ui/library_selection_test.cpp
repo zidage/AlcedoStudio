@@ -15,7 +15,7 @@
 
 #include "ui/alcedo_main/album_backend/library_selection_marks.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto Row(sl_element_id_t file_id, int rating, ColorLabelMask color_labels, bool delete_mark)
@@ -208,4 +208,4 @@ TEST(LibrarySelectionMarksTest, ApplyChangesOnlyTheHeldPhotosAndAdvancesTheRevis
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -22,7 +22,7 @@
  * @brief The open editor comparison of the session: captured working values, selected sources,
  *        the documents of the selected pair, and the status of their first frame.
  */
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Owner of one open editor comparison.
@@ -156,4 +156,4 @@ class EditorComparisonService final {
   EditorComparisonState   published_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 auto BaseMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> BaseMapperParams {
   if (data.size() != FieldCount()) {
     throw std::runtime_error("Invalid DuckFieldDesc for Base");
@@ -23,4 +23,4 @@ auto BaseMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> BaseMappe
 auto BaseMapper::ToParams(const sleeve_id_t source) -> BaseMapperParams { return {source}; }
 
 auto BaseMapper::FromParams(BaseMapperParams&& param) -> sleeve_id_t { return param.id; }
-}  // namespace alcedo
+}  // namespace altraw

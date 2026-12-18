@@ -21,7 +21,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_utils/geometry_utils.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 namespace {
 
 struct WBParams {
@@ -554,6 +554,6 @@ void EncodeWarpRectilinear(void* command_buffer, void* src_rgba, void* dst_rgba,
   utils::EncodeWarpRectilinearTexture(command_buffer, src_rgba, dst_rgba, warp);
 }
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif

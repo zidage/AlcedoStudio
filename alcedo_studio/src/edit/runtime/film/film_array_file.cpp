@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::array<char, 8> kMagic{'A', 'L', 'C', 'D', 'F', 'I', 'L', 'M'};
@@ -190,4 +190,4 @@ auto FilmArrayFile::I64(std::string_view name, ShapeList shape) const
           entry.byte_count / sizeof(std::int64_t)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

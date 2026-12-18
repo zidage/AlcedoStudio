@@ -8,7 +8,7 @@
 
 #include <mutex>
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClEditPipelinePrograms() {
   static std::once_flag once;
@@ -55,6 +55,6 @@ void RegisterOpenClEditPipelinePrograms() {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

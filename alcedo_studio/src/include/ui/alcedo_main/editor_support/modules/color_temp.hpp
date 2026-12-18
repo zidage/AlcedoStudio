@@ -3,7 +3,7 @@
 
 #pragma once
 
-namespace alcedo::ui::color_temp {
+namespace altraw::ui::color_temp {
 
 constexpr int   kCctMin      = 2000;
 constexpr int   kCctMax      = 15000;
@@ -17,4 +17,4 @@ constexpr float kPivotCct    = 6000.0f;
 auto            SliderPosToCct(int pos) -> float;
 auto            CctToSliderPos(float cct) -> int;
 
-}  // namespace alcedo::ui::color_temp
+}  // namespace altraw::ui::color_temp

@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 auto OperationWait::Begin(ui::EditorSessionController* editor, QObject* context, OperationDone done,
                           OperationEnd end) -> std::shared_ptr<OperationWait> {
@@ -118,4 +118,4 @@ void AfterQueuedChanges(QObject* context, std::function<void()> task) {
   QMetaObject::invokeMethod(context, std::move(task), Qt::QueuedConnection);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

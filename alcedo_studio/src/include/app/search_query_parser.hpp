@@ -9,7 +9,7 @@
 
 #include "sleeve/sleeve_filter/library_search_request.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Turns a library search query into typed terms.
@@ -37,4 +37,4 @@ class SearchQueryParser {
   [[nodiscard]] static auto RawFileExtensions() -> const std::vector<std::string>&;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

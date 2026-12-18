@@ -12,12 +12,12 @@
 
 #include "app/editor_panel_projection.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorHistoryProjection::EditorHistoryProjection(EditorHistoryState& state) : state_(state) {}
 
 auto EditorHistoryProjection::ReadActiveVersionId(
-    const alcedo::EditorHistoryGuardHandle& guard, alcedo::version_ref_id_t* version_id,
+    const altraw::EditorHistoryGuardHandle& guard, altraw::version_ref_id_t* version_id,
     std::string* error) -> bool {
   if (version_id == nullptr) {
     if (error != nullptr) *error = "Active Version identity output is null";
@@ -33,7 +33,7 @@ auto EditorHistoryProjection::ReadActiveVersionId(
 }
 
 auto EditorHistoryProjection::ReadHistorySnapshot(
-    const alcedo::EditorHistoryGuardHandle& guard, alcedo::EditorHistorySnapshot* snapshot,
+    const altraw::EditorHistoryGuardHandle& guard, altraw::EditorHistorySnapshot* snapshot,
     std::string* error) -> bool {
   auto state = state_.PeekWorkingState(guard.element_id);
   if (!state) {
@@ -42,14 +42,14 @@ auto EditorHistoryProjection::ReadHistorySnapshot(
   }
 
   struct ProjectionCommitSource {
-    alcedo::EditCommit commit;
-    alcedo::EditorHistoryTimelinePosition position;
+    altraw::EditCommit commit;
+    altraw::EditorHistoryTimelinePosition position;
   };
-  alcedo::version_ref_id_t active_version_id{};
-  alcedo::head_commit_hash_t active_head = std::nullopt;
+  altraw::version_ref_id_t active_version_id{};
+  altraw::head_commit_hash_t active_head = std::nullopt;
   bool recovered_head = false;
   bool can_redo = false;
-  std::vector<alcedo::EditorHistoryVersion> versions;
+  std::vector<altraw::EditorHistoryVersion> versions;
   std::vector<ProjectionCommitSource> commit_sources;
   if (snapshot == nullptr || !state->history) {
     if (error) *error = "Editor history graph is unavailable";
@@ -69,7 +69,7 @@ auto EditorHistoryProjection::ReadHistorySnapshot(
                         version_id == active_version_id});
   }
   const auto redo_suffix = state->history->RedoSuffix();
-  std::vector<alcedo::commit_hash_t> chain;
+  std::vector<altraw::commit_hash_t> chain;
   if (active_head.has_value()) {
     chain = graph.FirstParentChain(active_head);
   }
@@ -77,18 +77,18 @@ auto EditorHistoryProjection::ReadHistorySnapshot(
   commit_sources.reserve(redo_suffix.size() + chain.size());
   for (const auto& hash : redo_suffix) {
     commit_sources.push_back(
-        {graph.GetCommit(hash), alcedo::EditorHistoryTimelinePosition::Future});
+        {graph.GetCommit(hash), altraw::EditorHistoryTimelinePosition::Future});
   }
   if (active_head.has_value()) {
     for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
       const auto position = (it == chain.rbegin())
-                                ? alcedo::EditorHistoryTimelinePosition::Current
-                                : alcedo::EditorHistoryTimelinePosition::Applied;
+                                ? altraw::EditorHistoryTimelinePosition::Current
+                                : altraw::EditorHistoryTimelinePosition::Applied;
       commit_sources.push_back({graph.GetCommit(*it), position});
     }
   }
 
-  alcedo::EditorHistorySnapshot projection;
+  altraw::EditorHistorySnapshot projection;
   projection.active_version_id = active_version_id;
   projection.active_head = active_head;
   projection.recovered_head = recovered_head;
@@ -114,8 +114,8 @@ auto EditorHistoryProjection::ReadHistorySnapshot(
   return true;
 }
 
-auto EditorHistoryProjection::ReadPanelProjection(const alcedo::EditorHistoryGuardHandle& guard,
-                                                  alcedo::EditorPanelProjection* projection,
+auto EditorHistoryProjection::ReadPanelProjection(const altraw::EditorHistoryGuardHandle& guard,
+                                                  altraw::EditorPanelProjection* projection,
                                                   std::string* error) -> bool {
   auto state = state_.PeekWorkingState(guard.element_id);
   if (!state) {
@@ -130,4 +130,4 @@ auto EditorHistoryProjection::ReadPanelProjection(const alcedo::EditorHistoryGua
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

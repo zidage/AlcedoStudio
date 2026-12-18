@@ -32,7 +32,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 namespace {
 

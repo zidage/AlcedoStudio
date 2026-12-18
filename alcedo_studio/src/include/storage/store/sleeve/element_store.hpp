@@ -29,7 +29,7 @@
 #include "type/album_scope.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct StorageStatsBucket {
   std::string label_{};
   int         count_ = 0;
@@ -550,4 +550,4 @@ class ElementStore {
   auto RemovePipelineByElementId(const sl_element_id_t element_id) -> void;
   auto RemovePipelinesByElementIds(std::span<const sl_element_id_t> element_ids) -> void;
 };
-};  // namespace alcedo
+};  // namespace altraw

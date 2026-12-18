@@ -15,7 +15,7 @@
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 void SleeveFolder::ChildFolders::Insert(const file_name_t& name, sl_element_id_t id) {
   by_name_.emplace(name, id);
   in_entry_order_.push_back(id);
@@ -250,4 +250,4 @@ void SleeveFolder::DecrementFileCount() { --file_count_; }
 void SleeveFolder::IncrementFolderCount() { ++folder_count_; }
 
 void SleeveFolder::DecrementFolderCount() { --folder_count_; }
-};  // namespace alcedo
+};  // namespace altraw

@@ -7,10 +7,10 @@
 
 #include "image/metal_image.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 void ApplyInverseCamMul(MetalImage& img, const float* cam_mul);
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

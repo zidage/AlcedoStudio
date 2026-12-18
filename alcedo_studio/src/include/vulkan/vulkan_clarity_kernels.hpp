@@ -17,7 +17,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::clarity_kernels {
+namespace altraw::vulkan::clarity_kernels {
 
 /// The detail signal of each pixel into a plane.
 inline constexpr std::string_view kSignal             = "clarity_signal";
@@ -207,4 +207,4 @@ template <class PushConstants>
           ExpandDescriptor(), CorrectDescriptor(), ApplyDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::clarity_kernels
+}  // namespace altraw::vulkan::clarity_kernels

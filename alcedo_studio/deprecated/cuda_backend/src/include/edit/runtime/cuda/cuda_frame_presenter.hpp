@@ -8,7 +8,7 @@
 #include "edit/runtime/frame_presenter.hpp"
 #include "edit/runtime/mask_coverage_display.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief CUDA DRT texture present and host download. No CPU image-processing path.
@@ -34,4 +34,4 @@ struct FramePresenter<CudaBackend> {
       -> std::shared_ptr<ImageBuffer>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

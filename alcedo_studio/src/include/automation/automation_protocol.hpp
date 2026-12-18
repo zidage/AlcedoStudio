@@ -11,7 +11,7 @@
 #include <optional>
 #include <variant>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Major version of the automation protocol. A client with a different major value refuses the
 /// session.
@@ -98,4 +98,4 @@ auto MakeAutomationErrorResponse(QJsonValue id, AutomationErrorCode code, QStrin
                                  QJsonValue data = QJsonValue(QJsonValue::Undefined))
     -> AutomationResponse;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

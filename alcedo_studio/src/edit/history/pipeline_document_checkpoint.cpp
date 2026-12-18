@@ -13,7 +13,7 @@
 #include "edit/history/edit_commit.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void Fail(const std::string& message) { throw std::runtime_error(message); }
@@ -217,4 +217,4 @@ auto IsPipelineDocumentCheckpointJson(const nlohmann::json& json) -> bool {
          json.contains("pipeline_document");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -46,7 +46,7 @@
 #include "edit/input/ai_denoise_model_session.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadBytes(const std::filesystem::path& path) -> std::vector<std::uint8_t> {
@@ -447,4 +447,4 @@ TEST_F(VulkanExportTest, DevelopRewriteGivesBackTheOldDevelopResultFirst) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

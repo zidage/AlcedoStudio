@@ -5,7 +5,7 @@
 
 #include "edit/graph/graph_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline const AdjustmentInstanceId kDevelopCameraColorSlot{"camera_color"};
 
@@ -20,4 +20,4 @@ struct alignas(16) CameraColorGpuParams {
   float pad[3]           = {};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

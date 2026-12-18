@@ -42,7 +42,7 @@
 #include "ui/alcedo_main/album_backend/adjustment_transfer_list_models.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto QmlDirectory() -> QString {
@@ -1049,4 +1049,4 @@ TEST(AdjustmentTransferDialogQmlTest,
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -5,7 +5,7 @@
 
 #include "edit/runtime/local_tone_mapping.hpp"
 
-namespace alcedo::highlight_shadow_local_tone {
+namespace altraw::highlight_shadow_local_tone {
 
 using local_tone_mapping::ApplyReferenceCurve;
 using local_tone_mapping::BuildAdjustedResultCacheKey;
@@ -45,4 +45,4 @@ using local_tone_mapping::kToneBetaEps;
 using local_tone_mapping::kToneBetaMax;
 using local_tone_mapping::kToneBetaMin;
 
-}  // namespace alcedo::highlight_shadow_local_tone
+}  // namespace altraw::highlight_shadow_local_tone

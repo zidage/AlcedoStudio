@@ -15,7 +15,7 @@
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief A callback used to decode the thumbnail of a regular file
  *
@@ -59,4 +59,4 @@ void ThumbnailDecoder::Decode(std::vector<char> buffer, std::shared_ptr<Image> s
   result->push(source_img);
   promise->set_value(source_img->image_id_);
 }
-};  // namespace alcedo
+};  // namespace altraw

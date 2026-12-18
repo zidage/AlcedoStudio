@@ -28,7 +28,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// A container that the reader knows holds a structure it cannot read, for example a TIFF header
 /// whose first directory lies outside the file.
@@ -168,4 +168,4 @@ auto ReadFileMetadata(std::span<const std::byte> bytes) -> std::optional<FileMet
 /// @throws FileMetadataError when the file cannot be read, or as ReadFileMetadata.
 auto ReadFileMetadataFromFile(const std::filesystem::path& path) -> std::optional<FileMetadata>;
 
-}  // namespace alcedo
+}  // namespace altraw

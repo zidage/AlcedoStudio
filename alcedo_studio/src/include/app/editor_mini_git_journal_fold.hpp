@@ -9,7 +9,7 @@
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/mini_git_working_history.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Pure algorithm: validate and replay MiniGitJournalRecord entries against a
 /// CommitGraph loaded from DuckDB, producing the folded head and transaction-chain
@@ -40,4 +40,4 @@ class EditorMiniGitJournalFold final {
                    std::string* error) -> FoldResult;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

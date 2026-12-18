@@ -28,7 +28,7 @@
 /// Helpers of the GPU film print tests, shared by the CUDA and the OpenCL fixtures: the white
 /// balance of the RAW decode that scene light As Shot reads (issue 661), and the comparison of
 /// print material Negative Scan with the lab before the display transform, in stops (issue 664).
-namespace alcedo::film_print_test {
+namespace altraw::film_print_test {
 
 /// Develop mode As Shot, with @p kelvin and @p tint as the solved white of the RAW file. The test
 /// camera profile makes the colour transform of Develop resolve: with no resolved transform the
@@ -201,4 +201,4 @@ inline auto LargestShiftDifference(const std::array<double, 3>& a, std::span<con
   return (std::max)({std::abs(a[0] - b[0]), std::abs(a[1] - b[1]), std::abs(a[2] - b[2])});
 }
 
-}  // namespace alcedo::film_print_test
+}  // namespace altraw::film_print_test

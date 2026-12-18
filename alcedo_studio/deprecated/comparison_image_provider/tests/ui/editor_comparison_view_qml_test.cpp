@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr Extent2D kSource{400, 300};
@@ -534,4 +534,4 @@ EditorComparisonPanel {
   EXPECT_TRUE(close->property("enabled").toBool());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -10,7 +10,7 @@
 #include "type/album_scope.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Field of the explicit photo sort of a library read. kNone keeps the defined presentation
 /// order (see AlbumQueryOptions).
@@ -121,4 +121,4 @@ inline constexpr int64_t kMaxAlbumQueryPageRows = 1000;
  */
 void                     ValidateAlbumQueryOptions(const AlbumQueryOptions& options);
 
-}  // namespace alcedo
+}  // namespace altraw

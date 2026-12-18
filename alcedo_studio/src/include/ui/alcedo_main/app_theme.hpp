@@ -15,7 +15,7 @@ class QApplication;
 class QTimer;
 class QWidget;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class AppTheme final : public QObject {
   Q_OBJECT
@@ -712,4 +712,4 @@ class AppTheme final : public QObject {
   mutable bool reduce_motion_        = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

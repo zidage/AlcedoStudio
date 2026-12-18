@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kFixedHeaderBytes = 4 +  // magic
@@ -1272,4 +1272,4 @@ void WorkingVersionJournalRecorder::RecordMaterializedHead(
                                    cursor, head_pipeline_params);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

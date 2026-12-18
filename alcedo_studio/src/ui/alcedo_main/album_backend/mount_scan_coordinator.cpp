@@ -18,7 +18,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// The trigger of a merged request: a request of the user shows its task from the start.
@@ -1058,4 +1058,4 @@ void MountScanCoordinator::CancelRunningScanByUser() {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

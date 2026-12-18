@@ -15,7 +15,7 @@
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::lens_calib_kernels {
+namespace altraw::vulkan::lens_calib_kernels {
 
 /// The vignetting gain of each texel, in place.
 inline constexpr std::string_view kVignetting         = "edit_geometry_lens_vignetting_rgba32f";
@@ -52,4 +52,4 @@ static_assert(sizeof(LensCalibPushConstants) == 8);
           {}};
 }
 
-}  // namespace alcedo::vulkan::lens_calib_kernels
+}  // namespace altraw::vulkan::lens_calib_kernels

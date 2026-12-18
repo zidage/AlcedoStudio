@@ -11,7 +11,7 @@
 
 #include "opencl/opencl_api_counters.hpp"
 
-namespace alcedo::opencl {
+namespace altraw::opencl {
 namespace {
 
 auto CheckedContext() -> OpenClContext& {
@@ -253,6 +253,6 @@ void OpenClImage::Release() {
   row_bytes_ = 0;
 }
 
-}  // namespace alcedo::opencl
+}  // namespace altraw::opencl
 
 #endif

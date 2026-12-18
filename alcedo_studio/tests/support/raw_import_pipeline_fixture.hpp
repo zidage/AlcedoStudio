@@ -30,7 +30,7 @@
  * Shared by the app-level pipeline tests that need a real imported RAW element (element id,
  * image id, stored root, and encoded bytes) rather than a synthetic document.
  */
-namespace alcedo::raw_import_test {
+namespace altraw::raw_import_test {
 
 /// Linear DNG sample used by the pipeline ownership tests.
 inline auto LinearDngPath() -> std::filesystem::path {
@@ -112,4 +112,4 @@ inline void BindImportedRawColor(PipelineDocument& document, ImagePoolService& p
   BindImportedCameraProfile(document, img->GetRawColorContext());
 }
 
-}  // namespace alcedo::raw_import_test
+}  // namespace altraw::raw_import_test

@@ -15,7 +15,7 @@
 #include "utils/logging/log.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto BuildFolderView(const FolderTreeEntry& entry) -> AlbumFolderView {
@@ -658,4 +658,4 @@ auto AlbumBrowseService::LinkFilesToFolder(const std::vector<sl_element_id_t>& e
   return out;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 #include <atomic>
 #include <sstream>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 std::atomic<bool> g_enabled{false};
@@ -181,6 +181,6 @@ OpenClApiCounterScope::OpenClApiCounterScope(const bool enable) noexcept
 
 OpenClApiCounterScope::~OpenClApiCounterScope() { EnableOpenClApiCounters(previous_); }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -10,7 +10,7 @@
 
 #include "edit/geometry/crop_frame.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -336,4 +336,4 @@ auto PadRenderGeometry(const ResolvedRenderGeometry& geometry, std::uint32_t mar
   return padded;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

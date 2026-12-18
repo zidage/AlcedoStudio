@@ -19,7 +19,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/runtime/develop_compile_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Bumped when LibRaw unpack, CFA/RGB downsample, raster decode, or active-area mapping rules
 /// change. In-memory cache key only; never persisted.
@@ -226,4 +226,4 @@ struct PreparedRawInput {
   [[nodiscard]] auto                       CompileSource() const -> DevelopCompileSource;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo {
+namespace altraw {
 
 auto ViewportMapper::Clamp01(float value) -> float { return std::clamp(value, 0.0f, 1.0f); }
 
@@ -240,4 +240,4 @@ auto ViewportMapper::ComputeViewportRenderRegion(const ViewportWidgetInfo& widge
   return region;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

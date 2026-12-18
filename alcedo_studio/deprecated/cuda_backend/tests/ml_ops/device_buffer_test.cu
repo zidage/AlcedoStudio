@@ -13,7 +13,7 @@
 #include "cuda/nn/device_buffer.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -128,4 +128,4 @@ TEST_F(MlOpsDeviceBufferTest, UploadSizeMismatchThrows) {
   EXPECT_THROW(d.Upload(std::vector<float>{1.0f, 2.0f}), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct TurboJpegCloser {
@@ -224,4 +224,4 @@ auto EmbeddedPreviewReader::Read(const std::filesystem::path& raw_path, uint32_t
   return preview;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

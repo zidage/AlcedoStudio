@@ -19,7 +19,7 @@
 
 #include "app/mask_thumbnail_evaluate.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct SpecHash {
@@ -295,4 +295,4 @@ auto MaskThumbnailService::Cached(const MaskThumbnailSpec& spec) const -> std::o
   return impl_->Cached(spec);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

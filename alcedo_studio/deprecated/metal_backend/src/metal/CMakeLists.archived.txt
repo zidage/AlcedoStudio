@@ -461,17 +461,17 @@ if(ALCEDO_METAL_ENABLED)
 
     # Source paths are relative to ALCEDO_SRC_ROOT (this file lives under metal/).
     def_library(MetalContext SOURCES "${ALCEDO_SRC_ROOT}/metal/metal_context.cpp")
-    target_link_libraries(MetalContext PUBLIC alcedo::metal_cpp)
-    def_library(MetalImage SOURCES "${ALCEDO_SRC_ROOT}/image/metal_image.cpp" PUBLIC_DEPS MetalContext alcedo::metal_cpp ${ALCEDO_OPENCV_CORE_DEPS})
+    target_link_libraries(MetalContext PUBLIC altraw::metal_cpp)
+    def_library(MetalImage SOURCES "${ALCEDO_SRC_ROOT}/image/metal_image.cpp" PUBLIC_DEPS MetalContext altraw::metal_cpp ${ALCEDO_OPENCV_CORE_DEPS})
     def_library(MetalUtils
         SOURCES "${ALCEDO_SRC_ROOT}/metal/metal_utils/metal_convert_utils.cpp"
-        PUBLIC_DEPS MetalContext MetalImage alcedo::metal_cpp ${ALCEDO_OPENCV_CORE_DEPS}
+        PUBLIC_DEPS MetalContext MetalImage altraw::metal_cpp ${ALCEDO_OPENCV_CORE_DEPS}
     )
     add_dependencies(MetalUtils MetalUtilsShaders)
     target_compile_definitions(MetalUtils PRIVATE ALCEDO_METAL_UTILS_METALLIB_PATH="${METAL_UTILS_METALLIB}")
     def_library(MetalGeometryUtils
         SOURCES "${ALCEDO_SRC_ROOT}/metal/metal_utils/geometry_utils.cpp"
-        PUBLIC_DEPS MetalImage alcedo::metal_cpp ${ALCEDO_OPENCV_CORE_DEPS} libraw::raw_r
+        PUBLIC_DEPS MetalImage altraw::metal_cpp ${ALCEDO_OPENCV_CORE_DEPS} libraw::raw_r
     )
     add_dependencies(MetalGeometryUtils MetalGeometryUtilsShaders)
     target_compile_definitions(MetalGeometryUtils PRIVATE ALCEDO_METAL_GEOMETRY_UTILS_METALLIB_PATH="${METAL_GEOMETRY_UTILS_METALLIB}")
@@ -484,7 +484,7 @@ if(ALCEDO_METAL_ENABLED)
         PUBLIC_DEPS
             MetalContext
             NnSafetensors
-            alcedo::metal_cpp
+            altraw::metal_cpp
     )
     target_compile_definitions(MetalDemosaicNet PUBLIC HAVE_METAL)
     target_compile_definitions(MetalDemosaicNet PRIVATE
@@ -517,7 +517,7 @@ if(ALCEDO_METAL_ENABLED)
             MetalDemosaicNet
             MetalImage
             MetalContext
-            alcedo::metal_cpp
+            altraw::metal_cpp
             ${ALCEDO_OPENCV_CORE_DEPS}
             libraw::raw_r
     )

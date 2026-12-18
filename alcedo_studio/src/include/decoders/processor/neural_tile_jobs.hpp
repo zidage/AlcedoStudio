@@ -13,7 +13,7 @@
 
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 
-namespace alcedo::detail {
+namespace altraw::detail {
 
 // Shared student/legacy tile planner for Neural DemosaicNet and the historical halo tiling.
 // Backend-neutral: geometry only; no CUDA or OpenCL dependencies.
@@ -336,4 +336,4 @@ inline void FillStudentJobGeometry(NeuralTileJob& job, const NeuralTilePolicy& p
   return BuildTileJobs(active_rect, full_size, MakeLegacyTilePolicy(inner_size, halo));
 }
 
-}  // namespace alcedo::detail
+}  // namespace altraw::detail

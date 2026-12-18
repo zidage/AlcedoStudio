@@ -38,7 +38,7 @@
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 namespace fs = std::filesystem;
@@ -231,11 +231,11 @@ class FakeSessionBackend final : public IEditorSessionBackend {
   auto                           Undo() -> EditorSessionResult override { return Discard(); }
 
   // Load-only typed panel values published to QML.
-  alcedo::EditorPanelProjection current_panel_projection_{};
-  auto panel_projection() const -> alcedo::EditorPanelProjection override {
+  altraw::EditorPanelProjection current_panel_projection_{};
+  auto panel_projection() const -> altraw::EditorPanelProjection override {
     return current_panel_projection_;
   }
-  void SetPanelProjection(alcedo::EditorPanelProjection projection) {
+  void SetPanelProjection(altraw::EditorPanelProjection projection) {
     current_panel_projection_ = std::move(projection);
   }
 
@@ -447,29 +447,29 @@ class FakeSessionBackend final : public IEditorSessionBackend {
   std::uint64_t pending_task_id_ = 0;
 };
 
-auto ScalarPanelField(std::string key, float value) -> alcedo::EditorPanelFieldPresentation {
-  alcedo::EditorPanelFieldPresentation field;
+auto ScalarPanelField(std::string key, float value) -> altraw::EditorPanelFieldPresentation {
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = std::move(key);
-  field.value     = alcedo::EditorPanelScalarValue{field.field_key, value};
+  field.value     = altraw::EditorPanelScalarValue{field.field_key, value};
   return field;
 }
 
 auto PanelProjection(std::uint64_t generation,
-                     std::vector<alcedo::EditorPanelFieldPresentation> fields)
-    -> alcedo::EditorPanelProjection {
-  alcedo::EditorPanelProjection projection;
+                     std::vector<altraw::EditorPanelFieldPresentation> fields)
+    -> altraw::EditorPanelProjection {
+  altraw::EditorPanelProjection projection;
   projection.session_generation = generation;
   projection.fields             = std::move(fields);
   return projection;
 }
 
 auto OdtPanelProjection(std::uint64_t generation, std::string space, std::string eotf, float peak)
-    -> alcedo::EditorPanelProjection {
-  alcedo::EditorPanelOdtValue odt;
+    -> altraw::EditorPanelProjection {
+  altraw::EditorPanelOdtValue odt;
   odt.encoding_space = std::move(space);
   odt.encoding_eotf  = std::move(eotf);
   odt.peak_luminance = peak;
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = "odt";
   field.value     = std::move(odt);
   return PanelProjection(generation, {std::move(field)});
@@ -668,18 +668,18 @@ TEST(EditorSessionControllerPhase5ATest, SubmitViewChangeRoutesThroughBackend) {
   controller.Open(7, 8);  // backend -> Loading with an image identity
   ASSERT_TRUE(controller.has_image());
 
-  using VCK = alcedo::editor_rhi::EditorInteractionController::ViewChangeKind;
+  using VCK = altraw::editor_rhi::EditorInteractionController::ViewChangeKind;
 
   controller.submitViewChange(static_cast<int>(VCK::DetailRefresh));
   EXPECT_TRUE(backend.view_change_recorded);
-  EXPECT_EQ(backend.view_change_reason, alcedo::EditorRenderReason::DetailRefresh);
+  EXPECT_EQ(backend.view_change_reason, altraw::EditorRenderReason::DetailRefresh);
   EXPECT_FALSE(backend.view_change_region.has_value());  // no bound sink
 
   controller.submitViewChange(static_cast<int>(VCK::Resize));
-  EXPECT_EQ(backend.view_change_reason, alcedo::EditorRenderReason::Resize);
+  EXPECT_EQ(backend.view_change_reason, altraw::EditorRenderReason::Resize);
 
   controller.submitViewChange(static_cast<int>(VCK::ZoomPan));
-  EXPECT_EQ(backend.view_change_reason, alcedo::EditorRenderReason::ZoomPan);
+  EXPECT_EQ(backend.view_change_reason, altraw::EditorRenderReason::ZoomPan);
 }
 
 // A plot that joins the scope mask (an Inspect card opens or expands, #1379) asks the backend for
@@ -694,7 +694,7 @@ TEST(EditorSessionControllerPhase5ATest, PlotJoiningTheScopeMaskRoutesScopeRefre
   // The mask of the stored card layout does not matter: start from an empty mask.
   controller.scope_controller()->SetScopeMask(0U);
   backend.view_change_recorded = false;
-  controller.scope_controller()->SetScopeMask(static_cast<uint>(alcedo::ScopeType::Waveform));
+  controller.scope_controller()->SetScopeMask(static_cast<uint>(altraw::ScopeType::Waveform));
 
   EXPECT_TRUE(backend.view_change_recorded);
   EXPECT_EQ(backend.view_change_reason, EditorRenderReason::ScopeRefresh);
@@ -712,7 +712,7 @@ TEST(EditorSessionControllerPhase5ATest, ScopeRefreshInAZoomedViewRendersTheWhol
   controller.bindInteractionController(&interaction);
   interaction.setViewportMetrics(800, 600, 1.0);
   interaction.setDisplayedMaskGeometry(
-      alcedo::MaskEditGeometry::MakeIdentityPhotographGeometry(alcedo::Extent2D{1600, 1200}));
+      altraw::MaskEditGeometry::MakeIdentityPhotographGeometry(altraw::Extent2D{1600, 1200}));
   interaction.setRenderReferenceSize(1600, 1200);
   interaction.handleWheel(400, 300, 120, 0, 0, Qt::ControlModifier, false);
   QEventLoop settle_loop;
@@ -722,7 +722,7 @@ TEST(EditorSessionControllerPhase5ATest, ScopeRefreshInAZoomedViewRendersTheWhol
 
   controller.scope_controller()->SetScopeMask(0U);
   backend.view_change_reasons.clear();
-  controller.scope_controller()->SetScopeMask(static_cast<uint>(alcedo::ScopeType::Waveform));
+  controller.scope_controller()->SetScopeMask(static_cast<uint>(altraw::ScopeType::Waveform));
 
   ASSERT_EQ(backend.view_change_reasons.size(), 2U);
   EXPECT_EQ(backend.view_change_reasons[0], EditorRenderReason::ScopeRefresh);
@@ -740,7 +740,7 @@ TEST(EditorSessionControllerPhase5ATest, BoundInteractionRoutesDetailRefreshWith
 
   interaction.setViewportMetrics(800, 600, 1.0);
   interaction.setDisplayedMaskGeometry(
-      alcedo::MaskEditGeometry::MakeIdentityPhotographGeometry(alcedo::Extent2D{1600, 1200}));
+      altraw::MaskEditGeometry::MakeIdentityPhotographGeometry(altraw::Extent2D{1600, 1200}));
   interaction.setRenderReferenceSize(1600, 1200);
   interaction.handleWheel(400, 300, 120, 0, 0, Qt::ControlModifier, false);
 
@@ -762,7 +762,7 @@ TEST(EditorSessionControllerPhase5ATest, SubmitViewChangeIsNoOpWithoutImage) {
   EditorSessionController controller(&backend);
   EXPECT_FALSE(controller.has_image());
   controller.submitViewChange(
-      static_cast<int>(alcedo::editor_rhi::EditorInteractionController::ViewChangeKind::ZoomPan));
+      static_cast<int>(altraw::editor_rhi::EditorInteractionController::ViewChangeKind::ZoomPan));
   EXPECT_FALSE(backend.view_change_recorded);
 }
 
@@ -928,7 +928,7 @@ TEST(EditorSessionControllerPhase5ATest, DestroyedControllerIsDetachedFromBacken
 }
 
 TEST(EditorSessionControllerPhase5ATest, RuntimeCoordinatorPresentationUpdatesController) {
-  auto runtime = alcedo::EditorSessionRuntime::Create();
+  auto runtime = altraw::EditorSessionRuntime::Create();
   runtime->service->SetPresentationSinkId(1);
   runtime->service->SetPresentationSize(640, 480);
   EditorSessionController controller(runtime->service.get());
@@ -938,7 +938,7 @@ TEST(EditorSessionControllerPhase5ATest, RuntimeCoordinatorPresentationUpdatesCo
   controller.Open(3, 4);
   EXPECT_EQ(controller.session_state(), EditorSessionState::Loading);
   auto* bootstrap_scheduler =
-      dynamic_cast<alcedo::EditorSessionBootstrapSchedulerPort*>(runtime->scheduler.get());
+      dynamic_cast<altraw::EditorSessionBootstrapSchedulerPort*>(runtime->scheduler.get());
   ASSERT_NE(bootstrap_scheduler, nullptr);
   ASSERT_FALSE(bootstrap_scheduler->scheduled().empty());
   const auto request_id = bootstrap_scheduler->scheduled().front().request_id;
@@ -1046,7 +1046,7 @@ TEST(EditorSessionControllerPhase5ATest, QmlEditorPathDoesNotIncludePipelineSche
     for (const auto& needle : forbidden) {
       EXPECT_EQ(text.find(needle), std::string::npos)
           << path_str << " must not reference " << needle
-          << "; only alcedo::EditorRenderCoordinator may own scheduler calls "
+          << "; only altraw::EditorRenderCoordinator may own scheduler calls "
              "(the production scheduler port is the sole exception)";
     }
   };
@@ -1577,9 +1577,9 @@ TEST(EditorSessionControllerPhase5ATest, NodeSwitchBoundaryStartsANewQueuedSeque
   ASSERT_EQ(pending.sequences.size(), 2u);
   EXPECT_EQ(pending.sequences[0].seal, EditorPendingInputBoundaryKind::NodeSwitch);
   ASSERT_EQ(pending.sequences[0].fields.size(), 1u);
-  EXPECT_EQ(alcedo::PendingScalarValue(pending.sequences[0].fields.front()), 0.4f);
+  EXPECT_EQ(altraw::PendingScalarValue(pending.sequences[0].fields.front()), 0.4f);
   ASSERT_FALSE(pending.sequences[1].fields.empty());
-  EXPECT_EQ(alcedo::PendingScalarValue(pending.sequences[1].fields.front()), 0.9f);
+  EXPECT_EQ(altraw::PendingScalarValue(pending.sequences[1].fields.front()), 0.9f);
 }
 
 TEST(EditorSessionControllerPhase5ATest, RenderBusyAndFrameCompletionDoNotRefreshHistoryModels) {
@@ -1741,13 +1741,13 @@ TEST(EditorSessionControllerPhase5ATest, HistoryModelPresentsTypedAddColorGradeT
   backend.state_    = EditorSessionState::Interactive;
   backend.identity_ = {42, 84};
 
-  alcedo::EditorHistoryCommit add;
-  add.commit_hash       = alcedo::Hash128(1, 0);
-  add.presentation_key  = alcedo::PresentationKeyForOperation(
-      alcedo::PipelineEditOperationKind::AddColorGrade);
+  altraw::EditorHistoryCommit add;
+  add.commit_hash       = altraw::Hash128(1, 0);
+  add.presentation_key  = altraw::PresentationKeyForOperation(
+      altraw::PipelineEditOperationKind::AddColorGrade);
   add.node_display_name = "Color Grade 2";
   add.after_value_json  = R"({"display_name":"Color Grade 2"})";
-  add.position          = alcedo::EditorHistoryTimelinePosition::Current;
+  add.position          = altraw::EditorHistoryTimelinePosition::Current;
   backend.history_projection_.commits.push_back(std::move(add));
 
   EditorSessionController controller(&backend);
@@ -1785,10 +1785,10 @@ TEST(EditorSessionControllerTest, UserWriteIsRejectedWhileAgentHoldsControl) {
 
   // The shared write that the agent commands use still runs.
   std::string error;
-  auto        write = alcedo::ParseEditorParameterWrite(
+  auto        write = altraw::ParseEditorParameterWrite(
       "exposure", nlohmann::json::parse(R"({"exposure":0.8})"), &error);
   ASSERT_TRUE(write.has_value()) << error;
-  EXPECT_FALSE(alcedo::EditorSessionResultIsFailure(
+  EXPECT_FALSE(altraw::EditorSessionResultIsFailure(
       controller.EnqueueFieldWrite(QStringLiteral("exposure"), std::move(*write), true).kind));
   EXPECT_EQ(backend.enqueue_count, 1);
 
@@ -1801,4 +1801,4 @@ TEST(EditorSessionControllerTest, UserWriteIsRejectedWhileAgentHoldsControl) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

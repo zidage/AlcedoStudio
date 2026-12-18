@@ -85,7 +85,7 @@
 #include <fstream>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using BenchClock = std::chrono::steady_clock;
@@ -819,4 +819,4 @@ TEST(ProjectOpenBenchmark, MountedDirectoryReportsNodeCacheMemoryAndSidebarReadW
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

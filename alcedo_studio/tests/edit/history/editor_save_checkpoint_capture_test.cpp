@@ -17,7 +17,7 @@
 #include "edit/history/mini_git_working_history.hpp"
 #include "support/editor_mini_git_project_fixture.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSaveCheckpointCaptureTest : public ::testing::Test {
@@ -397,4 +397,4 @@ TEST(MiniGitJournalConcurrency, ConcurrentAppendDuringSnapshotNeverObservesTornR
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

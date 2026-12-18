@@ -16,7 +16,7 @@
 #include "cuda/nn/mul.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -322,4 +322,4 @@ TEST_F(MlOpsMulTest, RejectsShapeMismatch) {
   EXPECT_THROW(cuda::nn::Mul(ta, tb, to), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

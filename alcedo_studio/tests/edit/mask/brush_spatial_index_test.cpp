@@ -10,7 +10,7 @@
 
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeSource(std::vector<BrushStroke> strokes, Vector2 translation = {}) -> BrushMaskSource {
@@ -72,4 +72,4 @@ TEST(BrushSpatialIndex, RejectsZeroTileSizeAndUnsupportedAlgorithm) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

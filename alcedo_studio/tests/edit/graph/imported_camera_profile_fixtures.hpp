@@ -12,7 +12,7 @@
 #include "decoders/processor/raw_color_context.hpp"
 #include "image/dng_color_profile.hpp"
 
-namespace alcedo::gpu_dag_test {
+namespace altraw::gpu_dag_test {
 
 /**
  * @brief One import-time RAW color context and the name of its stored expected Develop JSON.
@@ -91,4 +91,4 @@ inline auto MakeImportedCameraProfileFixtures() -> std::vector<ImportedCameraPro
   return fixtures;
 }
 
-}  // namespace alcedo::gpu_dag_test
+}  // namespace altraw::gpu_dag_test

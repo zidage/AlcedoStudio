@@ -16,7 +16,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 
-namespace alcedo::album_photo_display {
+namespace altraw::album_photo_display {
 namespace {
 namespace expr = duckorm::expr;
 
@@ -124,4 +124,4 @@ void ReadDisplayValues(duckorm::Connection connection, const std::string& model_
   }
 }
 
-}  // namespace alcedo::album_photo_display
+}  // namespace altraw::album_photo_display

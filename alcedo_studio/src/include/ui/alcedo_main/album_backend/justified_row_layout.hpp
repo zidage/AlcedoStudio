@@ -7,7 +7,7 @@
 #include <optional>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// View values of a justified-rows layout. All values are in view pixels.
 struct JustifiedLayoutGeometry {
@@ -150,4 +150,4 @@ class JustifiedRowLayout {
   int                       first_changed_row_ = -1;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

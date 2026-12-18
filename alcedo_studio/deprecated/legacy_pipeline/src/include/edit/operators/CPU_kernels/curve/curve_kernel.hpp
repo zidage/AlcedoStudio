@@ -9,7 +9,7 @@
 #include "edit/operators/op_base.hpp"
 #include "edit/operators/op_kernel.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct CurveOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
     if (!params.curve_enabled_) return;
@@ -66,4 +66,4 @@ struct CurveOpKernel : PointOpTag {
     p.b_ *= ratio;
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

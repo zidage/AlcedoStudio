@@ -7,7 +7,7 @@
 
 #include "image/dng_camera_matrix.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto MergeDcpTablesWithSourceCalibration(const DcpCameraProfile& dcp, const DngColorProfile& source)
     -> DngColorProfilePtr {
@@ -29,4 +29,4 @@ auto MergeDcpTablesWithSourceCalibration(const DcpCameraProfile& dcp, const DngC
   return MakeDngColorProfile(std::move(merged));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Resolve a frame-local scene binding to the CUDA RGBA32F linear texture.
@@ -41,4 +41,4 @@ namespace alcedo {
   return CudaSceneTexture(device, binding).Height();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

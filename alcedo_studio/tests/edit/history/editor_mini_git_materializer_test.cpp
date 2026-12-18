@@ -17,7 +17,7 @@
 #include "support/editor_mini_git_project_fixture.hpp"
 #include "../../support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorMiniGitMaterializerTest : public ::testing::Test {
@@ -690,4 +690,4 @@ TEST_F(EditorMiniGitMaterializerTest,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

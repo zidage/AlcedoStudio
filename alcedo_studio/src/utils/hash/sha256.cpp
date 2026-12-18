@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::array<uint32_t, 64> kRoundConstants = {
@@ -107,4 +107,4 @@ auto ComputeSha256Hex(std::span<const std::byte> bytes) -> std::string {
   return text;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

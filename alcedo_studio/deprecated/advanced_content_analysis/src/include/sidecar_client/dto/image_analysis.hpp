@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 struct ImageAnalysisRendition {
   std::string kind;
@@ -125,4 +125,4 @@ struct ImageAnalysisListModelsResult {
   std::vector<AiDiscoveredModel> models;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

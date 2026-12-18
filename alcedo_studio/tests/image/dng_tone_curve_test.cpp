@@ -19,7 +19,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// The SDK classes as the SDK writes them, kept apart from the production code.
@@ -362,4 +362,4 @@ TEST(DngToneCurveTest, InvalidPointsFailWithTheConditionAndThePointIndex) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

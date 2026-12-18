@@ -3,18 +3,18 @@
 
 #include "ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-auto StageFor(const alcedo::EditorSessionResult& result, bool terminal)
-    -> alcedo::HistoryOperationStage {
+auto StageFor(const altraw::EditorSessionResult& result, bool terminal)
+    -> altraw::HistoryOperationStage {
   if (terminal) {
-    return alcedo::HistoryOperationStage::Completed;
+    return altraw::HistoryOperationStage::Completed;
   }
-  if (result.kind == alcedo::EditorSessionResultKind::SaveStarted) {
-    return alcedo::HistoryOperationStage::Saving;
+  if (result.kind == altraw::EditorSessionResultKind::SaveStarted) {
+    return altraw::HistoryOperationStage::Saving;
   }
-  return alcedo::HistoryOperationStage::Requested;
+  return altraw::HistoryOperationStage::Requested;
 }
 
 }  // namespace
@@ -24,7 +24,7 @@ auto EditorHistoryOperationPublisher::AllocateOperationId() -> std::uint64_t {
 }
 
 auto EditorHistoryOperationPublisher::BuildEvent(std::uint64_t operation_id, const QString& action,
-                                                 const alcedo::EditorSessionResult& result,
+                                                 const altraw::EditorSessionResult& result,
                                                  bool terminal, const QString& selected_id)
     -> HistoryOperationEvent {
   HistoryOperationEvent event;
@@ -52,7 +52,7 @@ auto EditorHistoryOperationPublisher::ToVariantMap(const HistoryOperationEvent& 
   map.insert(QStringLiteral("terminal"), event.terminal);
   map.insert(QStringLiteral("kind"), static_cast<int>(event.result_kind));
   map.insert(QStringLiteral("state"),
-             QString::fromStdString(alcedo::EditorSessionStateName(event.state)));
+             QString::fromStdString(altraw::EditorSessionStateName(event.state)));
   map.insert(QStringLiteral("taskId"), static_cast<qulonglong>(event.checkpoint_task_id));
   map.insert(QStringLiteral("renderRequestId"), static_cast<qulonglong>(event.render_request_id));
   map.insert(QStringLiteral("elementId"), static_cast<uint>(event.element_id));
@@ -71,8 +71,8 @@ auto EditorHistoryOperationPublisher::PublishRejected(std::uint64_t operation_id
                                                       const QString& action,
                                                       const QString& message,
                                                       const QString& selected_id) -> Published {
-  alcedo::EditorSessionResult result;
-  result.kind    = alcedo::EditorSessionResultKind::Rejected;
+  altraw::EditorSessionResult result;
+  result.kind    = altraw::EditorSessionResultKind::Rejected;
   result.message = message.toStdString();
   pending_.reset();
   Published published;
@@ -84,9 +84,9 @@ auto EditorHistoryOperationPublisher::PublishRejected(std::uint64_t operation_id
 }
 
 auto EditorHistoryOperationPublisher::PublishInvokableReturn(
-    std::uint64_t operation_id, const QString& action, const alcedo::EditorSessionResult& result,
+    std::uint64_t operation_id, const QString& action, const altraw::EditorSessionResult& result,
     const QString& selected_id) -> Published {
-  const bool terminal = alcedo::EditorSessionResultIsTerminal(result.kind);
+  const bool terminal = altraw::EditorSessionResultIsTerminal(result.kind);
   if (terminal) {
     pending_.reset();
   } else {
@@ -101,16 +101,16 @@ auto EditorHistoryOperationPublisher::PublishInvokableReturn(
   published.event   = BuildEvent(operation_id, action, result, terminal, selected_id);
   published.map     = ToVariantMap(published.event);
   published.message = QString::fromStdString(result.message);
-  published.failed  = alcedo::EditorSessionResultIsFailure(result.kind);
+  published.failed  = altraw::EditorSessionResultIsFailure(result.kind);
   return Store(std::move(published));
 }
 
 auto EditorHistoryOperationPublisher::CorrelateObservedResult(
-    const alcedo::EditorSessionResult& result) -> std::optional<Published> {
+    const altraw::EditorSessionResult& result) -> std::optional<Published> {
   if (!pending_.has_value()) {
     return std::nullopt;
   }
-  if (result.kind == alcedo::EditorSessionResultKind::SaveStarted) {
+  if (result.kind == altraw::EditorSessionResultKind::SaveStarted) {
     // The invokable path already published the start event. Ignore duplicates
     // emitted by the service during the same call or a late re-notify.
     if (pending_->task_id == 0 && result.task_id != 0) {
@@ -118,7 +118,7 @@ auto EditorHistoryOperationPublisher::CorrelateObservedResult(
     }
     return std::nullopt;
   }
-  if (!alcedo::EditorSessionResultIsTerminal(result.kind)) {
+  if (!altraw::EditorSessionResultIsTerminal(result.kind)) {
     return std::nullopt;
   }
   // Pending Version/create/branch/checkout ops always carry the save checkpoint
@@ -144,8 +144,8 @@ auto EditorHistoryOperationPublisher::CorrelateObservedResult(
   published.event   = BuildEvent(operation_id, action, result, /*terminal=*/true, selected_id);
   published.map     = ToVariantMap(published.event);
   published.message = QString::fromStdString(result.message);
-  published.failed  = alcedo::EditorSessionResultIsFailure(result.kind);
+  published.failed  = altraw::EditorSessionResultIsFailure(result.kind);
   return Store(std::move(published));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

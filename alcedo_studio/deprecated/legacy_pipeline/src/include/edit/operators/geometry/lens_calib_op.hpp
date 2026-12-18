@@ -9,7 +9,7 @@
 #include "edit/operators/op_base.hpp"
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief Legacy stage operator for lens calibration.
  *
@@ -65,4 +65,4 @@ class LensCalibOp : public OperatorBase<LensCalibOp> {
   [[nodiscard]] auto MergeParams(const nlohmann::json& current, const nlohmann::json& incoming,
                                  OperatorMergeChoice choice) const -> nlohmann::json override;
 };
-}  // namespace alcedo
+}  // namespace altraw

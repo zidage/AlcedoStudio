@@ -14,7 +14,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The outcome of one DRT encode on Vulkan: the fields of `OpenClDrtResult` and the comparable
 /// host decisions of the shared executor.
@@ -47,6 +47,6 @@ struct VulkanDrtResult {
                                     const PipelineDocument&  document,
                                     const FrameSceneBinding& scene) -> VulkanDrtResult;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

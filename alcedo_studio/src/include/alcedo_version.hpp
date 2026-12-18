@@ -15,7 +15,7 @@
 #define ALCEDO_APP_VERSION "0.0.0"
 #endif
 
-namespace alcedo {
+namespace altraw {
 
 /// The release page of the last release with the CUDA, OpenCL, and Metal backends (#1408). Vulkan
 /// is the only GPU backend after it; a computer whose Vulkan start fails can use that release. The
@@ -28,4 +28,4 @@ inline auto AlcedoSoftwareExifString() -> std::string {
   return std::string(ALCEDO_APP_NAME) + " " + ALCEDO_APP_VERSION;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

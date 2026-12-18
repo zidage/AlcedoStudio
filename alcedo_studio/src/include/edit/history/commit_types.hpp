@@ -12,7 +12,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // =============================================================================
 // Pipeline vs edit-history identity (binding)
@@ -78,4 +78,4 @@ inline auto HeadCommitHashFromStorage(const std::string& value) -> head_commit_h
   return Hash128::FromString(value);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

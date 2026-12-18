@@ -17,7 +17,7 @@
 #include "edit/geometry/source_geometry.hpp"
 #include "edit/runtime/gpu_node_pass_stats.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeFullGeometry(std::uint32_t extent) -> ResolvedRenderGeometry {
@@ -366,4 +366,4 @@ TEST(LocalToneExecutor, ValidCanonicalLookupSamplesWithoutExtract) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

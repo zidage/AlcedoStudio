@@ -11,7 +11,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One new file of a mount scan: the file, the mounted folder that becomes its home link, and
 /// the mount.
@@ -54,4 +54,4 @@ class MountFileImporter {
       -> std::vector<MountFileImportOutcome> = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

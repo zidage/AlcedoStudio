@@ -15,7 +15,7 @@
 
 #include "automation_editor_e2e_session.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 class AutomationAdjustmentsE2ETest : public test::AutomationEditorE2ETestBase {
@@ -142,4 +142,4 @@ TEST_F(AutomationAdjustmentsE2ETest, TunedLookPastesAsOneAgentVersionOnEditorAnd
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

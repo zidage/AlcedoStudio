@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Stable identity for one Color Grade Mask during its lifetime.
@@ -34,4 +34,4 @@ class MaskId {
   std::string value_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -41,7 +41,7 @@
 #include "decoders/processor/nn/utnet2_tile_loop.hpp"
 #include "nn/safetensors.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 #ifdef __APPLE__
@@ -383,4 +383,4 @@ TEST(UtNet2CoreMlModelCacheTest, PreparedFolderIsTheOnlyEntryOfTheRoot) {
 #endif
 
 }  // namespace
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

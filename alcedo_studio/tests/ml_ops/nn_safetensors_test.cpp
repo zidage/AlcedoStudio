@@ -17,7 +17,7 @@
 
 #include "nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -302,4 +302,4 @@ TEST_F(NnSafetensorsFixtureTest, LoadsSyntheticF32RoundTripValues) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include "opencl/opencl_backend_program_registry.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClGeometryPrograms() {
   static std::once_flag once;
@@ -35,6 +35,6 @@ void RegisterOpenClGeometryPrograms() {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

@@ -18,7 +18,7 @@
 #include "ui/alcedo_main/album_backend/image_analysis_sink.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class BackgroundTaskController;
 class ImageController;
@@ -45,7 +45,7 @@ class IImageAnalysisEnvironment {
   /// EXIF/camera metadata; tests may return any deterministic string. The
   /// controller only requests and forwards it for gear-sensitive rating/analyze
   /// runs.
-  virtual auto CameraContextForItem(const alcedo::ImageAnalysisItem& item) -> std::string = 0;
+  virtual auto CameraContextForItem(const altraw::ImageAnalysisItem& item) -> std::string = 0;
   virtual auto AcquireSidecarLease() -> std::shared_ptr<void>                             = 0;
   /// Start the AI sidecar on demand with `require_model_info=false` (remote image
   /// analysis uses the HTTP-provider path; no CLIP model is needed). Returns true
@@ -157,12 +157,12 @@ class ImageAnalysisController final : public QObject {
   void StateChanged();
 
  private:
-  void StartForTargets(const QVariantList& targetEntries, alcedo::ImageAnalysisTask task,
+  void StartForTargets(const QVariantList& targetEntries, altraw::ImageAnalysisTask task,
                        bool includeRatingReasons);
-  auto CollectItems(const QVariantList& targetEntries) -> std::vector<alcedo::ImageAnalysisItem>;
+  auto CollectItems(const QVariantList& targetEntries) -> std::vector<altraw::ImageAnalysisItem>;
   void RefreshConfiguredState();
-  void UpdateProgress(const alcedo::ImageAnalysisProgress& progress);
-  void Finish(std::vector<alcedo::ImageAnalysisItemResult> results);
+  void UpdateProgress(const altraw::ImageAnalysisProgress& progress);
+  void Finish(std::vector<altraw::ImageAnalysisItemResult> results);
   void SetError(const QString& error);
   void ResetCounters();
   // Build the `affectedTargets` list ({elementId,imageId} maps) for the task
@@ -175,15 +175,15 @@ class ImageAnalysisController final : public QObject {
   std::shared_ptr<IImageAnalysisEnvironment> env_;
   AiProviderProfileController*               profiles_;
   std::shared_ptr<IImageAnalysisSink>        sink_;
-  std::shared_ptr<alcedo::ImageAnalysisJob>  job_;
+  std::shared_ptr<altraw::ImageAnalysisJob>  job_;
   std::shared_ptr<void>                      sidecar_lease_;
   // Phase 1 background-task mirroring. `registry_` is optional (tests inject
   // none); when present, the controller registers/updates/finishes a task the
   // QML task bar mirrors. Cancel from the bar routes back to CancelAnalysis().
   BackgroundTaskController*                  registry_ = nullptr;
   QString                                    background_task_id_;
-  std::vector<alcedo::ImageAnalysisItem>     last_items_;
-  alcedo::ImageAnalysisTask                  last_task_ = alcedo::ImageAnalysisTask::kDescribe;
+  std::vector<altraw::ImageAnalysisItem>     last_items_;
+  altraw::ImageAnalysisTask                  last_task_ = altraw::ImageAnalysisTask::kDescribe;
   bool                                       last_include_rating_reasons_ = true;
   // True when the user pressed Cancel during the interactive sidecar boot
   // (before job_ exists). The boot-failure path reads this to finish the task
@@ -211,8 +211,8 @@ class ImageAnalysisController final : public QObject {
 /// generation / AI profiles / concurrency limit at call time (no host dependency).
 std::shared_ptr<IImageAnalysisEnvironment> MakeAlbumImageAnalysisEnvironment(
     ProjectModule* project, SemanticGenerationController* semantic,
-    alcedo::AiProviderProfileController*                   profiles,
-    std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit);
+    altraw::AiProviderProfileController*                   profiles,
+    std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit);
 
 /// Production Phase 7a sink. Delegates to AiStore, ImageController,
 /// and StatsEngine. Queues writes behind ProjectDbWriteBarrier when held.
@@ -220,4 +220,4 @@ std::shared_ptr<IImageAnalysisSink> MakeAlbumImageAnalysisSink(
     ProjectModule* project, ImageController* images, StatsEngine* stats,
     ProjectDbWriteBarrier* barrier);
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

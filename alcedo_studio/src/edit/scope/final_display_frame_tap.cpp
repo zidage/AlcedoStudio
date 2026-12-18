@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ScopeResourceShapeMatches(const ScopeRequest& lhs, const ScopeRequest& rhs) -> bool {
@@ -309,4 +309,4 @@ auto FinalDisplayFrameTapSink::GetViewportRenderRegion() const
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

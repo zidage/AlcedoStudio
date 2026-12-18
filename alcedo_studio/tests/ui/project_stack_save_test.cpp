@@ -7,7 +7,7 @@
 #include "ui/alcedo_main/album_backend/application_close_coordinator.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 class ProjectStackSaveTest : public PhotoStackProjectFixture {
  protected:
@@ -133,4 +133,4 @@ TEST_F(ProjectStackSaveTest, ActiveCommandRefusesExplicitSaveRetryAndProjectSave
   EXPECT_EQ(result->outcome, PhotoStackCommandResult::Outcome::kSaved);
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

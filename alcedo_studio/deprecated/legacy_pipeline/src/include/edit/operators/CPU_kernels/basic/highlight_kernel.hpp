@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct HighlightsOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
     if (!params.highlights_enabled_) return;
@@ -39,4 +39,4 @@ struct HighlightsOpKernel : PointOpTag {
     p.b_ *= scale;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

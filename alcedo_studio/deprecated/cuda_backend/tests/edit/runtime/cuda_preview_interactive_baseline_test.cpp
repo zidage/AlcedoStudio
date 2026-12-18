@@ -37,7 +37,7 @@
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/diagnostics/preview_performance_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kInteractiveMaxLongEdge = 2560;
@@ -692,4 +692,4 @@ TEST_F(CudaPreviewInteractiveBaselineFixture,
 #endif
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

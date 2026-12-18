@@ -14,7 +14,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int kStoreSchemaVersion = 1;
@@ -272,4 +272,4 @@ void AiProviderProfileController::Save() {
   file.commit();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

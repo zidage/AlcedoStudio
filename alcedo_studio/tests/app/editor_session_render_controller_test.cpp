@@ -14,7 +14,7 @@
 #include "app/editor_session_bootstrap.hpp"
 #include "app/editor_session_lifecycle.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSessionRenderControllerTest : public ::testing::Test {
@@ -893,4 +893,4 @@ TEST_F(EditorSessionDetailRegionTest, RegionRefusedDuringAGpuReleaseRendersWhenT
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

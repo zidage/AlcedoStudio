@@ -20,7 +20,7 @@
 
 #include "cuda/nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -265,4 +265,4 @@ auto DemosaicNetModelCache::LoadVariantLocked(DemosaicNetVariant variant,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

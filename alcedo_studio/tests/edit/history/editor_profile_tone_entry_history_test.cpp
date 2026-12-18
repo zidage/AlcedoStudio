@@ -43,7 +43,7 @@
 #include "support/editor_parameter_target_test.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using test::ColorGradeFieldTarget;
@@ -538,4 +538,4 @@ TEST_F(EditorProfileToneEntryHistoryTest, LeaveToDefaultEntryPutsTheImportLookCu
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

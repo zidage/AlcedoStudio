@@ -27,7 +27,7 @@
 #include "edit/input/raw_input_loader.hpp"
 #include "nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ai_denoise_test::BayerPattern;
@@ -508,4 +508,4 @@ TEST(AiDenoiseInputTest, PackedMosaicEqualsTheLabPreparationOfARawFile) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

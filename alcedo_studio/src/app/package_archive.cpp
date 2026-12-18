@@ -16,7 +16,7 @@
 #include <system_error>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                          = std::filesystem;
@@ -252,4 +252,4 @@ auto ReadSmallPackageFile(const fs::path& path, std::uint64_t limit, std::string
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

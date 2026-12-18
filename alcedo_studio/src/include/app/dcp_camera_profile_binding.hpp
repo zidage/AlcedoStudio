@@ -9,7 +9,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "image/dcp_camera_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Resolution of the `camera_profile_file` reference through the DCP library.
@@ -79,4 +79,4 @@ void AddDcpSourceTables(DevelopCameraProfileFileUpdate& update, const DngColorPr
  */
 void BindDcpCameraProfile(PipelineDocument& document);
 
-}  // namespace alcedo
+}  // namespace altraw

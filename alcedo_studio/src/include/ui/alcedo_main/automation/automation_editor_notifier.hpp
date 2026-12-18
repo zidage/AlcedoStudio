@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Sends the editor changes of the session as the `session.state_changed` and `history.changed`
 /// notifications (plan section 2.5). GUI thread only.
@@ -51,4 +51,4 @@ class AutomationEditorNotifier final : public QObject {
   QJsonObject                           history_;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

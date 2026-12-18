@@ -13,7 +13,7 @@
 #include "vulkan/vulkan_result.hpp"
 #include "vulkan/vulkan_test_fault.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 TEST(VulkanErrorRecordTest, DeviceLostGivesBackendRecordWithWhatTextAsDetail) {
@@ -88,4 +88,4 @@ TEST(VulkanTestFaultTest, FaultFiresForItsCategoryAndCount) {
 }
 
 }  // namespace
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

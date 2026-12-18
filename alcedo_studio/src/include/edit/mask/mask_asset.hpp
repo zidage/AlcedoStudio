@@ -12,7 +12,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr std::uint32_t kMaximumRasterMaskAxis     = 4096;
 inline constexpr std::uint32_t kMaskAssetFormatVersion    = 1;
@@ -112,4 +112,4 @@ void ValidateMaskAsset(const MaskAsset& asset);
 [[nodiscard]] auto AiMaskAssetPixelRect(const MaskAssetDescriptor& descriptor,
                                         Extent2D image_extent) -> std::optional<RectI>;
 
-}  // namespace alcedo
+}  // namespace altraw

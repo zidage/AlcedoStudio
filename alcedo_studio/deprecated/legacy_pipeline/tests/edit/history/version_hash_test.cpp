@@ -10,7 +10,7 @@
 #include "edit/pipeline/pipeline_cpu.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class VersionHashTests : public ::testing::Test {
  protected:
   void SetUp() override { RegisterAllOperators(); }
@@ -352,4 +352,4 @@ TEST_F(VersionHashTests, TransactionOrderMatters) {
 
   EXPECT_NE(v1.GetVersionHash(), v2.GetVersionHash());
 }
-}  // namespace alcedo
+}  // namespace altraw

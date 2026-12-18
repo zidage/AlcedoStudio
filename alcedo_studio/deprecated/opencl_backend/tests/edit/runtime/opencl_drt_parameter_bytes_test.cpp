@@ -18,7 +18,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // The stored files were packed through ODT_Op and ResolveOpenClDrtParams at commit 0cf45f45.
@@ -84,4 +84,4 @@ TEST(OpenClDrtParameterBytes, OpenClDrtProgramBuildsFromRuntimeShaderDirectory) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

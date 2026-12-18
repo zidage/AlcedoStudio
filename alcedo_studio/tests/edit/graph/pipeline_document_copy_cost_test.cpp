@@ -53,7 +53,7 @@
 #define ALCEDO_P0_COUNT_HEAP_ALLOCATIONS 1
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 #ifdef ALCEDO_P0_COUNT_HEAP_ALLOCATIONS
@@ -436,4 +436,4 @@ TEST(PipelineDocumentCopyCost, ManyMaskDocumentCloneKeyAndPackingAreCorrectAndRe
   ReportCost("many_masks", document, 50);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

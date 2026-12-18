@@ -14,7 +14,7 @@
 #include "ui/edit_viewer/viewer_state.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 const ViewportWidgetInfo kWidgetInfo{800, 600, 1.0f};
@@ -492,4 +492,4 @@ TEST(EditViewerLogicTests, OverlayGeometryMapsDetailRoiBoundsInSourceImageUv) {
   EXPECT_NEAR(tl->y(), 0.25, 2.0e-3);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

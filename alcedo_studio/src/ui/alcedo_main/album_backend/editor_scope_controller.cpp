@@ -8,25 +8,25 @@
 #include <algorithm>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-constexpr auto kHistogramScopeMask = static_cast<uint32_t>(alcedo::ScopeType::Histogram);
-constexpr auto kWaveformScopeMask  = static_cast<uint32_t>(alcedo::ScopeType::Waveform);
-constexpr auto kOverviewScopeMask  = static_cast<uint32_t>(alcedo::ScopeType::Overview);
-constexpr auto kParadeScopeMask    = static_cast<uint32_t>(alcedo::ScopeType::RgbParade);
-constexpr auto kVectorscopeMask    = static_cast<uint32_t>(alcedo::ScopeType::Vectorscope);
+constexpr auto kHistogramScopeMask = static_cast<uint32_t>(altraw::ScopeType::Histogram);
+constexpr auto kWaveformScopeMask  = static_cast<uint32_t>(altraw::ScopeType::Waveform);
+constexpr auto kOverviewScopeMask  = static_cast<uint32_t>(altraw::ScopeType::Overview);
+constexpr auto kParadeScopeMask    = static_cast<uint32_t>(altraw::ScopeType::RgbParade);
+constexpr auto kVectorscopeMask    = static_cast<uint32_t>(altraw::ScopeType::Vectorscope);
 
 /// Whether @p snapshot holds a plot or the Overview.
-auto           HasAnyPlot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
+auto           HasAnyPlot(const altraw::ScopeRenderSnapshot& snapshot) -> bool {
   return snapshot.histogram.valid || snapshot.waveform.valid || snapshot.overview.valid ||
          snapshot.parade.valid || snapshot.vectorscope.valid;
 }
 
 /// The request of a slot tap. Scope is secondary UI: keep it bounded and submit it away from the
 /// display render deadline; only the plots of the mask are calculated.
-auto DefaultScopeRequest(std::uint32_t enabled_mask) -> alcedo::ScopeRequest {
-  alcedo::ScopeRequest request;
+auto DefaultScopeRequest(std::uint32_t enabled_mask) -> altraw::ScopeRequest {
+  altraw::ScopeRequest request;
   request.enabled_mask     = enabled_mask;
   request.waveform_width   = 320;
   request.waveform_height  = 160;
@@ -38,31 +38,31 @@ auto DefaultScopeRequest(std::uint32_t enabled_mask) -> alcedo::ScopeRequest {
   return request;
 }
 
-const alcedo::ScopeRenderSnapshot kEmptySnapshot{};
+const altraw::ScopeRenderSnapshot kEmptySnapshot{};
 
 }  // namespace
 
 EditorScopeController::EditorScopeController(QObject* parent)
-    : EditorScopeController(alcedo::CreateDefaultScopeAnalyzer(), parent) {}
+    : EditorScopeController(altraw::CreateDefaultScopeAnalyzer(), parent) {}
 
-EditorScopeController::EditorScopeController(std::shared_ptr<alcedo::IScopeAnalyzer> analyzer,
+EditorScopeController::EditorScopeController(std::shared_ptr<altraw::IScopeAnalyzer> analyzer,
                                              QObject*                                parent)
-    : EditorScopeController(std::move(analyzer), alcedo::CreateDefaultScopeAnalyzer(), parent) {}
+    : EditorScopeController(std::move(analyzer), altraw::CreateDefaultScopeAnalyzer(), parent) {}
 
 EditorScopeController::EditorScopeController(
-    std::shared_ptr<alcedo::IScopeAnalyzer> primary_analyzer,
-    std::shared_ptr<alcedo::IScopeAnalyzer> comparison_analyzer, QObject* parent)
+    std::shared_ptr<altraw::IScopeAnalyzer> primary_analyzer,
+    std::shared_ptr<altraw::IScopeAnalyzer> comparison_analyzer, QObject* parent)
     : QObject(parent), poll_timer_(this) {
   taps_[kPrimarySlot].analyzer =
-      primary_analyzer ? std::move(primary_analyzer) : alcedo::CreateDefaultScopeAnalyzer();
+      primary_analyzer ? std::move(primary_analyzer) : altraw::CreateDefaultScopeAnalyzer();
   taps_[kComparisonSlot].analyzer =
-      comparison_analyzer ? std::move(comparison_analyzer) : alcedo::CreateDefaultScopeAnalyzer();
+      comparison_analyzer ? std::move(comparison_analyzer) : altraw::CreateDefaultScopeAnalyzer();
   for (int slot = 0; slot < kSlotCount; ++slot) {
     SlotTap& tap  = taps_[static_cast<std::size_t>(slot)];
     // The editor session replaces these masks with the ones of the Inspect cards. Side B
     // computes nothing until a card follows it.
     tap.request   = DefaultScopeRequest(slot == kPrimarySlot ? kHistogramScopeMask : 0U);
-    tap.frame_tap = std::make_unique<alcedo::FinalDisplayFrameTapSink>(nullptr, tap.analyzer);
+    tap.frame_tap = std::make_unique<altraw::FinalDisplayFrameTapSink>(nullptr, tap.analyzer);
     tap.frame_tap->SetScopeAnalysisDeferred(true);
     tap.frame_tap->SetScopeRequest(tap.request);
   }
@@ -205,7 +205,7 @@ void EditorScopeController::SetScopeMask(uint mask, int slot) {
   }
 }
 
-auto EditorScopeController::has_plot(alcedo::ScopeType type, int slot) const -> bool {
+auto EditorScopeController::has_plot(altraw::ScopeType type, int slot) const -> bool {
   if (!IsValidSlot(slot)) {
     return false;
   }
@@ -215,15 +215,15 @@ auto EditorScopeController::has_plot(alcedo::ScopeType type, int slot) const -> 
     return false;
   }
   switch (type) {
-    case alcedo::ScopeType::Histogram:
+    case altraw::ScopeType::Histogram:
       return tap.snapshot.histogram.valid;
-    case alcedo::ScopeType::Waveform:
+    case altraw::ScopeType::Waveform:
       return tap.snapshot.waveform.valid;
-    case alcedo::ScopeType::Overview:
+    case altraw::ScopeType::Overview:
       return tap.snapshot.overview.valid;
-    case alcedo::ScopeType::RgbParade:
+    case altraw::ScopeType::RgbParade:
       return tap.snapshot.parade.valid;
-    case alcedo::ScopeType::Vectorscope:
+    case altraw::ScopeType::Vectorscope:
       return tap.snapshot.vectorscope.valid;
     default:
       return false;
@@ -233,8 +233,8 @@ auto EditorScopeController::has_plot(alcedo::ScopeType type, int slot) const -> 
 auto EditorScopeController::has_snapshot() const -> bool {
   for (int slot = 0; slot < kSlotCount; ++slot) {
     for (const auto type :
-         {alcedo::ScopeType::Histogram, alcedo::ScopeType::Waveform, alcedo::ScopeType::Overview,
-          alcedo::ScopeType::RgbParade, alcedo::ScopeType::Vectorscope}) {
+         {altraw::ScopeType::Histogram, altraw::ScopeType::Waveform, altraw::ScopeType::Overview,
+          altraw::ScopeType::RgbParade, altraw::ScopeType::Vectorscope}) {
       if (has_plot(type, slot)) {
         return true;
       }
@@ -248,15 +248,15 @@ auto EditorScopeController::supported_scope_mask() const -> std::uint32_t {
   return analyzer ? analyzer->SupportedScopeMask() : 0U;
 }
 
-void EditorScopeController::SetDownstreamSink(alcedo::IFrameSink* sink) {
+void EditorScopeController::SetDownstreamSink(altraw::IFrameSink* sink) {
   taps_[kPrimarySlot].frame_tap->SetDownstreamSink(sink);
 }
 
-auto EditorScopeController::frame_sink() const -> alcedo::IFrameSink* {
+auto EditorScopeController::frame_sink() const -> altraw::IFrameSink* {
   return taps_[kPrimarySlot].frame_tap.get();
 }
 
-auto EditorScopeController::frame_tap(int slot) const -> alcedo::IFrameSinkTap* {
+auto EditorScopeController::frame_tap(int slot) const -> altraw::IFrameSinkTap* {
   return IsValidSlot(slot) ? taps_[static_cast<std::size_t>(slot)].frame_tap.get() : nullptr;
 }
 
@@ -422,13 +422,13 @@ void EditorScopeController::scheduleProbeRead(int slot) {
   // Map each point to a pixel of the staged frame; a point outside its region reads nothing.
   // These pixels are read only by an analyzer without host copies.
   std::vector<ColorProbePoint>         points = probe_points_;
-  std::vector<alcedo::ScopeProbePixel> pixels;
+  std::vector<altraw::ScopeProbePixel> pixels;
   std::vector<int>                     pixel_of_point(points.size(), -1);
   // The waveform kernels place a pixel at x / (width - 1) across their columns.
   const float        column_denominator = static_cast<float>(std::max(frame.width - 1, 1));
   std::vector<float> columns(points.size(), 0.0f);
   for (std::size_t i = 0; i < points.size(); ++i) {
-    const auto pixel = alcedo::ScopeProbePixelOfImageUv(points[i].u, points[i].v, frame.width,
+    const auto pixel = altraw::ScopeProbePixelOfImageUv(points[i].u, points[i].v, frame.width,
                                                         frame.height, frame.source_roi);
     if (pixel) {
       pixel_of_point[i] = static_cast<int>(pixels.size());
@@ -458,7 +458,7 @@ void EditorScopeController::scheduleProbeRead(int slot) {
       result.image.reset();
     }
     if (!result.image) {
-      std::vector<alcedo::ScopeProbeValue> values;
+      std::vector<altraw::ScopeProbeValue> values;
       bool                                 read = true;
       if (!pixels.empty()) {
         try {
@@ -510,7 +510,7 @@ auto EditorScopeController::readProbesFromImage(int slot) -> bool {
   if (!tap.probe_image || probe_points_.empty()) {
     return false;
   }
-  const alcedo::ScopeProbeImage& image   = *tap.probe_image;
+  const altraw::ScopeProbeImage& image   = *tap.probe_image;
   const auto                     staged  = tap.frame_tap->GetCurrentScopeFrameView();
   // A copy of the staged frame on screen also tells which points lie outside the frame.
   const bool                     current = staged && !tap.frame_tap->HasUnstagedScopeFrame() &&
@@ -520,7 +520,7 @@ auto EditorScopeController::readProbesFromImage(int slot) -> bool {
   std::vector<ColorProbeReading> readings;
   readings.reserve(probe_points_.size());
   for (const auto& point : probe_points_) {
-    const auto pixel = alcedo::ScopeProbePixelOfImageUv(point.u, point.v, image.width, image.height,
+    const auto pixel = altraw::ScopeProbePixelOfImageUv(point.u, point.v, image.width, image.height,
                                                         tap.probe_image_roi);
     if (!pixel && !current) {
       continue;
@@ -581,11 +581,11 @@ void EditorScopeController::finishProbeRead(int slot, ProbeReadResult result,
   }
 }
 
-auto EditorScopeController::snapshot(int slot) const -> alcedo::ScopeRenderSnapshot {
+auto EditorScopeController::snapshot(int slot) const -> altraw::ScopeRenderSnapshot {
   return snapshot_view(slot);
 }
 
-auto EditorScopeController::snapshot_view(int slot) const -> const alcedo::ScopeRenderSnapshot& {
+auto EditorScopeController::snapshot_view(int slot) const -> const altraw::ScopeRenderSnapshot& {
   return IsValidSlot(slot) ? taps_[static_cast<std::size_t>(slot)].snapshot : kEmptySnapshot;
 }
 
@@ -618,7 +618,7 @@ auto EditorScopeController::refreshSnapshotNow(int slot) -> bool {
     return false;
   }
 
-  auto next_snapshot = alcedo::ReadScopeRenderSnapshot(output);
+  auto next_snapshot = altraw::ReadScopeRenderSnapshot(output);
   if (!HasAnyPlot(next_snapshot)) {
     return false;
   }
@@ -670,14 +670,14 @@ void EditorScopeController::scheduleSnapshotRefresh(int slot) {
   scope_pool_.start([slot, analyzer, scope_frame, request, submit_new_frame,
                      expected_image_identity, expected_session_epoch, expected_request_revision,
                      refresh_in_flight, receiver]() {
-    alcedo::ScopeRenderSnapshot next_snapshot;
+    altraw::ScopeRenderSnapshot next_snapshot;
     try {
       // Collect the latest completed output for the current image first; the
       // frame submitted below completes on a later tick, so a tick that only
       // submits must not drop an already-finished result.
       const auto output = analyzer->GetLatestOutput();
       if (output.generation != 0) {
-        next_snapshot = alcedo::ReadScopeRenderSnapshot(output);
+        next_snapshot = altraw::ReadScopeRenderSnapshot(output);
       }
       if (submit_new_frame) {
         analyzer->SubmitFrame(scope_frame, request);
@@ -708,7 +708,7 @@ void EditorScopeController::scheduleSnapshotRefresh(int slot) {
   });
 }
 
-auto EditorScopeController::publishSnapshot(int slot, alcedo::ScopeRenderSnapshot next_snapshot,
+auto EditorScopeController::publishSnapshot(int slot, altraw::ScopeRenderSnapshot next_snapshot,
                                             std::uint64_t expected_image_identity,
                                             std::uint64_t expected_session_epoch,
                                             std::uint64_t expected_request_revision) -> bool {
@@ -757,4 +757,4 @@ void EditorScopeController::clearSnapshots() {
   emit SnapshotChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -12,7 +12,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto kAcceleratorBackendKey = "gpu/acceleratorBackend";
@@ -188,4 +188,4 @@ auto BackendStartService::BackendDisplayName(editor_rhi::EditorBackend backend) 
   return {};
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

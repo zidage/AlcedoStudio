@@ -14,7 +14,7 @@
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Phase 2 — the QML-facing computed-state controller that answers "can this
 /// control run right now, and if not, why?". It consumes the interaction locks
@@ -179,4 +179,4 @@ class InteractionPolicyController final : public QObject {
 /// they start a user state change.
 auto UserStateChangeRefusal(const InteractionPolicyController* policy) -> QString;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

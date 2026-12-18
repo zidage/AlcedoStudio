@@ -7,7 +7,7 @@
 
 #include "edit/graph/graph_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Graph value for the current canonical LLF source plane of @p grade_id.
@@ -32,4 +32,4 @@ namespace alcedo {
   return {grade_id, PortId{std::string{"local_tone."} + family + "." + std::to_string(level)}};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

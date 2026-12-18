@@ -22,7 +22,7 @@
 // Supported directives: TITLE (ignored), DOMAIN_MIN, DOMAIN_MAX, LUT_1D_SIZE, LUT_3D_SIZE.
 // Data lines must be RGB triples. Order: optional 1D shaper data first, then 3D data.
 
-namespace alcedo {
+namespace altraw {
 struct CubeLut {
   std::vector<float> lut1d_;   // size: size1d * 3
   std::vector<float> lut3d_;   // size: edge3d^3 * 3 (RGB)
@@ -281,4 +281,4 @@ inline auto ParseCubeString(std::string_view content, CubeLut& lut, std::string*
   return detail::ParseCubeContentFast(content, lut, err);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

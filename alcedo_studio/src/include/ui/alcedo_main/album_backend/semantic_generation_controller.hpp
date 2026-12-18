@@ -24,7 +24,7 @@
 #include "ui/alcedo_main/album_backend/error_record_service.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class BackgroundTaskController;
 class LibraryModule;
@@ -247,4 +247,4 @@ auto ReadSemanticLabelDisplayText(Storage& storage, sl_element_id_t file_id,
                                   const std::string& model_key, SemanticLabelLanguage language)
     -> QString;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

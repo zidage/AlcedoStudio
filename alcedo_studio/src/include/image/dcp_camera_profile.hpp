@@ -14,7 +14,7 @@
 #include "image/dng_color_profile.hpp"
 #include "image/dng_tone_curve.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Parsed content of one DCP file (DNG Camera Profile).
@@ -99,4 +99,4 @@ inline auto MakeDcpCameraProfile(DcpCameraProfile profile) -> DcpCameraProfilePt
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

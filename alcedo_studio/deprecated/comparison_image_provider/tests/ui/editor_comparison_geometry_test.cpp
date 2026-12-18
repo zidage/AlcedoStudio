@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr double kCanvasTolerance = 1e-3;
@@ -217,4 +217,4 @@ TEST(EditorComparisonGeometryTest, PlacementRejectsEmptyOrNonInvertibleGeometry)
   EXPECT_THROW((void)ComparisonPlacementFromGeometry(not_finite), std::invalid_argument);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

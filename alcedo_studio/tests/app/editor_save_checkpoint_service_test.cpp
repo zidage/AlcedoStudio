@@ -6,7 +6,7 @@
 #include "app/editor_session_command_queue.hpp"
 #include "support/editor_save_checkpoint_fixture.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSaveCheckpointServiceTest : public ::testing::Test {
@@ -323,4 +323,4 @@ TEST_F(EditorSaveCheckpointServiceTest, CapturePointerReachesCheckpointStoreWith
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

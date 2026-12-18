@@ -13,7 +13,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Where the samples of the color probe (#1388) sit on the curves of the Tone Curve plot.
 namespace plot_probe {
@@ -118,4 +118,4 @@ class PlotProbeLayer : public PlotLayer {
   QFont                 label_font_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

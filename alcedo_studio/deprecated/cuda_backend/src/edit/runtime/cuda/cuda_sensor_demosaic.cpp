@@ -27,7 +27,7 @@
 #include "gpu/transient_last_use.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 DemosaicNetModelCache* g_neural_model_cache_for_test = nullptr;
@@ -323,4 +323,4 @@ void ExecuteCudaSensorDemosaicAndPack(CudaRenderDevice& device, const PreparedRa
   DemosaicBayerRcd(device, input, linear, packed, hlr, stream);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

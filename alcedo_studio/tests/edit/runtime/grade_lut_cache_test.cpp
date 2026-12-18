@@ -22,7 +22,7 @@
 #include "edit/runtime/lut_resource_resolver.hpp"
 #include "utils/lut/cube_lut.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeGradeWithLut(const std::filesystem::path& cube_path)
@@ -331,4 +331,4 @@ TEST(GradeLutCacheTest, ResourceIdentityFollowsAvailabilityAndClearedReference) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

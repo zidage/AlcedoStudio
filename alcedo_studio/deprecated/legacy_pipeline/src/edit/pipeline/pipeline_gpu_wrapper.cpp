@@ -8,7 +8,7 @@
 
 #include "edit/pipeline/pipeline_accelerator.hpp"
 
-namespace alcedo {
+namespace altraw {
 #ifdef HAVE_CUDA
 auto CreateCUDAGPUPipeline() -> std::unique_ptr<GPUPipelineImpl>;
 #endif
@@ -117,4 +117,4 @@ void GPUPipelineWrapper::ReleaseScratchBuffers() { impl_->ReleaseScratchBuffers(
 auto GPUPipelineWrapper::DebugGetAllocatedScratchBytes() const -> size_t {
   return impl_->DebugGetAllocatedScratchBytes();
 }
-}  // namespace alcedo
+}  // namespace altraw

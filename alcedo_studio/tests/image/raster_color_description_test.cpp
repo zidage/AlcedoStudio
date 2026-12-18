@@ -23,7 +23,7 @@
 
 #include "utils/hash/sha256.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto FixturePath(const std::string& name) -> std::filesystem::path {
@@ -478,4 +478,4 @@ TEST(Sha256Test, DigestMatchesFips180TestVectors) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

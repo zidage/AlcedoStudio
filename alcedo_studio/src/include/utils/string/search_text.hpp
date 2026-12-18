@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// True for a character that library search ignores when it compares text: white space and
 /// the punctuation that separates parts of file names, dates, and camera names
@@ -41,4 +41,4 @@ auto FoldSearchWords(std::wstring_view text) -> std::wstring;
 /// UTF-8 form of FoldSearchWords. Returns an empty string when @p text is not valid UTF-8.
 auto FoldSearchWordsUtf8(std::string_view text) -> std::string;
 
-}  // namespace alcedo
+}  // namespace altraw

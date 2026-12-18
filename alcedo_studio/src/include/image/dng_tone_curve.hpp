@@ -9,7 +9,7 @@
 #include <span>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// Number of intervals of the sampled tone table (DNG SDK `dng_1d_table::kTableSize`).
 inline constexpr std::size_t kDngToneTableIntervals = 4096;
@@ -70,4 +70,4 @@ auto MakeDngToneCurve(std::vector<DngToneCurvePoint> points) -> DngToneCurvePtr;
  */
 void ApplyDngBaselineRgbTone(const DngToneCurve& curve, std::span<float, 3> rgb);
 
-}  // namespace alcedo
+}  // namespace altraw

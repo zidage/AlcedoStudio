@@ -12,7 +12,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo::opencl_detail {
+namespace altraw::opencl_detail {
 
 class OpenClKernelHandle {
  public:
@@ -90,6 +90,6 @@ class OpenClKernelStage {
   }
 };
 
-}  // namespace alcedo::opencl_detail
+}  // namespace altraw::opencl_detail
 
 #endif  // HAVE_OPENCL

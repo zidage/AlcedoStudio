@@ -7,7 +7,7 @@
 #include <cmath>
 #include <optional>
 
-namespace alcedo::overlay_triangles {
+namespace altraw::overlay_triangles {
 namespace {
 
 constexpr int kDiscSegments = 20;
@@ -312,4 +312,4 @@ void AppendDashedHollowCircle(std::vector<MaskOverlayVertex>& triangles, const Q
                              gap_len);
 }
 
-}  // namespace alcedo::overlay_triangles
+}  // namespace altraw::overlay_triangles

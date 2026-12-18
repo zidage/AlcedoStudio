@@ -19,11 +19,11 @@
 #include "edit/frame_presentation_types.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 class EditorViewportItem;
 }
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class PresentationRegistry;
 
@@ -125,7 +125,7 @@ class EditorDetailInspector final : public QObject {
 
   /// Register @p sink as the target of the view, without a viewport (headless host, tests). The
   /// sink address names the target. @p sink must stay valid until @ref ReleaseTarget.
-  void               AttachSink(alcedo::IFrameSink* sink);
+  void               AttachSink(altraw::IFrameSink* sink);
   /// Close the region and remove the target after its frames in flight.
   void               ReleaseTarget();
   [[nodiscard]] auto target_id() const -> PresentationSinkId { return target_id_; }
@@ -178,4 +178,4 @@ class EditorDetailInspector final : public QObject {
   QString                                   error_text_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

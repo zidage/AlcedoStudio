@@ -9,7 +9,7 @@
 #include "image/image.hpp"
 #include "app/pipeline_service.hpp"
 
-namespace alcedo::ui::controllers {
+namespace altraw::ui::controllers {
 namespace {
 
 auto MergeMissingDefaults(nlohmann::json& target, const nlohmann::json& defaults) -> bool {
@@ -133,4 +133,4 @@ void AttachExecutionStages(const std::shared_ptr<CPUPipelineExecutor>& exec,
   exec->SetExecutionStages(frame_sink);
 }
 
-}  // namespace alcedo::ui::controllers
+}  // namespace altraw::ui::controllers

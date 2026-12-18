@@ -13,7 +13,7 @@ extern "C" {
 
 #include "app/update_manifest.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 struct SignedManifest {
@@ -196,4 +196,4 @@ TEST(UpdateManifestTest, RejectsOversizedChangelog) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

@@ -23,7 +23,7 @@
  * @brief Double-precision host reference of the Mask Luminance Range and Hue Range.
  *
  * The CUDA, OpenCL, and Metal MaskEvaluate kernels implement the same equations in float
- * (documented at alcedo::MaskRangeParams); GPU tests compare their R8 output against these
+ * (documented at altraw::MaskRangeParams); GPU tests compare their R8 output against these
  * functions within one code value:
  *   1. ACEScc -> linear AP1 -> OkLab with the white-normalized AP1 -> LMS matrix of the Contrast
  *      operator (oklab_contrast_reference.hpp).
@@ -33,7 +33,7 @@
  *      distance of h outside [hue_start, hue_end], m = min_chroma (default 0.03).
  *   5. coverage = clamp(invert(source) * hue_weight * luminance_weight * opacity, 0, 1).
  */
-namespace alcedo::mask_range_reference {
+namespace altraw::mask_range_reference {
 
 /// One RGBA32F pixel of the Grade input: ACEScc-encoded AP1 and alpha.
 struct ScenePixel {
@@ -236,4 +236,4 @@ inline auto MakeHueWheelScene() -> std::vector<ScenePixel> {
   return scene;
 }
 
-}  // namespace alcedo::mask_range_reference
+}  // namespace altraw::mask_range_reference

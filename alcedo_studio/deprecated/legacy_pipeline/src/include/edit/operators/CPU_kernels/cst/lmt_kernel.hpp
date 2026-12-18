@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct OCIO_LMT_Transform_Op_Kernel : PointOpTag {
   inline void operator()(Pixel&, OperatorParams&) const {
@@ -17,4 +17,4 @@ struct OCIO_LMT_Transform_Op_Kernel : PointOpTag {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

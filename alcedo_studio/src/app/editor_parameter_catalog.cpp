@@ -29,7 +29,7 @@
 #include "ui/alcedo_main/editor_support/modules/geometry.hpp"
 #include "ui/alcedo_main/editor_support/modules/hls_math.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Conversion   = EditorScalarUnitConversion;
@@ -2178,4 +2178,4 @@ auto EditorParameterCatalog::CatalogJson() -> json {
   return fields;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

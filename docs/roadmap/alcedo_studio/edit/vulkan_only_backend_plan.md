@@ -197,7 +197,7 @@ display pairing, tests.
 - The condition of the macOS Vulkan editor code is `__APPLE__` and `HAVE_VULKAN`
   (`editor_startup.cpp`, `editor_startup.hpp`, `vulkan_metal_lease_adapter.cpp`,
   `vulkan_lease_adapter.cpp`). `ALCEDO_VULKAN_EDITOR_ENABLED` is ON for Apple with Vulkan.
-- `EditorRhiViewport`, `EditorRhiBackendTypes`, and `EditorRhiHarnessLib` link `alcedo::metal_cpp`
+- `EditorRhiViewport`, `EditorRhiBackendTypes`, and `EditorRhiHarnessLib` link `altraw::metal_cpp`
   on Apple with Vulkan. The metal-cpp submodule check follows the same condition.
 - The autorelease pool of `thread_pool.cpp` follows `__APPLE__`.
 - Exit criteria on the Mac: a configure of `macos_debug` with `-DALCEDO_ENABLE_METAL=OFF` builds

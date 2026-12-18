@@ -16,7 +16,7 @@
 #include "edit/operators/basic/planckian_locus_table.hpp"
 #include "image/dng_camera_matrix.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr double kCalibrationLowCCT  = 2856.0;
@@ -1078,4 +1078,4 @@ auto XyzD50ToAp1Matrix() -> const std::array<float, 9>& {
   return matrix;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

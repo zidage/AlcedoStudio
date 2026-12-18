@@ -24,7 +24,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using local_tone_mapping::LlfSample;
@@ -556,6 +556,6 @@ auto ExecuteOpenClLocalTone(OpenClRenderDevice& device, const FrameSceneBinding&
 }
 
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

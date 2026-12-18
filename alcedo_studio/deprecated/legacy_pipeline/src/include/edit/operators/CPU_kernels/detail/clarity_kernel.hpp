@@ -9,7 +9,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct ClarityOpKernel : NeighborOpTag {
   inline void operator()(Tile& in, OperatorParams& params) const {
     if (!params.clarity_enabled_) return;
@@ -57,4 +57,4 @@ struct ClarityOpKernel : NeighborOpTag {
     tile_mat += high_pass;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

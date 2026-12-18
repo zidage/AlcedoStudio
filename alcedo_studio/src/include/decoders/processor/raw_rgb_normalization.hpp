@@ -15,7 +15,7 @@
 #include "decoders/processor/raw_normalization.hpp"
 #include "decoders/processor/raw_rgb_linearization_params.hpp"
 
-namespace alcedo::raw_norm {
+namespace altraw::raw_norm {
 
 /// Read post-unpack levels and WB state without inspecting the file or camera type.
 inline auto BuildRgbLinearization(const libraw_colordata_t& color, bool integer_codes)
@@ -113,4 +113,4 @@ inline auto ConvertUnpackedRgbToFloat(const cv::Mat& source, const libraw_colord
   return result;
 }
 
-}  // namespace alcedo::raw_norm
+}  // namespace altraw::raw_norm

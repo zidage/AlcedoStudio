@@ -15,7 +15,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 thread_local DemosaicNetProfiler* g_active_profiler = nullptr;
@@ -554,4 +554,4 @@ DemosaicNetProfilerScope::~DemosaicNetProfilerScope() { g_active_profiler = prev
 
 auto ActiveDemosaicNetProfiler() noexcept -> DemosaicNetProfiler* { return g_active_profiler; }
 
-}  // namespace alcedo
+}  // namespace altraw

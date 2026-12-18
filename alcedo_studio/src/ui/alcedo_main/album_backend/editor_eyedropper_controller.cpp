@@ -12,7 +12,7 @@
 #include "edit/operators/models/hls_model.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ToolName(int tool) -> const char* {
@@ -30,14 +30,14 @@ auto ToolName(int tool) -> const char* {
 
 auto ToolBit(int tool) -> int { return 1 << tool; }
 
-auto StageOf(int tool) -> alcedo::PipelineSampleStage {
+auto StageOf(int tool) -> altraw::PipelineSampleStage {
   switch (tool) {
     case EditorEyedropperController::GradeWhiteBalance:
-      return alcedo::PipelineSampleStage::GradeInput;
+      return altraw::PipelineSampleStage::GradeInput;
     case EditorEyedropperController::GradeHsl:
-      return alcedo::PipelineSampleStage::GradeHlsInput;
+      return altraw::PipelineSampleStage::GradeHlsInput;
     default:
-      return alcedo::PipelineSampleStage::DevelopCameraRgb;
+      return altraw::PipelineSampleStage::DevelopCameraRgb;
   }
 }
 
@@ -47,7 +47,7 @@ auto StageOf(int tool) -> alcedo::PipelineSampleStage {
  * @brief Sink that the renders call on the render thread. It posts each result to the owner
  *        thread. The owner detaches it in its destructor, so a later result is dropped.
  */
-class EditorEyedropperController::Mailbox final : public alcedo::IPipelinePointSampleSink {
+class EditorEyedropperController::Mailbox final : public altraw::IPipelinePointSampleSink {
  public:
   explicit Mailbox(EditorEyedropperController* owner) : owner_(owner) {}
 
@@ -56,7 +56,7 @@ class EditorEyedropperController::Mailbox final : public alcedo::IPipelinePointS
     owner_ = nullptr;
   }
 
-  void PublishPipelinePointSample(alcedo::PipelinePointSample sample) override {
+  void PublishPipelinePointSample(altraw::PipelinePointSample sample) override {
     std::scoped_lock lock(mutex_);
     if (owner_ == nullptr) {
       return;
@@ -67,7 +67,7 @@ class EditorEyedropperController::Mailbox final : public alcedo::IPipelinePointS
         Qt::QueuedConnection);
   }
 
-  void PublishPipelinePointSampleFailure(alcedo::PipelinePointSampleFailure failure) override {
+  void PublishPipelinePointSampleFailure(altraw::PipelinePointSampleFailure failure) override {
     std::scoped_lock lock(mutex_);
     if (owner_ == nullptr) {
       return;
@@ -194,7 +194,7 @@ bool EditorEyedropperController::sampleAt(double u, double v) {
   pending.u = static_cast<float>(u);
   pending.v = static_cast<float>(v);
 
-  alcedo::PipelinePointSampleRequest request;
+  altraw::PipelinePointSampleRequest request;
   request.stage    = pending.stage;
   request.grade_id = pending.grade_id;
   request.u        = pending.u;
@@ -222,7 +222,7 @@ void EditorEyedropperController::SetImageIdentity(std::uint64_t image_identity,
   disarm();
 }
 
-void EditorEyedropperController::SetGradeHslNodeId(const alcedo::NodeId& node_id) {
+void EditorEyedropperController::SetGradeHslNodeId(const altraw::NodeId& node_id) {
   if (node_id == grade_hsl_node_id_) {
     return;
   }
@@ -232,12 +232,12 @@ void EditorEyedropperController::SetGradeHslNodeId(const alcedo::NodeId& node_id
   }
 }
 
-auto EditorEyedropperController::sink() const -> std::shared_ptr<alcedo::IPipelinePointSampleSink> {
+auto EditorEyedropperController::sink() const -> std::shared_ptr<altraw::IPipelinePointSampleSink> {
   return mailbox_;
 }
 
-auto EditorEyedropperController::Matches(alcedo::PipelineSampleStage stage,
-                                         const alcedo::NodeId& grade_id, float u, float v) const
+auto EditorEyedropperController::Matches(altraw::PipelineSampleStage stage,
+                                         const altraw::NodeId& grade_id, float u, float v) const
     -> bool {
   if (!pending_.has_value() || pending_->tool != active_tool_ || pending_->stage != stage ||
       pending_->grade_id != grade_id || pending_->u != u || pending_->v != v) {
@@ -247,7 +247,7 @@ auto EditorEyedropperController::Matches(alcedo::PipelineSampleStage stage,
   return pending_->tool != GradeHsl || pending_->grade_id == grade_hsl_node_id_;
 }
 
-void EditorEyedropperController::Accept(const alcedo::PipelinePointSample& sample) {
+void EditorEyedropperController::Accept(const altraw::PipelinePointSample& sample) {
   if (!Matches(sample.stage, sample.grade_id, sample.u, sample.v)) {
     return;
   }
@@ -260,7 +260,7 @@ void EditorEyedropperController::Accept(const alcedo::PipelinePointSample& sampl
   }
 }
 
-void EditorEyedropperController::AcceptFailure(const alcedo::PipelinePointSampleFailure& failure) {
+void EditorEyedropperController::AcceptFailure(const altraw::PipelinePointSampleFailure& failure) {
   if (!Matches(failure.stage, failure.grade_id, failure.u, failure.v)) {
     return;
   }
@@ -270,7 +270,7 @@ void EditorEyedropperController::AcceptFailure(const alcedo::PipelinePointSample
 }
 
 void EditorEyedropperController::ApplyDevelopWhiteBalance(
-    const alcedo::PipelinePointSample& sample) {
+    const altraw::PipelinePointSample& sample) {
   // A clipped or black point has no usable ratio of camera channels.
   const bool usable = std::all_of(sample.rgb.begin(), sample.rgb.end(), [](float channel) {
     return std::isfinite(channel) && channel > 0.0F;
@@ -292,7 +292,7 @@ void EditorEyedropperController::ApplyDevelopWhiteBalance(
   emit developWhiteBalanceSolved(white->cct, white->tint);
 }
 
-void EditorEyedropperController::ApplyGradeHsl(const alcedo::PipelinePointSample& sample) {
+void EditorEyedropperController::ApplyGradeHsl(const altraw::PipelinePointSample& sample) {
   const bool finite = std::all_of(sample.rgb.begin(), sample.rgb.end(),
                                   [](float channel) { return std::isfinite(channel); });
   if (!finite) {
@@ -300,7 +300,7 @@ void EditorEyedropperController::ApplyGradeHsl(const alcedo::PipelinePointSample
     return;
   }
   // The kernel hue of the ACEScc AP1 value; a gray point has none and keeps the selection.
-  const auto hue = alcedo::HlsHueDegrees(sample.rgb[0], sample.rgb[1], sample.rgb[2]);
+  const auto hue = altraw::HlsHueDegrees(sample.rgb[0], sample.rgb[1], sample.rgb[2]);
   if (!hue.has_value()) {
     Reject(GradeHsl, sample.u, sample.v, "the HLS input has no chroma");
     return;
@@ -314,4 +314,4 @@ void EditorEyedropperController::Reject(int tool, float u, float v, const std::s
   emit sampleRejected(QString::fromStdString(reason));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

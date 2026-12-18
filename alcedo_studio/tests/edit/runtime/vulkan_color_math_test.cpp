@@ -26,7 +26,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace check = vulkan::color_math_check_kernels;
@@ -252,4 +252,4 @@ TEST_F(VulkanColorMathTest, OkLabFunctionsGiveTheHostValues) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

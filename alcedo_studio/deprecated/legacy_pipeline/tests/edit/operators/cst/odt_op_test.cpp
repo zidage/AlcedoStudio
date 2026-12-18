@@ -7,7 +7,7 @@
 
 #include "edit/pipeline/default_pipeline_params.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 TEST(ODTOpTests, DefaultRoundTripUsesOpenDRT) {
   const nlohmann::json params = pipeline_defaults::MakeDefaultODTParams();
@@ -164,4 +164,4 @@ TEST(ODTOpTests, PresetAutomataWritesPresetValuesIntoSliderState) {
   EXPECT_NEAR(settings.detailed_.brl_r_, -4.5f, 1e-6f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

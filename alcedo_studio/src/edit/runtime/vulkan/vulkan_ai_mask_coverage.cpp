@@ -20,7 +20,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_ai_mask_coverage_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels = vulkan::ai_mask_coverage_kernels;
@@ -126,6 +126,6 @@ void VulkanBackend::RecordAiMaskEdge(const AiMaskEdgeDispatch&            dispat
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

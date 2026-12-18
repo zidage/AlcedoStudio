@@ -14,7 +14,7 @@
 #include "edit/mask/brush_raster_encoding.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Stable identity for one Brush stroke during its lifetime.
@@ -147,4 +147,4 @@ void ValidateBrushStrokeList(std::span<const BrushStroke> strokes);
  */
 [[nodiscard]] auto BrushStrokeListFromJson(const nlohmann::json& json) -> std::vector<BrushStroke>;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -19,7 +19,7 @@
 #include "sleeve_element.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief A folder of the sleeve file system.
  *
@@ -164,4 +164,4 @@ class SleeveFolder : public SleeveElement {
   /// inserted the folder with its full content list) committed.
   void MarkContentSynced();
 };
-};  // namespace alcedo
+};  // namespace altraw

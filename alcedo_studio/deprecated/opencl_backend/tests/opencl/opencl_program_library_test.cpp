@@ -15,7 +15,7 @@
 #include "opencl/opencl_backend_program_registry.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto UniqueProgramName(const char* suffix) -> std::string {
@@ -159,4 +159,4 @@ TEST(OpenClProgramLibraryTest, DemosaicNetProgramsAreRegisteredLazyAndUnbuiltAft
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

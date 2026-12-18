@@ -24,7 +24,7 @@
 #error "ALCEDO_GPU_CHECK_PATH must name the alcedo-gpu-check program"
 #endif
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using namespace std::chrono_literals;
@@ -108,4 +108,4 @@ TEST_F(VulkanStartCheckGpuTest, HangOfTheChildFailsAtTheTimeLimit) {
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

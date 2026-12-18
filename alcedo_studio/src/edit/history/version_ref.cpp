@@ -10,7 +10,7 @@
 #include "edit/history/edit_commit.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto NowTime() -> std::time_t { return std::chrono::system_clock::to_time_t(TimeProvider::Now()); }
@@ -150,4 +150,4 @@ void MoveVersionRefHead(VersionRef& version_ref, head_commit_hash_t new_head,
   version_ref.updated_at       = updated_at != 0 ? updated_at : NowTime();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

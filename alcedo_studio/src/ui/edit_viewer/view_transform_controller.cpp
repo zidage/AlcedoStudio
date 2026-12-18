@@ -8,7 +8,7 @@
 
 #include <QWheelEvent>
 
-namespace alcedo {
+namespace altraw {
 
 auto ViewTransformController::HandleWheelZoom(ViewerState& state,
                                               const ViewportWidgetInfo& widget_info,
@@ -360,4 +360,4 @@ auto ViewTransformController::AnimateViewTo(ViewerState& state, const ViewportWi
 
 void ViewTransformController::StopAnimation() { animation_active_ = false; }
 
-}  // namespace alcedo
+}  // namespace altraw

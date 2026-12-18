@@ -9,7 +9,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Full-field signed-distance Brush feather matching the native Mask pass.
@@ -55,4 +55,4 @@ class BrushSignedDistanceFeather {
   std::vector<float> boundaries_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

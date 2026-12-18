@@ -21,7 +21,7 @@
 #include "color/color_encoding_math.h"
 #include "icc_tone_curve_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ColorSpace = ColorUtils::ColorSpace;
@@ -291,4 +291,4 @@ TEST(ExportIccProfileResolverTests, ExportWithNoProfileForItsPairFails) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

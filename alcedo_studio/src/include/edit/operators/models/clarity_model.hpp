@@ -10,7 +10,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Default of @ref ClarityPayload::scale: the band from 1/64 to 1/8 of the long edge (#1530).
 inline constexpr float kClarityDefaultScale           = 50.0f;
@@ -144,4 +144,4 @@ using GradeClarityModel = BasicClarityModel<GradeClarityTraits>;
  */
 [[nodiscard]] auto ReadClarityPayload(const IOperatorModel& model) -> std::optional<ClarityPayload>;
 
-}  // namespace alcedo
+}  // namespace altraw

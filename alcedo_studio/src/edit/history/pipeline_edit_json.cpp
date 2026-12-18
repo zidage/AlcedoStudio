@@ -13,7 +13,7 @@
 #include "edit/graph/color_grade_node_model.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo::pipeline_edit_json {
+namespace altraw::pipeline_edit_json {
 
 [[noreturn]] void Fail(const std::string& message) { throw std::runtime_error(message); }
 
@@ -401,4 +401,4 @@ auto RequireNonNegativeUint32(const nlohmann::json& json, const char* key, std::
   Fail(std::string{context} + ": '" + key + "' must be a non-negative integer");
 }
 
-}  // namespace alcedo::pipeline_edit_json
+}  // namespace altraw::pipeline_edit_json

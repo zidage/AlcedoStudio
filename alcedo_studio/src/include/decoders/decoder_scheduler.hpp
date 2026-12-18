@@ -14,7 +14,7 @@
 #include "utils/queue/queue.hpp"
 
 #define MAX_REQUEST_SIZE 64u
-namespace alcedo {
+namespace altraw {
 
 enum class DecodeType { SLEEVE_LOADING, THUMB, REGULAR };
 
@@ -34,4 +34,4 @@ class DecoderScheduler {
                       std::shared_ptr<std::promise<image_id_t>> decode_promise);
 };
 
-};  // namespace alcedo
+};  // namespace altraw

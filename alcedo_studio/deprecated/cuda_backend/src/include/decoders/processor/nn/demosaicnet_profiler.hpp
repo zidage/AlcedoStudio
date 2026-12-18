@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 // Named non-overlapping CUDA-event ranges for Phase P0 full-frame decomposition.
 // Product hot path only records when an ActiveDemosaicNetProfiler() is installed
@@ -246,4 +246,4 @@ class DemosaicNetProfileRangeGuard {
   cudaStream_t              stream_   = nullptr;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

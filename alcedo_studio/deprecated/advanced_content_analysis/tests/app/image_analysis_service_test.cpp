@@ -24,7 +24,7 @@
 
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // AIResponseStatus / AiErrorCode values (proto/ai_common.proto). Hardcoded as ints to
@@ -1375,4 +1375,4 @@ TEST(ImageAnalysisServiceTest, TwoJobsSharingGateSerializeRpcsWithPrefill) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

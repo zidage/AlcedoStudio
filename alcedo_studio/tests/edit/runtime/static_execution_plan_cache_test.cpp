@@ -11,7 +11,7 @@
 #include "edit/runtime/static_execution_plan_cache.hpp"
 #include "../input/prepared_raw_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakePrepared(DecodeRes decode_res = DecodeRes::FULL) -> PreparedRawInput {
@@ -169,4 +169,4 @@ TEST(GpuDagGraphCompiler, StaticExecutionPlanCacheExposesHitMissAndCompileCounts
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

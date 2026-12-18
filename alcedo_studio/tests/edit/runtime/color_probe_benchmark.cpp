@@ -29,7 +29,7 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -162,19 +162,19 @@ void Run(int width, int height, int repeat) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 auto main(int argc, char** argv) -> int {
   const int repeat = argc > 1 ? std::max(10, std::atoi(argv[1])) : 200;
-  alcedo::vulkan::VulkanInitializationOptions init;
+  altraw::vulkan::VulkanInitializationOptions init;
   init.device_name_filter =
-      alcedo::vulkan::VulkanInitializationOptions::FromEnvironment().device_name_filter;
-  alcedo::vulkan::VulkanContext::Create(init);
+      altraw::vulkan::VulkanInitializationOptions::FromEnvironment().device_name_filter;
+  altraw::vulkan::VulkanContext::Create(init);
   std::printf("device: %s\n",
-              alcedo::vulkan::VulkanContext::Instance().Capabilities().name.c_str());
+              altraw::vulkan::VulkanContext::Instance().Capabilities().name.c_str());
   // The preview while dragging, and the settled 4K preview.
-  alcedo::Run(2560, 1707, repeat);
-  alcedo::Run(3840, 2560, repeat);
-  alcedo::vulkan::VulkanContext::Destroy();
+  altraw::Run(2560, 1707, repeat);
+  altraw::Run(3840, 2560, repeat);
+  altraw::vulkan::VulkanContext::Destroy();
   return 0;
 }

@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Host values that `session.describe` reports.
 struct AutomationSessionDescription {
@@ -22,4 +22,4 @@ struct AutomationSessionDescription {
                                                      AutomationSessionDescription description,
                                                      QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -21,7 +21,7 @@
 #include "type/type.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 class FileSystem {
  private:
   /// The in-memory nodes and the dirty list (Sleeve Node Cache Plan, SN2).
@@ -254,4 +254,4 @@ class FileSystem {
 
   auto Tree(const std::filesystem::path& path) -> std::wstring;
 };
-};  // namespace alcedo
+};  // namespace altraw

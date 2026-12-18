@@ -18,7 +18,7 @@
 
 #include "automation_editor_e2e_session.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 class AutomationExportE2ETest : public test::AutomationEditorE2ETestBase {
@@ -141,4 +141,4 @@ TEST_F(AutomationExportE2ETest, InvalidOptionsAreRejectedWithAllowedValues) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

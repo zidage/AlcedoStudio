@@ -14,7 +14,7 @@
 #include "storage/mapper/utc_timestamp_text.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto MountRootMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> MountRootMapperParams {
   if (data.size() != FieldCount()) {
@@ -62,4 +62,4 @@ auto MountRootMapper::FromParams(MountRootMapperParams&& param) -> MountRootReco
   return record;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

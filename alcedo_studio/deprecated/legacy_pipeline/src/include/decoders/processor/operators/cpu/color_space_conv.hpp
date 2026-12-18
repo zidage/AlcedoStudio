@@ -5,7 +5,7 @@
 
 #include <opencv2/core.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 
 void ApplyColorMatrix(cv::Mat& img, const float rgb_cam[][4], const float* pre_mul,
@@ -15,4 +15,4 @@ void ApplyColorMatrix(cv::Mat& img, const float rgb_cam[][4], const float* pre_m
                       const float* cam_mul, const int wb_coeffs[][4],
                       std::pair<int, int> user_temp_indices, int user_wb, const float cam_xyz[][3]);
 };  // namespace CPU
-};  // namespace alcedo
+};  // namespace altraw

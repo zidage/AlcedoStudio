@@ -7,7 +7,7 @@
 
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 
 TEST(ExportResolutionTests, OriginalPixelsKeepDimensionsAndApplyOptionalDpiTag) {
   ExportResizeSpec spec;
@@ -254,4 +254,4 @@ TEST(ExportRecipeTests, ExportRecipeContainsResolvedOutputColorBeforeScheduling)
   EXPECT_TRUE(ExportRecipeHasResolvedOutputColor(recipe));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

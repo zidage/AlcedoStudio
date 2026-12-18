@@ -120,11 +120,11 @@ auto UniqueSocketName() -> QString {
   return QStringLiteral("alcedo_phase1_%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
 }
 
-void PopulateLibraryThumbnails(alcedo::ui::ApplicationModuleHost& host, int count) {
-  std::vector<alcedo::ui::AlbumItem> items;
+void PopulateLibraryThumbnails(altraw::ui::ApplicationModuleHost& host, int count) {
+  std::vector<altraw::ui::AlbumItem> items;
   items.reserve(static_cast<size_t>(count));
   for (int i = 0; i < count; ++i) {
-    alcedo::ui::AlbumItem item;
+    altraw::ui::AlbumItem item;
     item.element_id     = static_cast<sl_element_id_t>(1000 + i);
     item.image_id       = static_cast<image_id_t>(2000 + i);
     item.file_id        = static_cast<sl_element_id_t>(3000 + i);
@@ -139,25 +139,25 @@ void PopulateLibraryThumbnails(alcedo::ui::ApplicationModuleHost& host, int coun
   host.library()->NotifyCountsChanged();
 }
 
-class UiFuzzAutomationFixture : public alcedo::ui::test::ApplicationModuleHostTestFixture {
+class UiFuzzAutomationFixture : public altraw::ui::test::ApplicationModuleHostTestFixture {
  protected:
-  alcedo::ui::ApplicationModuleHost host_;
-  alcedo::ui::LanguageManager       language_manager_{QCoreApplication::instance()};
+  altraw::ui::ApplicationModuleHost host_;
+  altraw::ui::LanguageManager       language_manager_{QCoreApplication::instance()};
   QQmlApplicationEngine             engine_;
   QQuickWindow*                     window_ = nullptr;
 
   bool                              LoadAutomationWindow() {
-    alcedo::ui::AppTheme::RegisterFonts();
-    alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager_.EffectiveLanguageCode());
+    altraw::ui::AppTheme::RegisterFonts();
+    altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager_.EffectiveLanguageCode());
     QQuickStyle::setStyle(QStringLiteral("Basic"));
-    alcedo::ui::RegisterApplicationModuleTypes();
+    altraw::ui::RegisterApplicationModuleTypes();
 
     engine_.addImportPath(QStringLiteral("qrc:/"));
     language_manager_.AttachEngine(&engine_);
     host_.AttachQmlEngine(&engine_);
     engine_.rootContext()->setContextProperty(QStringLiteral("appModules"), &host_);
     engine_.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                                                           &alcedo::ui::AppTheme::Instance());
+                                                                           &altraw::ui::AppTheme::Instance());
     engine_.rootContext()->setContextProperty(QStringLiteral("languageManager"),
                                                                            &language_manager_);
     engine_.rootContext()->setContextProperty(QStringLiteral("automationMode"), true);
@@ -193,10 +193,10 @@ TEST_F(UiFuzzAutomationFixture, TestHostSkipsWelcomeDialogAndImportsCameraTreeRe
   ASSERT_TRUE(CreateTestProject(host_));
   ASSERT_TRUE(host_.project()->ServiceReady());
 
-  const auto raw_paths = alcedo::ui::test::CollectRawTestImages("camera");
+  const auto raw_paths = altraw::ui::test::CollectRawTestImages("camera");
   ASSERT_FALSE(raw_paths.empty());
 
-  alcedo::ui::TestProbe probe(&engine_, window_);
+  altraw::ui::TestProbe probe(&engine_, window_);
   const QString         socket_name = UniqueSocketName();
   QString               probe_error;
   ASSERT_TRUE(probe.Start(socket_name, &probe_error)) << probe_error.toStdString();
@@ -256,7 +256,7 @@ TEST(UiFuzzAutomation, TestProbeAnswersSnapshotAfterProjectReady) {
   window.show();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
-  alcedo::ui::TestProbe probe(nullptr, &window);
+  altraw::ui::TestProbe probe(nullptr, &window);
   const QString         socket_name = UniqueSocketName();
   QString               probe_error;
   ASSERT_TRUE(probe.Start(socket_name, &probe_error)) << probe_error.toStdString();
@@ -318,7 +318,7 @@ TEST(UiFuzzAutomation, TestProbeReportsStaleTargetAfterDialogDestroyed) {
   window.show();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
-  alcedo::ui::TestProbe probe(nullptr, &window);
+  altraw::ui::TestProbe probe(nullptr, &window);
   const QString         socket_name = UniqueSocketName();
   QString               probe_error;
   ASSERT_TRUE(probe.Start(socket_name, &probe_error)) << probe_error.toStdString();
@@ -353,9 +353,9 @@ TEST_F(UiFuzzAutomationFixture, InputClickReturnsFromEditorToLibrary) {
   ASSERT_TRUE(CreateTestProject(host_));
   ASSERT_TRUE(host_.project()->ServiceReady());
   PopulateLibraryThumbnails(host_, 4);
-  alcedo::ui::test::ProcessEvents(80);
+  altraw::ui::test::ProcessEvents(80);
 
-  alcedo::ui::TestProbe probe(&engine_, window_);
+  altraw::ui::TestProbe probe(&engine_, window_);
   const QString         socket_name = UniqueSocketName();
   QString               probe_error;
   ASSERT_TRUE(probe.Start(socket_name, &probe_error)) << probe_error.toStdString();
@@ -371,7 +371,7 @@ TEST_F(UiFuzzAutomationFixture, InputClickReturnsFromEditorToLibrary) {
   const auto library_click = client.WaitForResponse(1);
   ASSERT_TRUE(library_click.has_value());
   ASSERT_TRUE(library_click->value(QStringLiteral("ok")).toBool());
-  alcedo::ui::test::ProcessEvents(50);
+  altraw::ui::test::ProcessEvents(50);
 
   ASSERT_TRUE(client.SendRequest(
       2, QStringLiteral("read"),
@@ -408,7 +408,7 @@ TEST_F(UiFuzzAutomationFixture, InputClickReturnsFromEditorToLibrary) {
              .value(QStringLiteral("message"))
              .toString()
              .toStdString();
-  alcedo::ui::test::ProcessEvents(80);
+  altraw::ui::test::ProcessEvents(80);
 
   EXPECT_EQ(host_.workspace_router()->workspace(), QStringLiteral("editor"));
 
@@ -429,7 +429,7 @@ TEST_F(UiFuzzAutomationFixture, InputClickReturnsFromEditorToLibrary) {
   const auto return_to_library = client.WaitForResponse(6);
   ASSERT_TRUE(return_to_library.has_value());
   ASSERT_TRUE(return_to_library->value(QStringLiteral("ok")).toBool());
-  alcedo::ui::test::ProcessEvents(80);
+  altraw::ui::test::ProcessEvents(80);
 
   EXPECT_EQ(host_.workspace_router()->workspace(), QStringLiteral("library"));
 
@@ -466,7 +466,7 @@ TEST(UiFuzzAutomation, InputClickRejectsElementCoveredByModalOverlay) {
   overlay->setWidth(400);
   overlay->setHeight(300);
 
-  alcedo::ui::TestProbe probe(nullptr, &window);
+  altraw::ui::TestProbe probe(nullptr, &window);
   const QString         socket_name = UniqueSocketName();
   QString               probe_error;
   ASSERT_TRUE(probe.Start(socket_name, &probe_error)) << probe_error.toStdString();
@@ -498,7 +498,7 @@ TEST(UiFuzzAutomation, TestProbeWaitForPropertyTimeoutReportsLastObservedValue) 
   window.show();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 100);
 
-  alcedo::ui::TestProbe probe(nullptr, &window);
+  altraw::ui::TestProbe probe(nullptr, &window);
   const QString         socket_name = UniqueSocketName();
   QString               probe_error;
   ASSERT_TRUE(probe.Start(socket_name, &probe_error)) << probe_error.toStdString();

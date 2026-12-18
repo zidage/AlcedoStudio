@@ -58,7 +58,7 @@ def_library(UtNet2TileLoop
 # device and queue for DirectML (d3d12, dxgi); DirectML.dll is loaded at run time. pdh reads the
 # video memory that all processes use on the adapter (issue #1043).
 include("${CMAKE_SOURCE_DIR}/scripts/cmake/fetch_onnxruntime_directml.cmake")
-if(TARGET alcedo::onnxruntime_directml)
+if(TARGET altraw::onnxruntime_directml)
     # The Windows libraries (d3d12, dxgi, pdh, delayimp) are named in the source with
     # `#pragma comment(lib)`: a CUDA library that links this target through EditInput passes its
     # link libraries to the device link of nvcc, which cannot find a library by its bare name.
@@ -67,7 +67,7 @@ if(TARGET alcedo::onnxruntime_directml)
             ${ALCEDO_SRC_ROOT}/decoders/processor/nn/utnet2_directml_session.cpp
             ${ALCEDO_SRC_ROOT}/decoders/processor/nn/utnet2_onnx_graph.cpp
         PUBLIC_DEPS UtNet2TileLoop
-        PRIVATE_DEPS alcedo::onnxruntime_directml
+        PRIVATE_DEPS altraw::onnxruntime_directml
     )
     # The delay load applies to the host link of the executable, so it is part of the interface.
     target_link_options(UtNet2DirectMl INTERFACE "$<HOST_LINK:/DELAYLOAD:onnxruntime.dll>")
@@ -78,13 +78,13 @@ endif()
 # ONNX Runtime type. libonnxruntime.1.24.4.dylib is linked: the build tree finds it through the
 # build rpath, the bundle in Contents/Frameworks (CMakeLists.txt of the repository).
 include("${CMAKE_SOURCE_DIR}/scripts/cmake/fetch_onnxruntime_macos.cmake")
-if(TARGET alcedo::onnxruntime_macos)
+if(TARGET altraw::onnxruntime_macos)
     def_library(UtNet2CoreMl
         SOURCES
             ${ALCEDO_SRC_ROOT}/decoders/processor/nn/utnet2_coreml_session.cpp
             ${ALCEDO_SRC_ROOT}/decoders/processor/nn/utnet2_onnx_graph.cpp
         PUBLIC_DEPS UtNet2TileLoop
-        PRIVATE_DEPS alcedo::onnxruntime_macos
+        PRIVATE_DEPS altraw::onnxruntime_macos
     )
     target_compile_definitions(UtNet2CoreMl PRIVATE
         ALCEDO_ONNXRUNTIME_MACOS_VERSION="${ALCEDO_ONNXRUNTIME_MACOS_VERSION}")

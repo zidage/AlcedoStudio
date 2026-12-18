@@ -24,7 +24,7 @@
 #define ALCEDO_APP_VERSION "0.0.0"
 #endif
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 // The settings group of the Vulkan start override of older versions (#1300).
@@ -124,4 +124,4 @@ auto RemoveRetiredBackendChoice(QSettings& settings) -> bool {
   return true;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

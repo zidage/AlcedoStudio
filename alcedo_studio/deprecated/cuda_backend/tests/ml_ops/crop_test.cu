@@ -13,7 +13,7 @@
 #include "cuda/nn/device_buffer.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -230,4 +230,4 @@ TEST_F(MlOpsCropTest, RejectsTargetLargerThanSource) {
   EXPECT_THROW(cuda::nn::CenterCropSpatial(tin, tout, 5, 4), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

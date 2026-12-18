@@ -13,7 +13,7 @@
 #include "opencl/nn/common.hpp"
 #include "opencl/nn/tensor_view.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 // ---------------------------------------------------------------------------
 // OHWI4o4i weight packing (host-side, one-time per model load)
@@ -150,6 +150,6 @@ void EnqueueConv1x1Nhwc4(const Conv1x1Dispatch& dispatch, cl_command_queue queue
 // Event duration in nanoseconds (requires CL_QUEUE_PROFILING_ENABLE).
 [[nodiscard]] auto EventDurationNs(cl_event event) -> std::uint64_t;
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

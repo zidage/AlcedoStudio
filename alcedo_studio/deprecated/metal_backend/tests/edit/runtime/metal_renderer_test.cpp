@@ -31,7 +31,7 @@
 #include "support/render_snapshot_source.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasMetalDevice() -> bool {
@@ -532,4 +532,4 @@ TEST_F(MetalRendererFixture, QualityBasePixelsMatchFreshExecutionWithinDeclaredT
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

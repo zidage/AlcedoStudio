@@ -12,7 +12,7 @@
 #include "app/editor_interactive_pacing.hpp"
 #include "app/editor_monotonic_clock.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One-writer admission for consume/apply/render cycles.
@@ -111,4 +111,4 @@ class EditorSerialFrameAdmission {
   std::vector<std::int64_t>              interactive_complete_times_ns_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

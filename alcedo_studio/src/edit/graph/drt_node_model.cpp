@@ -18,7 +18,7 @@
 #include "edit/operators/models/adjustment_catalog.hpp"
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -408,7 +408,7 @@ auto DrtParamsModel::FilmPrint() const -> FilmPrintParams {
   return Read([](const DrtPayload& payload) { return payload.film_print; });
 }
 
-auto DrtParamsModel::FilmFormat() const -> alcedo::FilmFormat {
+auto DrtParamsModel::FilmFormat() const -> altraw::FilmFormat {
   return Read([](const DrtPayload& payload) { return payload.film_format; });
 }
 
@@ -426,7 +426,7 @@ void DrtParamsModel::ApplyAldrtValue(AldrtField field, float value) {
   });
 }
 
-void DrtParamsModel::ApplyFilmFormat(alcedo::FilmFormat format) {
+void DrtParamsModel::ApplyFilmFormat(altraw::FilmFormat format) {
   (void)FilmFormatId(format);  // Throws for a value outside the enum.
   MutateWithDirtyFields([format](DrtPayload& payload) {
     if (payload.film_format == format) {
@@ -549,7 +549,7 @@ auto DrtParamsModel::ToJson() const -> nlohmann::json {
     json["diffusion"] = {{"strength", strength}};
   }
   const auto format = FilmFormat();
-  if (format != alcedo::FilmFormat::Film35mm) {
+  if (format != altraw::FilmFormat::Film35mm) {
     json["film_format"] = std::string{FilmFormatId(format)};
   }
   if (auto aldrt = AldrtParamsToJson(Aldrt()); !aldrt.empty()) {
@@ -771,4 +771,4 @@ auto IsHdrExportEncoding(const DrtNodeModel& drt) -> bool {
   return eotf == DrtEotf::St2084 || eotf == DrtEotf::Hlg;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

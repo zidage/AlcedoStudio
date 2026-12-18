@@ -24,13 +24,13 @@
 #include "json.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class MiniGitJournal;
 class MiniGitWorkingHistory;
 class PipelineMgmtService;
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorSessionPipelinePort;
 
@@ -42,16 +42,16 @@ class EditorSessionPipelinePort;
 /// publishes after each write (EditorHistoryState::PublishWorkingSnapshots).
 struct HistoryWorkingState {
   /// The only CommitGraph of the image. MiniGitWorkingHistory appends to the same object.
-  std::shared_ptr<alcedo::CommitGraph>           graph;
+  std::shared_ptr<altraw::CommitGraph>           graph;
   /// Decoded immutable root; every replay starts here.
-  std::shared_ptr<const alcedo::LoadedRootState> root;
+  std::shared_ptr<const altraw::LoadedRootState> root;
   /// Working document; parameter writes, Version replay, and Paste change only this.
-  std::shared_ptr<alcedo::EditorWorkingDocument> document;
-  std::shared_ptr<alcedo::MiniGitJournal> journal;
-  std::unique_ptr<alcedo::MiniGitWorkingHistory> history;
+  std::shared_ptr<altraw::EditorWorkingDocument> document;
+  std::shared_ptr<altraw::MiniGitJournal> journal;
+  std::unique_ptr<altraw::MiniGitWorkingHistory> history;
   /// First complete target of the current input sequence, keyed by field_key.
   struct DocumentFieldEdit {
-    alcedo::EditorParameterTarget target;
+    altraw::EditorParameterTarget target;
     nlohmann::json                before_model_json;
     nlohmann::json                after_model_json;
   };
@@ -60,19 +60,19 @@ struct HistoryWorkingState {
   /// edit) has left uncommitted values on the live document. Set from the operation's report
   /// after each call.
   bool                                                   mask_input_open = false;
-  std::unordered_map<alcedo::Hash128, DocumentFieldEdit> document_edit_by_commit;
+  std::unordered_map<altraw::Hash128, DocumentFieldEdit> document_edit_by_commit;
   /// Load-only panel values copied from working-document Models. Not a Model pointer
   /// and not a writable parameter mirror.
-  alcedo::EditorPanelProjection panel_projection;
+  altraw::EditorPanelProjection panel_projection;
   /// Node last requested for panel projection. Empty means current-panel owners.
-  alcedo::NodeId panel_projection_node_id;
+  altraw::NodeId panel_projection_node_id;
   bool recovered_head = false;
 
   /// History state of the last committed snapshot published for this image.
   struct PublishedCommit {
-    alcedo::PipelineLineageId        lineage;
-    alcedo::head_commit_hash_t       head;
-    alcedo::transaction_chain_hash_t chain{};
+    altraw::PipelineLineageId        lineage;
+    altraw::head_commit_hash_t       head;
+    altraw::transaction_chain_hash_t chain{};
   };
   std::optional<PublishedCommit> last_published_commit;
 
@@ -87,9 +87,9 @@ struct HistoryWorkingState {
 /// Project every panel field of @p document into @p out: the fields of
 /// @p projection_node_id when @p document still holds that node, else the
 /// current-panel owners. Clears @p projection_node_id when the node is gone.
-auto ProjectPanelFieldsForDocument(const alcedo::PipelineDocument& document,
-                                   alcedo::NodeId*                 projection_node_id,
-                                   alcedo::EditorPanelProjection* out, std::string* error) -> bool;
+auto ProjectPanelFieldsForDocument(const altraw::PipelineDocument& document,
+                                   altraw::NodeId*                 projection_node_id,
+                                   altraw::EditorPanelProjection* out, std::string* error) -> bool;
 
 /// Owns per-image WorkingState acquisition, release, and service-path
 /// resolution. Delegated by EditorSessionHistoryPort; does not contain
@@ -130,7 +130,7 @@ class EditorHistoryState {
   [[nodiscard]] auto PipelinePort() const -> std::shared_ptr<EditorSessionPipelinePort>;
 
   /// Resolve the pipeline service through the current pipeline port.
-  [[nodiscard]] auto PipelineMapper() const -> std::shared_ptr<alcedo::PipelineMgmtService>;
+  [[nodiscard]] auto PipelineMapper() const -> std::shared_ptr<altraw::PipelineMgmtService>;
 
   /// Compare the live working head with the last materialized head.
   auto HasUnmaterializedChanges(sl_element_id_t element_id, std::string* error) -> bool;
@@ -153,10 +153,10 @@ class EditorHistoryState {
   void               PublishWorkingSnapshots(sl_element_id_t element_id);
 
   /// Record the render reason of the last successful mutation on this port.
-  void RecordPublishedRenderReason(std::optional<alcedo::EditorRenderReason> reason);
+  void RecordPublishedRenderReason(std::optional<altraw::EditorRenderReason> reason);
 
   /// Last successful mutation's render reason. Nullopt means no pipeline render.
-  [[nodiscard]] auto LastPublishedRenderReason() const -> std::optional<alcedo::EditorRenderReason>;
+  [[nodiscard]] auto LastPublishedRenderReason() const -> std::optional<altraw::EditorRenderReason>;
 
   /**
    * @brief Build the document of @p head from @p state's immutable root.
@@ -167,16 +167,16 @@ class EditorHistoryState {
    * @return The new document, or null with @p error set.
    */
   static auto        BuildDocumentForHead(const HistoryWorkingState&        state,
-                                          const alcedo::head_commit_hash_t& head, std::string* error)
-      -> std::shared_ptr<alcedo::PipelineDocument>;
+                                          const altraw::head_commit_hash_t& head, std::string* error)
+      -> std::shared_ptr<altraw::PipelineDocument>;
 
  private:
   Services services_{};
   mutable std::mutex mutex_;
   std::weak_ptr<EditorSessionPipelinePort> pipeline_port_;
   std::unordered_map<sl_element_id_t, std::shared_ptr<HistoryWorkingState>> working_states_;
-  std::optional<alcedo::EditorRenderReason> last_published_render_reason_ =
-      alcedo::EditorRenderReason::UndoRedo;
+  std::optional<altraw::EditorRenderReason> last_published_render_reason_ =
+      altraw::EditorRenderReason::UndoRedo;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

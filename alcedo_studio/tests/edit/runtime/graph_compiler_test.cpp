@@ -33,7 +33,7 @@
 #include "edit/runtime/result_content_key.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Stage layout of a complete Grade (issue #900): Basic Tone (5), Local Tone (2), Color (6).
@@ -923,4 +923,4 @@ TEST(GpuDagGraphCompiler, DetachedColorGradeStaysOutOfThePlan) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 #include <memory>
 #include <string>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // Backend-neutral presentation lease protocol used by DirectPresentQueue
 // (Phase 2+) and exercised by EditorRhiHarness / production EditorViewportItem.
@@ -52,7 +52,7 @@ enum class LeaseFrameLayer : std::uint8_t {
   DetailMaskCoverage,
 };
 
-// Mirrors alcedo::FramePresentationMode without pulling edit-viewer headers into
+// Mirrors altraw::FramePresentationMode without pulling edit-viewer headers into
 // the backend types library (EditorRhiBackendTypes). Convert at the IFrameSink / renderer boundary.
 enum class LeasePresentationMode : std::uint8_t {
   FullFrame = 0,
@@ -231,4 +231,4 @@ struct LeaseReleaseState {
 // Structured diagnostic string without filesystem paths or pixel data.
 [[nodiscard]] auto DescribeLease(const WritableTargetLease& lease) -> std::string;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

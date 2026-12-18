@@ -37,7 +37,7 @@
 #include "edit/runtime/vulkan/vulkan_dng_warp.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kOperation = "ExecuteVulkanDevelop";
@@ -555,6 +555,6 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

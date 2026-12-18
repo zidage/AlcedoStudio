@@ -9,7 +9,7 @@
 
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The count of a test fault that fails every call.
 inline constexpr std::uint32_t kVulkanTestFaultEveryCall = std::numeric_limits<std::uint32_t>::max();
@@ -45,4 +45,4 @@ void ClearVulkanTestFault();
 /// The call site then fails with the error of the condition.
 [[nodiscard]] auto ConsumeVulkanTestFault(ErrorCategory category) -> bool;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

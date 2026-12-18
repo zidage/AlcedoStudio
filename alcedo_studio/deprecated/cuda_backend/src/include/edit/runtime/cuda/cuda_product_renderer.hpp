@@ -9,9 +9,9 @@
 #include "edit/runtime/detail/renderer.inl.hpp"
 #include "edit/runtime/renderer.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using CudaRenderer        = Renderer<CudaBackend>;
 using CudaProductRenderer = CudaRenderer;
 
-}  // namespace alcedo
+}  // namespace altraw

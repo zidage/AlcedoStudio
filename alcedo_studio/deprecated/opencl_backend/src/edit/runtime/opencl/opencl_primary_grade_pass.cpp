@@ -37,7 +37,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct PrimaryGradeDispatchParams {
@@ -466,6 +466,6 @@ auto ExecuteOpenClPrimaryGrade(OpenClRenderDevice& device, const ExecutionPlan& 
   return last;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

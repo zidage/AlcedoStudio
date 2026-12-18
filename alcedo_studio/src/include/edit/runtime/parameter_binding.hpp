@@ -9,7 +9,7 @@
 #include "edit/graph/graph_ids.hpp"
 #include "edit/operators/models/dirty_field_mask.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One field copy from a DTO payload into the ParameterArena.
@@ -47,4 +47,4 @@ struct ParameterSlotKey {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

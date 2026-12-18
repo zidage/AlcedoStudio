@@ -13,7 +13,7 @@
 #include "decoders/processor/raw_rgb_linearization_params.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 /// Linearize unpacked RGBA into preallocated RGB for the normal HLR/pack stages.
 void LinearizeRgb(const cv::cuda::GpuMat& src, cv::cuda::GpuMat& dst,
@@ -29,4 +29,4 @@ void ToLinearRef(const cv::cuda::GpuMat& src_u16, cv::cuda::GpuMat& dst_f32,
                  const RawLinearizationParams& params, const RawCfaPattern& pattern,
                  cv::cuda::Stream* stream = nullptr);
 };
-};  // namespace alcedo
+};  // namespace altraw

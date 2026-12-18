@@ -7,7 +7,7 @@
 
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 // CFA-preserving 2x downsample for raw mosaic images (CV_16UC1 / CV_32FC1).
@@ -19,4 +19,4 @@ void DownsampleRaw(cv::cuda::GpuMat& image, RawCfaPattern& pattern, int passes,
                    cv::cuda::Stream* stream = nullptr);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

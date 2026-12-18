@@ -10,7 +10,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/runtime/develop_compile_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Resolve the demosaic method of a CFA from the Develop params and the CFA (#1282, #1442).
@@ -53,4 +53,4 @@ namespace alcedo {
   return ResolveDevelopDemosaicMethod(params, cfa_kind, source.downsample_passes);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

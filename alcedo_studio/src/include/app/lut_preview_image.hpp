@@ -22,7 +22,7 @@
  * change a preview. Only the LUT and its input and output encodings do. The preview renders
  * through the editor image render port, so the DRT and Post steps of the root are in it.
  */
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Build the frozen LUT preview document of one image from its held history.
@@ -45,4 +45,4 @@ namespace alcedo {
                 const std::shared_ptr<const PipelineGraphSnapshot>& current, sl_element_id_t element_id,
                 const EditorLutWrite& write) -> std::shared_ptr<const PipelineGraphSnapshot>;
 
-}  // namespace alcedo
+}  // namespace altraw

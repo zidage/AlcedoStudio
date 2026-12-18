@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace alcedo {
+namespace altraw {
 
 /// Stored diffusion filter strength range. The document stores only this value.
 inline constexpr float kDiffusionStrengthMin = 0.0f;
@@ -67,4 +67,4 @@ inline constexpr float kDiffusionMaxScatterFraction = 0.16f;
   return strength > kDiffusionStrengthMin;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

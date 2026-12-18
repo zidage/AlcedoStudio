@@ -13,7 +13,7 @@
 
 #include "decoders/processor/raw_processor.hpp"
 
-namespace alcedo::detail {
+namespace altraw::detail {
 
 enum class CudaExecutionMode {
   FullFrame,
@@ -272,4 +272,4 @@ auto SelectCudaExecutionMode(const RawParams& params, const RawCfaPattern& cfa_p
 void SetCudaExecutionModeOverrideForTesting(const std::optional<CudaExecutionMode>& mode);
 auto GetCudaExecutionModeOverrideForTesting() -> std::optional<CudaExecutionMode>;
 
-}  // namespace alcedo::detail
+}  // namespace altraw::detail

@@ -12,7 +12,7 @@
 
 #include "io/image/export_recipe.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr double kNotANumber         = std::numeric_limits<double>::quiet_NaN();
@@ -661,4 +661,4 @@ auto ExportRecipeBuilder::StartExport(const QVariantMap& options, const QVariant
   return ErrorMap(Start(FromVariantMap(options), targets), QStringLiteral("started"));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -12,7 +12,7 @@
 #include "ui/edit_viewer/viewport_mapper.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 /**
  * @brief Photo slots of one EditorViewportItem (#1326 step 2).
@@ -105,4 +105,4 @@ struct ViewportSlotRegion {
                                          const ResolvedRenderGeometry& target,
                                          const ViewportWidgetInfo& area) -> ViewerViewState;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

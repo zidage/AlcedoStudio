@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Index of one RGBA32F member in the render-workspace scene work pair.
@@ -24,4 +24,4 @@ enum class SceneWorkMember : std::uint8_t { Member0 = 0, Member1 = 1 };
   return member == SceneWorkMember::Member0 ? SceneWorkMember::Member1 : SceneWorkMember::Member0;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

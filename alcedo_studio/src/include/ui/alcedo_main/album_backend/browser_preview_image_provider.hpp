@@ -13,7 +13,7 @@
 
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Provider of the LUT browser previews (issue #598).
 inline constexpr const char* kLutPreviewImageProviderId    = "alcedo-lut-preview";
@@ -93,4 +93,4 @@ class BrowserPreviewImageProvider final : public QQuickImageProvider {
 [[nodiscard]] auto SharedPresetDialogPreviewImageStore()
     -> std::shared_ptr<BrowserPreviewImageStore>;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

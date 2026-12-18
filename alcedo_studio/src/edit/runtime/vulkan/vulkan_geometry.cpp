@@ -14,7 +14,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_geometry_kernels.hpp"
 
-namespace alcedo::vulkan::geometry {
+namespace altraw::vulkan::geometry {
 namespace {
 
 [[noreturn]] void ThrowCropResizeError(const std::string& message) {
@@ -83,6 +83,6 @@ void EncodeCropResize(VulkanBackend& backend, VulkanCommandContext& command_cont
                          geometry_kernels::kGroupSize));
 }
 
-}  // namespace alcedo::vulkan::geometry
+}  // namespace altraw::vulkan::geometry
 
 #endif  // HAVE_VULKAN

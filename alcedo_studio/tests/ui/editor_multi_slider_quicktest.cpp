@@ -57,7 +57,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::quicktest {
+namespace altraw::ui::quicktest {
 namespace {
 
 auto SrcQmlDir() -> QString {
@@ -68,7 +68,7 @@ auto SrcQmlDir() -> QString {
 /// Production-shaped session backend: real Mini-Git history + in-memory editor lease.
 /// submitPatch enqueues typed input without writing the working document. Patch/Commit
 /// remain available for owner consume tests that call them directly.
-class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
+class ProductionSessionBackend final : public altraw::IEditorSessionBackend {
  public:
   explicit ProductionSessionBackend(QObject* gui_anchor) : gui_anchor_(gui_anchor) {
     const auto stamp =
@@ -76,7 +76,7 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
     journal_path_ = std::filesystem::temp_directory_path() / ("qml_multi_slider_" + stamp + ".wal");
     pipeline_port_ = std::make_shared<EditorSessionPipelinePort>();
     pipeline_port_->SetServices(EditorSessionPipelineMappers{
-        {}, [](sl_element_id_t id) { return alcedo::test::MakeInMemoryEditorLease(id); }});
+        {}, [](sl_element_id_t id) { return altraw::test::MakeInMemoryEditorLease(id); }});
     history_.SetServices(
         EditorSessionHistoryPort::Services{[this](sl_element_id_t) { return journal_path_; }});
     history_.SetPipelinePort(pipeline_port_);
@@ -89,8 +89,8 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
 
     identity_.element_id = 42;
     identity_.image_id   = 84;
-    image_load_request_  = alcedo::ImageLoadRequestId{1};
-    state_               = alcedo::EditorSessionState::Interactive;
+    image_load_request_  = altraw::ImageLoadRequestId{1};
+    state_               = altraw::EditorSessionState::Interactive;
   }
 
   ~ProductionSessionBackend() override {
@@ -102,9 +102,9 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
     std::filesystem::remove(journal_path_, ec);
   }
 
-  auto state() const -> alcedo::EditorSessionState override { return state_; }
-  auto identity() const -> alcedo::EditorSessionIdentity override { return identity_; }
-  [[nodiscard]] auto active_image_load_request() const -> alcedo::ImageLoadRequestId override {
+  auto state() const -> altraw::EditorSessionState override { return state_; }
+  auto identity() const -> altraw::EditorSessionIdentity override { return identity_; }
+  [[nodiscard]] auto active_image_load_request() const -> altraw::ImageLoadRequestId override {
     return image_load_request_;
   }
   auto active() const -> bool override { return true; }
@@ -112,49 +112,49 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
   auto last_error() const -> std::string override { return last_error_; }
   auto render_busy() const -> bool override { return render_busy_.load(); }
 
-  void SetPresentationSinkId(alcedo::PresentationSinkId) override {}
+  void SetPresentationSinkId(altraw::PresentationSinkId) override {}
   void SetPresentationSize(int, int) override {}
 
-  auto Open(sl_element_id_t, image_id_t) -> alcedo::EditorSessionResult override {
-    return Accept(alcedo::EditorSessionResultKind::StateChanged);
+  auto Open(sl_element_id_t, image_id_t) -> altraw::EditorSessionResult override {
+    return Accept(altraw::EditorSessionResultKind::StateChanged);
   }
-  auto Switch(sl_element_id_t e, image_id_t i) -> alcedo::EditorSessionResult override {
+  auto Switch(sl_element_id_t e, image_id_t i) -> altraw::EditorSessionResult override {
     return Open(e, i);
   }
-  auto Close(bool) -> alcedo::EditorSessionResult override {
-    return Accept(alcedo::EditorSessionResultKind::StateChanged);
+  auto Close(bool) -> altraw::EditorSessionResult override {
+    return Accept(altraw::EditorSessionResultKind::StateChanged);
   }
-  auto Shutdown() -> alcedo::EditorSessionResult override {
-    state_ = alcedo::EditorSessionState::ShuttingDown;
-    return Accept(alcedo::EditorSessionResultKind::StateChanged);
+  auto Shutdown() -> altraw::EditorSessionResult override {
+    state_ = altraw::EditorSessionState::ShuttingDown;
+    return Accept(altraw::EditorSessionResultKind::StateChanged);
   }
-  auto Discard() -> alcedo::EditorSessionResult override {
-    return Accept(alcedo::EditorSessionResultKind::Accepted);
+  auto Discard() -> altraw::EditorSessionResult override {
+    return Accept(altraw::EditorSessionResultKind::Accepted);
   }
-  auto Undo() -> alcedo::EditorSessionResult override {
-    return Accept(alcedo::EditorSessionResultKind::Accepted);
+  auto Undo() -> altraw::EditorSessionResult override {
+    return Accept(altraw::EditorSessionResultKind::Accepted);
   }
-  auto Redo() -> alcedo::EditorSessionResult override {
-    return Accept(alcedo::EditorSessionResultKind::Accepted);
+  auto Redo() -> altraw::EditorSessionResult override {
+    return Accept(altraw::EditorSessionResultKind::Accepted);
   }
 
-  auto Patch(alcedo::EditorAdjustmentPatch patch) -> alcedo::EditorSessionResult override {
+  auto Patch(altraw::EditorAdjustmentPatch patch) -> altraw::EditorSessionResult override {
     return ApplyPatch(std::move(patch), /*settled=*/false);
   }
 
-  auto CommitAdjustment(alcedo::EditorAdjustmentPatch patch)
-      -> alcedo::EditorSessionResult override {
+  auto CommitAdjustment(altraw::EditorAdjustmentPatch patch)
+      -> altraw::EditorSessionResult override {
     return ApplyPatch(std::move(patch), /*settled=*/true);
   }
 
-  auto EnqueueAdjustmentInput(alcedo::EditorAdjustmentPatch patch)
-      -> alcedo::EditorSessionResult override {
+  auto EnqueueAdjustmentInput(altraw::EditorAdjustmentPatch patch)
+      -> altraw::EditorSessionResult override {
     const auto admitted = pending_input_.AdmitFieldChange(identity_, patch);
-    alcedo::EditorSessionResult result;
+    altraw::EditorSessionResult result;
     result.state    = state_;
     result.identity = identity_;
     if (!admitted.accepted) {
-      result.kind    = alcedo::EditorSessionResultKind::Rejected;
+      result.kind    = altraw::EditorSessionResultKind::Rejected;
       result.message = admitted.error;
       return result;
     }
@@ -163,29 +163,29 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
     } else {
       ++patch_count_;
     }
-    result.kind    = alcedo::EditorSessionResultKind::Accepted;
+    result.kind    = altraw::EditorSessionResultKind::Accepted;
     result.message = "Adjustment input queued";
     return result;
   }
 
-  auto EnqueuePendingInputBoundary(alcedo::EditorPendingInputBoundaryKind kind,
-                                   std::optional<alcedo::EditCommitAttribution> = std::nullopt)
-      -> alcedo::EditorSessionResult override {
+  auto EnqueuePendingInputBoundary(altraw::EditorPendingInputBoundaryKind kind,
+                                   std::optional<altraw::EditCommitAttribution> = std::nullopt)
+      -> altraw::EditorSessionResult override {
     const auto admitted = pending_input_.AdmitBoundary(identity_, kind);
-    alcedo::EditorSessionResult result;
+    altraw::EditorSessionResult result;
     result.state    = state_;
     result.identity = identity_;
     if (!admitted.accepted) {
-      result.kind    = alcedo::EditorSessionResultKind::Rejected;
+      result.kind    = altraw::EditorSessionResultKind::Rejected;
       result.message = admitted.error;
       return result;
     }
-    result.kind    = alcedo::EditorSessionResultKind::Accepted;
+    result.kind    = altraw::EditorSessionResultKind::Accepted;
     result.message = "Adjustment input boundary queued";
     return result;
   }
 
-  [[nodiscard]] auto PeekPendingInput() const -> alcedo::EditorPendingInputView override {
+  [[nodiscard]] auto PeekPendingInput() const -> altraw::EditorPendingInputView override {
     return pending_input_.Peek();
   }
 
@@ -256,8 +256,8 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
   }
 
  private:
-  auto Accept(alcedo::EditorSessionResultKind kind) -> alcedo::EditorSessionResult {
-    alcedo::EditorSessionResult result;
+  auto Accept(altraw::EditorSessionResultKind kind) -> altraw::EditorSessionResult {
+    altraw::EditorSessionResult result;
     result.kind     = kind;
     result.state    = state_;
     result.identity = identity_;
@@ -265,26 +265,26 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
     return result;
   }
 
-  auto ApplyPatch(alcedo::EditorAdjustmentPatch patch, bool settled)
-      -> alcedo::EditorSessionResult {
+  auto ApplyPatch(altraw::EditorAdjustmentPatch patch, bool settled)
+      -> altraw::EditorSessionResult {
     const auto t0 = std::chrono::steady_clock::now();
     if (!handle_.valid) {
       ++history_fail_count_;
-      alcedo::EditorSessionResult result;
-      result.kind    = alcedo::EditorSessionResultKind::Rejected;
+      altraw::EditorSessionResult result;
+      result.kind    = altraw::EditorSessionResultKind::Rejected;
       result.state   = state_;
       result.message = last_error_.empty() ? "history handle invalid" : last_error_;
       return result;
     }
 
     std::string error;
-    patch = alcedo::test::WithColorGradeTarget(std::move(patch));
+    patch = altraw::test::WithColorGradeTarget(std::move(patch));
     // Same order as EditorSessionEditController::HandlePatch.
     if (!history_.CaptureAdjustmentBeforePreview(handle_, patch, &error)) {
       ++history_fail_count_;
       last_error_ = error;
-      alcedo::EditorSessionResult result;
-      result.kind    = alcedo::EditorSessionResultKind::Rejected;
+      altraw::EditorSessionResult result;
+      result.kind    = altraw::EditorSessionResultKind::Rejected;
       result.state   = state_;
       result.message = error;
       return result;
@@ -293,8 +293,8 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
       if (!history_.CommitAdjustment(handle_, patch, &error)) {
         ++history_fail_count_;
         last_error_ = error;
-        alcedo::EditorSessionResult result;
-        result.kind    = alcedo::EditorSessionResultKind::Rejected;
+        altraw::EditorSessionResult result;
+        result.kind    = altraw::EditorSessionResultKind::Rejected;
         result.state   = state_;
         result.message = error;
         return result;
@@ -315,8 +315,8 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
       LaunchOneShotRender();
     }
 
-    alcedo::EditorSessionResult result;
-    result.kind     = alcedo::EditorSessionResultKind::RenderRouted;
+    altraw::EditorSessionResult result;
+    result.kind     = altraw::EditorSessionResultKind::RenderRouted;
     result.state    = state_;
     result.identity = identity_;
     NotifyChange();
@@ -357,12 +357,12 @@ class ProductionSessionBackend final : public alcedo::IEditorSessionBackend {
   std::filesystem::path                      journal_path_;
   std::shared_ptr<EditorSessionPipelinePort> pipeline_port_;
   EditorSessionHistoryPort                   history_;
-  alcedo::EditorHistoryGuardHandle           handle_{};
-  alcedo::EditorSessionState                 state_ = alcedo::EditorSessionState::NoImage;
-  alcedo::EditorSessionIdentity              identity_{};
-  alcedo::ImageLoadRequestId                 image_load_request_{};
+  altraw::EditorHistoryGuardHandle           handle_{};
+  altraw::EditorSessionState                 state_ = altraw::EditorSessionState::NoImage;
+  altraw::EditorSessionIdentity              identity_{};
+  altraw::ImageLoadRequestId                 image_load_request_{};
   std::string                                last_error_;
-  alcedo::EditorPendingInputQueue            pending_input_;
+  altraw::EditorPendingInputQueue            pending_input_;
 
   int                                        patch_count_        = 0;
   int                                        commit_count_       = 0;
@@ -981,13 +981,13 @@ class QuickTestSetup : public QObject {
 };
 
 }  // namespace
-}  // namespace alcedo::ui::quicktest
+}  // namespace altraw::ui::quicktest
 
 int main(int argc, char** argv) {
   qputenv("QML_DISABLE_DISK_CACHE", QByteArray("1"));
   QApplication app(argc, argv);
   QQuickStyle::setStyle(QStringLiteral("Basic"));
-  alcedo::ui::quicktest::QuickTestSetup setup;
+  altraw::ui::quicktest::QuickTestSetup setup;
   return quick_test_main_with_setup(argc, argv, "EditorMultiSliderQuickTest", QUICK_TEST_SOURCE_DIR,
                                     &setup);
 }

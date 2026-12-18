@@ -6,14 +6,14 @@
 #include "utils/cuda/cuda_driver_requirements.hpp"
 
 TEST(CudaDriverRequirementsTest, FormatsCudaDriverVersionNumbers) {
-  EXPECT_EQ(alcedo::cuda::FormatCudaVersion(12080), "12.8");
-  EXPECT_EQ(alcedo::cuda::FormatCudaVersion(13010), "13.1");
-  EXPECT_EQ(alcedo::cuda::FormatCudaVersion(0), "unknown");
+  EXPECT_EQ(altraw::cuda::FormatCudaVersion(12080), "12.8");
+  EXPECT_EQ(altraw::cuda::FormatCudaVersion(13010), "13.1");
+  EXPECT_EQ(altraw::cuda::FormatCudaVersion(0), "unknown");
 }
 
 TEST(CudaDriverRequirementsTest, ComparesDriverVersionsAgainstMinimumRequirement) {
-  EXPECT_TRUE(alcedo::cuda::IsCudaDriverVersionSupported(12080));
-  EXPECT_TRUE(alcedo::cuda::IsCudaDriverVersionSupported(12100));
-  EXPECT_FALSE(alcedo::cuda::IsCudaDriverVersionSupported(12070));
-  EXPECT_TRUE(alcedo::cuda::IsCudaDriverVersionSupported(12070, 12070));
+  EXPECT_TRUE(altraw::cuda::IsCudaDriverVersionSupported(12080));
+  EXPECT_TRUE(altraw::cuda::IsCudaDriverVersionSupported(12100));
+  EXPECT_FALSE(altraw::cuda::IsCudaDriverVersionSupported(12070));
+  EXPECT_TRUE(altraw::cuda::IsCudaDriverVersionSupported(12070, 12070));
 }

@@ -13,7 +13,7 @@
 #include "edit/graph/graph_ids.hpp"
 #include "edit/history/commit_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Source-Version rows for the Adjustment Transfer Copy dialog.
@@ -43,19 +43,19 @@ class AdjustmentTransferVersionListModel final : public QAbstractListModel {
   [[nodiscard]] auto count() const -> int { return static_cast<int>(rows_.size()); }
 
   /// Replace every row (model reset). @p selected_id marks the selected row.
-  void               SetRows(std::vector<alcedo::AdjustmentTransferVersionDescriptor> rows,
-                             const alcedo::version_ref_id_t&                          selected_id);
+  void               SetRows(std::vector<altraw::AdjustmentTransferVersionDescriptor> rows,
+                             const altraw::version_ref_id_t&                          selected_id);
   /// Move the selected marker; emits dataChanged on the two affected rows.
-  void               SetSelected(const alcedo::version_ref_id_t& selected_id);
+  void               SetSelected(const altraw::version_ref_id_t& selected_id);
 
  signals:
   void CountChanged();
 
  private:
-  [[nodiscard]] auto IndexOf(const alcedo::version_ref_id_t& id) const -> int;
+  [[nodiscard]] auto IndexOf(const altraw::version_ref_id_t& id) const -> int;
 
-  std::vector<alcedo::AdjustmentTransferVersionDescriptor> rows_;
-  alcedo::version_ref_id_t                                 selected_id_{};
+  std::vector<altraw::AdjustmentTransferVersionDescriptor> rows_;
+  altraw::version_ref_id_t                                 selected_id_{};
 };
 
 /**
@@ -81,7 +81,7 @@ class AdjustmentTransferNodeListModel final : public QAbstractListModel {
 
   /// Read-only row projection pushed by the owning dialog model.
   struct Row {
-    alcedo::NodeId node_id;
+    altraw::NodeId node_id;
     QString        display_name;
     int            node_kind     = 0;
     bool           default_grade = false;
@@ -103,7 +103,7 @@ class AdjustmentTransferNodeListModel final : public QAbstractListModel {
   void               UpdateRow(int index, int check_state, bool focused);
   /// Bulk-state update used by Select All / Clear; emits one range dataChanged.
   void               SetAllCheckStates(int check_state);
-  [[nodiscard]] auto IndexOfNode(const alcedo::NodeId& id) const -> int;
+  [[nodiscard]] auto IndexOfNode(const altraw::NodeId& id) const -> int;
 
  signals:
   void CountChanged();
@@ -166,4 +166,4 @@ class AdjustmentTransferItemListModel final : public QAbstractListModel {
   std::vector<Row> rows_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

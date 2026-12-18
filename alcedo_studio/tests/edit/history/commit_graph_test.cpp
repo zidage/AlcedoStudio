@@ -36,7 +36,7 @@
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeExposureBatch(float before, float after) -> PipelineEditBatch {
@@ -1531,4 +1531,4 @@ TEST_F(CommitGraphStoreTest, MaterializeFailureRollsBackVersionRefDelete) {
   EXPECT_FALSE(service.GetVersionRef(alternate).has_value());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

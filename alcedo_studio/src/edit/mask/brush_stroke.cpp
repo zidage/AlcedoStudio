@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void FailStroke(std::string_view message) {
@@ -189,4 +189,4 @@ auto BrushStrokeListFromJson(const nlohmann::json& json) -> std::vector<BrushStr
   return strokes;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

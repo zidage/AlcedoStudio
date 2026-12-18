@@ -8,7 +8,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kPostCin   = 6;
@@ -246,4 +246,4 @@ void FusedPostOutputNhwcToHwc(const float* cat_nhwc, const int batch, const int 
   CheckCuda(cudaGetLastError(), "FusedPostOutputNhwcToHwcKernel launch");
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

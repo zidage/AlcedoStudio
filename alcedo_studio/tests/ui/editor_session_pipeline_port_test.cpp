@@ -10,7 +10,7 @@
 #include "../support/editor_lease_test_support.hpp"
 #include "app/pipeline_service.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 TEST(EditorSessionPipelinePortTest, HeldLeaseExposesPreviewUntilRelease) {
@@ -20,7 +20,7 @@ TEST(EditorSessionPipelinePortTest, HeldLeaseExposesPreviewUntilRelease) {
   port.SetServices(EditorSessionPipelineMappers{{}, [&](sl_element_id_t element_id) {
                                                   ++acquire_count;
                                                   EXPECT_EQ(element_id, 42u);
-                                                  return alcedo::test::MakeInMemoryEditorLease(
+                                                  return altraw::test::MakeInMemoryEditorLease(
                                                       element_id);
                                                 }});
 
@@ -55,4 +55,4 @@ TEST(EditorSessionPipelinePortTest, AcquireLeaseReportsUnavailableService) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

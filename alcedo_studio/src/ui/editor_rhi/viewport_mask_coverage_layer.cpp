@@ -11,9 +11,9 @@
 #include "ui/editor_rhi/native_resource_counters.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-using alcedo::diag::editorPresentLog;
+using altraw::diag::editorPresentLog;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 ViewportMaskCoverageLayer::~ViewportMaskCoverageLayer() { Release(); }
 
@@ -241,4 +241,4 @@ void ViewportMaskCoverageLayer::DestroyNatives(ILeaseTargetAdapter& adapter) {
   adapter_ = nullptr;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

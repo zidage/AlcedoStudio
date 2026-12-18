@@ -8,7 +8,7 @@
 #include "edit/graph/graph_ids.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using cuda_workspace_test::CudaWorkspaceFixture;
@@ -107,4 +107,4 @@ TEST_F(CudaWorkspaceFixture, ResourceSnapshotReportsAggregatedTextureAndTransien
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

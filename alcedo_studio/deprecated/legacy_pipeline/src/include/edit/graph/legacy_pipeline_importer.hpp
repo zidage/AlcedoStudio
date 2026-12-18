@@ -8,7 +8,7 @@
 
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct LegacyImportResult {
   std::optional<PipelineDocument> document;
@@ -42,4 +42,4 @@ class LegacyPipelineImporter {
                                       const nlohmann::json& stage_json) -> std::string;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

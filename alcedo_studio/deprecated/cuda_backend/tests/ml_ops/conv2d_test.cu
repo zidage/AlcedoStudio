@@ -23,7 +23,7 @@
 #include "cuda/nn/tensor.hpp"
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -747,4 +747,4 @@ TEST_F(MlOpsConv2dTest, PerfThreeByThreeC64_1024) {
   EXPECT_LT(ms_per, 400.0);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

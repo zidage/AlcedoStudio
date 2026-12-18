@@ -25,7 +25,7 @@
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using namespace std::chrono_literals;
@@ -161,4 +161,4 @@ TEST_F(EditorViewportSuspensionTest, SuspendAndResumeSignalOnlyOnChange) {
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

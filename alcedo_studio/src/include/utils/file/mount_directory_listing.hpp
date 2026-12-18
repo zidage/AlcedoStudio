@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// How ListMountDirectory ended.
 enum class MountDirectoryListingStatus : std::uint8_t {
@@ -115,4 +115,4 @@ struct MountDirectoryListing {
                                           const std::filesystem::path& path)
     -> std::optional<MountDirectoryFile>;
 
-}  // namespace alcedo
+}  // namespace altraw

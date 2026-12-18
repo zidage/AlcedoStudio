@@ -13,7 +13,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo::metal_detail {
+namespace altraw::metal_detail {
 
 class MetalKernelHandle {
  public:
@@ -125,6 +125,6 @@ class MetalKernelStage {
   }
 };
 
-}  // namespace alcedo::metal_detail
+}  // namespace altraw::metal_detail
 
 #endif  // HAVE_METAL

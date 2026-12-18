@@ -12,7 +12,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "edit/runtime/cuda/cuda_film_grain_math.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 GPU_FUNC float FilmGrainSampleAt(const float4* __restrict src, int x, int y, int channel, int width,
@@ -94,4 +94,4 @@ struct GPU_FilmGrainApplyVerticalKernel : GPUNeighborOpTag {
 };
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

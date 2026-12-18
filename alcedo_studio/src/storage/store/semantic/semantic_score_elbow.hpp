@@ -9,7 +9,7 @@
 
 #include <span>
 
-namespace alcedo::semantic_score_elbow {
+namespace altraw::semantic_score_elbow {
 
 /**
  * @brief Cutoff score of a descending score sequence: every item at or above it is kept.
@@ -20,4 +20,4 @@ namespace alcedo::semantic_score_elbow {
  */
 [[nodiscard]] auto CutoffScore(std::span<const double> scores_desc) -> double;
 
-}  // namespace alcedo::semantic_score_elbow
+}  // namespace altraw::semantic_score_elbow

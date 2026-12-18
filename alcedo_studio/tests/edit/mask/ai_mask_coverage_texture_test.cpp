@@ -16,7 +16,7 @@
 #include "edit/mask/mask_asset.hpp"
 #include "edit/runtime/mask_asset_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// A whole analysis image of float coverage in [0, 1], row-major.
@@ -306,4 +306,4 @@ TEST(AiMaskCoverageTextureTest, DefaultMaskAssetReaderReportsMissingStore) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -43,7 +43,7 @@ extern "C" {
 #define ALCEDO_LUT_METADATA_FIXTURE_DIR ""
 #endif
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 namespace fs                            = std::filesystem;
@@ -1169,4 +1169,4 @@ TEST_F(LutPackageServiceTest, ApplicationAndLutDownloadsShareAdmission) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

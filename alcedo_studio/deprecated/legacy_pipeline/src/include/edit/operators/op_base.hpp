@@ -18,7 +18,7 @@
 #include "type/type.hpp"
 #include "utils/color_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OCIO = OCIO_NAMESPACE;
 
 enum class PipelineStageName : int {
@@ -539,4 +539,4 @@ struct OpStream {
   void Clear() { ops_.clear(); }
 };
 
-};  // namespace alcedo
+};  // namespace altraw

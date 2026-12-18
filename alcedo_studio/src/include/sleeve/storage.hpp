@@ -22,7 +22,7 @@
 #include "storage/store/storage_session.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The stores of one project database.
@@ -82,4 +82,4 @@ class Storage {
   auto GetSemanticVectorSearch() -> SemanticVectorSearch&;
   auto GetAiStore() -> AiStore&;
 };
-};  // namespace alcedo
+};  // namespace altraw

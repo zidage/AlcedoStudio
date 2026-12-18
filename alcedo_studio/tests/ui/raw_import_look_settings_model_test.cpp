@@ -26,7 +26,7 @@
 #include "edit/operators/models/tone_curve_presets.hpp"
 #include "ui/alcedo_main/editor_support/modules/curve.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr RawImportLookField kAllFields[] = {
@@ -309,4 +309,4 @@ TEST_F(RawImportLookSettingsModelTest, MenusListThePresetsAndMethodsInMenuOrder)
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

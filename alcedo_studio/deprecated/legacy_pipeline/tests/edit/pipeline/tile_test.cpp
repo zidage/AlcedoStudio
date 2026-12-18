@@ -20,7 +20,7 @@
 #include "sleeve/sleeve_manager.hpp"
 #include "type/supported_file_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // TEST_F(PipelineTests, DISABLED_TileSchedulerBasic1) {
 //   nlohmann::json params;
 //   params["exposure"] = 1.0f;
@@ -114,4 +114,4 @@ namespace alcedo {
 //   cv::imshow("TileScheduler Output", output->GetCPUData());
 //   cv::waitKey(0);
 // }
-}  // namespace alcedo
+}  // namespace altraw

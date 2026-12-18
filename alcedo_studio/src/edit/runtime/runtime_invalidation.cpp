@@ -18,7 +18,7 @@
 #include "edit/runtime/grade_lut.hpp"
 #include "edit/runtime/result_content_key.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SensorFieldMask() -> DirtyFieldMask {
@@ -497,4 +497,4 @@ auto RuntimeInvalidationState::Downstream(const GraphValueId& id) const
   return it == outgoing_.end() ? std::vector<GraphValueId>{} : it->second;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

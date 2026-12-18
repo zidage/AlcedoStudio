@@ -26,7 +26,7 @@
 #include "image/raster_color_description.hpp"
 #include "image/raster_container_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Decoded pixels before orientation: RGBA at native depth, alpha at the maximum code value.
@@ -428,4 +428,4 @@ auto LoadEncodedImage(std::span<const std::byte> encoded, DecodeRes decode_res)
   return RawInputLoader::LoadEncoded(encoded, decode_res);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

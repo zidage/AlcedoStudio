@@ -10,7 +10,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class EditorBehaviorPreferencesTest : public ::testing::Test {
@@ -138,4 +138,4 @@ TEST_F(EditorBehaviorPreferencesTest, StoredFilmPrintSettingsTheModelDoesNotLoad
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace alcedo::cuda {
+namespace altraw::cuda {
 
 inline constexpr int kMinimumSupportedCudaDriverVersion = 12080;
 
@@ -36,4 +36,4 @@ auto FormatCudaVersion(int cuda_driver_version) -> std::string;
 auto CheckDriverSupport(
     int minimum_cuda_driver_version = kMinimumSupportedCudaDriverVersion) -> DriverSupportInfo;
 
-}  // namespace alcedo::cuda
+}  // namespace altraw::cuda

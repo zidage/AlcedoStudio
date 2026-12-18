@@ -17,7 +17,7 @@
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr float kMinInteractiveZoom = ViewTransformController::kMinInteractiveZoom;
@@ -1081,4 +1081,4 @@ void RegisterEditorOverlayQmlTypes() {
   });
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

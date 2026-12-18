@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <array>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 inline constexpr std::array<CurvePoint, 2> kLinearPoints{{{0.0f, 0.0f}, {1.0f, 1.0f}}};
@@ -78,4 +78,4 @@ auto IsClDigitalToneCurve(std::span<const CurvePoint> points) -> bool {
                              });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

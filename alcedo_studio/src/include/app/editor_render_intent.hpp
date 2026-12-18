@@ -19,7 +19,7 @@
 #include "edit/runtime/render_progress.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Why the editor requested a pipeline render. Maps to coordinator policy
 /// (priority, quality ladder / fixed slots), not to QML control identity.
@@ -308,4 +308,4 @@ inline void FillRenderIntentDefaults(EditorRenderIntent& intent) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

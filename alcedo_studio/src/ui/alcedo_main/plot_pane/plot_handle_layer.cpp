@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // A hovered ring grows by this many item pixels.
@@ -218,4 +218,4 @@ void PlotHandleLayer::AppendGeometry(const PlotViewTransform& view,
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

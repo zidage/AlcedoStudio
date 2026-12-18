@@ -7,7 +7,7 @@
 #include "cuda/nn/common.hpp"
 #include "cuda/nn/demosaicnet_nhwc.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int   kResidualChannels = 12;
@@ -122,4 +122,4 @@ void DemosaicNetUnpackCropConcatNhwc(const float* mosaic_nchw, const int input_h
   CheckCuda(cudaGetLastError(), "UnpackCropConcatNhwcKernel launch");
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

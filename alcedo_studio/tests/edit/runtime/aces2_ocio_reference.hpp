@@ -19,7 +19,7 @@
 
 #include "image/raster_color_description.hpp"
 
-namespace alcedo::aces2_ocio_reference {
+namespace altraw::aces2_ocio_reference {
 
 namespace OCIO = OCIO_NAMESPACE;
 
@@ -239,4 +239,4 @@ inline auto ExtractOcioInverseTables(const Aces2Case& c) -> OcioInverseTables {
   return tables;
 }
 
-}  // namespace alcedo::aces2_ocio_reference
+}  // namespace altraw::aces2_ocio_reference

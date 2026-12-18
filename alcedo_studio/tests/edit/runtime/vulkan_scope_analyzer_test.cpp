@@ -31,7 +31,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int kWidth  = 1531;  // not a multiple of the workgroup or of the sample step
@@ -717,4 +717,4 @@ TEST(ScopeOverviewSizeTest, LongEdgeIsCappedAndTheAspectKept) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

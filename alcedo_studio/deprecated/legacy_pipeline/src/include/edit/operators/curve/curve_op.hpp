@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 class CurveOp : public OperatorBase<CurveOp> {
  private:
   std::vector<cv::Point2f> ctrl_pts_{};
@@ -37,4 +37,4 @@ class CurveOp : public OperatorBase<CurveOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-};  // namespace alcedo
+};  // namespace altraw

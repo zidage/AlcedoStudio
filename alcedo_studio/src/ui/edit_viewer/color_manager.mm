@@ -22,7 +22,7 @@
 #include "io/image/export_icc_profile_resolver.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto FindMetalLayerInLayerHierarchy(CALayer* layer) -> CAMetalLayer* {
@@ -182,7 +182,7 @@ auto CreateExportProfileColorSpace(const ViewerDisplayConfig& config) -> CGColor
     icc_bytes = ExportIccProfileResolver::ResolveIccProfileBytes(export_config);
   } catch (const std::runtime_error& error) {
     // The caller tags the layer with the closest named color space and logs the pair.
-    qCWarning(alcedo::diag::editorLog).noquote()
+    qCWarning(altraw::diag::editorLog).noquote()
         << QStringLiteral("ColorManager: %1").arg(QString::fromUtf8(error.what()));
     return nullptr;
   }
@@ -205,7 +205,7 @@ void LogFallbackColorSpace(const ViewerDisplayConfig& config, CFStringRef resolv
       resolved = QString::fromUtf8(buffer);
     }
   }
-  qCWarning(alcedo::diag::editorLog).noquote()
+  qCWarning(altraw::diag::editorLog).noquote()
       << QStringLiteral("ColorManager: falling back to %1 for encoding_space=%2 encoding_eotf=%3")
              .arg(resolved,
                   QString::fromStdString(ColorUtils::ColorSpaceToString(config.encoding_space)),
@@ -304,4 +304,4 @@ auto ColorManager::ApplyWindowColorSpace(void*                      native_view_
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

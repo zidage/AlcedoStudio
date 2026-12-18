@@ -3,7 +3,7 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 auto EditorQtGraphicsApiName() -> const char* {
 #if defined(__APPLE__)
@@ -22,4 +22,4 @@ auto IsVulkanEditorAvailableInThisBuild() -> bool {
 #endif
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

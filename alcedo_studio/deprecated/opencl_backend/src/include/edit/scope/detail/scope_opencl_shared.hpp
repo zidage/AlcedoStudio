@@ -11,7 +11,7 @@
 #include "opencl/opencl_context.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo::scope::opencl_detail {
+namespace altraw::scope::opencl_detail {
 
 struct OpenClLinearImageResource {
   cl_mem           buffer        = nullptr;
@@ -71,6 +71,6 @@ struct OpenClBufferResource {
   }
 };
 
-}  // namespace alcedo::scope::opencl_detail
+}  // namespace altraw::scope::opencl_detail
 
 #endif

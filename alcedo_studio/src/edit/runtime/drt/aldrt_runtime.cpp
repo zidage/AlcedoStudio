@@ -10,7 +10,7 @@
 
 #include "edit/runtime/drt/aldrt_constants.hpp"
 
-namespace alcedo::aldrt {
+namespace altraw::aldrt {
 namespace {
 
 using Vec3 = std::array<double, 3>;
@@ -98,7 +98,7 @@ auto Headroom(ColorUtils::EOTF eotf, double peak) -> double {
 
 }  // namespace
 
-auto ResolveRuntime(const alcedo::AldrtParams& params, ColorUtils::ColorSpace encoding_space,
+auto ResolveRuntime(const altraw::AldrtParams& params, ColorUtils::ColorSpace encoding_space,
                     ColorUtils::EOTF eotf, float peak_luminance) -> ColorUtils::AldrtParams {
   ColorUtils::AldrtParams runtime;
   runtime.render_to_display = RenderToDisplay(encoding_space);
@@ -262,4 +262,4 @@ auto InverseNeutralResponse(const ColorUtils::AldrtParams& runtime, double displ
   return kMidGreyIn * std::pow(u, 1.0 / runtime.contrast);
 }
 
-}  // namespace alcedo::aldrt
+}  // namespace altraw::aldrt

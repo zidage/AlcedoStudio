@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReasonLabel(const EditorRenderReason reason) -> const char* {
@@ -719,4 +719,4 @@ auto EditorRenderCoordinator::TakeIdleCallbacks(std::uint64_t image_load_request
   return ready;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

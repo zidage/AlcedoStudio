@@ -18,7 +18,7 @@
 #include "image/metadata.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class Image;
 class PipelineDocument;
@@ -243,4 +243,4 @@ auto ProjectSelectedNodePanelFields(const PipelineDocument& document, const Node
  */
 [[nodiscard]] auto MakeDefaultLensCalibrationWriteJson() -> nlohmann::json;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -238,7 +238,7 @@ alcedo_studio/src/cuda/nn/             # .cu / .cpp implementations
 alcedo_studio/tests/ml_ops/            # operator + IO + workspace tests
 ```
 
-Namespace: `alcedo::cuda::nn`.
+Namespace: `altraw::cuda::nn`.
 
 Library: keep growing `CudaUtils` until it becomes large enough to split
 (`CudaNn`); do not create a second CUDA static lib without need.
@@ -266,7 +266,7 @@ alcedo_studio/src/decoders/processor/operators/gpu/
   cuda_demosaicnet.cu
 ```
 
-Namespace sketch: keep under `alcedo` / decoder-local types consistent with
+Namespace sketch: keep under `altraw` / decoder-local types consistent with
 existing `CUDA::RcdWorkspace` style. Prefer names that read as **model cache /
 hard-coded module / forward**, never as `*Context` that could be confused with
 `OpenClContext` / `MetalContext`.

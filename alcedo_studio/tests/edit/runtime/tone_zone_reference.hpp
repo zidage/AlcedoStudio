@@ -22,7 +22,7 @@
  *     inverse of that curve, so +v and -v undo each other and every curve is monotonic.
  *   - Blacks is Whites mirrored about grey: shift_b(x, s) = -shift_w(-x, -s).
  */
-namespace alcedo::tone_zone_reference {
+namespace altraw::tone_zone_reference {
 
 using Rgb = std::array<float, 3>;
 
@@ -61,4 +61,4 @@ inline auto ApplyAcescc(Rgb c, float value, bool whites) -> Rgb {
   return {c[0] + d, c[1] + d, c[2] + d};
 }
 
-}  // namespace alcedo::tone_zone_reference
+}  // namespace altraw::tone_zone_reference

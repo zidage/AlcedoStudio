@@ -14,7 +14,7 @@
 #include "edit/pipeline/pipeline.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 using tx_id_t = uint32_t;
 enum class TransactionType : int { _ADD, _DELETE, _EDIT };
 /**
@@ -138,4 +138,4 @@ class EditTransaction {
  private:
   void SetCreateTime();
 };
-};  // namespace alcedo
+};  // namespace altraw

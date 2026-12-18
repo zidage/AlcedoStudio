@@ -12,7 +12,7 @@
 #include "edit/mask/ai_mask_recipe.hpp"
 #include "edit/mask/mask_asset.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Shared read of the original R8 coverage of an AI Mask candidate (SM8 section 3).
@@ -125,4 +125,4 @@ struct AiMaskEdgeTextures {
   Texture2D*                feather_rows = nullptr;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

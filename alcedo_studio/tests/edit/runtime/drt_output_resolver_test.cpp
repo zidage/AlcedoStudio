@@ -19,7 +19,7 @@
 #include "edit/runtime/drt/aldrt_runtime.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // A resolved value that no valid resolution produces, so an untouched output is visible.
@@ -556,4 +556,4 @@ TEST(DrtOutputResolver, NegativeScanResolvesAsAldrtWithTheDocumentEncoding) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 #include <utility>
 #include <variant>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto MakeDeadline(int wait_ms) -> QDeadlineTimer {
@@ -101,4 +101,4 @@ auto AutomationClient::ReadMessage(const QDeadlineTimer& deadline)
   }
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

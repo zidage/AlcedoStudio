@@ -7,7 +7,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /**
  * @brief The descriptor of each kernel of the application, from the headers of the kernel groups.
@@ -18,4 +18,4 @@ namespace alcedo::vulkan {
  */
 [[nodiscard]] auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor>;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

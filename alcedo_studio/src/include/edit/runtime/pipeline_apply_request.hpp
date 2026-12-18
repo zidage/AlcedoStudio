@@ -20,7 +20,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct PreparedRawInput;
 
@@ -101,4 +101,4 @@ inline constexpr std::uint32_t kQualityBaseMaxLongEdge = 4096;
   return request;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

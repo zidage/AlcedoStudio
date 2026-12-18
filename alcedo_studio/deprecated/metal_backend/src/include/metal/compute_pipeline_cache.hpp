@@ -20,7 +20,7 @@
 
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 
 class ComputePipelineCache {
@@ -312,6 +312,6 @@ class ComputePipelineCache {
 };
 
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

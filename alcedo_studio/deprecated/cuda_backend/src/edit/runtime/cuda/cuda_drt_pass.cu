@@ -31,7 +31,7 @@
 #include "edit/runtime/parameter_binding.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kDrtDirtyBits = static_cast<std::uint32_t>(DrtDirty::All);
@@ -186,4 +186,4 @@ auto ExecuteCudaDrt(CudaRenderDevice& device, const ExecutionPlan& plan,
   return {executed.output, executed.display_post, executed.post_neighborhood_count};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

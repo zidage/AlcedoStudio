@@ -18,7 +18,7 @@
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -62,7 +62,7 @@ auto PresentInteractiveMaskCoverage(const std::shared_ptr<RendererType>& rendere
   const MaskCoverageDisplayRequest request{.geometry = *renderer->PresentedFrameGeometry(),
                                            .invert   = mask.invert,
                                            .opacity  = mask.opacity};
-  return alcedo::PresentMaskCoverage(renderer->Device(), selection, request, identity, sink);
+  return altraw::PresentMaskCoverage(renderer->Device(), selection, request, identity, sink);
 }
 
 template <class Renderers>
@@ -88,7 +88,7 @@ PipelineExecutor::PipelineExecutor(ExecutorRole                               ro
                                    std::shared_ptr<DenoiseModelSession>       ai_denoise)
     : serves_interactive_(role == ExecutorRole::Interactive),
       serves_batch_(role == ExecutorRole::Batch),
-      resolved_accelerator_backend_(alcedo::ResolveAcceleratorBackend(accelerator_preference_)),
+      resolved_accelerator_backend_(altraw::ResolveAcceleratorBackend(accelerator_preference_)),
       lut_resources_(lut_resources ? std::move(lut_resources) : DefaultLutResourceResolver()),
       mask_assets_(mask_assets ? std::move(mask_assets) : DefaultMaskAssetReader()),
       ai_denoise_(ai_denoise ? std::move(ai_denoise) : ProcessAiDenoiseSession()) {}
@@ -155,7 +155,7 @@ auto PipelineExecutor::PresentMaskCoverage(const MaskCoverageSelection&     sele
 void PipelineExecutor::SetAcceleratorBackendPreference(
     const AcceleratorBackendPreference preference) {
   // Resolve first: an unavailable backend throws and leaves the prior selection in place.
-  const auto resolved           = alcedo::ResolveAcceleratorBackend(preference);
+  const auto resolved           = altraw::ResolveAcceleratorBackend(preference);
   accelerator_preference_       = preference;
   resolved_accelerator_backend_ = resolved;
 }
@@ -183,4 +183,4 @@ auto PipelineExecutor::DeviceResourceBytes() const -> std::size_t {
   return bytes;
 }
 
-};  // namespace alcedo
+};  // namespace altraw

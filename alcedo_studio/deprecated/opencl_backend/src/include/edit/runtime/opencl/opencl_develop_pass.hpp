@@ -12,7 +12,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/opencl/opencl_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Encode SensorDevelop into `develop.sensor_linear` on the product queue.
@@ -44,6 +44,6 @@ void ExecuteOpenClDisplayToAp1(OpenClRenderDevice& device, const ExecutionPlan& 
  */
 void SetOpenClDevelopNeuralModelCacheForTesting(OpenClDemosaicNetModelCache* cache);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

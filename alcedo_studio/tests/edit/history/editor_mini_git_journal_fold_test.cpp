@@ -15,7 +15,7 @@
 #include "edit/history/mini_git_working_history.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeExposureBatch(float before, float after) -> PipelineEditBatch {
@@ -161,4 +161,4 @@ TEST_F(MiniGitJournalAlignmentTest, StaleSourceHeadWritesNothingOnReplay) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

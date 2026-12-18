@@ -24,7 +24,7 @@
 #include "edit/history/commit_graph.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto kBrowserHeightKey   = "presets/browserHeight";
@@ -47,8 +47,8 @@ auto SuccessResult(const QString& message = {}) -> QVariantMap {
   return result;
 }
 
-auto OperationName(alcedo::PresetLibraryService::Operation operation) -> QString {
-  using Operation = alcedo::PresetLibraryService::Operation;
+auto OperationName(altraw::PresetLibraryService::Operation operation) -> QString {
+  using Operation = altraw::PresetLibraryService::Operation;
   switch (operation) {
     case Operation::kScan:
       return QStringLiteral("scan");
@@ -93,11 +93,11 @@ auto VersionExportFileName(const QString& photoFileName, const QString& versionN
   const QString photo_name = QFileInfo(photoFileName).completeBaseName();
   const QString label =
       photo_name.isEmpty() ? versionName : photo_name + QLatin1Char('_') + versionName;
-  const auto name = alcedo::PresetNameFromLabel(label.toStdString());
-  return QString::fromStdWString(alcedo::PresetFileNameFor(name).wstring());
+  const auto name = altraw::PresetNameFromLabel(label.toStdString());
+  return QString::fromStdWString(altraw::PresetFileNameFor(name).wstring());
 }
 
-PresetController::PresetController(alcedo::PresetLibraryService*  library,
+PresetController::PresetController(altraw::PresetLibraryService*  library,
                                    AdjustmentTransferDialogModel* copy_dialog, OpenUrl open_url,
                                    ChooseSaveFile choose_save_file, QObject* parent)
     : QObject(parent),
@@ -121,7 +121,7 @@ PresetController::PresetController(alcedo::PresetLibraryService*  library,
     browser_view_mode_ = QStringLiteral("grid");
   }
   if (library_ != nullptr) {
-    connect(library_, &alcedo::PresetLibraryService::OperationFinished, this,
+    connect(library_, &altraw::PresetLibraryService::OperationFinished, this,
             &PresetController::PublishOperation);
   }
   connect(this, &PresetController::OperationFinished, this, &PresetController::operationFinished);
@@ -155,40 +155,40 @@ void PresetController::SetAdjustmentTransfer(AdjustmentTransferController* adjus
 
 auto PresetController::VersionPackage(const QString& versionId, QString* versionName,
                                       QString* error)
-    -> std::shared_ptr<const alcedo::AdjustmentTransferPackage> {
+    -> std::shared_ptr<const altraw::AdjustmentTransferPackage> {
   if (editor_session_ == nullptr || !editor_session_->has_image()) {
     *error = Tr("No photo is open.");
     return nullptr;
   }
-  alcedo::version_ref_id_t version_id;
+  altraw::version_ref_id_t version_id;
   try {
-    version_id = alcedo::version_ref_id_t::FromString(versionId.toStdString());
+    version_id = altraw::version_ref_id_t::FromString(versionId.toStdString());
   } catch (...) {
     *error = Tr("Source Version identity is invalid.");
     return nullptr;
   }
-  std::shared_ptr<const alcedo::CommitGraph>      graph;
-  std::shared_ptr<const alcedo::PipelineDocument> root_document;
+  std::shared_ptr<const altraw::CommitGraph>      graph;
+  std::shared_ptr<const altraw::PipelineDocument> root_document;
   std::string                                     read_error;
   if (!editor_session_->SnapshotHistorySource(&graph, &root_document, &read_error)) {
     *error = QString::fromStdString(read_error);
     return nullptr;
   }
   // The replay reads the Version from the immutable history; the active Version stays.
-  auto read = alcedo::AdjustmentTransferCatalogService::ReadVersion(*graph, *root_document,
+  auto read = altraw::AdjustmentTransferCatalogService::ReadVersion(*graph, *root_document,
                                                                     version_id, &read_error);
   if (!read.has_value()) {
     *error = QString::fromStdString(read_error);
     return nullptr;
   }
-  const auto selection = alcedo::SelectPresetItems(read->document);
+  const auto selection = altraw::SelectPresetItems(read->document);
   if (selection.nodes.empty()) {
     *error = Tr("No transferable adjustments.");
     return nullptr;
   }
   try {
-    auto package = std::make_shared<const alcedo::AdjustmentTransferPackage>(
-        alcedo::AdjustmentTransferPackageBuilder::Build(read->document, selection));
+    auto package = std::make_shared<const altraw::AdjustmentTransferPackage>(
+        altraw::AdjustmentTransferPackageBuilder::Build(read->document, selection));
     *versionName = QString::fromStdString(read->version.display_name);
     return package;
   } catch (const std::exception& e) {
@@ -236,7 +236,7 @@ auto PresetController::ExportVersion(const QString& versionId) -> QVariantMap {
   }
   settings.setValue(QString::fromLatin1(kExportFolderKey), QFileInfo(chosen).absolutePath());
   if (library_->Export(*package, std::filesystem::path(chosen.toStdWString())) !=
-      alcedo::PresetLibraryService::Status::kOk) {
+      altraw::PresetLibraryService::Status::kOk) {
     return ErrorResult(QString::fromStdString(library_->LastResult().message));
   }
   QVariantMap result = SuccessResult();
@@ -257,14 +257,14 @@ auto PresetController::SaveDialogSelectionAsPreset() -> QVariantMap {
   return SavePackage(*package, copy_dialog_->selected_version_name());
 }
 
-auto PresetController::SavePackage(const alcedo::AdjustmentTransferPackage& package,
+auto PresetController::SavePackage(const altraw::AdjustmentTransferPackage& package,
                                    const QString&                           label) -> QVariantMap {
   if (library_ == nullptr) {
     return ErrorResult(Tr("The preset library is unavailable."));
   }
-  const auto name   = alcedo::PresetNameFromLabel(label.toStdString());
+  const auto name   = altraw::PresetNameFromLabel(label.toStdString());
   const auto status = library_->Save(package, name);
-  if (status != alcedo::PresetLibraryService::Status::kOk) {
+  if (status != altraw::PresetLibraryService::Status::kOk) {
     return ErrorResult(QString::fromStdString(library_->LastResult().message));
   }
   QVariantMap result = SuccessResult();
@@ -293,7 +293,7 @@ auto PresetController::AddFiles(const QVariantList& urls) -> QVariantMap {
 }
 
 auto PresetController::ListedPackage(const QString& presetId, QString* name, QString* error)
-    -> std::shared_ptr<const alcedo::AdjustmentTransferPackage> {
+    -> std::shared_ptr<const altraw::AdjustmentTransferPackage> {
   if (library_ == nullptr) {
     *error = Tr("The preset library is unavailable.");
     return nullptr;
@@ -333,7 +333,7 @@ auto PresetController::ApplyFileToEditor(const QVariant& url) -> QVariantMap {
     return ErrorResult(Tr("No preset file selected."));
   }
   // The file is read and pasted only: it does not enter the preset folder or the cache (R8).
-  auto read = alcedo::ReadPresetFile(path);
+  auto read = altraw::ReadPresetFile(path);
   if (!read.Ok()) {
     return ErrorResult(QString::fromStdString(read.message));
   }
@@ -358,7 +358,7 @@ auto PresetController::ApplyFileToTargets(const QVariant& url, const QVariantLis
   if (path.empty()) {
     return ErrorResult(Tr("No preset file selected."));
   }
-  auto read = alcedo::ReadPresetFile(path);
+  auto read = altraw::ReadPresetFile(path);
   if (!read.Ok()) {
     return ErrorResult(QString::fromStdString(read.message));
   }
@@ -366,7 +366,7 @@ auto PresetController::ApplyFileToTargets(const QVariant& url, const QVariantLis
                           QString::fromStdWString(path.stem().wstring()));
 }
 
-auto PresetController::PasteIntoTargets(const alcedo::AdjustmentTransferPackage& package,
+auto PresetController::PasteIntoTargets(const altraw::AdjustmentTransferPackage& package,
                                         const QVariantList& targetEntries, const QString& name)
     -> QVariantMap {
   if (adjustment_transfer_ == nullptr) {
@@ -375,14 +375,14 @@ auto PresetController::PasteIntoTargets(const alcedo::AdjustmentTransferPackage&
   return adjustment_transfer_->PastePackageToTargets(package, targetEntries, name);
 }
 
-auto PresetController::PasteIntoEditor(const alcedo::AdjustmentTransferPackage& package,
+auto PresetController::PasteIntoEditor(const altraw::AdjustmentTransferPackage& package,
                                        const QString& name) -> QVariantMap {
   if (editor_session_ == nullptr || !editor_session_->has_image()) {
     return ErrorResult(Tr("No photo is open."));
   }
   const auto result  = editor_session_->PasteAdjustmentPackage(package, name);
-  const bool success = result.kind != alcedo::EditorSessionResultKind::Rejected &&
-                       result.kind != alcedo::EditorSessionResultKind::Failed;
+  const bool success = result.kind != altraw::EditorSessionResultKind::Rejected &&
+                       result.kind != altraw::EditorSessionResultKind::Failed;
   return {{"success", success}, {"message", QString::fromStdString(result.message)}};
 }
 
@@ -391,7 +391,7 @@ auto PresetController::Rename(const QString& presetId, const QString& name) -> Q
     return ErrorResult(Tr("The preset library is unavailable."));
   }
   if (library_->Rename(presetId.toStdString(), name.toStdString()) !=
-      alcedo::PresetLibraryService::Status::kOk) {
+      altraw::PresetLibraryService::Status::kOk) {
     return ErrorResult(QString::fromStdString(library_->LastResult().message));
   }
   QVariantMap result = SuccessResult();
@@ -403,7 +403,7 @@ auto PresetController::Delete(const QString& presetId) -> QVariantMap {
   if (library_ == nullptr) {
     return ErrorResult(Tr("The preset library is unavailable."));
   }
-  if (library_->Delete(presetId.toStdString()) != alcedo::PresetLibraryService::Status::kOk) {
+  if (library_->Delete(presetId.toStdString()) != altraw::PresetLibraryService::Status::kOk) {
     return ErrorResult(QString::fromStdString(library_->LastResult().message));
   }
   QVariantMap result = SuccessResult();
@@ -450,9 +450,9 @@ void PresetController::PublishOperation() {
     ids.push_back(QString::fromStdString(id));
   }
   emit OperationFinished({{"operation", OperationName(last.operation)},
-                          {"success", last.status == alcedo::PresetLibraryService::Status::kOk},
+                          {"success", last.status == altraw::PresetLibraryService::Status::kOk},
                           {"message", QString::fromStdString(last.message)},
                           {"presetIds", ids}});
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

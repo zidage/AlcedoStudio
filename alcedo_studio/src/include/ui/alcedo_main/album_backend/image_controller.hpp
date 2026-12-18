@@ -19,11 +19,11 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ProjectService;
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class BackgroundTaskController;
 class FolderController;
@@ -327,4 +327,4 @@ class ImageController final : public QObject {
   MountScanHold                 delete_scan_hold_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

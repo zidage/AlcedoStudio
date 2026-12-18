@@ -36,7 +36,7 @@
 #include "../support/storage_test_access.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -367,4 +367,4 @@ TEST(StatsDimensionDefinitionTest, MatchSetPredicatesReadTheMatchSetAlias) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

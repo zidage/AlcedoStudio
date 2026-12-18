@@ -289,11 +289,11 @@ impl ImageAnalysisProvider for VolcengineArkResponsesProvider {
         self.config.limits.max_image_bytes as usize
     }
 
-    fn capability(&self) -> crate::proto::alcedo::ai::AiCapability {
+    fn capability(&self) -> crate::proto::altraw::ai::AiCapability {
         // Real providers advertise via the registry (Phase 5a); this trait method
         // is a compliance fallback for the default model and is not used to
         // advertise Volcengine Ark to the C++ host.
-        use crate::proto::alcedo::ai::{AiCapability, AiInputKind, AiOutputKind};
+        use crate::proto::altraw::ai::{AiCapability, AiInputKind, AiOutputKind};
         AiCapability {
             task_id: "image_understanding.describe".to_string(),
             provider_id: self.config.provider_id.clone(),
@@ -449,7 +449,7 @@ impl ImageAnalysisProvider for VolcengineArkResponsesProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::proto::alcedo::ai::image_analysis_service_server::ImageAnalysisService;
+    use crate::proto::altraw::ai::image_analysis_service_server::ImageAnalysisService;
     use crate::service::credential_vault::SecretString;
     use crate::service::provider_config::load_provider_configs;
     use std::collections::HashMap;
@@ -925,7 +925,7 @@ mod tests {
 
     #[tokio::test]
     async fn cancellation_drops_in_flight_request() {
-        use crate::proto::alcedo::ai::{
+        use crate::proto::altraw::ai::{
             AiErrorCode, AiPriority, AiRequestHeader, AiResponseStatus, DescribeImageRequest,
             RenditionMetadata as ProtoRendition,
         };
@@ -1001,7 +1001,7 @@ mod tests {
 
     #[tokio::test]
     async fn timeout_returns_deadline_exceeded() {
-        use crate::proto::alcedo::ai::{
+        use crate::proto::altraw::ai::{
             AiErrorCode, AiPriority, AiRequestHeader, AiResponseStatus, DescribeImageRequest,
             RenditionMetadata as ProtoRendition,
         };

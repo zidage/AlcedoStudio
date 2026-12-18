@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_editor_operation.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using Package = std::shared_ptr<const AdjustmentTransferPackage>;
@@ -240,4 +240,4 @@ void StartAgentPaste(AutomationCommandRegistry* registry, ui::ApplicationModuleH
   operation->Start(result.operation_id);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

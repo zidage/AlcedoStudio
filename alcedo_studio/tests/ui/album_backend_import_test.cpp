@@ -27,7 +27,7 @@
 #include "ui/alcedo_main/album_backend/search_controller.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class ImportTests : public ApplicationModuleHostTestFixture {
@@ -1305,4 +1305,4 @@ TEST_F(ImportTests, MixedDropImportsDroppedFilesOfEveryTypeAndCheckedFolderTypes
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

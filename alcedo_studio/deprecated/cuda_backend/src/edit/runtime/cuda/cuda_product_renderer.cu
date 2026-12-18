@@ -17,7 +17,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void SubmitCudaDisplayFrame(IFrameSink& sink, const CudaBackend::Texture2D& texture,
@@ -171,4 +171,4 @@ auto FramePresenter<CudaBackend>::Download(CudaRenderDevice& device, const Graph
   return std::make_shared<ImageBuffer>(std::move(pixels));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

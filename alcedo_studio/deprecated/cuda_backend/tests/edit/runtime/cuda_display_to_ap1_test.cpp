@@ -20,7 +20,7 @@
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -183,4 +183,4 @@ TEST_F(CudaDisplayToAp1Test, InverseKernelTimeIsMeasuredAtUhdExtent) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include <memory>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class ManualEditorClock final : public IEditorMonotonicClock {
@@ -90,4 +90,4 @@ TEST(EditorSerialFrameAdmissionTest, NonInteractiveCycleBypassesRemainingInterac
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

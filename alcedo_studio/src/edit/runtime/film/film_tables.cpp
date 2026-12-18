@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-namespace alcedo::film_tables {
+namespace altraw::film_tables {
 namespace {
 
 constexpr double  kLn10         = 2.302585092994046;
@@ -270,4 +270,4 @@ ComposeCounts ComposePrintTable(const double* paper_log, int64_t count,
   return {outside_total.load(), not_reached_total.load()};
 }
 
-}  // namespace alcedo::film_tables
+}  // namespace altraw::film_tables

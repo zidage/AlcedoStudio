@@ -7,7 +7,7 @@
 
 #include <string_view>
 
-namespace alcedo::diag {
+namespace altraw::diag {
 namespace {
 
 auto RoleFromLabel(const std::string_view role) -> PreviewFrameRole {
@@ -104,4 +104,4 @@ void NoteRenderE2eTerminal(const std::uint64_t request_id, const std::string_vie
   PreviewPerformance::NoteTerminal(request_id, OutcomeFromLabel(outcome), outcome);
 }
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

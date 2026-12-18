@@ -9,7 +9,7 @@
 #include "edit/operators/utils/functions.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 WhiteOp::WhiteOp(float offset) : offset_(offset) {}
 
 WhiteOp::WhiteOp(const nlohmann::json& params) { SetParams(params); }
@@ -70,4 +70,4 @@ void WhiteOp::EnableGlobalParams(OperatorParams& params, bool enable) {
     params.slope_       = 1.0f - params.black_point_;
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

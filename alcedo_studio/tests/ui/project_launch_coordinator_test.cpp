@@ -11,7 +11,7 @@
 
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class ProjectLaunchCoordinatorTest : public ApplicationModuleHostTestFixture {};
@@ -80,4 +80,4 @@ TEST_F(ProjectLaunchCoordinatorTest, CreateLaunchEntersProjectAndClearsLaunchSta
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

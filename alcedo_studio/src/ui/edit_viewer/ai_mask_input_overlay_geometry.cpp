@@ -9,7 +9,7 @@
 
 #include "ui/edit_viewer/overlay_triangle_primitives.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using namespace overlay_triangles;
 
@@ -195,4 +195,4 @@ auto BuildAiMaskInputOverlayTriangles(const AiMaskInputOverlayDisplay& display,
   return triangles;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

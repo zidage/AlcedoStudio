@@ -19,7 +19,7 @@
 #include "edit/scope/detail/scope_vulkan_shared.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class NullScopeAnalyzer final : public IScopeAnalyzer {
@@ -541,4 +541,4 @@ auto ReadScopeRenderSnapshot(const ScopeOutputSet& output) -> ScopeRenderSnapsho
   return snapshot;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

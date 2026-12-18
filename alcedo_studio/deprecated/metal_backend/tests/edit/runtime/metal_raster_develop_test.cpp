@@ -20,7 +20,7 @@
 #include "edit/runtime/metal/metal_renderer.hpp"
 #include "raster_render_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using raster_render_test::Rgba;
@@ -140,4 +140,4 @@ TEST_F(MetalRasterDevelopTest, InputProfileOverrideReRunsTheRasterDevelopChain) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

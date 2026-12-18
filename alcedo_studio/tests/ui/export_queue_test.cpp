@@ -18,7 +18,7 @@
 #include "edit/input/ai_denoise_error.hpp"
 #include "ui/alcedo_main/album_backend/import_export.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto Item(uint element_id, uint image_id, const QString& file_name, bool is_hdr = false)
@@ -253,4 +253,4 @@ TEST(ExportQueueTest, RemoveAndClearPublishOnlyWhenEntriesChange) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -16,7 +16,7 @@
 #include "type/type.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 ImagePoolService::ImagePoolService(std::shared_ptr<Storage> storage_service,
                                            image_id_t                      start_id)
     : storage_(storage_service) {
@@ -225,4 +225,4 @@ auto ImagePoolService::GetCurrentID() -> image_id_t {
   return pool_manager_->GetCurrentID();
 }
 
-};  // namespace alcedo
+};  // namespace altraw

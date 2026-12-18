@@ -11,11 +11,11 @@
 #include "decoders/dng_default_crop.hpp"
 #include "edit/operators/geometry/resize_algorithm.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 class MetalImage;
 }
 
-namespace alcedo::metal::utils {
+namespace altraw::metal::utils {
 
 void ResizeTexture(const MetalImage& src, MetalImage& dst, cv::Size dst_size,
                    ResizeDownsampleAlgorithm downsample_algorithm = ResizeDownsampleAlgorithm::Area);
@@ -31,6 +31,6 @@ void WarpRectilinearTexture(const MetalImage& src, MetalImage& dst,
 void EncodeWarpRectilinearTexture(void* command_buffer, void* src_texture, void* dst_texture,
                                   const dng::WarpRectilinear& warp);
 
-}  // namespace alcedo::metal::utils
+}  // namespace altraw::metal::utils
 
 #endif

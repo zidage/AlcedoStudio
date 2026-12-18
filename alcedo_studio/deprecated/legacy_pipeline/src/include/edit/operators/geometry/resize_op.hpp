@@ -5,7 +5,7 @@
 #include "edit/operators/geometry/resize_algorithm.hpp"
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct ROI {
   int   x_;
   int   y_;
@@ -43,4 +43,4 @@ class ResizeOp : public OperatorBase<ResizeOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-};  // namespace alcedo
+};  // namespace altraw

@@ -8,7 +8,7 @@
 
 #include "type/type.hpp"  // sl_element_id_t
 
-namespace alcedo {
+namespace altraw {
 
 /// Project-wide editor save checkpoint coordinator.
 ///
@@ -117,4 +117,4 @@ class EditorSaveCheckpointCoordinator final {
 auto AcquireGlobalSaveLock(EditorSaveCheckpointCoordinator& coordinator, sl_element_id_t element_id)
     -> EditorSaveCheckpointCoordinator::SaveCheckpointLock;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,13 +11,13 @@
 
 #include "app/editor_session_ports.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class BackgroundTaskController;
 
 /// Publishes the editor-save task and its navigation locks to the shared task
 /// controller. It owns only task IDs and never coordinates save persistence.
-class EditorSessionTaskPort final : public alcedo::IEditorTaskPort {
+class EditorSessionTaskPort final : public altraw::IEditorTaskPort {
  public:
   /// Construct a task port around the optional application task controller.
   explicit EditorSessionTaskPort(BackgroundTaskController* background_tasks = nullptr);
@@ -36,4 +36,4 @@ class EditorSessionTaskPort final : public alcedo::IEditorTaskPort {
   std::unordered_map<std::uint64_t, QString> active_task_ids_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -12,7 +12,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/profiler/profiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 class EditHistoryTests : public ::testing::Test {
  protected:
   std::filesystem::path db_path_;
@@ -45,4 +45,4 @@ class EditHistoryTests : public ::testing::Test {
 #endif
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

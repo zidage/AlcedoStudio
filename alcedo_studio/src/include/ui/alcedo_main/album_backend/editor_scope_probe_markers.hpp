@@ -16,7 +16,7 @@
 
 class QPainter;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorColorProbeModel;
 
@@ -38,7 +38,7 @@ struct Marker {
   float                   u       = 0.0f;
   float                   v       = 0.0f;
   /// The display-encoded R, G, B in photo slot `slot`.
-  alcedo::ScopeProbeValue value   = {};
+  altraw::ScopeProbeValue value   = {};
   /// The column of the point across the frame of `value` (ColorProbeReading::column).
   float                   column  = 0.0f;
 };
@@ -51,21 +51,21 @@ auto MarkersWithValue(const EditorColorProbeModel& model, int slot) -> std::vect
 auto MarkersOfPoints(const EditorColorProbeModel& model, int slot) -> std::vector<Marker>;
 
 /// Histogram: the x of the bin of @p value, where the plot draws bin b of @p bins at
-/// plot.left + b / (bins - 1) * plot.width. The bin is alcedo::ScopeBinOf.
+/// plot.left + b / (bins - 1) * plot.width. The bin is altraw::ScopeBinOf.
 auto HistogramX(const QRectF& plot, float value, int bins) -> qreal;
 /// Histogram: the y of the bracket row @p row (0 at the bottom) of the samples.
 auto HistogramRowY(const QRectF& plot, int row) -> qreal;
 
 /// Waveform: the center of the cell of @p column (ColorProbeReading::column) and @p value in a
 /// waveform of @p columns x @p rows cells drawn over @p plot. The column is
-/// alcedo::ScopeBinOf(column, columns); the row is rows - 1 - alcedo::ScopeBinOf(value, rows).
+/// altraw::ScopeBinOf(column, columns); the row is rows - 1 - altraw::ScopeBinOf(value, rows).
 auto WaveformPoint(const QRectF& plot, float column, float value, int columns, int rows) -> QPointF;
 /// RGB Parade: the center of the cell of @p value of channel @p channel (0 R, 1 G, 2 B) in a
 /// parade of 3 * @p channel_columns x @p rows cells drawn over @p plot. The column in the third
-/// of the channel is alcedo::ScopeBinOf(column, channel_columns).
+/// of the channel is altraw::ScopeBinOf(column, channel_columns).
 auto ParadePoint(const QRectF& plot, int channel, float column, float value, int channel_columns,
                  int rows) -> QPointF;
-/// Vectorscope: the center of the cell of @p cb, @p cr (alcedo::ScopeVectorscopeCell) in a
+/// Vectorscope: the center of the cell of @p cb, @p cr (altraw::ScopeVectorscopeCell) in a
 /// density of @p size cells on each side, drawn over @p square at @p gain (1 or 2; 2 shows the
 /// middle half of the cells).
 auto VectorscopePoint(const QRectF& square, float cb, float cr, int size, int gain) -> QPointF;
@@ -93,7 +93,7 @@ void PaintPinBadge(QPainter* painter, const QPointF& center, int number, const S
 void PaintDot(QPainter* painter, const QPointF& center, const QColor& fill, bool live, qreal radius,
               const Style& style);
 /// The display color of @p value.
-auto SampleColor(const alcedo::ScopeProbeValue& value) -> QColor;
+auto SampleColor(const altraw::ScopeProbeValue& value) -> QColor;
 
 /// Opacity of a pin whose point is outside the frame of the scopes.
 inline constexpr qreal kOutsideOpacity = 0.45;
@@ -161,4 +161,4 @@ class ProbeOverlayItem final : public QQuickPaintedItem {
 };
 
 }  // namespace scope_probe
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -12,7 +12,7 @@
 #include "edit/runtime/drt_post_film_grain.hpp"
 #include "edit/runtime/film_grain_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Record the DRT/Post Film Grain of ACES 2.0 and OpenDRT: @p src to @p dst, both display
@@ -61,4 +61,4 @@ void RecordCudaFilmGrainNegative(CudaRenderDevice& device, const FilmGrainPlan& 
                                  std::span<const double> reversal_dye_max, float* amounts,
                                  std::uint32_t width, std::uint32_t height);
 
-}  // namespace alcedo
+}  // namespace altraw

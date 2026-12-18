@@ -19,7 +19,7 @@ class Buffer;
 class Texture;
 }  // namespace MTL
 
-namespace alcedo {
+namespace altraw {
 
 // Product-path tile orchestration for Metal MPSGraph DemosaicNet.
 //
@@ -141,6 +141,6 @@ class MetalDemosaicNetTiledExecutor {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

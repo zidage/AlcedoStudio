@@ -14,7 +14,7 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_histogram_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief QML-facing owner of the histogram at the input of the Curve adjustment (issue #888).
@@ -69,13 +69,13 @@ class EditorCurveHistogramController final : public PlotHistogramSource {
   }
 
   /// Display heights of the current histogram; `valid` is false when there is none.
-  [[nodiscard]] auto histogram() const -> const alcedo::ScopeHistogramRenderData& override {
+  [[nodiscard]] auto histogram() const -> const altraw::ScopeHistogramRenderData& override {
     return histogram_;
   }
 
   /// Curve input map of the current histogram; null without one, or when the backend writes no
   /// map.
-  [[nodiscard]] auto input_map() const -> const std::shared_ptr<const alcedo::CurveInputMap>& {
+  [[nodiscard]] auto input_map() const -> const std::shared_ptr<const altraw::CurveInputMap>& {
     return input_map_;
   }
 
@@ -86,11 +86,11 @@ class EditorCurveHistogramController final : public PlotHistogramSource {
   void               SetImageIdentity(std::uint64_t image_identity, std::uint64_t session_epoch);
 
   /// Grade and receiver to show while active with a Grade; nullopt otherwise.
-  [[nodiscard]] auto request() const -> std::optional<alcedo::CurveInputHistogramRequest>;
+  [[nodiscard]] auto request() const -> std::optional<altraw::CurveInputHistogramRequest>;
 
   /// Receiver of the render results. Thread-safe; it stays valid after this object is destroyed
   /// and then drops what it receives.
-  [[nodiscard]] auto sink() const -> std::shared_ptr<alcedo::ICurveInputHistogramSink>;
+  [[nodiscard]] auto sink() const -> std::shared_ptr<altraw::ICurveInputHistogramSink>;
 
  signals:
   void ActiveChanged();
@@ -105,18 +105,18 @@ class EditorCurveHistogramController final : public PlotHistogramSource {
   class Mailbox;
 
   /// Accept or drop one render result on the owner thread.
-  void                             Accept(const alcedo::CurveInputHistogram& result);
+  void                             Accept(const altraw::CurveInputHistogram& result);
   void                             ClearHistogram();
-  void                             SetInputMap(std::shared_ptr<const alcedo::CurveInputMap> map);
+  void                             SetInputMap(std::shared_ptr<const altraw::CurveInputMap> map);
 
   std::shared_ptr<Mailbox>         mailbox_;
-  alcedo::ScopeHistogramRenderData histogram_{};
-  std::shared_ptr<const alcedo::CurveInputMap> input_map_;
-  alcedo::NodeId                   grade_id_;
+  altraw::ScopeHistogramRenderData histogram_{};
+  std::shared_ptr<const altraw::CurveInputMap> input_map_;
+  altraw::NodeId                   grade_id_;
   std::uint64_t                    image_identity_ = 0;
   std::uint64_t                    session_epoch_  = 0;
   std::uint64_t                    generation_     = 0;
   bool                             active_         = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

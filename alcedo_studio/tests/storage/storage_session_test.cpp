@@ -30,7 +30,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class StorageSessionTest : public ::testing::Test {
@@ -216,4 +216,4 @@ TEST_F(LibrarySyncTest, ImageRemovalKeepsAnImageThatAFileBinds) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

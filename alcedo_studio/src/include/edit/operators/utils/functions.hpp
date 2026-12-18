@@ -8,7 +8,7 @@
 #include <algorithm>
 
 namespace hw = hwy::HWY_NAMESPACE;
-namespace alcedo {
+namespace altraw {
 
 inline float SmoothStep(float edge0, float edge1, float x) {
   if (x <= edge0) return 0.0f;
@@ -69,4 +69,4 @@ HWY_INLINE hw::Vec<hw::ScalableTag<float>> VExp_F32(hw::Vec<hw::ScalableTag<floa
 
   return poly * two_pow_n;
 }
-}  // namespace alcedo
+}  // namespace altraw

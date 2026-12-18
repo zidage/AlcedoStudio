@@ -15,11 +15,11 @@
 #include "edit/pipeline/highlight_shadow_local_tone.hpp"
 #include "edit/pipeline/opencl_kernel_dispatch.hpp"
 
-namespace alcedo::opencl {
+namespace altraw::opencl {
 class OpenClImage;
 }
 
-namespace alcedo::highlight_shadow_local_tone {
+namespace altraw::highlight_shadow_local_tone {
 
 class OpenClStage final : public opencl_detail::OpenClKernelStage<OpenClStage> {
  public:
@@ -78,6 +78,6 @@ class OpenClStage final : public opencl_detail::OpenClKernelStage<OpenClStage> {
   bool                              cached_reference_base_ = false;
 };
 
-}  // namespace alcedo::highlight_shadow_local_tone
+}  // namespace altraw::highlight_shadow_local_tone
 
 #endif  // HAVE_OPENCL

@@ -15,7 +15,7 @@
 #include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void FailCoverage(std::string_view message) {
@@ -220,4 +220,4 @@ void GradeMaskCoverage::ReplayRegion(MaskListView masks, RectI dirty) {
   ReplayClippedRegion(masks, region);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

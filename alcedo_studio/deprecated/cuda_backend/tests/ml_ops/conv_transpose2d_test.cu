@@ -21,7 +21,7 @@
 #include "cuda/nn/tensor.hpp"
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -435,4 +435,4 @@ TEST_F(MlOpsConvTranspose2dTest, PerfUnpackMosaick_512) {
   EXPECT_LT(ms_per, 1000.0);  // 1s/iter on 1024² RGB would mean something is very wrong
 }
 
-}  // namespace alcedo
+}  // namespace altraw

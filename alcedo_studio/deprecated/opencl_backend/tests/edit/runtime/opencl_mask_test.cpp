@@ -40,7 +40,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -741,4 +741,4 @@ TEST_F(OpenClMaskFixture, SecondGradeHueRangeReadsFirstGradeOutput) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

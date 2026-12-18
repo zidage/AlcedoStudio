@@ -11,7 +11,7 @@
 #include <memory>
 
 #include "ui/alcedo_main/app_theme.hpp"
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 TEST(ProjectStackSaveDialogTest, PendingStackSaveShowsRetryDiagnosticAndWholeProjectDiscardText) {
   QQuickStyle::setStyle(QStringLiteral("Basic"));
@@ -42,4 +42,4 @@ TEST(ProjectStackSaveDialogTest, PendingStackSaveShowsRetryDiagnosticAndWholePro
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

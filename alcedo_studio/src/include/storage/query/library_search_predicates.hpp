@@ -6,7 +6,7 @@
 #include "sleeve/sleeve_filter/library_search_request.hpp"
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The WHERE predicate of one library search over the album scope.
@@ -33,4 +33,4 @@ namespace alcedo {
                                                const SearchCapabilities&   capabilities)
     -> duckorm::SqlFragment;
 
-}  // namespace alcedo
+}  // namespace altraw

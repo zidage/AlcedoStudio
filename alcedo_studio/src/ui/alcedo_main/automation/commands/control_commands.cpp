@@ -12,7 +12,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_control_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using CommandHandler = std::function<void(const QJsonObject& params, AutomationReply reply)>;
@@ -193,4 +193,4 @@ auto RegisterAutomationControlCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(get), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

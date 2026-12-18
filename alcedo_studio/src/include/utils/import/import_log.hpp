@@ -16,7 +16,7 @@
 #include "type/type.hpp"
 #include "utils/import/import_error_code.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ImportLogEntry {
   image_id_t            image_id_      = 0;
@@ -112,4 +112,4 @@ class ImportLog {
   std::shared_ptr<const std::vector<SourceFileRecord>> source_records_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

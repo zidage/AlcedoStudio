@@ -11,7 +11,7 @@
 
 #include "decoders/processor/nn/utnet2_specs.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 void RequireTensor(const Ort::TypeInfo& info, std::string_view role, std::string_view name,
@@ -103,4 +103,4 @@ auto CheckUtNet2Graph(Ort::Session& session, const std::filesystem::path& path) 
   return static_cast<float>(scale);
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

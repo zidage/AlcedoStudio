@@ -14,7 +14,7 @@
 #include "edit/operators/models/curve_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using tone_curve::EvaluateToneCurveSpline;
@@ -187,4 +187,4 @@ TEST(ToneCurveSplineTest, StoredCurveJsonReencodesToTheSameBytes) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

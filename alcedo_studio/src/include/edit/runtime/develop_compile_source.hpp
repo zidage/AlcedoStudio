@@ -7,7 +7,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class DevelopInputKind : std::uint8_t {
   BayerCfa    = 0,
@@ -55,4 +55,4 @@ struct SourceContentKey {
   std::uint64_t content_hash = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

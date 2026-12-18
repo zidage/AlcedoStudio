@@ -27,7 +27,7 @@
 #include <windows.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kBlock = kSourceFileFingerprintBlockSize;
@@ -195,4 +195,4 @@ TEST(SourceFileFingerprintTest, FileLockedByAnotherHandleReportsCannotOpen) {
 #endif
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

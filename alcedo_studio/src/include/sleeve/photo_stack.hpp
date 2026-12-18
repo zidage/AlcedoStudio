@@ -8,7 +8,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Direction in persisted member order, independent of Library filters.
 enum class PhotoStackMove { kEarlier, kLater };
@@ -42,4 +42,4 @@ struct DamagedPhotoStack {
   auto        operator==(const DamagedPhotoStack&) const -> bool = default;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

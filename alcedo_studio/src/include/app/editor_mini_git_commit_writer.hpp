@@ -12,7 +12,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One DuckDB transaction that inserts commit objects and updates the checked-out
 /// Version head, transaction-chain hash, serialized pipeline state, and recovery
@@ -81,4 +81,4 @@ class EditorMiniGitCommitWriter final {
   ICommitWriterWriteHook*         write_hook_ = nullptr;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

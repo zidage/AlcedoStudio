@@ -10,7 +10,7 @@
 
 #include "vulkan/vulkan_device_capabilities.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The lowest Vulkan version that the backend accepts (plan decision B4).
 inline constexpr uint32_t    kRequiredVulkanApiVersion   = VK_API_VERSION_1_3;
@@ -55,4 +55,4 @@ struct VulkanRequirementResult {
 [[nodiscard]] auto CheckVulkanDeviceRequirements(const VulkanDeviceCapabilities& capabilities)
     -> VulkanRequirementResult;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

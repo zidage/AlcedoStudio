@@ -11,7 +11,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto MakeDevelopCameraProfileFile(DcpCameraProfilePtr profile) -> DevelopCameraProfileFile {
   if (!profile) {
@@ -671,4 +671,4 @@ auto DevelopNodeModel::FromJson(const nlohmann::json& json) -> std::unique_ptr<D
   return node;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

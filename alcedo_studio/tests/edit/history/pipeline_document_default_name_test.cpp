@@ -16,7 +16,7 @@
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/edit_commit.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 TEST(PipelineDocumentDefaultName, NewDocumentStoresFirstNameAndNextCounter) {
   const auto document = CreateDefaultPipelineDocument();
@@ -183,4 +183,4 @@ TEST(PipelineDocumentDefaultName, InvalidSerializedCounterAndOldFormatAreRejecte
   EXPECT_THROW(document.ConsumeNextColorGradeNameNumber(), std::overflow_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

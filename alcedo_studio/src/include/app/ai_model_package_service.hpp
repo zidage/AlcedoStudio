@@ -25,7 +25,7 @@
 #include "app/package_error_records.hpp"
 #include "app/signed_feed_fetch.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Version of the download statement text (plan section 4). A text change that changes its
 /// meaning raises it, so the user accepts the new text before the next download.
@@ -299,4 +299,4 @@ class AiModelPackageService final : public QObject {
   std::thread                                 worker_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -24,7 +24,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/input/ai_denoise_error.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 const std::string        kVersion(64, 'd');
@@ -280,4 +280,4 @@ TEST(EditorAiDenoiseControlTest, LayoutOfAPhotoThatIsNoLongerOpenIsIgnored) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -15,7 +15,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/album_catalog.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The library image selection, keyed by element id. Owned by LibraryModule. GUI thread only.
 ///
@@ -108,4 +108,4 @@ class LibrarySelection final : public QObject {
   int                                      outside_result_count_  = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

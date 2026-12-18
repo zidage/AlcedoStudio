@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 class LibraryStackLayoutTest : public PhotoStackProjectFixture {
  protected:
@@ -353,4 +353,4 @@ TEST(LibraryStackGeometryTest,
   EXPECT_EQ(photos.count(), 3);
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

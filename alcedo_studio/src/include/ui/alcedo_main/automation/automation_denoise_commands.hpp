@@ -8,7 +8,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /**
  * @brief Registers `denoise.status` and `denoise.set` (AI Denoise integration plan, DN13).
@@ -24,4 +24,4 @@ namespace alcedo::automation {
                                                      ui::ApplicationModuleHost* host,
                                                      QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

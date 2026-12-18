@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 ProjectLaunchCoordinator::ProjectLaunchCoordinator(ProjectModule* project, QObject* parent)
     : QObject(parent), project_(project) {
@@ -166,4 +166,4 @@ void ProjectLaunchCoordinator::SetLaunchState(bool launch_pending,
   emit LaunchStateChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

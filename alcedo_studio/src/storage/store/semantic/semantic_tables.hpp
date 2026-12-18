@@ -16,7 +16,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_types.hpp"
 
-namespace alcedo::semantic_tables {
+namespace altraw::semantic_tables {
 
 /// True for the embedding sizes that have tables (512 and 768).
 [[nodiscard]] auto IsSupportedEmbeddingDim(int dim) -> bool;
@@ -46,4 +46,4 @@ void SetError(std::string* error, const std::string& message);
 [[nodiscard]] auto ValidateEmbedding(std::span<const float> embedding, int expected_dim,
                                      std::string* error) -> bool;
 
-}  // namespace alcedo::semantic_tables
+}  // namespace altraw::semantic_tables

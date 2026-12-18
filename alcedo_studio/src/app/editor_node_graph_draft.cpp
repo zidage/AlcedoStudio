@@ -12,7 +12,7 @@
 
 #include "edit/graph/color_grade_node_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MaxInsertedNameNumber(const std::map<NodeId, nlohmann::json>& inserted,
@@ -761,4 +761,4 @@ auto EditorNodeGraphDraft::CurrentSnapshot() const -> EditorNodeGraphSnapshot {
   return snapshot;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

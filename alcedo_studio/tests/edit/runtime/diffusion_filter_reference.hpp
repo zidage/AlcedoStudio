@@ -17,7 +17,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/runtime/diffusion_filter_plan.hpp"
 
-namespace alcedo::diffusion_filter_test {
+namespace altraw::diffusion_filter_test {
 
 struct Rgba {
   float r = 0.0f;
@@ -256,4 +256,4 @@ inline void ExpectMatchesReference(const std::vector<Rgba>& pixels,
   }
 }
 
-}  // namespace alcedo::diffusion_filter_test
+}  // namespace altraw::diffusion_filter_test

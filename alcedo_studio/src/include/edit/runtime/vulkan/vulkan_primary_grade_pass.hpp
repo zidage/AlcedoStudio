@@ -16,7 +16,7 @@
 #include "edit/runtime/pipeline_point_sample.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The outcome of one Color Grade on Vulkan: the fields of `OpenClPrimaryGradeResult`.
 struct VulkanPrimaryGradeResult {
@@ -97,6 +97,6 @@ void RecordPipelinePointSample(VulkanRenderDevice& device, const FrameSceneBindi
                                std::span<const std::uint32_t> offsets,
                                PipelinePointSampleRecord&     record);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

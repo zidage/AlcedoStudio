@@ -35,7 +35,7 @@
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 #include "vulkan/vulkan_lmmse_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// A Bayer RAW (Nikon NEF) of the test images.
@@ -683,4 +683,4 @@ TEST_F(VulkanLmmseDemosaicTest, RequestOutsideTheMethodThrowsBeforeACommand) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

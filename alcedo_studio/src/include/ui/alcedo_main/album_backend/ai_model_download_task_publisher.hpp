@@ -10,7 +10,7 @@
 #include "app/ai_model_package_service.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Publishes each AI model package install of AiModelPackageService as a cancelable
 /// `ModelDownload` background task: registered when the download starts, updated with the
@@ -23,7 +23,7 @@ class AiModelDownloadTaskPublisher final : public QObject {
   Q_OBJECT
 
  public:
-  AiModelDownloadTaskPublisher(alcedo::AiModelPackageService& packages,
+  AiModelDownloadTaskPublisher(altraw::AiModelPackageService& packages,
                                BackgroundTaskController& tasks, QObject* parent = nullptr);
 
   /// Background task ID of the running install of @p package_id; empty when none runs.
@@ -38,9 +38,9 @@ class AiModelDownloadTaskPublisher final : public QObject {
                                        const QString& message);
   [[nodiscard]] auto Title(const QString& package_id) const -> QString;
 
-  alcedo::AiModelPackageService& packages_;
+  altraw::AiModelPackageService& packages_;
   BackgroundTaskController&      tasks_;
   QHash<QString, QString>        task_ids_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

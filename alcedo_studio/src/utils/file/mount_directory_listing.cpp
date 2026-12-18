@@ -26,7 +26,7 @@
 #include <windows.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -244,4 +244,4 @@ auto ReadMountDirectoryFile(const stdfs::path& root, const stdfs::path& path)
                             .modified_ns   = attributes->modified_ns};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

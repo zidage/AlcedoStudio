@@ -10,7 +10,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/gpu_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class RawProcessBackend { ALCEDO, LIBRAW };
 
@@ -55,4 +55,4 @@ class RawDecodeOp : public OperatorBase<RawDecodeOp> {
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

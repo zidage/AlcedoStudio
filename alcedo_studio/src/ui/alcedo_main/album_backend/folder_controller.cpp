@@ -27,7 +27,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                     \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, \
@@ -958,6 +958,6 @@ void FolderController::HandleMountPointRemoved(const QString& mountPoint) {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

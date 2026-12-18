@@ -15,7 +15,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_result.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 constexpr uint32_t kSpirvMagic         = 0x07230203U;
@@ -154,4 +154,4 @@ auto VulkanShaderModuleRegistry::KernelNames() -> std::vector<std::string> {
   return InventoryLocked().KernelNames();
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

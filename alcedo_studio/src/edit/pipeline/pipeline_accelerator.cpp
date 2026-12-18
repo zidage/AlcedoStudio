@@ -9,7 +9,7 @@
 #include "vulkan/vulkan_context.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Creates the VulkanContext of the process when it does not exist. A device without the
@@ -92,4 +92,4 @@ auto AcceleratorBackendPreferenceToString(AcceleratorBackendPreference preferenc
   return "unknown";
 }
 
-}  // namespace alcedo
+}  // namespace altraw

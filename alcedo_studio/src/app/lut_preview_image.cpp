@@ -11,7 +11,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/lmt_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto BuildLutPreviewDocument(const CommitGraph& graph, const LoadedRootState& root,
                              const std::shared_ptr<const PipelineGraphSnapshot>& current,
@@ -50,4 +50,4 @@ auto BuildLutPreviewDocument(const CommitGraph& graph, const LoadedRootState& ro
                                         current->Lineage(), transaction_chain_hash_t{});
 }
 
-}  // namespace alcedo
+}  // namespace altraw

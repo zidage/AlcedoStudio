@@ -9,7 +9,7 @@
 
 #include "app/download_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Archive transfer used by LUT package and AI model package installation.
 ///
@@ -49,4 +49,4 @@ class DownloadServicePackageArchiveDownloader final : public QObject,
   FinishedCallback on_finished_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -13,7 +13,7 @@
 #include "hwy/contrib/math/math-inl.h"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 ShadowsOp::ShadowsOp(float offset) : offset_(offset) {
   float normalized_offset = offset_ / 100.0f;
   gamma_                  = std::pow(2.0f, -normalized_offset * 1.3f);
@@ -171,4 +171,4 @@ void ShadowsOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.shadows_enabled_               = enable;
   params.tone_mapping_.shadows_enabled_ = enable;
 }
-}  // namespace alcedo
+}  // namespace altraw

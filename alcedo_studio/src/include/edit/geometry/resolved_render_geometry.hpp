@@ -9,7 +9,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief POD uniforms for GeometryResamplePass. No GPU resource types.
@@ -104,4 +104,4 @@ struct ResolvedRenderGeometry {
   return std::clamp(1.0f / reference_pixels_per_render_pixel, 1.0e-4f, 1.0f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

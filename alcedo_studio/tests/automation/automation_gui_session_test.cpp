@@ -42,7 +42,7 @@
 #include "ui/alcedo_main/automation/headless_host.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ui::ApplicationModuleHost;
@@ -653,4 +653,4 @@ TEST_F(AutomationGuiSessionTest, SetVisibilityRejectsUnknownAndNonColorGradeIds)
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

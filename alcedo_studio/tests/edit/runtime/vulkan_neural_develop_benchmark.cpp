@@ -44,7 +44,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs               = std::filesystem;
@@ -241,4 +241,4 @@ TEST_F(VulkanNeuralDevelopBenchmark, BayerNef) { Run("Bayer", "raw/street/_DSC01
 TEST_F(VulkanNeuralDevelopBenchmark, XTransRaf) { Run("X-Trans", "raw/xtrans_edge/DSCF0019.RAF"); }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

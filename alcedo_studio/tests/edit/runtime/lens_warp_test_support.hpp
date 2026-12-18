@@ -25,7 +25,7 @@
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 #include "edit/runtime/lens/lens_calibration_resolver.hpp"
 
-namespace alcedo::lens_warp_test {
+namespace altraw::lens_warp_test {
 
 struct CropRectPx {
   float left   = 0.0f;
@@ -485,4 +485,4 @@ inline void VerifyVignettingOnlyDoesNotResample(const LensPassRunner& run) {
   EXPECT_LE(MaxAbsDiff(gpu, cpu), 1.0e-5);
 }
 
-}  // namespace alcedo::lens_warp_test
+}  // namespace altraw::lens_warp_test

@@ -29,7 +29,7 @@
 #include "utils/file/volume_identity.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -860,4 +860,4 @@ auto MountService::RecordVolumeReached(const MountRootRecord& mount) -> bool {
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

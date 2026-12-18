@@ -12,7 +12,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Encode SensorDevelop into `develop.sensor_linear` on the current Metal command buffer.
@@ -41,6 +41,6 @@ void WarmUpMetalDagPlan(MetalBackend& backend, const ExecutionPlan& plan);
 
 void SetMetalDevelopNeuralModelCacheForTesting(MetalDemosaicNetModelCache* cache);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

@@ -58,7 +58,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 using raw_import_test::HostPixels;
@@ -776,4 +776,4 @@ TEST_F(ThumbnailCommittedRenderTest, EditorFrameLatencyStaysUnchangedWhileThumbn
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

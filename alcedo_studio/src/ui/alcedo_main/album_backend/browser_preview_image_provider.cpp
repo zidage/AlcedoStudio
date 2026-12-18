@@ -6,7 +6,7 @@
 #include <QSize>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 BrowserPreviewImageStore::BrowserPreviewImageStore(QString provider_id)
     : provider_id_(std::move(provider_id)) {}
@@ -117,4 +117,4 @@ auto SharedPresetDialogPreviewImageStore() -> std::shared_ptr<BrowserPreviewImag
   return store;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

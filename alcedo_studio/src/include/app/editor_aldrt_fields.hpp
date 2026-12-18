@@ -15,7 +15,7 @@
 // catalog, the parse, the apply, the read-back, the panel projection, the transfer, and the history
 // labels. The JSON key, the default, and the range of each value are those of kAldrtFieldSpecs.
 
-namespace alcedo {
+namespace altraw {
 
 /// One ALDRT editor field.
 struct EditorAldrtField {
@@ -75,4 +75,4 @@ inline constexpr std::array<EditorAldrtField, 7> kAldrtFields = {{
   return AldrtFieldSpecOf(field.aldrt_field).key;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

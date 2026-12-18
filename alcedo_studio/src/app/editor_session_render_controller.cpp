@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 EditorSessionRenderController::EditorSessionRenderController(Dependencies dependencies)
     : deps_(std::move(dependencies)) {}
@@ -1102,4 +1102,4 @@ void EditorSessionRenderController::EmitEvent(EditorRenderEvent event) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

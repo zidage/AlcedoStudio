@@ -13,7 +13,7 @@
 #include "edit/runtime/local_tone_mapping.hpp"
 #include "edit/runtime/content_key.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /** @brief Host action chosen before any LLF GPU work. */
 enum class LocalToneAction : std::uint8_t {
@@ -198,4 +198,4 @@ struct LocalToneDecisionTrace {
   return trace;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

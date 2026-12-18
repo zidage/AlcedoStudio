@@ -24,7 +24,7 @@
 #include "ui/alcedo_main/album_backend/browser_preview_image_provider.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Rendered previews that one browser preview controller keeps: about 50 MB of 256 px RGBA8
 /// images.
@@ -191,4 +191,4 @@ class BrowserPreviewController : public QObject {
   QMetaObject::Connection                                                  display_connection_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

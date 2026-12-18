@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/adjustment_transfer_apply_coordinator.hpp"
 #include "ui/alcedo_main/album_backend/adjustment_transfer_controller.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto BackgroundTaskObject(const QVariantMap& row) -> QJsonObject {
@@ -277,4 +277,4 @@ auto AutomationTaskTracker::RunningTasks() const -> QJsonArray {
   return tasks;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

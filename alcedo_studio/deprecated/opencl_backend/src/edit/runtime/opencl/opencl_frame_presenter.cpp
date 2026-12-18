@@ -17,7 +17,7 @@
 #include "opencl/opencl_check.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void FramePresenter<OpenClBackend>::Present(BasicRenderDevice<OpenClBackend>& device,
                                             const GraphValueId& output_id, IFrameSink& sink,
@@ -185,6 +185,6 @@ auto FramePresenter<OpenClBackend>::Download(BasicRenderDevice<OpenClBackend>& d
   return std::make_shared<ImageBuffer>(std::move(pixels));
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

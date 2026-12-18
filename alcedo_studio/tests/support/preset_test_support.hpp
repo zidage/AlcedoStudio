@@ -23,7 +23,7 @@
 #include "support/document_transfer_test_support.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * Open photo whose history is a real CommitGraph over the default document. Paste runs the real
@@ -149,4 +149,4 @@ inline auto ExposurePresetText(double exposure_ev) -> std::string {
   return ExportDocumentTransfer(MakeExposureTransferPackage(exposure_ev)).dump();
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

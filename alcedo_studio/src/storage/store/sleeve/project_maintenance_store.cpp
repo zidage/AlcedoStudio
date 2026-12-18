@@ -16,7 +16,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "storage/store/sleeve/photo_stack_store.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 /// Read a bounded projection, keeping query errors explicit and NULL cells intact.
 auto ReadRows(duckdb_connection& connection, const std::string& query) -> nlohmann::json {
@@ -335,4 +335,4 @@ auto ProjectMaintenanceStore::RetainedRowDigests(std::span<const MaintenanceRemo
   }
   return result;
 }
-}  // namespace alcedo
+}  // namespace altraw

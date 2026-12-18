@@ -11,7 +11,7 @@
 #include "edit/operators/models/parameter_revision.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Counts @ref IOperatorModel::MakeFullDto copies on this thread.
@@ -90,4 +90,4 @@ class IOperatorModel {
   virtual void               LoadJson(const nlohmann::json& json) = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

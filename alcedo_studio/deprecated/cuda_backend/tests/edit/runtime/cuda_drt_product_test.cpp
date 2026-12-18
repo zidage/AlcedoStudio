@@ -24,7 +24,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -761,4 +761,4 @@ TEST_F(CudaDrtProductFixture, DrtPostRunsAfterDisplayTransformAndIgnoresGradeMix
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include "json.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Transferable item kinds on one node. @ref Adjustment requires
 /// @ref AdjustmentTransferItemSelection::adjustment_id; the other kinds describe
@@ -182,4 +182,4 @@ struct AdjustmentPasteResult {
   std::string      error;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

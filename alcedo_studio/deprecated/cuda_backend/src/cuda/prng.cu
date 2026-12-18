@@ -3,10 +3,10 @@
 
 #include "cuda/prng.hpp"
 
-namespace alcedo::cuda {
+namespace altraw::cuda {
 
 auto PrngSelfCheckValue(std::uint64_t seed) -> std::uint64_t {
   return CounterHash(seed, 0ULL, 0ULL);
 }
 
-}  // namespace alcedo::cuda
+}  // namespace altraw::cuda

@@ -25,7 +25,7 @@
 #include "support/document_transfer_test_support.hpp"
 #include "support/editor_mini_git_project_fixture.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(AdjustmentTransferServiceTest, CaptureExportImportRoundTripKeepsDevelopAndGeometry) {
@@ -206,4 +206,4 @@ TEST(AdjustmentTransferServiceTest, HdrExportFlagFollowsDocumentDrtEncoding) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

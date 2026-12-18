@@ -12,7 +12,7 @@
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 #include "vulkan/nn/vulkan_nn_tensor.hpp"
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 
 /// A range of a workspace buffer: its device address, its offset in the buffer, and its size.
 struct WorkspaceSlice {
@@ -149,6 +149,6 @@ class ActivationSlots {
   std::uint64_t         allocation_generation_ = 0;
 };
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn
 
 #endif  // HAVE_VULKAN

@@ -10,7 +10,7 @@
 
 #include "edit/runtime/local_tone_mapping.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace tone = local_tone_mapping;
@@ -264,4 +264,4 @@ TEST(LocalToneMappingConstantsMatchRuntime, AcesccDeltaFastPathMatchesLinearRati
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

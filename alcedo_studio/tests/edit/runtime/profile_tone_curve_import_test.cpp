@@ -25,7 +25,7 @@
 #include "edit/operators/models/tone_curve_spline.hpp"
 #include "image/dcp_file_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::array<DrtMethod, 2> kMethods{DrtMethod::Aces20, DrtMethod::Aldrt};
@@ -243,4 +243,4 @@ TEST(ProfileToneCurveImportFolderTest, EveryCurveOfTheUserFolderFitsWithinOneLig
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

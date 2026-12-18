@@ -19,7 +19,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::scope_kernels {
+namespace altraw::vulkan::scope_kernels {
 
 /// The R, G, B counts of the histogram (`scope_accumulate_histogram_image`).
 inline constexpr std::string_view kHistogram    = "scope_accumulate_histogram";
@@ -169,4 +169,4 @@ template <class PushConstants>
           VectorscopeDescriptor(), ProbeDescriptor(),    ProbeImageDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::scope_kernels
+}  // namespace altraw::vulkan::scope_kernels

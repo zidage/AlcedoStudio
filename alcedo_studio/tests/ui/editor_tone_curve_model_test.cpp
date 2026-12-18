@@ -30,7 +30,7 @@
 #include "ui/alcedo_main/plot_pane/plot_handle_layer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_view_transform.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr int kRgb   = 0;
@@ -44,8 +44,8 @@ auto          MakeCurveModel(RecordingSubmitter& sub) -> std::unique_ptr<EditorT
   return m;
 }
 
-auto CurveWrite(const alcedo::EditorParameterWrite* write) -> const alcedo::EditorCurveWrite* {
-  return write == nullptr ? nullptr : std::get_if<alcedo::EditorCurveWrite>(write);
+auto CurveWrite(const altraw::EditorParameterWrite* write) -> const altraw::EditorCurveWrite* {
+  return write == nullptr ? nullptr : std::get_if<altraw::EditorCurveWrite>(write);
 }
 
 auto SCurve() -> std::vector<QPointF> {
@@ -421,7 +421,7 @@ TEST(EditorToneCurveModelTest, EndpointHorizontalMoveKeepsOrdering) {
 
 TEST(EditorToneCurveModelTest, PresetListIsTheMenuOrderOfTheEditLayer) {
   const auto presets = EditorToneCurveModel::presets();
-  const auto data    = alcedo::ToneCurvePresets();
+  const auto data    = altraw::ToneCurvePresets();
   ASSERT_EQ(static_cast<size_t>(presets.size()), data.size());
   for (qsizetype i = 0; i < presets.size(); ++i) {
     const auto entry = presets.at(i).toMap();
@@ -444,7 +444,7 @@ TEST(EditorToneCurveModelTest, ApplyPresetWritesThePointsOfTheSelectedCurveInOne
   ASSERT_NE(write, nullptr);
   EXPECT_FALSE(write->points.has_value()) << "only the selected curve";
   ASSERT_TRUE(write->green.has_value());
-  EXPECT_EQ(*write->green, alcedo::FindToneCurvePreset("kodak_2383")->PointList());
+  EXPECT_EQ(*write->green, altraw::FindToneCurvePreset("kodak_2383")->PointList());
   EXPECT_TRUE(curve::CurveControlPointsEqual(model->channelControlPoints(kRgb),
                                              curve::DefaultCurveControlPoints()));
 
@@ -459,7 +459,7 @@ TEST(EditorToneCurveModelTest, ApplyPresetWritesThePointsOfTheSelectedCurveInOne
   write = CurveWrite(sub.lastSettledWrite());
   ASSERT_NE(write, nullptr);
   ASSERT_TRUE(write->green.has_value());
-  EXPECT_EQ(*write->green, alcedo::FindToneCurvePreset("cl_digital")->PointList());
+  EXPECT_EQ(*write->green, altraw::FindToneCurvePreset("cl_digital")->PointList());
   EXPECT_EQ(model->presetId(), QStringLiteral("cl_digital"));
   ASSERT_TRUE(model->applyPreset(QStringLiteral("no_such_preset")));
   EXPECT_EQ(sub.settledCount(), 2);
@@ -492,11 +492,11 @@ TEST(EditorToneCurveModelTest, MenuNameFollowsThePointsPresetAfterApplyCustomAft
 
   // A document load of the preset points (float JSON values) shows the preset.
   QVariantList points;
-  for (const auto& point : alcedo::FindToneCurvePreset("kodak_2383")->points) {
+  for (const auto& point : altraw::FindToneCurvePreset("kodak_2383")->points) {
     points.push_back(PointMap(static_cast<double>(point.x), static_cast<double>(point.y)));
   }
   model->loadFromSnapshotEntry(QVariantMap{{QStringLiteral("points"), points}});
   EXPECT_EQ(model->presetId(), QStringLiteral("kodak_2383"));
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

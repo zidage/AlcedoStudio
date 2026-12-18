@@ -31,7 +31,7 @@
 #include "decoders/processor/operators/gpu/cuda_xtrans_interpolate.hpp"
 #include "decoders/processor/raw_processor_internal.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ProfileClock                 = std::chrono::steady_clock;
@@ -740,6 +740,6 @@ auto RawProcessor::ProcessCuda() -> ImageBuffer {
   return out;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

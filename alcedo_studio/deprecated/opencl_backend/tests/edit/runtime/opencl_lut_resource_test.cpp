@@ -16,7 +16,7 @@
 #include "lut_resource_runtime_test_support.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using lut_resource_test::RenderedGrades;
@@ -156,4 +156,4 @@ TEST_F(OpenClLutResourceFixture, NonDefaultEncodingRendersHostCompositeTableWith
   lut_resource_test::CheckNonDefaultEncodingSamplesHostCompositeTable(*harness_, "opencl");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -36,7 +36,7 @@
 #error "ALCEDO_LOG_MIN_LEVEL is a compile definition of the AlcedoLog target; link AlcedoLog."
 #endif
 
-namespace alcedo::log {
+namespace altraw::log {
 
 enum class Level : std::uint8_t {
   Debug = ALCEDO_LOG_LEVEL_DEBUG,
@@ -106,16 +106,16 @@ class Message      final {
   std::ostringstream stream_;
 };
 
-}  // namespace alcedo::log
+}  // namespace altraw::log
 
 #define ALCEDO_LOG_MESSAGE_(level_id, category_id)                                             \
-  ::alcedo::log::Message(::alcedo::log::Level::level_id, ::alcedo::log::Category::category_id, \
+  ::altraw::log::Message(::altraw::log::Level::level_id, ::altraw::log::Category::category_id, \
                          __FILE__, __LINE__, __func__)                                         \
       .stream()
 
 #define ALCEDO_LOG_ENABLED_(level_id, category_id)                       \
-  if (!::alcedo::log::IsEnabled(::alcedo::log::Level::level_id,          \
-                                ::alcedo::log::Category::category_id)) { \
+  if (!::altraw::log::IsEnabled(::altraw::log::Level::level_id,          \
+                                ::altraw::log::Category::category_id)) { \
   } else                                                                 \
     ALCEDO_LOG_MESSAGE_(level_id, category_id)
 

@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 QString formatAperture(double v) {
@@ -538,4 +538,4 @@ void AlbumThumbnailModel::rebuildElementIdIndex() {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

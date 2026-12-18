@@ -15,7 +15,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_search_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ui::SearchSession;
@@ -172,4 +172,4 @@ auto RegisterAutomationSearchCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(prewarm), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

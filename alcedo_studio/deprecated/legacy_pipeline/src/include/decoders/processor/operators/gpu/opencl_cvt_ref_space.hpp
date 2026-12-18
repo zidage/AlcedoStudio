@@ -7,12 +7,12 @@
 
 #include "image/opencl_image.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OpenCL {
 
 void ApplyInverseCamMul(opencl::OpenClImage& img, const float* cam_mul);
 
 }  // namespace OpenCL
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

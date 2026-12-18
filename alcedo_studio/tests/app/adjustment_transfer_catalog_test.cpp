@@ -42,7 +42,7 @@
 #include "json.hpp"
 #include "support/editor_parameter_target_test.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DocumentWithExposureEv(double exposure_ev) -> PipelineDocument {
@@ -587,4 +587,4 @@ TEST(AdjustmentTransferCatalogTest, CurveItemSummaryNamesTheChannelCurves) {
   EXPECT_EQ(curve_value(document), "4 points, R 3, B 5");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

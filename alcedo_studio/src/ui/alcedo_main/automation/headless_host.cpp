@@ -30,7 +30,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr auto kHostMode = "headless";
@@ -42,7 +42,7 @@ void           ReportFailure(const QString& message) {
   const QByteArray bytes = QStringLiteral("alcedo_main --headless: %1\n").arg(message).toUtf8();
   std::fwrite(bytes.constData(), 1, static_cast<std::size_t>(bytes.size()), stderr);
   std::fflush(stderr);
-  qCCritical(alcedo::diag::automationLog).noquote() << "headless.start.failed" << message;
+  qCCritical(altraw::diag::automationLog).noquote() << "headless.start.failed" << message;
 }
 
 /// Opens or creates the project and waits until the load finishes. Returns an error text on
@@ -322,4 +322,4 @@ auto RunHeadlessHost(int argc, char** argv) -> int {
   return finish(exit_code);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

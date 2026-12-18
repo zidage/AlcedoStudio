@@ -13,7 +13,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_label_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ui::SemanticGenerationController;
@@ -252,4 +252,4 @@ auto RegisterAutomationLabelCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(cancel), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

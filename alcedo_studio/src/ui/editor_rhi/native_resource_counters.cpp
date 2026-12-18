@@ -3,7 +3,7 @@
 
 #include "ui/editor_rhi/native_resource_counters.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 auto NativeResourceCounters::Instance() -> NativeResourceCounters& {
   static NativeResourceCounters instance;
@@ -36,4 +36,4 @@ void NativeResourceCounters::ResetForTest() {
   external_memories_.store(0);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

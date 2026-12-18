@@ -22,7 +22,7 @@
 #include "image/raster_color_description.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// First value reserved for the next automatically named Color Grade.
 inline constexpr std::uint64_t kInitialNextColorGradeNameNumber = 2;
@@ -297,4 +297,4 @@ struct RawImportLook {
 [[nodiscard]] auto ColorGradesOnImageBackbone(const PipelineDocument& document)
     -> std::vector<const ColorGradeNodeModel*>;
 
-}  // namespace alcedo
+}  // namespace altraw

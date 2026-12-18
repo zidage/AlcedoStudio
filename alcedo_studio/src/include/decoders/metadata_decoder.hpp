@@ -7,7 +7,7 @@
 #include "loading_decoder.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class MetadataDecoder : public LoadingDecoder {
  public:
   MetadataDecoder() = default;
@@ -19,4 +19,4 @@ class MetadataDecoder : public LoadingDecoder {
               std::shared_ptr<BufferQueue>              result,
               std::shared_ptr<std::promise<image_id_t>> promise);
 };
-};  // namespace alcedo
+};  // namespace altraw

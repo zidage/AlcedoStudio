@@ -14,7 +14,7 @@
 #include "automation/automation_protocol.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// JSON-RPC 2.0 server on a `QLocalServer`, one JSON object per line.
 ///
@@ -63,4 +63,4 @@ class AutomationServer final : public QObject {
   QHash<QLocalSocket*, QByteArray> read_buffers_;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

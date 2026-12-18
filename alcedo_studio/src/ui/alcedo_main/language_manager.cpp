@@ -26,7 +26,7 @@ auto DisplayLabelForCode(const QString& code) -> QString {
 
 }  // namespace
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 LanguageManager::LanguageManager(QCoreApplication* app, QObject* parent)
     : QObject(parent), app_(app), translator_(std::make_unique<QTranslator>()) {
@@ -138,4 +138,4 @@ void LanguageManager::ApplyLanguage(bool emitSignals) {
   emit LanguageChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

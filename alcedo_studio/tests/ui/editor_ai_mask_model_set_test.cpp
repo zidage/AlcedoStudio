@@ -29,7 +29,7 @@
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 namespace fs = std::filesystem;
@@ -181,4 +181,4 @@ TEST_F(EditorAiMaskModelSetTest, IncompleteSetShowsRepairAndEachOpenReadsTheSetA
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -18,7 +18,7 @@
 #include "edit/runtime/grade_parameter_slot.hpp"
 #include "edit/runtime/parameter_arena.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One compiler stage after runtime Local Laplacian gating and disabled-neighborhood skip.
@@ -193,4 +193,4 @@ template <class Backend>
   return MakeGradeSchedule(compiled_grade.stages, bound, mix, compiled_grade.mask_stack.has_value());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

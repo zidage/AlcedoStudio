@@ -11,7 +11,7 @@
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * @brief Test owner of one working document that renderers receive as frozen snapshots.
@@ -72,4 +72,4 @@ class RenderSnapshotSource {
                                         transaction_chain_hash_t{});
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

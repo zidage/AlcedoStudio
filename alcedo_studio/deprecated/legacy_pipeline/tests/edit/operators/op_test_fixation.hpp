@@ -8,7 +8,7 @@
 #include <exiv2/exiv2.hpp>
 #include <filesystem>
 
-namespace alcedo {
+namespace altraw {
 class OperationTests : public ::testing::Test {
  protected:
   std::filesystem::path db_path_;

@@ -19,7 +19,7 @@
 #include "cuda/nn/layout.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -352,4 +352,4 @@ TEST_F(MlOpsLayoutTest, RejectsShapeMismatch) {
   EXPECT_THROW(cuda::nn::PackHwcToNchw(th, tn), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

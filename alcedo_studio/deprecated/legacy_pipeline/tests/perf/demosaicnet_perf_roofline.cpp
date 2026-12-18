@@ -13,7 +13,7 @@
 
 #include "decoders/processor/cuda_tile_jobs.hpp"
 
-namespace alcedo::perf {
+namespace altraw::perf {
 namespace {
 
 constexpr std::int64_t kFloatBytes = 4;
@@ -843,4 +843,4 @@ void PrintRooflineReport(const RooflineReport& report) {
   }
 }
 
-}  // namespace alcedo::perf
+}  // namespace altraw::perf

@@ -12,7 +12,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OCIO = OCIO_NAMESPACE;
 
 /**
@@ -48,4 +48,4 @@ class OCIO_LMT_Transform_Op : public OperatorBase<OCIO_LMT_Transform_Op> {
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

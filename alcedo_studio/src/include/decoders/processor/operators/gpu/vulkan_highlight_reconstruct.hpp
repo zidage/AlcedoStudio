@@ -27,7 +27,7 @@
  * content before the call does not matter. Not thread-safe: the command context belongs to one
  * render thread.
  */
-namespace alcedo::vulkan::raw {
+namespace altraw::vulkan::raw {
 
 /// Bytes of the scratch of one reconstruction of a crop of @p width x @p height: the moment
 /// pyramid and the combined pyramid (12 float values for each 4 x 4 texel cell of each level).
@@ -61,6 +61,6 @@ void EncodeHighlightRgbaAndPack(VulkanBackend& backend, VulkanCommandContext& co
                                 VulkanBufferView scratch, std::span<const float, 4> cam_mul,
                                 RectI crop, std::uint32_t width, std::uint32_t height, int flip);
 
-}  // namespace alcedo::vulkan::raw
+}  // namespace altraw::vulkan::raw
 
 #endif  // HAVE_VULKAN

@@ -8,7 +8,7 @@
 #include "app/editor_adjustment_pipeline.hpp"
 #include "app/editor_pending_input.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 EditorSessionEditController::EditorSessionEditController(Dependencies dependencies)
     : deps_(std::move(dependencies)) {}
@@ -278,4 +278,4 @@ auto EditorSessionEditController::HandleDiscard(const EditorHistoryGuardHandle& 
   return outcome;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

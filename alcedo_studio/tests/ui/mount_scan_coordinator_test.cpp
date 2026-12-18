@@ -42,7 +42,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -1321,4 +1321,4 @@ TEST_F(MountScanCoordinatorProjectTest, FileAddedToTheDirectoryAppearsInTheLibra
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

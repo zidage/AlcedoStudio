@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo::diag {
+namespace altraw::diag {
 
 enum class PreviewPerformanceMode : std::uint8_t { Off = 0, Summary = 1, Detail = 2 };
 
@@ -449,4 +449,4 @@ struct PreviewGpuSampleTarget {
   return "Interactive";
 }
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

@@ -12,7 +12,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Node categories exposed by the editor graph view.
 enum class EditorNodeKind : std::uint8_t {
@@ -194,4 +194,4 @@ class EditorNodeGraphProjection {
       -> EditorMaskGroupSnapshot;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

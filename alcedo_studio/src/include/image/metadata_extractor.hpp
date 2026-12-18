@@ -20,7 +20,7 @@
 // Forward declare LibRaw so callers that only need the header do not pull in libraw.h
 class LibRaw;
 
-namespace alcedo {
+namespace altraw {
 
 class MetadataExtractionError : public std::runtime_error {
  public:
@@ -120,4 +120,4 @@ class MetadataExtractor {
   static void PopulateRuntimeContextFromOpenLibRaw(LibRaw&                 raw_processor,
                                                    RawRuntimeColorContext& ctx);
 };
-}  // namespace alcedo
+}  // namespace altraw

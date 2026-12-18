@@ -35,7 +35,7 @@
 #include "type/supported_file_type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace std::chrono_literals;
@@ -428,8 +428,8 @@ auto RunHsResearchExportTool(int argc, char** argv) -> int {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 auto main(int argc, char** argv) -> int {
-  return alcedo::RunHsResearchExportTool(argc, argv);
+  return altraw::RunHsResearchExportTool(argc, argv);
 }

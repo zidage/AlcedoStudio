@@ -17,7 +17,7 @@
 #include "edit/runtime/film/film_negative_scan.hpp"
 #include "edit/runtime/film/film_stock_bundle.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Nodes on each axis of the print table and of the paper stage.
 inline constexpr std::int64_t kFilmPrintTableEdge = 65;
@@ -217,4 +217,4 @@ class FilmPrintTables {
   std::uint64_t                          lru_clock_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

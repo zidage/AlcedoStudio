@@ -8,12 +8,12 @@
 #include <QUrl>
 #include <functional>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The Open Log Folder action of Settings > About (issue 824).
  *
- * Opens the directory of the application log (alcedo::diag::LogDirectory) in the system file
+ * Opens the directory of the application log (altraw::diag::LogDirectory) in the system file
  * manager: Explorer on Windows, Finder on macOS. The user cannot change the log directory or the
  * log levels; they come from the logging code.
  *
@@ -45,4 +45,4 @@ class LogFolderController final : public QObject {
   OpenUrlFunction open_url_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

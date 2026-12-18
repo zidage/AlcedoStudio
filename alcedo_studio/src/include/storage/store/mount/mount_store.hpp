@@ -17,7 +17,7 @@
 #include "type/source_file_record.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief MountRoot and SourceFile rows of one project database (Mounted Folder Plan, MF1).
@@ -123,4 +123,4 @@ class MountStore {
   SourceFileStore& sources_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

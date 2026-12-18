@@ -10,7 +10,7 @@
 
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo::opencl {
+namespace altraw::opencl {
 
 class OpenClImage {
  private:
@@ -56,6 +56,6 @@ class OpenClImage {
   void Release();
 };
 
-}  // namespace alcedo::opencl
+}  // namespace altraw::opencl
 
 #endif

@@ -15,7 +15,7 @@
 #include "app/editor_parameter_catalog.hpp"
 #include "edit/graph/drt_node_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto kFilmPrintMethod = "film_print";
@@ -126,4 +126,4 @@ bool EditorBehaviorPreferences::rememberFilmPrint(const QString& odtModelJson) {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

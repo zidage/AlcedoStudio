@@ -6521,7 +6521,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::UpdateService</name>
+    <name>altraw::UpdateService</name>
     <message>
         <location filename="../../../app/update_service.cpp" line="+67"/>
         <source>%1 (build %2)</source>
@@ -6666,7 +6666,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorCameraProfileListModel</name>
+    <name>altraw::ui::EditorCameraProfileListModel</name>
     <message>
         <location filename="../album_backend/editor_camera_profile_list_model.cpp" line="+155"/>
         <source>Embedded</source>
@@ -6679,7 +6679,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorComparisonController</name>
+    <name>altraw::ui::EditorComparisonController</name>
     <message>
         <source>Unadjusted</source>
         <translation type="unfinished"></translation>
@@ -6694,7 +6694,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorLensCatalogModel</name>
+    <name>altraw::ui::EditorLensCatalogModel</name>
     <message>
         <location filename="../album_backend/editor_lens_catalog_model.cpp" line="+23"/>
         <source>Lens catalog is unavailable</source>
@@ -6707,7 +6707,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorNodeController</name>
+    <name>altraw::ui::EditorNodeController</name>
     <message>
         <location filename="../album_backend/editor_node_controller.cpp" line="+461"/>
         <source>Connect Color Grades into one Develop to DRT path.</source>
@@ -6843,7 +6843,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ProjectModule</name>
+    <name>altraw::ui::ProjectModule</name>
     <message>
         <location filename="../album_backend/project_module.cpp" line="+377"/>
         <source>Select Project Package</source>
@@ -6987,7 +6987,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ApplicationCloseCoordinator</name>
+    <name>altraw::ui::ApplicationCloseCoordinator</name>
     <message>
         <source>A photo stack command is running.</source>
         <translation>A photo stack command is running.</translation>
@@ -7006,21 +7006,21 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::LibrarySelection</name>
+    <name>altraw::ui::LibrarySelection</name>
     <message>
         <source>(unnamed)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ExportQueue</name>
+    <name>altraw::ui::ExportQueue</name>
     <message>
         <source>(unnamed)</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::LibraryMutationOperations</name>
+    <name>altraw::ui::LibraryMutationOperations</name>
     <message>
         <source>(unnamed)</source>
         <translation type="unfinished"></translation>
@@ -7105,7 +7105,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message><source>Expand/Collapse All Matched Stacks</source><translation>Expand/Collapse All Matched Stacks</translation></message>
 </context>
 <context>
-    <name>alcedo::ui::PhotoStackController</name>
+    <name>altraw::ui::PhotoStackController</name>
     <message><source>A photo stack command is running.</source><translation>A photo stack command is running.</translation></message>
     <message><source>No project is available.</source><translation>No project is available.</translation></message>
     <message><source>A photo File ID is invalid.</source><translation>A photo File ID is invalid.</translation></message>
@@ -7297,7 +7297,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ProjectMaintenanceController</name>
+    <name>altraw::ui::ProjectMaintenanceController</name>
     <message>
         <source>Scanning the complete project</source>
         <translation>Scanning the complete project</translation>
@@ -7406,7 +7406,7 @@ The verified backup was restored and reopened.</translation>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ProjectMaintenanceModel</name>
+    <name>altraw::ui::ProjectMaintenanceModel</name>
     <message>
         <source>%1 commits; %2 Versions</source>
         <translation>%1 commits; %2 Versions</translation>

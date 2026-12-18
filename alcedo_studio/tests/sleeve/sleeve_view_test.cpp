@@ -17,7 +17,7 @@
 std::filesystem::path db_path(TEST_DB_PATH);
 
 image_path_t          path = std::string(TEST_IMG_PATH) + std::string("/jpg");
-namespace alcedo {
+namespace altraw {
 auto loaded_callback = [](size_t idx, std::weak_ptr<Image> img) {
   // std::cout << "Get image " << img.lock()->_image_path << " at index " << idx << "\n";
 };
@@ -135,4 +135,4 @@ TEST(SleeveViewTest, DISABLED_FuzzyTest1) {
     std::filesystem::remove(db_path);
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

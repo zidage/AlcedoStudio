@@ -15,7 +15,7 @@
 #include <string>
 #include <type_traits>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void Fail(const std::string& message) {
@@ -390,4 +390,4 @@ auto PlaceAiMaskAssetInCoverage(const MaskAsset& asset, Extent2D extent)
   return coverage;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

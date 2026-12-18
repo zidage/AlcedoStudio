@@ -185,7 +185,7 @@ EditorWhiteBalanceSection
 EditorWorkspaceRail
 InspectorToggleButton
 TopToolbar
-alcedo::ui::EditorNodeController
+altraw::ui::EditorNodeController
 ```
 
 ### 2.5 Current extraction behavior
@@ -607,7 +607,7 @@ Finish 58 translations in four contexts:
 - `EditorMaskGroupDelegate`;
 - `EditorMaskGroupMaskRow`;
 - `EditorMaskGroupsPanel`;
-- `alcedo::ui::EditorNodeController`.
+- `altraw::ui::EditorNodeController`.
 
 Deliver the exact approved `图层（蒙版组）` wording.
 Deliver the first focused catalog test and compiled-catalog check.
@@ -776,7 +776,7 @@ Phase / date / status: ZH1 / 2026-09-30 / complete (automated evidence;
 Source revision and branch: 81e40784 on feature/zh-cn-ui-translation-pr93-176
 Translated contexts and message counts: EditorMaskGroupDelegate 16,
   EditorMaskGroupMaskRow 8, EditorMaskGroupsPanel 10,
-  alcedo::ui::EditorNodeController 24; 58 messages, all finished.
+  altraw::ui::EditorNodeController 24; 58 messages, all finished.
   Audit correction: the first alcedo_main_lupdate run removed six obsolete
   EditorGeometryPanel keys (Auto (metadata), Enable Lens Calibration,
   Lens Brand, Lens Model, Lens Calibration, Reset lens calibration - all
@@ -829,7 +829,7 @@ Manual language, width, theme, focus, and accessibility verification:
 Catalog compile and load evidence: alcedo_main_lrelease generated
   build/debug/alcedo_studio/src/alcedo_main_zh_CN.qm; the catalog test loads
   it with QTranslator and resolves EditorMaskGroupsPanel and
-  alcedo::ui::EditorNodeController through QCoreApplication::translate.
+  altraw::ui::EditorNodeController through QCoreApplication::translate.
 Evidence path: build/tmp/pr_93_176_zh_cn/zh1/ (lupdate runs 1-2, audit
   snapshots, translation scripts).
 Remaining defects or unavailable platforms: manual GUI matrix not executed;

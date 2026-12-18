@@ -17,7 +17,7 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 /// Deterministic text vectors; storage and the real query worker compute every matching File.
 class StackFilterSearchProvider final : public SemanticSearchProvider {
@@ -51,7 +51,7 @@ class LibraryPhotoStackIntegrationTest : public PhotoStackProjectFixture {
   /// Actual persisted scalar, read independently of the production cover evaluator.
   auto Cover() -> sl_element_id_t {
     auto guard =
-        alcedo::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
+        altraw::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
             .GetConnectionGuard();
     auto               lock = guard.Lock();
     duckorm::Statement statement(guard.conn_,
@@ -465,4 +465,4 @@ TEST_F(ApplicationModuleHostTestFixture, ImportedRawPhotosCanBeGroupedSavedAndRe
   ExpectSavedProjectInvariants(temp_dir_);
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

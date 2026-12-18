@@ -15,7 +15,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::sharpen_kernels {
+namespace altraw::vulkan::sharpen_kernels {
 
 /// The horizontal Gaussian sums of the detail signal at both sigmas and its horizontal extrema.
 inline constexpr std::string_view kBlurHorizontal     = "sharpen_blur_h";
@@ -83,4 +83,4 @@ static_assert(sizeof(ApplyPushConstants) == 64);
   return {BlurDescriptor(), ApplyDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::sharpen_kernels
+}  // namespace altraw::vulkan::sharpen_kernels

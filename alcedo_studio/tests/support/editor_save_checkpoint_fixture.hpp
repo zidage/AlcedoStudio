@@ -18,7 +18,7 @@
 #include "app/editor_session_command_queue.hpp"
 #include "support/editor_session_test_ports.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Fixture that owns only save-checkpoint collaborators and failure switches.
 class EditorSaveCheckpointFixture {
@@ -89,4 +89,4 @@ class EditorSaveCheckpointFixture {
   std::unique_ptr<EditorSaveCheckpointService>       service_;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_view_transform.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Plot item: a view transform, a plot inset, and an ordered list of layers.
@@ -43,7 +43,7 @@ namespace alcedo::ui {
  */
 class PlotPane : public QQuickItem {
   Q_OBJECT
-  Q_PROPERTY(QQmlListProperty<alcedo::ui::PlotLayer> layers READ layers_property)
+  Q_PROPERTY(QQmlListProperty<altraw::ui::PlotLayer> layers READ layers_property)
   Q_CLASSINFO("DefaultProperty", "layers")
   // Data rectangle: x and width on the x axis, y and height on the y axis (y up).
   Q_PROPERTY(QRectF limits READ limits WRITE set_limits NOTIFY limitsChanged)
@@ -214,4 +214,4 @@ class PlotPane : public QQuickItem {
   bool                                    pointer_inside_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

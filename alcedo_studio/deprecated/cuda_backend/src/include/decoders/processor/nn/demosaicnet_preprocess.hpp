@@ -10,7 +10,7 @@
 #include "decoders/processor/nn/demosaicnet_preprocess_common.hpp"
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // CUDA product-path sandwich for Neural Engine (not inside hard-coded Forward).
 // Backend-neutral CFA alignment, gamma constants, and Reflect101 live in
@@ -44,4 +44,4 @@ void FinishNeuralEngineRgb(cv::cuda::GpuMat& rgb, cv::cuda::Stream* stream = nul
 void GammaEncodeGpuMat(cv::cuda::GpuMat& img, cv::cuda::Stream* stream = nullptr);
 void GammaDecodeGpuMat(cv::cuda::GpuMat& img, cv::cuda::Stream* stream = nullptr);
 
-}  // namespace alcedo
+}  // namespace altraw

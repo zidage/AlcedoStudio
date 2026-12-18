@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Control points drawn as rings; the selected point is a filled disc.
@@ -117,4 +117,4 @@ class PlotHandleLayer : public PlotLayer {
   qreal              hit_radius_     = 8.0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

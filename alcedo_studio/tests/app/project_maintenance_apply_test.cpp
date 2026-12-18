@@ -30,7 +30,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace std::chrono_literals;
@@ -548,4 +548,4 @@ TEST_F(ProjectMaintenanceApplyTest, AtomicReplaceFailureRetainsOriginal) {
 }
 #endif
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

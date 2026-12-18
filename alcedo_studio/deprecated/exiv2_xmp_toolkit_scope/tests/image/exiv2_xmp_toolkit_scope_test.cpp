@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int kDecodeThreads    = 16;
@@ -65,4 +65,4 @@ TEST(Exiv2XmpToolkitScopeTest, ParallelXmpDecodesWithNewNamespacesSucceedAfterSc
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

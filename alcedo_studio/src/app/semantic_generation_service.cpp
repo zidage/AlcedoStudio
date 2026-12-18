@@ -23,7 +23,7 @@
 
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeRequestId(const SemanticGenerationItem& item) -> std::string {
@@ -1235,4 +1235,4 @@ void SemanticGenerationService::RunJob(
   finish();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

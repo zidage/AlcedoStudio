@@ -20,7 +20,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::film_print_kernels {
+namespace altraw::vulkan::film_print_kernels {
 
 inline constexpr std::string_view kExposure             = "film_print_exposure";
 inline constexpr std::string_view kFirstAmounts         = "film_print_first_amounts";
@@ -288,4 +288,4 @@ inline auto ImageBinding(uint32_t binding) -> VulkanKernelBinding {
           DisplayGrainDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::film_print_kernels
+}  // namespace altraw::vulkan::film_print_kernels

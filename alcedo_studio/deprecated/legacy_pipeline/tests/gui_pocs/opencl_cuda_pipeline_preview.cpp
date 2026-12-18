@@ -35,7 +35,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ProfileClock                              = std::chrono::steady_clock;
@@ -440,11 +440,11 @@ int RunPreview(int argc, char* argv[]) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 int main(int argc, char* argv[]) {
   try {
-    return alcedo::RunPreview(argc, argv);
+    return altraw::RunPreview(argc, argv);
   } catch (const std::exception& e) {
     std::cerr << "OpenCL/CUDA pipeline preview failed: " << e.what() << "\n";
     return 1;

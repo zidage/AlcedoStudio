@@ -22,7 +22,7 @@ std::filesystem::path db_path(TEST_DB_PATH);
 
 std::filesystem::path meta_path(TEST_META_PATH);
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto CountId(const std::vector<sl_element_id_t>& ids, sl_element_id_t id) -> size_t {
@@ -752,4 +752,4 @@ TEST(SleeveFSTest, DeleteFilesEverywhereRemovesBatchFromEveryFolderAndKeepsOther
 //   EXPECT_EQ(first_tree, second_tree);
 //   // std::cout << second_tree << "\n";
 // }
-};  // namespace alcedo
+};  // namespace altraw

@@ -11,7 +11,7 @@
 #include "edit/runtime/opencl/opencl_backend.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief OpenCL image2d presentation and explicit host download.
@@ -41,6 +41,6 @@ struct FramePresenter<OpenClBackend> {
       -> std::shared_ptr<ImageBuffer>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

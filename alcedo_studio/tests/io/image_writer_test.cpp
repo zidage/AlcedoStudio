@@ -30,7 +30,7 @@
 #include "io/image/jpeg_exif_app1.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class ImageWriterTests : public ::testing::Test {
@@ -1578,4 +1578,4 @@ TEST_F(ImageWriterTests, NikonNefExifReachesJpegAndTiffExports) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

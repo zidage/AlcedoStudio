@@ -12,7 +12,7 @@
 
 #include "image/dng_camera_matrix.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto Find(const ExifData& exif, std::uint16_t tag) -> const ExifEntry* {
   return exif.Find(ExifIfd::Ifd0, tag);
@@ -171,4 +171,4 @@ auto ReadDngColorProfile(const ExifData& exif) -> DngColorProfilePtr {
   profile.source_calibration       = ReadSourceCalibration(exif);
   return MakeDngColorProfile(std::move(profile));
 }
-}  // namespace alcedo
+}  // namespace altraw

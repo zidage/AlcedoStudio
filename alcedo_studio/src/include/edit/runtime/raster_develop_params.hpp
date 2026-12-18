@@ -17,7 +17,7 @@
 #include "edit/input/prepared_raw_input.hpp"
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief LinearizeRaster parameters (raster_linearize_math.h layout) for @p description and the
@@ -71,4 +71,4 @@ void RequireRasterPixelsMatchDescription(const PreparedRawInput&       input,
                                          const RasterColorDescription& description,
                                          const char*                   caller);
 
-}  // namespace alcedo
+}  // namespace altraw

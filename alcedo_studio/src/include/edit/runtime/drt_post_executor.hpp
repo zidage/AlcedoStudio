@@ -25,7 +25,7 @@
 #include "edit/runtime/neighbor_executor.hpp"
 #include "edit/runtime/parameter_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Shared DRT/Post encode outcome used by CUDA, OpenCL, and Metal wrappers.
@@ -206,4 +206,4 @@ class DrtPostExecutor {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

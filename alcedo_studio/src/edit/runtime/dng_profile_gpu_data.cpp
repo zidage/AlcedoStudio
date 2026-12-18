@@ -6,7 +6,7 @@
 #include <cmath>
 #include <opencv2/core.hpp>
 
-namespace alcedo {
+namespace altraw {
 auto PackDngProfileGpuData(const DevelopCameraProfile&  profile,
                            const DevelopColorTransform& transform) -> std::vector<float> {
   std::vector<float> result(32, 0.0f);
@@ -59,4 +59,4 @@ auto PackDngProfileGpuData(const DevelopPayload& develop, const DevelopColorTran
     -> std::vector<float> {
   return PackDngProfileGpuData(EffectiveCameraProfile(develop), transform);
 }
-}  // namespace alcedo
+}  // namespace altraw

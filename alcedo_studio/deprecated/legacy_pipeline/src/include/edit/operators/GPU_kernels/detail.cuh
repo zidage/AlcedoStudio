@@ -11,7 +11,7 @@
 #include "edit/runtime/cuda/cuda_detail_math.cuh"
 #include "param.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 // Optimized clarity vertical-pass kernel using dynamic shared memory.
@@ -228,4 +228,4 @@ struct GPU_SharpenApplyVerticalKernel : GPUNeighborOpTag {
 };
 
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

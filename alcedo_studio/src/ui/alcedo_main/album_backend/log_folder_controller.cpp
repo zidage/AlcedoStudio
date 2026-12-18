@@ -9,7 +9,7 @@
 
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 LogFolderController::LogFolderController(QObject* parent, OpenUrlFunction open_url)
     : QObject(parent), open_url_(std::move(open_url)) {
@@ -18,17 +18,17 @@ LogFolderController::LogFolderController(QObject* parent, OpenUrlFunction open_u
   }
 }
 
-QString LogFolderController::logDirectory() const { return alcedo::diag::LogDirectory(); }
+QString LogFolderController::logDirectory() const { return altraw::diag::LogDirectory(); }
 
 bool LogFolderController::openLogFolder() {
   const QString directory = logDirectory();
   if (!QDir().mkpath(directory)) {
-    qCWarning(alcedo::diag::appLog).noquote()
+    qCWarning(altraw::diag::appLog).noquote()
         << "Open Log Folder: cannot create the log directory" << directory;
     return false;
   }
   if (!open_url_(QUrl::fromLocalFile(directory))) {
-    qCWarning(alcedo::diag::appLog).noquote()
+    qCWarning(altraw::diag::appLog).noquote()
         << "Open Log Folder: the file manager did not open" << directory;
     return false;
   }
@@ -39,4 +39,4 @@ void LogFolderController::SetOpenUrlForTesting(OpenUrlFunction open_url) {
   open_url_ = std::move(open_url);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

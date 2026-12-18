@@ -12,7 +12,7 @@
 #include "edit/operators/basic/planckian_locus_table.hpp"
 #include "edit/runtime/film/cie1931_cmf_table.hpp"
 
-namespace alcedo::film_scene_tint {
+namespace altraw::film_scene_tint {
 
 auto TintBand(double wavelength_nm) -> double {
   const double z = (wavelength_nm - kTintBandCentreNm) / kTintBandSigmaNm;
@@ -90,4 +90,4 @@ auto PlanckianOffset(const std::array<double, 2>& uv) -> LocusOffset {
   return result;
 }
 
-}  // namespace alcedo::film_scene_tint
+}  // namespace altraw::film_scene_tint

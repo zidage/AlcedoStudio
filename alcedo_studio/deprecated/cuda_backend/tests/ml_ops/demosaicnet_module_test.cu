@@ -33,7 +33,7 @@
 #include "decoders/processor/operators/gpu/cuda_demosaicnet.hpp"
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -763,4 +763,4 @@ TEST_F(MlOpsDemosaicNetTest, EnsureCapacityFourArgDoesNotGrowAfterWarmup) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

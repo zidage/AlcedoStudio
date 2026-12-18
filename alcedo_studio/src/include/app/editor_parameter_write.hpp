@@ -20,7 +20,7 @@
 #include "edit/operators/models/sharpen_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class PipelineDocument;
 struct EditorParameterTarget;
@@ -142,4 +142,4 @@ using EditorParameterWrite =
 auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameterTarget& target,
                                const EditorParameterWrite& write, std::string* error) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

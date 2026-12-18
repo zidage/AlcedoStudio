@@ -12,7 +12,7 @@
 #include <optional>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 const QList<int> kTileRoles{LibraryGridLayoutModel::TileX, LibraryGridLayoutModel::TileY,
@@ -813,4 +813,4 @@ void RegisterLibraryGridLayoutQmlType() {
   qmlRegisterType<LibraryGridLayoutModel>("Alcedo.Main", 1, 0, "LibraryGridLayoutModel");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

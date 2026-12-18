@@ -12,7 +12,7 @@
 
 #include "edit/runtime/display_to_ap1_output.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Device copy of a packed DisplayToAp1 parameter block (display_to_ap1_math.h layout).
@@ -49,4 +49,4 @@ void LaunchCudaDisplayToAp1(const float4* input, float4* output, std::uint32_t p
                             const float* device_params, DisplayToAp1Output output_kind,
                             cudaStream_t stream);
 
-}  // namespace alcedo
+}  // namespace altraw

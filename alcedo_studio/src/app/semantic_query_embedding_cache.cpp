@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace alcedo {
+namespace altraw {
 
 SemanticQueryEmbeddingCache::SemanticQueryEmbeddingCache(size_t capacity)
     : capacity_(std::max<size_t>(capacity, 1)) {}
@@ -53,4 +53,4 @@ void SemanticQueryEmbeddingCache::StoreLocked(Key key, std::vector<float> embedd
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

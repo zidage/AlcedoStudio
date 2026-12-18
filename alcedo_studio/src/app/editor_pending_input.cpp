@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 void EditorPendingInputQueue::SetClock(std::shared_ptr<IEditorMonotonicClock> clock) {
   std::scoped_lock lock(mutex_);
@@ -262,4 +262,4 @@ auto EditorPendingInputQueue::PeekLocked() const -> EditorPendingInputView {
   return view;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

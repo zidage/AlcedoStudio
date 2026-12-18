@@ -13,7 +13,7 @@
 #include "storage/store/database.hpp"
 #include "storage/store/semantic/semantic_records.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The registered semantic models (SemanticModel) and which one is active.
@@ -76,4 +76,4 @@ class SemanticModelRegistry {
   mutable std::string active_model_key_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

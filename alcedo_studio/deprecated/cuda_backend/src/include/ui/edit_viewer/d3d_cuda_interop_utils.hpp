@@ -13,7 +13,7 @@
 
 #include <cstddef>
 
-namespace alcedo {
+namespace altraw {
 
 struct DirectPresentSlotAvailability {
   int  width          = 0;
@@ -79,5 +79,5 @@ inline auto SelectDirectPresentWriteSlot(const DirectPresentSlotAvailability* sl
   return {selected_slot, !IsReusableDirectPresentSlot(slot_infos[selected_slot], width, height)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 #endif

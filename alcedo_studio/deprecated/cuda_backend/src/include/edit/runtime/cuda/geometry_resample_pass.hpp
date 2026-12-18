@@ -8,7 +8,7 @@
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "edit/runtime/cuda/cuda_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Internal GPU pass: crop, rotation, view crop, and dynamic scale in one kernel.
@@ -31,4 +31,4 @@ class GeometryResamplePass {
   std::uint32_t launch_count_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

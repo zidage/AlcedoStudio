@@ -32,7 +32,7 @@
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace detail {
 
 /// The camera matrix of the AI Denoise gain match: the camera matrix of the render of @p develop
@@ -629,4 +629,4 @@ auto Renderer<Backend>::RenderImageOnce(const PipelineGraphSnapshot&        snap
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

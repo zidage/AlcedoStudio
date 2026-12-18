@@ -16,7 +16,7 @@
 #include <memory>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class ManualEditorClock final : public IEditorMonotonicClock {
@@ -100,7 +100,7 @@ TEST_F(SerialFrameConsumptionTest, ReleaseBeforeFirstPreviewCommitsFinalValuesOn
   EXPECT_EQ(history_->capture_count, captures_before + 1);
   EXPECT_EQ(history_->commit_count, 1);
   ASSERT_TRUE(history_->last_committed_patch.write.has_value());
-  EXPECT_EQ(alcedo::test::ScalarValue(*history_->last_committed_patch.write), 1.25f);
+  EXPECT_EQ(altraw::test::ScalarValue(*history_->last_committed_patch.write), 1.25f);
   ASSERT_FALSE(latch_->scheduled().empty());
   EXPECT_EQ(latch_->scheduled().back().intent.quality, EditorRenderQuality::Quality);
   EXPECT_TRUE(service_->PeekPendingInput().sequences.empty());
@@ -195,7 +195,7 @@ TEST_F(SerialFrameConsumptionTest, GuiRemainsResponsiveWhilePresentNeedsAnUpdate
   ASSERT_TRUE(latch_->running());
   EditorAdjustmentPatch follow_up;
   follow_up.field_key   = "exposure";
-  follow_up.write = alcedo::EditorScalarWrite{0.12f};
+  follow_up.write = altraw::EditorScalarWrite{0.12f};
   const auto queued     = service_->EnqueueAdjustmentInput(follow_up);
   EXPECT_EQ(queued.kind, EditorSessionResultKind::Accepted);
   EXPECT_TRUE(latch_->running());
@@ -203,7 +203,7 @@ TEST_F(SerialFrameConsumptionTest, GuiRemainsResponsiveWhilePresentNeedsAnUpdate
   const auto pending = service_->PeekPendingInput();
   ASSERT_EQ(pending.sequences.size(), 1u);
   ASSERT_FALSE(pending.sequences.front().fields.empty());
-  EXPECT_EQ(alcedo::PendingScalarValue(pending.sequences.front().fields.front()), 0.12f);
+  EXPECT_EQ(altraw::PendingScalarValue(pending.sequences.front().fields.front()), 0.12f);
 }
 
 // The history owns the working document and every frame renders an immutable preview on the
@@ -303,4 +303,4 @@ TEST_F(SerialFrameConsumptionTest, ReleaseConsumePublishesAuthoritativeSessionCh
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

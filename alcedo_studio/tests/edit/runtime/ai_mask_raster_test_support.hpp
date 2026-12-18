@@ -31,7 +31,7 @@
 #include "edit/runtime/mask_asset_reader.hpp"
 #include "multi_mask_runtime_test_support.hpp"
 
-namespace alcedo::ai_mask_test {
+namespace altraw::ai_mask_test {
 
 /**
  * @brief Host reference of the raster MaskEvaluate rule (SM6 R7) in double precision.
@@ -536,4 +536,4 @@ inline void CheckAiMaskMissingAssetFailsRender(AiMaskBackendHarness& h) {
   EXPECT_EQ(h.cache_entries(), 0u);
 }
 
-}  // namespace alcedo::ai_mask_test
+}  // namespace altraw::ai_mask_test

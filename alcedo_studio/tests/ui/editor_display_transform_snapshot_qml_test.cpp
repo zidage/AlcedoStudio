@@ -51,7 +51,7 @@
 #include "ui/alcedo_main/album_backend/editor_panel_presentation.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class DisplayTransformSession final : public QObject, public IEditorAdjustmentSubmitter {
@@ -80,7 +80,7 @@ class DisplayTransformSession final : public QObject, public IEditorAdjustmentSu
       emit activeAdjustmentPanelChanged();
     }
   }
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     field_keys_.push_back(std::move(fieldKey));
     settled_.push_back(settled);
@@ -98,7 +98,7 @@ class DisplayTransformSession final : public QObject, public IEditorAdjustmentSu
       return false;
     }
     std::string error;
-    auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
+    auto        write = altraw::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
     if (!write.has_value()) {
       return false;
     }
@@ -106,7 +106,7 @@ class DisplayTransformSession final : public QObject, public IEditorAdjustmentSu
   }
   auto canEdit() const -> bool override { return true; }
   auto submitCount() const -> int { return submit_count_; }
-  auto writes() const -> const std::vector<alcedo::EditorParameterWrite>& { return writes_; }
+  auto writes() const -> const std::vector<altraw::EditorParameterWrite>& { return writes_; }
   auto fieldKeys() const -> const std::vector<QString>& { return field_keys_; }
   auto settled() const -> const std::vector<bool>& { return settled_; }
 
@@ -119,7 +119,7 @@ class DisplayTransformSession final : public QObject, public IEditorAdjustmentSu
   quint64                                   revision_     = 0;
   int                                       submit_count_ = 0;
   QString                                   active_panel_ = QStringLiteral("display");
-  std::vector<alcedo::EditorParameterWrite> writes_;
+  std::vector<altraw::EditorParameterWrite> writes_;
   std::vector<QString>                      field_keys_;
   std::vector<bool>                         settled_;
 };
@@ -280,11 +280,11 @@ auto PickerShownValues(QObject* picker) -> std::vector<std::string> {
 }
 
 /// The last film print write of the session, or null.
-auto LastDrtWrite(const DisplayTransformSession& session) -> const alcedo::DrtParameterUpdate* {
+auto LastDrtWrite(const DisplayTransformSession& session) -> const altraw::DrtParameterUpdate* {
   if (session.writes().empty()) {
     return nullptr;
   }
-  return std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  return std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
 }
 
 template <typename Predicate>
@@ -391,8 +391,8 @@ TEST(EditorDisplayTransformSnapshotQmlTest, EotfListIsEqualForEachEncodingSpace)
                                               "hlg",            "linear"};
   EXPECT_EQ(EntryValues(eotf_model), all_eotfs);
 
-  const std::array<alcedo::DrtColorSpace, 3> spaces = {
-      alcedo::DrtColorSpace::Rec709, alcedo::DrtColorSpace::P3D65, alcedo::DrtColorSpace::Rec2020};
+  const std::array<altraw::DrtColorSpace, 3> spaces = {
+      altraw::DrtColorSpace::Rec709, altraw::DrtColorSpace::P3D65, altraw::DrtColorSpace::Rec2020};
   for (int index : {2, 1, 0}) {
     space_model->selectIndex(index);
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
@@ -400,12 +400,12 @@ TEST(EditorDisplayTransformSnapshotQmlTest, EotfListIsEqualForEachEncodingSpace)
     // A space change keeps the EOTF of the document.
     EXPECT_EQ(eotf_model->property("currentValue").toString().toStdString(), "gamma_2_2") << index;
     ASSERT_GE(session.submitCount(), 1);
-    const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+    const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
     ASSERT_NE(drt, nullptr);
     ASSERT_TRUE(drt->encoding_space.has_value());
     EXPECT_EQ(*drt->encoding_space, spaces[index]);
     ASSERT_TRUE(drt->encoding_eotf.has_value());
-    EXPECT_EQ(*drt->encoding_eotf, alcedo::DrtEotf::Gamma22);
+    EXPECT_EQ(*drt->encoding_eotf, altraw::DrtEotf::Gamma22);
   }
 }
 
@@ -431,7 +431,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, PeakLuminanceIsEnabledForAnHdrEotfOn
     EXPECT_EQ(peak_model->property("enabled").toBool(), hdr) << values[index];
     // The disabled control keeps the stored value, and each write carries it.
     EXPECT_DOUBLE_EQ(peak_model->property("value").toDouble(), 600.0) << values[index];
-    const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+    const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
     ASSERT_NE(drt, nullptr);
     ASSERT_TRUE(drt->peak_luminance.has_value());
     EXPECT_EQ(*drt->peak_luminance, 600.0f) << values[index];
@@ -571,10 +571,10 @@ TEST(EditorDisplayTransformSnapshotQmlTest, MethodChangeEnqueuesDrtParameterUpda
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
 
   ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->method.has_value());
-  EXPECT_EQ(*drt->method, alcedo::DrtMethod::Aces20);
+  EXPECT_EQ(*drt->method, altraw::DrtMethod::Aces20);
 }
 
 TEST(EditorDisplayTransformSnapshotQmlTest,
@@ -683,14 +683,14 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintWritesRec709SdrOve
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
 
   ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->method.has_value());
-  EXPECT_EQ(*drt->method, alcedo::DrtMethod::FilmPrint);
+  EXPECT_EQ(*drt->method, altraw::DrtMethod::FilmPrint);
   ASSERT_TRUE(drt->encoding_space.has_value());
-  EXPECT_EQ(*drt->encoding_space, alcedo::DrtColorSpace::Rec709);
+  EXPECT_EQ(*drt->encoding_space, altraw::DrtColorSpace::Rec709);
   ASSERT_TRUE(drt->encoding_eotf.has_value());
-  EXPECT_EQ(*drt->encoding_eotf, alcedo::DrtEotf::Gamma22);
+  EXPECT_EQ(*drt->encoding_eotf, altraw::DrtEotf::Gamma22);
   ASSERT_TRUE(drt->film_negative.has_value());
   EXPECT_EQ(*drt->film_negative, "kodak_5207");
   ASSERT_TRUE(drt->film_enlarger_flare.has_value());
@@ -724,7 +724,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmPrintControlWritesItsField) {
   negative->selectIndex(agfa);
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->film_negative.has_value());
   EXPECT_EQ(*drt->film_negative, "agfa_vista_100");
@@ -804,10 +804,10 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
                                         Q_ARG(QVariant, QStringLiteral("film_print"))));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   ASSERT_EQ(session.submitCount(), writes + 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->method.has_value());
-  EXPECT_EQ(*drt->method, alcedo::DrtMethod::FilmPrint);
+  EXPECT_EQ(*drt->method, altraw::DrtMethod::FilmPrint);
   ASSERT_TRUE(drt->film_negative.has_value());
   EXPECT_EQ(*drt->film_negative, "agfa_vista_100");
   ASSERT_TRUE(drt->film_print_material.has_value());
@@ -831,7 +831,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   ASSERT_TRUE(QMetaObject::invokeMethod(panel, "selectMethod", Q_ARG(QVariant, film_print),
                                         Q_ARG(QVariant, QStringLiteral("film_print"))));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-  drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->film_negative.has_value());
   EXPECT_EQ(*drt->film_negative, "kodak_5207");
@@ -879,7 +879,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   // Another film print write keeps the stored As Shot.
   negative->selectIndex(EntryIndex(negative, QStringLiteral("agfa_vista_100")));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->film_scene_light.has_value());
   EXPECT_EQ(*drt->film_scene_light, "as_shot");
@@ -887,7 +887,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   // A light that the user picks is written.
   light->selectIndex(EntryIndex(light, QStringLiteral("daylight")));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
-  drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->film_scene_light.has_value());
   EXPECT_EQ(*drt->film_scene_light, "daylight");
@@ -943,7 +943,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanHidesTheEnlargerFlareAnd
   halation->commitImmediately();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->film_print_material.has_value());
   EXPECT_EQ(*drt->film_print_material, "negative_scan");
@@ -994,7 +994,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
   flare->commitImmediately();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   ASSERT_GE(session.submitCount(), 1);
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().back());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().back());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->film_negative.has_value());
   EXPECT_EQ(*drt->film_negative, "fuji_velvia_50");
@@ -1238,25 +1238,25 @@ struct ScanControl {
   const char* name;  ///< The part of `displayFilm<name>Model`
   bool        option = false;
   QVariant    value;
-  std::function<std::optional<QVariant>(const alcedo::DrtParameterUpdate&)> field;
+  std::function<std::optional<QVariant>(const altraw::DrtParameterUpdate&)> field;
 };
 
 auto ScanControls() -> std::vector<ScanControl> {
   const auto number = [](auto member) {
-    return [member](const alcedo::DrtParameterUpdate& update) -> std::optional<QVariant> {
+    return [member](const altraw::DrtParameterUpdate& update) -> std::optional<QVariant> {
       const auto& value = update.*member;
       if (!value.has_value()) return std::nullopt;
       return QVariant(static_cast<double>(*value));
     };
   };
   const auto text = [](auto member) {
-    return [member](const alcedo::DrtParameterUpdate& update) -> std::optional<QVariant> {
+    return [member](const altraw::DrtParameterUpdate& update) -> std::optional<QVariant> {
       const auto& value = update.*member;
       if (!value.has_value()) return std::nullopt;
       return QVariant(QString::fromStdString(*value));
     };
   };
-  using U = alcedo::DrtParameterUpdate;
+  using U = altraw::DrtParameterUpdate;
   return {
       {"ScanAuto", true, QStringLiteral("warm"), text(&U::film_scan_auto)},
       {"ScanAutoStrength", false, 0.75, number(&U::film_scan_auto_strength)},
@@ -1276,13 +1276,13 @@ auto ScanControls() -> std::vector<ScanControl> {
 }
 
 /// A Negative Scan document of kodak_5207 under As Shot, with @p scan.
-auto NegativeScanDocument(const alcedo::DrtParameterUpdate& scan) -> alcedo::PipelineDocument {
-  auto                       document = alcedo::CreateDefaultPipelineDocument();
-  alcedo::DrtParameterUpdate update;
-  update.method              = alcedo::DrtMethod::FilmPrint;
+auto NegativeScanDocument(const altraw::DrtParameterUpdate& scan) -> altraw::PipelineDocument {
+  auto                       document = altraw::CreateDefaultPipelineDocument();
+  altraw::DrtParameterUpdate update;
+  update.method              = altraw::DrtMethod::FilmPrint;
   update.film_negative       = std::string{"kodak_5207"};
-  update.film_print_material = std::string{alcedo::kFilmNegativeScanId};
-  update.film_scene_light    = std::string{alcedo::kFilmAsShotLightId};
+  update.film_print_material = std::string{altraw::kFilmNegativeScanId};
+  update.film_scene_light    = std::string{altraw::kFilmAsShotLightId};
   document.Drt()->Params().ApplyUpdate(update);
   document.Drt()->Params().ApplyUpdate(scan);
   return document;
@@ -1290,11 +1290,11 @@ auto NegativeScanDocument(const alcedo::DrtParameterUpdate& scan) -> alcedo::Pip
 
 /// The panel snapshot of @p document, from the projection of the editor (issue 661: the
 /// projection has every Negative Scan key, also at its default).
-auto ProjectedSnapshot(const alcedo::PipelineDocument& document) -> QVariantMap {
-  alcedo::EditorPanelProjection projection;
+auto ProjectedSnapshot(const altraw::PipelineDocument& document) -> QVariantMap {
+  altraw::EditorPanelProjection projection;
   std::string                   error;
-  EXPECT_TRUE(alcedo::ProjectCurrentPanelFields(document, 0, &projection, &error)) << error;
-  return alcedo::ui::PanelProjectionToVariantMap(projection);
+  EXPECT_TRUE(altraw::ProjectCurrentPanelFields(document, 0, &projection, &error)) << error;
+  return altraw::ui::PanelProjectionToVariantMap(projection);
 }
 
 /// The value of a scan model of the panel: the value of an option, or the number.
@@ -1509,7 +1509,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanSettingsFollowTheProject
   // undo of those settings): each control shows the value of its document, so a later Halation
   // write carries the defaults. The projection omitted the keys before issue 661, and the panel
   // then kept the values of the first document.
-  alcedo::DrtParameterUpdate scan;
+  altraw::DrtParameterUpdate scan;
   scan.film_scan_auto           = std::string{"warm"};
   scan.film_scan_auto_strength  = 0.75f;
   scan.film_scan_auto_density   = 0.25f;
@@ -1542,8 +1542,8 @@ TEST(EditorDisplayTransformSnapshotQmlTest, NegativeScanSettingsFollowTheProject
   }
 
   session.setAdjustmentSnapshot(ProjectedSnapshot(NegativeScanDocument({})));
-  const alcedo::FilmNegativeScanParams defaults;
-  alcedo::DrtParameterUpdate           at_default;
+  const altraw::FilmNegativeScanParams defaults;
+  altraw::DrtParameterUpdate           at_default;
   at_default.film_scan_auto           = defaults.auto_colour;
   at_default.film_scan_auto_strength  = defaults.auto_strength;
   at_default.film_scan_auto_density   = defaults.auto_density;
@@ -1641,11 +1641,11 @@ TEST(EditorDisplayTransformSnapshotQmlTest,
 
 /// The panel snapshot of a document with the format @p format: with @p film_print, a film print of
 /// Kodak 5207 on 2383, else the default ALDRT.
-auto FilmFormatSnapshot(alcedo::FilmFormat format, bool film_print = true) -> QVariantMap {
-  auto document = alcedo::CreateDefaultPipelineDocument();
+auto FilmFormatSnapshot(altraw::FilmFormat format, bool film_print = true) -> QVariantMap {
+  auto document = altraw::CreateDefaultPipelineDocument();
   if (film_print) {
-    alcedo::DrtParameterUpdate update;
-    update.method              = alcedo::DrtMethod::FilmPrint;
+    altraw::DrtParameterUpdate update;
+    update.method              = altraw::DrtMethod::FilmPrint;
     update.film_negative       = std::string{"kodak_5207"};
     update.film_print_material = std::string{"kodak_2383"};
     document.Drt()->Params().ApplyUpdate(update);
@@ -1658,7 +1658,7 @@ auto FilmFormatSnapshot(alcedo::FilmFormat format, bool film_print = true) -> QV
 // the Display Transform page show the same stored film format. The Post Processing page shows it
 // with a method other than the film print.
 TEST(EditorDisplayTransformSnapshotQmlTest, FilmFormatSelectorsOfBothPagesShowTheStoredFormat) {
-  DisplayTransformSession session(FilmFormatSnapshot(alcedo::FilmFormat::Film16mm, false), 0);
+  DisplayTransformSession session(FilmFormatSnapshot(altraw::FilmFormat::Film16mm, false), 0);
   session.setActiveAdjustmentPanel(QStringLiteral("post"));
   AdjustmentStackHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -1689,7 +1689,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmFormatSelectorsOfBothPagesShowTh
   EXPECT_EQ(display_control->property("currentValue").toString(), QStringLiteral("16mm"));
 
   // A new projection moves both selectors and writes nothing.
-  session.setAdjustmentSnapshot(FilmFormatSnapshot(alcedo::FilmFormat::Film70mm));
+  session.setAdjustmentSnapshot(FilmFormatSnapshot(altraw::FilmFormat::Film70mm));
   ASSERT_TRUE(WaitFor([&] { return display_model->currentValue() == QStringLiteral("70mm"); }));
   ASSERT_TRUE(WaitFor([&] { return display_control->isVisible(); }));
   session.setActiveAdjustmentPanel(QStringLiteral("post"));
@@ -1707,7 +1707,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmFormatSelectionWritesOneSettledF
     // The Post Processing page shows the Format with a method other than the film print, and
     // the Display Transform page with the film print.
     const bool              film_print = std::string_view{panel} == "display";
-    DisplayTransformSession session(FilmFormatSnapshot(alcedo::FilmFormat::Film35mm, film_print),
+    DisplayTransformSession session(FilmFormatSnapshot(altraw::FilmFormat::Film35mm, film_print),
                                     0);
     session.setActiveAdjustmentPanel(QString::fromLatin1(panel));
     AdjustmentStackHarness harness(&session);
@@ -1726,9 +1726,9 @@ TEST(EditorDisplayTransformSnapshotQmlTest, FilmFormatSelectionWritesOneSettledF
     ASSERT_EQ(session.submitCount(), 1);
     EXPECT_EQ(session.fieldKeys().back(), QStringLiteral("film_format"));
     EXPECT_TRUE(session.settled().back());
-    const auto* write = std::get_if<alcedo::DrtFilmFormatUpdate>(&session.writes().back());
+    const auto* write = std::get_if<altraw::DrtFilmFormatUpdate>(&session.writes().back());
     ASSERT_NE(write, nullptr);
-    EXPECT_EQ(write->format, alcedo::FilmFormat::Film16mm);
+    EXPECT_EQ(write->format, altraw::FilmFormat::Film16mm);
     EXPECT_EQ(control->property("currentValue").toString(), QStringLiteral("16mm"));
 
     // The selected segment again writes nothing.
@@ -1863,10 +1863,10 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintTurnsOnFilmGrainAt
   ASSERT_GE(session.submitCount(), 2);
   EXPECT_EQ(session.fieldKeys().front(), QStringLiteral("odt"));
   EXPECT_TRUE(session.settled().front());
-  const auto* method = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().front());
+  const auto* method = std::get_if<altraw::DrtParameterUpdate>(&session.writes().front());
   ASSERT_NE(method, nullptr);
   ASSERT_TRUE(method->method.has_value());
-  EXPECT_EQ(*method->method, alcedo::DrtMethod::FilmPrint);
+  EXPECT_EQ(*method->method, altraw::DrtMethod::FilmPrint);
   // After the method, Film Grain only, and the last write is settled at 1.0 (100 %).
   int settled_grain = 0;
   for (std::size_t index = 1; index < session.writes().size(); ++index) {
@@ -1875,7 +1875,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SelectingFilmPrintTurnsOnFilmGrainAt
   }
   EXPECT_EQ(settled_grain, 1);
   EXPECT_TRUE(session.settled().back());
-  const auto* grain = std::get_if<alcedo::EditorScalarWrite>(&session.writes().back());
+  const auto* grain = std::get_if<altraw::EditorScalarWrite>(&session.writes().back());
   ASSERT_NE(grain, nullptr);
   EXPECT_FLOAT_EQ(grain->value, 1.0f);
   EXPECT_DOUBLE_EQ(model->value(), 100.0);
@@ -1937,17 +1937,17 @@ TEST(EditorDisplayTransformSnapshotQmlTest, LeavingFilmPrintSetsFilmGrainToZero)
 
   ASSERT_GE(session.submitCount(), 2);
   EXPECT_EQ(session.fieldKeys().front(), QStringLiteral("odt"));
-  const auto* drt = std::get_if<alcedo::DrtParameterUpdate>(&session.writes().front());
+  const auto* drt = std::get_if<altraw::DrtParameterUpdate>(&session.writes().front());
   ASSERT_NE(drt, nullptr);
   ASSERT_TRUE(drt->method.has_value());
-  EXPECT_EQ(*drt->method, alcedo::DrtMethod::Aldrt);
+  EXPECT_EQ(*drt->method, altraw::DrtMethod::Aldrt);
   int settled_grain = 0;
   for (std::size_t index = 1; index < session.writes().size(); ++index) {
     EXPECT_EQ(session.fieldKeys()[index], QStringLiteral("film_grain")) << index;
     settled_grain += session.settled()[index] ? 1 : 0;
   }
   EXPECT_EQ(settled_grain, 1);
-  const auto* grain = std::get_if<alcedo::EditorScalarWrite>(&session.writes().back());
+  const auto* grain = std::get_if<altraw::EditorScalarWrite>(&session.writes().back());
   ASSERT_NE(grain, nullptr);
   EXPECT_FLOAT_EQ(grain->value, 0.0f);
   EXPECT_DOUBLE_EQ(model->value(), 0.0);
@@ -1997,11 +1997,11 @@ TEST(EditorDisplayTransformSnapshotQmlTest, ChangingBetweenOtherMethodsKeepsFilm
 namespace {
 
 /// A document with method ALDRT and the value @p value of each ALDRT field that @p values names.
-auto AldrtDocument(const std::vector<std::pair<alcedo::AldrtField, float>>& values)
-    -> alcedo::PipelineDocument {
-  auto                       document = alcedo::CreateDefaultPipelineDocument();
-  alcedo::DrtParameterUpdate update;
-  update.method = alcedo::DrtMethod::Aldrt;
+auto AldrtDocument(const std::vector<std::pair<altraw::AldrtField, float>>& values)
+    -> altraw::PipelineDocument {
+  auto                       document = altraw::CreateDefaultPipelineDocument();
+  altraw::DrtParameterUpdate update;
+  update.method = altraw::DrtMethod::Aldrt;
   document.Drt()->Params().ApplyUpdate(update);
   for (const auto& [field, value] : values) {
     document.Drt()->Params().ApplyAldrtValue(field, value);
@@ -2010,7 +2010,7 @@ auto AldrtDocument(const std::vector<std::pair<alcedo::AldrtField, float>>& valu
 }
 
 /// The model of the ALDRT field @p aldrt: `displayAldrt<Name>Model`.
-auto AldrtModelName(const alcedo::EditorAldrtField& aldrt) -> QString {
+auto AldrtModelName(const altraw::EditorAldrtField& aldrt) -> QString {
   static const std::array<const char*, 7> kNames = {"Contrast", "MidGrey", "Purity",      "Rolloff",
                                                     "Coupling", "HueFlow", "GamutHueFlow"};
   return QStringLiteral("displayAldrt%1Model")
@@ -2028,11 +2028,11 @@ TEST(EditorDisplayTransformSnapshotQmlTest, AldrtSlidersSubmitTheirOwnFieldKeys)
   auto* section = harness.findModel<QQuickItem>(QStringLiteral("displayAldrtControls"));
   ASSERT_NE(section, nullptr);
   ASSERT_TRUE(WaitFor([&] { return section->isVisible(); }));
-  for (const auto& aldrt : alcedo::kAldrtFields) {
+  for (const auto& aldrt : altraw::kAldrtFields) {
     SCOPED_TRACE(std::string{aldrt.field_key});
     auto* model = harness.findModel<EditorAdjustmentValueModel>(AldrtModelName(aldrt));
     ASSERT_NE(model, nullptr);
-    const auto& spec = alcedo::AldrtFieldSpecOf(aldrt.aldrt_field);
+    const auto& spec = altraw::AldrtFieldSpecOf(aldrt.aldrt_field);
     EXPECT_EQ(model->property("fieldKey").toString().toStdString(), std::string{aldrt.field_key});
     EXPECT_NEAR(model->value(), spec.default_value, 1e-6);
     EXPECT_NEAR(model->minimum(), spec.minimum, 1e-6);
@@ -2046,7 +2046,7 @@ TEST(EditorDisplayTransformSnapshotQmlTest, AldrtSlidersSubmitTheirOwnFieldKeys)
     ASSERT_GT(session.submitCount(), count);
     EXPECT_EQ(session.fieldKeys().back().toStdString(), std::string{aldrt.field_key});
     EXPECT_TRUE(session.settled().back());
-    const auto* write = std::get_if<alcedo::EditorScalarWrite>(&session.writes().back());
+    const auto* write = std::get_if<altraw::EditorScalarWrite>(&session.writes().back());
     ASSERT_NE(write, nullptr);
     EXPECT_NEAR(write->value, spec.minimum, 1e-6);
   }
@@ -2055,11 +2055,11 @@ TEST(EditorDisplayTransformSnapshotQmlTest, AldrtSlidersSubmitTheirOwnFieldKeys)
 // loadFromSnapshot of the panel restores the 7 sliders from the projection of each document, and
 // the section shows for method ALDRT only.
 TEST(EditorDisplayTransformSnapshotQmlTest, SnapshotRestoresTheSevenAldrtValues) {
-  const std::vector<std::pair<alcedo::AldrtField, float>> values = {
-      {alcedo::AldrtField::Contrast, 1.5f},     {alcedo::AldrtField::MidGrey, 0.125f},
-      {alcedo::AldrtField::Purity, 1.75f},      {alcedo::AldrtField::Rolloff, 2.5f},
-      {alcedo::AldrtField::Coupling, 0.9f},     {alcedo::AldrtField::HueFlow, 1.25f},
-      {alcedo::AldrtField::GamutHueFlow, 0.25f}};
+  const std::vector<std::pair<altraw::AldrtField, float>> values = {
+      {altraw::AldrtField::Contrast, 1.5f},     {altraw::AldrtField::MidGrey, 0.125f},
+      {altraw::AldrtField::Purity, 1.75f},      {altraw::AldrtField::Rolloff, 2.5f},
+      {altraw::AldrtField::Coupling, 0.9f},     {altraw::AldrtField::HueFlow, 1.25f},
+      {altraw::AldrtField::GamutHueFlow, 0.25f}};
   DisplayTransformSession session(ProjectedSnapshot(AldrtDocument(values)), 0);
   AdjustmentStackHarness  harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
@@ -2069,19 +2069,19 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SnapshotRestoresTheSevenAldrtValues)
   ASSERT_NE(limit, nullptr);
   ASSERT_TRUE(WaitFor([&] { return section->isVisible(); }));
   EXPECT_FALSE(limit->isVisible());
-  const auto value_of = [&](const alcedo::EditorAldrtField& aldrt) {
+  const auto value_of = [&](const altraw::EditorAldrtField& aldrt) {
     return harness.findModel<EditorAdjustmentValueModel>(AldrtModelName(aldrt))->value();
   };
   for (const auto& [field, value] : values) {
-    EXPECT_NEAR(value_of(alcedo::kAldrtFields[static_cast<std::size_t>(field)]), value, 1e-6)
-        << alcedo::AldrtFieldSpecOf(field).key;
+    EXPECT_NEAR(value_of(altraw::kAldrtFields[static_cast<std::size_t>(field)]), value, 1e-6)
+        << altraw::AldrtFieldSpecOf(field).key;
   }
 
   // Another document with the defaults: each slider returns to its default.
   session.setAdjustmentSnapshot(ProjectedSnapshot(AldrtDocument({})));
-  ASSERT_TRUE(WaitFor([&] { return std::abs(value_of(alcedo::kAldrtFields[0]) - 1.2) < 1e-6; }));
-  for (const auto& aldrt : alcedo::kAldrtFields) {
-    EXPECT_NEAR(value_of(aldrt), alcedo::AldrtFieldSpecOf(aldrt.aldrt_field).default_value, 1e-6)
+  ASSERT_TRUE(WaitFor([&] { return std::abs(value_of(altraw::kAldrtFields[0]) - 1.2) < 1e-6; }));
+  for (const auto& aldrt : altraw::kAldrtFields) {
+    EXPECT_NEAR(value_of(aldrt), altraw::AldrtFieldSpecOf(aldrt.aldrt_field).default_value, 1e-6)
         << aldrt.field_key;
   }
 
@@ -2096,6 +2096,6 @@ TEST(EditorDisplayTransformSnapshotQmlTest, SnapshotRestoresTheSevenAldrtValues)
   ASSERT_TRUE(WaitFor([&] { return !section->isVisible(); }));
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_display_transform_snapshot_qml_test.moc"

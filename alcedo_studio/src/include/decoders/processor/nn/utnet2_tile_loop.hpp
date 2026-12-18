@@ -16,7 +16,7 @@
 // Windows, UtNet2CoreMlSession on macOS, DN10), and stops a run on a device that is too slow
 // (plan 2.4).
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// Camera RGB in float32 planes (3, height, width), row-major: the output image of a photo, at
 /// the mosaic size (2 x the packed size).
@@ -187,4 +187,4 @@ auto               DenoiseBayerMosaic(UtNet2TileSession& session, const PackedMo
                                       const UtNet2CancelCheck& cancel_requested, const UtNet2SteadyClock& clock,
                                       const UtNet2TileLoopOptions& options = {}) -> UtNet2TileLoopRecord;
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

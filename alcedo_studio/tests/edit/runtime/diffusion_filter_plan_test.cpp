@@ -12,7 +12,7 @@
 
 #include "diffusion_filter_reference.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto WeightSum(const DiffusionFilterLayout& layout) -> double {
@@ -180,4 +180,4 @@ TEST(DiffusionFilterPlan, FullEditRenderPublishesAndRoiRenderSamples) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

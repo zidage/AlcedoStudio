@@ -3,7 +3,7 @@
 
 #include "cuda_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using cuda_workspace_test::CudaWorkspaceFixture;
@@ -33,4 +33,4 @@ TEST_F(CudaWorkspaceFixture, TextureLeasePreventsReleaseUntilCudaSubmissionCompl
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

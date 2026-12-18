@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <string>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// Verifies that constructing the port without a path resolver leaves it in a
@@ -76,4 +76,4 @@ TEST(EditorSessionJournalWriterPortTest, DiscardRemovesWriterAndRecreateCommitsC
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

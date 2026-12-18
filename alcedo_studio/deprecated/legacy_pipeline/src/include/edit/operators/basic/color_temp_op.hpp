@@ -10,7 +10,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ColorTempOp : public OperatorBase<ColorTempOp> {
  private:
   ColorTempMode mode_         = ColorTempMode::AS_SHOT;
@@ -49,4 +49,4 @@ class ColorTempOp : public OperatorBase<ColorTempOp> {
   [[nodiscard]] auto MergeParams(const nlohmann::json& current, const nlohmann::json& incoming,
                                  OperatorMergeChoice choice) const -> nlohmann::json override;
 };
-}  // namespace alcedo
+}  // namespace altraw

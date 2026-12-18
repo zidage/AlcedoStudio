@@ -20,7 +20,7 @@
 #include "ui/alcedo_main/album_backend/project_launch_coordinator.hpp"
 #include "ui/alcedo_main/album_backend/project_maintenance_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 /// Explicit package and activation boundaries for deterministic failure qualification.
 struct MaintenanceOperationHooks {
   std::function<std::shared_ptr<ProjectMaintenancePackage>()> create_package;
@@ -152,4 +152,4 @@ class ProjectMaintenanceController final : public QObject {
   bool    lifecycle_change_ = false, closing_requested_ = false;
   MaintenanceOperationHooks hooks_;
 };
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

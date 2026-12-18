@@ -29,7 +29,7 @@
 #include "edit/runtime/metal/metal_primary_grade_pass.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -479,7 +479,7 @@ class MetalLlfFixture : public ::testing::Test {
     prepared_ = RawInputLoader::FromDirectRgb(gpu_dag_test::MakeF32RgbaPlane(16, 12),
                                               gpu_dag_test::FullSensor(16, 12));
     document_ =
-        ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+        ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
     gpu_dag_test::EnsureTestCameraProfile(document_);
     plan_ = GraphCompiler::Compile(document_, prepared_.CompileSource(), RenderRequest{});
   }
@@ -604,7 +604,7 @@ TEST(GpuDagMetalGrade, MetalLlfRoiSamplesCanonicalReferenceWithSharedGeometryPla
   auto prepared = RawInputLoader::FromDirectRgb(MakeSplitPlane(kWidth, kHeight, 1.0f, 0.05f),
                                                 gpu_dag_test::FullSensor(kWidth, kHeight));
   auto document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   ResetProductLookToIdentity(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
@@ -671,7 +671,7 @@ TEST(GpuDagMetalGrade, MetalLlfMatchesCudaReferenceWithinTolerance) {
   auto prepared = RawInputLoader::FromDirectRgb(MakeSplitPlane(kWidth, kHeight, 0.08f, 0.45f),
                                                 gpu_dag_test::FullSensor(kWidth, kHeight));
   auto document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(document);
   ResetProductLookToIdentity(document);
   auto* shadows = dynamic_cast<ShadowsModel*>(
@@ -699,14 +699,14 @@ TEST(GpuDagMetalGrade, MetalLlfMatchesCudaReferenceWithinTolerance) {
   auto bright_prepared = RawInputLoader::FromDirectRgb(MakeNeighborhoodPlane(64, 64, 0.45f, 0.08f),
                                                        gpu_dag_test::FullSensor(64, 64));
   auto dark_document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(dark_document);
   ResetProductLookToIdentity(dark_document);
   dynamic_cast<ShadowsModel*>(
       dark_document.PrimaryGrade()->FindAdjustmentByType(type_ids::Shadows()))
       ->SetValue(80.0f);
   auto bright_document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   gpu_dag_test::EnsureTestCameraProfile(bright_document);
   ResetProductLookToIdentity(bright_document);
   dynamic_cast<HighlightsModel*>(
@@ -741,4 +741,4 @@ TEST_F(MetalLlfFixture, MetalLocalToneMissingMetallibThrowsExplicitError) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

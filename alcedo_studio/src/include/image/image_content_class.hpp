@@ -10,7 +10,7 @@
 
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// What a file's content is, decided from its bytes, not its extension.
 enum class ImageContentClass : uint8_t { Raw, Jpeg, Png, Tiff, OpenExr, Unknown };
@@ -30,4 +30,4 @@ enum class ImageContentClass : uint8_t { Raw, Jpeg, Png, Tiff, OpenExr, Unknown 
 [[nodiscard]] auto RasterFileKindFor(ImageContentClass content_class)
     -> std::optional<RasterFileKind>;
 
-}  // namespace alcedo
+}  // namespace altraw

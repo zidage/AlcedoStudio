@@ -12,7 +12,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasOpenClImageDevice() -> bool {
@@ -76,4 +76,4 @@ TEST_F(OpenClNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion)
                                                                *source_, image_);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

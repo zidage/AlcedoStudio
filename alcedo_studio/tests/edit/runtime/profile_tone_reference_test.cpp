@@ -32,7 +32,7 @@
 #include "edit/runtime/profile_tone_curve_import.hpp"
 #include "image/dng_tone_curve.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Rgb = std::array<float, 3>;
@@ -433,4 +433,4 @@ TEST(ProfileToneReferenceTest, RecordsCiede2000OfTheStageAndOfTheImportedCurveAg
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

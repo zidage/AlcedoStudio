@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace album_util;
 using namespace std::chrono_literals;
@@ -938,6 +938,6 @@ void ProjectModule::RemoveRecentProject(const std::filesystem::path& projectPath
   emit RecentProjectsChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

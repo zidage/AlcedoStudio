@@ -15,16 +15,16 @@
 
 namespace {
 
-using alcedo::CreateDefaultPipelineDocument;
-using alcedo::EditorNodeGraphProjection;
-using alcedo::EditorNodeKind;
-using alcedo::MaskId;
-using alcedo::MaskModel;
-using alcedo::NodeId;
-using alcedo::RadialMaskSource;
-using alcedo::ui::EditorNodeLayoutMetrics;
-using alcedo::ui::EditorNodeLayoutStore;
-using alcedo::ui::NodeIdToQString;
+using altraw::CreateDefaultPipelineDocument;
+using altraw::EditorNodeGraphProjection;
+using altraw::EditorNodeKind;
+using altraw::MaskId;
+using altraw::MaskModel;
+using altraw::NodeId;
+using altraw::RadialMaskSource;
+using altraw::ui::EditorNodeLayoutMetrics;
+using altraw::ui::EditorNodeLayoutStore;
+using altraw::ui::NodeIdToQString;
 
 auto MakeMetrics() -> EditorNodeLayoutMetrics {
   EditorNodeLayoutMetrics metrics;
@@ -285,7 +285,7 @@ TEST(EditorNodeLayoutStore, ResolveVerticalOverlapsUsesClosedDrawerHeight) {
 }
 
 TEST(EditorNodeLayoutStore, DefaultConstructorReadsMetricsFromAppTheme) {
-  const auto&           theme = alcedo::ui::AppTheme::Instance();
+  const auto&           theme = altraw::ui::AppTheme::Instance();
   EditorNodeLayoutStore store;
   const auto&           metrics = store.metrics();
   EXPECT_EQ(metrics.origin_x, theme.graphNodeOriginX());

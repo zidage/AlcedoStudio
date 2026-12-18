@@ -11,7 +11,7 @@
 
 #include <array>
 
-namespace alcedo::aldrt {
+namespace altraw::aldrt {
 
 /// Revision of the ALDRT lab that the constants come from.
 inline constexpr const char* kLabRevision = "70fbf11";
@@ -57,4 +57,4 @@ inline constexpr std::array<double, 3> kPlaneYellow = {0.56524845119253297, 0.22
 /// Second unit vector of the log-ratio plane, perpendicular to the first, on the side of 505 nm.
 inline constexpr std::array<double, 3> kPlaneGreen = {-0.58920357695036896, 0.78412130665772639, -0.19491772970735766};
 
-}  // namespace alcedo::aldrt
+}  // namespace altraw::aldrt

@@ -33,7 +33,7 @@
 #include "mask_coverage_presentation_test_support.hpp"
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 
-namespace alcedo::editor_rhi::coverage_test {
+namespace altraw::editor_rhi::coverage_test {
 
 /// Display-encoded test tint and opacity, distinct from every photo value of the tests.
 inline constexpr MaskCoverageDisplayStyle kTint{true, 0.2f, 0.9f, 0.4f, 0.6f};
@@ -394,4 +394,4 @@ class ViewportCompositeFixture : public CoverageChannelTest {
   std::vector<WritableTargetLease>            photo_natives_;
 };
 
-}  // namespace alcedo::editor_rhi::coverage_test
+}  // namespace altraw::editor_rhi::coverage_test

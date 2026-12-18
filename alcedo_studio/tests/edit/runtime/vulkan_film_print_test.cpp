@@ -31,7 +31,7 @@
 #include "edit/runtime/drt/drt_output_resolver.hpp"
 #include "vulkan_film_print_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace vulkan_film_print_test;
@@ -750,4 +750,4 @@ TEST_F(VulkanFilmPrintTest, NegativeScanAldrtSliderChangesTheScanRendering) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

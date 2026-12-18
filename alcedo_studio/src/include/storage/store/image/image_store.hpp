@@ -15,7 +15,7 @@
 #include "storage/mapper/image/image_mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ImageStore {
  private:
   ConnectionGuard guard_;
@@ -68,4 +68,4 @@ class ImageStore {
   auto GetImageByName(const std::wstring& name) -> std::vector<std::shared_ptr<Image>>;
   auto GetImageByPath(const std::filesystem::path path) -> std::vector<std::shared_ptr<Image>>;
 };
-};  // namespace alcedo
+};  // namespace altraw

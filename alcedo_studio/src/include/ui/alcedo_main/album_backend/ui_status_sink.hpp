@@ -5,7 +5,7 @@
 
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Narrow status surface shared by library/project modules.
 /// Controllers report transient user-facing status without depending on the host.
@@ -19,4 +19,4 @@ class IUiStatusSink {
   virtual void ScheduleIdleTaskStateReset(int delayMs)               = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

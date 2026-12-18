@@ -14,7 +14,7 @@
 #include "edit/runtime/vulkan/vulkan_mask_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_primary_grade_pass.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // The pass encoders of the Vulkan backend (plan #1036). A kind without a specialization here
 // fails in the primary template; the later phases add the other kinds.
@@ -106,6 +106,6 @@ struct PassEncoder<VulkanBackend, GpuPassKind::Drt> {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

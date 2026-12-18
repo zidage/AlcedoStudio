@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/album_backend/library_mutation_operations.hpp"
 #include "ui/alcedo_main/album_backend/library_selection.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 // ImageController: the rating and the inspection that the menu reads for the clicked image.
@@ -287,6 +287,6 @@ TEST(ImageContextMenuTargetsQmlTest, LibraryMenuOnSelectedImageTargetsWholeSelec
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "image_context_menu_targets_qml_test.moc"

@@ -11,7 +11,7 @@
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Working pipeline document of the image open in the editor, and the preview snapshots
@@ -84,4 +84,4 @@ class EditorWorkingDocument {
   std::uint64_t                                published_fingerprint_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

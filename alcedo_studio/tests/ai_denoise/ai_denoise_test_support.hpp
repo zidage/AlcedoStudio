@@ -39,7 +39,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo::ai_denoise_test {
+namespace altraw::ai_denoise_test {
 
 /// The camera matrix of the gain match of the RAW file @p path: the D65 matrix of the render of
 /// its import camera profile (#1055), as the editor binds it.
@@ -340,4 +340,4 @@ inline auto MakeTestModelSession(const std::shared_ptr<TestPlatformRecord>& reco
   return session;
 }
 
-}  // namespace alcedo::ai_denoise_test
+}  // namespace altraw::ai_denoise_test

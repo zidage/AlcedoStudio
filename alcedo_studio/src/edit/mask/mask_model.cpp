@@ -21,7 +21,7 @@
 #include "edit/mask/brush_stroke.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kMinLinearGradientNormalLength = 1.0e-6f;
@@ -791,4 +791,4 @@ auto MaskRangeParamsFromMask(const MaskModel& mask) -> MaskRangeParams {
   return params;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

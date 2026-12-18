@@ -48,7 +48,7 @@
 #include "json.hpp"
 #include "sidecar_client/dto/segmentation.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class CommitGraph;
 class PipelineDocument;
@@ -1632,4 +1632,4 @@ class EditorSessionService final : public IEditorSessionBackend {
   std::atomic<std::uint64_t>                     history_revision_{0};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,11 +9,11 @@
 
 #include "edit/history/commit_types.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct EditorHistoryCommit;
 }
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// User-facing presentation of one history commit row. Produced by a pure
 /// helper from the stable field key and the semantic before/after payload; QML
@@ -35,7 +35,7 @@ struct EditorHistoryCommitPresentation {
 
 /// Present an adjustment-field commit from its stored field key and JSON.
 ///
-/// Prefer @ref PresentEditorHistoryCommit(const alcedo::EditorHistoryCommit&)
+/// Prefer @ref PresentEditorHistoryCommit(const altraw::EditorHistoryCommit&)
 /// when the row came from a typed pipeline batch so localization keys and
 /// saved node names are used.
 auto PresentEditorHistoryCommit(const std::string& field_key,
@@ -55,7 +55,7 @@ auto PresentEditorHistoryCommit(const std::string& field_key,
  *         to the adjustment formatter.
  * @note Pure and synchronous. Does not read live selection or the document.
  */
-auto PresentEditorHistoryCommit(const alcedo::EditorHistoryCommit& commit)
+auto PresentEditorHistoryCommit(const altraw::EditorHistoryCommit& commit)
     -> EditorHistoryCommitPresentation;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

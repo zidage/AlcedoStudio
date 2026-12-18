@@ -24,7 +24,7 @@
 #include "type/type.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One pipeline point sample request of the editor and the receiver of its result
@@ -425,4 +425,4 @@ class EditorSessionRenderController final {
   std::optional<PendingDetailRender>                   suspended_detail_render_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

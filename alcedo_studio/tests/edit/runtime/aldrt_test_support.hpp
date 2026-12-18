@@ -14,7 +14,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "edit/runtime/drt/aldrt_constants.hpp"
 
-namespace alcedo::aldrt_test {
+namespace altraw::aldrt_test {
 
 struct Display {
   const char*            name;
@@ -109,4 +109,4 @@ inline auto Ap1Sweep() -> std::vector<std::array<double, 3>> {
   return pixels;
 }
 
-}  // namespace alcedo::aldrt_test
+}  // namespace altraw::aldrt_test

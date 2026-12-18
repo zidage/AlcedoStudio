@@ -18,7 +18,7 @@
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 
-namespace alcedo::vulkan::lmmse_kernels {
+namespace altraw::vulkan::lmmse_kernels {
 
 /// U16 CFA samples to the U16 CFA code, in place.
 inline constexpr std::string_view kEncodeCfa          = "lmmse_encode_cfa";
@@ -116,4 +116,4 @@ static_assert(sizeof(PlanesPushConstants) == 64);
           PlanesDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::lmmse_kernels
+}  // namespace altraw::vulkan::lmmse_kernels

@@ -6,7 +6,7 @@
 
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class MetalCommandContext::Gpu {};
 
@@ -225,4 +225,4 @@ auto MetalBackend::PipelineHitCount() const -> std::uint64_t { return 0; }
 auto BindSystemDefaultMetalPresentationDevice() -> void* { return nullptr; }
 auto MetalPresentationDeviceHandle() -> void* { return nullptr; }
 
-}  // namespace alcedo
+}  // namespace altraw

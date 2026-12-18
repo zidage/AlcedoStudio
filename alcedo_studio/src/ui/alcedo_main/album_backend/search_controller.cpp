@@ -30,7 +30,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace album_util;
 
@@ -1011,4 +1011,4 @@ void SearchController::ClearSearchState(bool emitSignal) {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

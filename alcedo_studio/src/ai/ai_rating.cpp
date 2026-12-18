@@ -3,7 +3,7 @@
 
 #include "ai/ai_rating.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto AiRating::IsValid() const -> bool {
   return file_id_ != 0 && !task_id_.empty() && !provider_id_.empty() &&
@@ -18,4 +18,4 @@ auto AiRating::IsValidReasonsOnly() const -> bool {
          !model_id_.empty() && !reasons_.empty();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

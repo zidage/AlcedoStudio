@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 struct CudaAdapterInfo {
   int         device_index = -1;
@@ -60,6 +60,6 @@ struct DxgiAdapterMatch {
 // device must be a non-null ID3D11Device*. Returns false on mismatch.
 [[nodiscard]] auto D3D11DeviceMatchesCudaDevice(void* d3d11_device, int cuda_device) -> bool;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 #endif  // _WIN32 && HAVE_CUDA

@@ -8,7 +8,7 @@
 
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 
-namespace alcedo {
+namespace altraw {
 SleeveFile::~SleeveFile() {}
 SleeveFile::SleeveFile(sl_element_id_t id, file_name_t element_name)
     : SleeveElement(id, element_name), image_id_(0) {
@@ -42,4 +42,4 @@ void SleeveFile::SetImage(const std::shared_ptr<Image> img) {
   image_    = img;
   image_id_ = img->image_id_;
 }
-};  // namespace alcedo
+};  // namespace altraw

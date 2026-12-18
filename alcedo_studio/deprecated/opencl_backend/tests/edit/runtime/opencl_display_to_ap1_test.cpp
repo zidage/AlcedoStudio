@@ -23,7 +23,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class OpenClDisplayToAp1Test : public ::testing::Test {
@@ -164,4 +164,4 @@ TEST_F(OpenClDisplayToAp1Test, ParameterBlockIsUploadedOnlyWhenItChanges) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

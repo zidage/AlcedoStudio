@@ -6,12 +6,12 @@
 #include <algorithm>
 #include <numeric>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
-PresetListModel::PresetListModel(alcedo::PresetLibraryService* library, QObject* parent)
+PresetListModel::PresetListModel(altraw::PresetLibraryService* library, QObject* parent)
     : QAbstractListModel(parent), library_(library) {
   if (library_ != nullptr) {
-    connect(library_, &alcedo::PresetLibraryService::InventoryChanged, this,
+    connect(library_, &altraw::PresetLibraryService::InventoryChanged, this,
             &PresetListModel::Reset);
   }
   Reset();
@@ -38,7 +38,7 @@ void PresetListModel::Reset() {
   emit CountChanged();
 }
 
-auto PresetListModel::EntryAt(int row) const -> const alcedo::PresetEntry* {
+auto PresetListModel::EntryAt(int row) const -> const altraw::PresetEntry* {
   if (library_ == nullptr || row < 0 || static_cast<std::size_t>(row) >= order_.size()) {
     return nullptr;
   }
@@ -94,4 +94,4 @@ auto PresetListModel::roleAt(int row, int role) const -> QVariant {
   return data(index(row, 0), role);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

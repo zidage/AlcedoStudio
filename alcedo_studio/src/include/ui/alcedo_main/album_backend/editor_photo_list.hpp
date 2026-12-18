@@ -10,7 +10,7 @@
 
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class LibraryModule;
 struct LibraryQueryInput;
@@ -134,4 +134,4 @@ class EditorPhotoList final : public QObject {
   std::optional<PendingPosition>           pending_position_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

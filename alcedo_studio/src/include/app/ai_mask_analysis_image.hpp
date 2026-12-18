@@ -27,7 +27,7 @@
  * Develop settings (SM4 plan S1), so user grading never changes it. Normalized analysis image
  * coordinates equal normalized ReferenceSpace coordinates.
  */
-namespace alcedo {
+namespace altraw {
 
 /// Long edge limit of the analysis image; the segmentation start request accepts at most 4096.
 inline constexpr std::uint32_t kAiMaskAnalysisMaxLongEdge    = 4096;
@@ -92,4 +92,4 @@ inline constexpr const char*   kAiMaskAnalysisImageKeyPrefix = "am1-";
 [[nodiscard]] auto ConvertAiMaskAnalysisImage(const RenderedPipelineImage& rendered)
     -> SegmentationRgb8Image;
 
-}  // namespace alcedo
+}  // namespace altraw

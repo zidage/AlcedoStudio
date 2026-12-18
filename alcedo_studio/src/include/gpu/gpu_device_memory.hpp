@@ -9,7 +9,7 @@
 
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Free and total device memory as the backend reports it. @ref valid is false when the backend
 /// cannot read it.
@@ -86,4 +86,4 @@ inline void PoolGrowth(std::string_view backend, std::string_view pool, std::str
 }
 
 }  // namespace gpu_memory_log
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class MetalPackagedLibraryTest : public ::testing::Test {
@@ -54,4 +54,4 @@ TEST_F(MetalPackagedLibraryTest, InvalidPackagedLibraryDoesNotLoadExistingBuildL
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

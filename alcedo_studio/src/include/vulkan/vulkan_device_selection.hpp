@@ -9,7 +9,7 @@
 
 #include "vulkan/vulkan_device_capabilities.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /**
  * @brief Selects the physical device of the pipeline (plan section 9.2, VX2 rule).
@@ -28,4 +28,4 @@ namespace alcedo::vulkan {
 [[nodiscard]] auto SelectVulkanDevice(std::span<const VulkanDeviceCapabilities> devices,
                                       std::string_view name_filter) -> std::size_t;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

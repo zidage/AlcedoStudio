@@ -14,7 +14,7 @@
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct ImagePoolSyncErrorResult {
   image_id_t  image_id_;
   std::string message_{""};
@@ -137,4 +137,4 @@ class ImagePoolService {
                       const std::function<void(std::span<const std::shared_ptr<Image>>)>& write);
   auto GetCurrentID() -> image_id_t;
 };
-};  // namespace alcedo
+};  // namespace altraw

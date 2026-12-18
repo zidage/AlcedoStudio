@@ -7,7 +7,7 @@
 
 #include <cmath>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace ref = tone_zone_reference;
@@ -76,4 +76,4 @@ TEST(ToneZoneReferenceTest, EveryChannelMovesByTheSameAcesccOffset) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

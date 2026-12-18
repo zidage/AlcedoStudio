@@ -11,7 +11,7 @@
 
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto MetalDisplayToAp1Parameters::Upload(MetalBackend&          backend,
                                          MetalCommandContext&   command_context,
@@ -105,4 +105,4 @@ void EncodeMetalLinearizeRaster(MetalBackend& backend, MetalCommandContext& comm
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

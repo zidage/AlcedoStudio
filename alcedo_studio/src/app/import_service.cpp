@@ -33,7 +33,7 @@
 #include "type/source_file_record.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto ImportFilesFailedRecord(const ImportLogSnapshot& snapshot) -> std::optional<ErrorRecord> {
   std::vector<const ImportLogEntry*> errors;
@@ -669,4 +669,4 @@ void ImportServiceImpl::SyncImports(const ImportLogSnapshot& log_snapshot,
     fs_service_->GetStorage()->GetSourceFileStore().UpsertSourceFiles(*log_snapshot.source_records);
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

@@ -18,7 +18,7 @@
 
 #include "edit/runtime/film/film_stock_bundle.hpp"
 
-namespace alcedo::film_print_kernel_tables {
+namespace altraw::film_print_kernel_tables {
 
 /// Layout of the table buffer of a selection. See `FilmKernelParams` in film_print_math.h.
 struct Layout {
@@ -225,4 +225,4 @@ void FillParams(const FilmStockBundle& bundle, std::string_view negative,
              params);
 }
 
-}  // namespace alcedo::film_print_kernel_tables
+}  // namespace altraw::film_print_kernel_tables

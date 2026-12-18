@@ -8,7 +8,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "edit/runtime/opencl/opencl_drt_gpu_params.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Copy a resolved DRT output transform into the OpenCL DRT parameter layout.
@@ -20,6 +20,6 @@ namespace alcedo {
 [[nodiscard]] auto PackOpenClDrtParams(const ColorUtils::TO_OUTPUT_Params& resolved)
     -> OpenCL::Pipeline::OpenClToOutputParams;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

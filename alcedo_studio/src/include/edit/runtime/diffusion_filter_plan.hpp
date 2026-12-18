@@ -13,7 +13,7 @@
 #include "edit/runtime/content_key.hpp"
 #include "edit/runtime/local_tone_mapping.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Largest scatter pyramid. 16 levels cover every canvas extent up to 2^16 texels per axis.
 inline constexpr std::uint32_t kDiffusionMaxLevels = 16;
@@ -176,4 +176,4 @@ struct DiffusionScatterDecision {
   return decision;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

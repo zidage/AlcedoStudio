@@ -659,8 +659,8 @@ endif()
 if(NOT TARGET puerhlab::metal_cpp)
     add_library(puerhlab::metal_cpp ALIAS puerhlab_metal_cpp)
 endif()
-if(NOT TARGET alcedo::metal_cpp)
-    add_library(alcedo::metal_cpp ALIAS puerhlab_metal_cpp)
+if(NOT TARGET altraw::metal_cpp)
+    add_library(altraw::metal_cpp ALIAS puerhlab_metal_cpp)
 endif()
 
 set(PUERHLAB_METALCPP_INCLUDE_DIR "${PUERHLAB_METALCPP_SOURCE_DIR}" CACHE INTERNAL

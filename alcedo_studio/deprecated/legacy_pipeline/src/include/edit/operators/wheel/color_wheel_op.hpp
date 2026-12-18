@@ -8,7 +8,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ColorWheelOp : public OperatorBase<ColorWheelOp> {
  public:
   struct WheelControl {
@@ -44,7 +44,7 @@ class ColorWheelOp : public OperatorBase<ColorWheelOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-};  // namespace alcedo
+};  // namespace altraw
 
 // JSON helpers for cv::Point3f values used in wheel parameter serialization.
 namespace cv {

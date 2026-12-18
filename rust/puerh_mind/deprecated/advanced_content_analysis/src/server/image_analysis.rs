@@ -20,7 +20,7 @@ use std::time::Duration;
 use tonic::{Request, Response, Status};
 use tracing::{info, warn};
 
-use crate::proto::alcedo::ai::{
+use crate::proto::altraw::ai::{
     AiErrorCode, AiRequestHeader, AiResponseHeader, AiResponseStatus, AnalyzeImageRequest,
     AnalyzeImageResponse, BatchAnalyzeImageItemResponse, BatchAnalyzeImageRequest,
     BatchAnalyzeImageResponse, DescribeImageRequest, DescribeImageResponse,
@@ -132,7 +132,7 @@ impl ImageAnalysisServiceImpl {
 
     fn batch_payload_limit_error(
         provider: &dyn ImageAnalysisProvider,
-        items: &[crate::proto::alcedo::ai::BatchAnalyzeImageItem],
+        items: &[crate::proto::altraw::ai::BatchAnalyzeImageItem],
     ) -> Option<(AiResponseStatus, AiErrorCode, String)> {
         let max = provider.max_payload_bytes();
         if max == 0 {
@@ -1260,7 +1260,7 @@ impl ImageAnalysisService for ImageAnalysisServiceImpl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::proto::alcedo::ai::{
+    use crate::proto::altraw::ai::{
         AiInputKind, AiOutputKind, AiPriority, RenditionMetadata as ProtoRendition,
     };
     use crate::service::image_analysis::{DiscoveredModel, MockFailure, MockImageAnalysisProvider};
@@ -1691,14 +1691,14 @@ mod tests {
         let req = Request::new(BatchAnalyzeImageRequest {
             header: Some(header("batch-too-large", 5000, "")),
             items: vec![
-                crate::proto::alcedo::ai::BatchAnalyzeImageItem {
+                crate::proto::altraw::ai::BatchAnalyzeImageItem {
                     request_id: "item-1".to_string(),
                     image_bytes: vec![1, 2, 3],
                     image_format_hint: "image/png".to_string(),
                     rendition: rendition(),
                     camera_context: String::new(),
                 },
-                crate::proto::alcedo::ai::BatchAnalyzeImageItem {
+                crate::proto::altraw::ai::BatchAnalyzeImageItem {
                     request_id: "item-2".to_string(),
                     image_bytes: vec![1, 2, 3, 4],
                     image_format_hint: "image/png".to_string(),

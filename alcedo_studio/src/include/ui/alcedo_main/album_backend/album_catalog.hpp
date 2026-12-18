@@ -11,7 +11,7 @@
 #include "sleeve/sleeve_filter/filter_combo.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Album grid catalog: item lookup, windowed loads, and HDR flags.
 /// Owned by LibraryModule; injected into modules that need synchronous catalog access.
@@ -40,4 +40,4 @@ class IAlbumCatalog {
   virtual bool LoadThumbnailWindow(const std::optional<FilterNode>& statsFilter, bool reset) = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

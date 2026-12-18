@@ -17,7 +17,7 @@
 
 #include "edit/graph/develop_color_transform.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr double kCustomCCTMin      = 2000.0;
 constexpr double kCustomCCTMax      = 15000.0;
@@ -465,4 +465,4 @@ void ColorTempOp::ResolveRuntime(OperatorParams& params) const {
   params.color_temp_runtime_dirty_   = false;
   params.color_temp_matrices_valid_  = true;
 }
-}  // namespace alcedo
+}  // namespace altraw

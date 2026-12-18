@@ -11,7 +11,7 @@
 #include "edit/runtime/adjustment_runtime.hpp"
 #include "edit/runtime/cuda/cuda_detail_math.cuh"
 
-namespace alcedo::cuda_neighbor_grade {
+namespace altraw::cuda_neighbor_grade {
 
 __device__ __forceinline__ auto ReadClamped(const float4* src, int x, int y, int width, int height)
     -> float4 {
@@ -214,4 +214,4 @@ __global__ void ApplyVertical(const float4* original, const float4* blur_horizon
   }
 }
 
-}  // namespace alcedo::cuda_neighbor_grade
+}  // namespace altraw::cuda_neighbor_grade

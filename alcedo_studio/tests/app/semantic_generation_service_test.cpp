@@ -33,7 +33,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 
@@ -1438,4 +1438,4 @@ TEST_F(SemanticGenerationServiceTest, ReadyLabeledImageListMatchesThePerImageChe
   EXPECT_TRUE(semantic.embeddings_.ListReadyLabeledImages("another-model", &error).empty());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

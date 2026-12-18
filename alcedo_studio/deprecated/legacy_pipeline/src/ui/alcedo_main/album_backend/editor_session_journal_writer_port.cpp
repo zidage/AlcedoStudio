@@ -7,7 +7,7 @@
 
 #include "edit/history/editor_journal_writer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorSessionJournalWriterPort::EditorSessionJournalWriterPort(Services services)
     : services_(std::move(services)) {}
@@ -36,7 +36,7 @@ auto EditorSessionJournalWriterPort::ImageLockFor(sl_element_id_t element_id)
 
 auto EditorSessionJournalWriterPort::WriterFor(sl_element_id_t element_id,
                                                std::uint64_t session_generation, std::string* error)
-    -> std::shared_ptr<alcedo::EditorJournalWriter> {
+    -> std::shared_ptr<altraw::EditorJournalWriter> {
   std::scoped_lock lock(mutex_);
   if (!services_.journal_path) return nullptr;
 
@@ -65,8 +65,8 @@ auto EditorSessionJournalWriterPort::WriterFor(sl_element_id_t element_id,
   if (existing != writers_.end()) writers_.erase(existing);
 
   try {
-    const alcedo::EditorJournalIdentity identity{element_id, {}, session_generation, 1};
-    auto writer = std::make_shared<alcedo::EditorJournalWriter>(identity, std::move(path));
+    const altraw::EditorJournalIdentity identity{element_id, {}, session_generation, 1};
+    auto writer = std::make_shared<altraw::EditorJournalWriter>(identity, std::move(path));
     writers_.emplace(element_id, writer);
     return writer;
   } catch (const std::exception& ex) {
@@ -86,7 +86,7 @@ auto EditorSessionJournalWriterPort::FinalizeEdit(sl_element_id_t /*element_id*/
 auto EditorSessionJournalWriterPort::CommitJournal(sl_element_id_t element_id,
                                                    std::uint64_t   session_generation,
                                                    std::string*    error)
-    -> alcedo::EditorJournalCommitOutcome {
+    -> altraw::EditorJournalCommitOutcome {
   if (!HasJournalPathResolver()) {
     if (error) *error = "Editor journal path is unavailable";
     return {false, false, false,
@@ -111,7 +111,7 @@ auto EditorSessionJournalWriterPort::CommitJournal(sl_element_id_t element_id,
 
 auto EditorSessionJournalWriterPort::CommitJournalAsync(
     sl_element_id_t element_id, std::uint64_t session_generation,
-    alcedo::EditorJournalCommitCallback callback) -> bool {
+    altraw::EditorJournalCommitCallback callback) -> bool {
   std::string error;
   auto        outcome = CommitJournal(element_id, session_generation, &error);
   if (outcome.error.empty()) outcome.error = std::move(error);
@@ -123,7 +123,7 @@ auto EditorSessionJournalWriterPort::DiscardUnflushed(sl_element_id_t element_id
                                                       std::string*    error) -> bool {
   const auto                                   image_lock = ImageLockFor(element_id);
   std::scoped_lock                             image_guard(*image_lock);
-  std::shared_ptr<alcedo::EditorJournalWriter> writer;
+  std::shared_ptr<altraw::EditorJournalWriter> writer;
   {
     std::scoped_lock lock(mutex_);
     auto             it = writers_.find(element_id);
@@ -133,4 +133,4 @@ auto EditorSessionJournalWriterPort::DiscardUnflushed(sl_element_id_t element_id
   return writer->DiscardQueued(error);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

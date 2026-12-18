@@ -8,7 +8,7 @@
 #include <QStringList>
 #include <cmath>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto EscapePointerToken(QString token) -> QString {
@@ -288,4 +288,4 @@ auto ValidateAutomationJson(const QJsonValue& value, const QJsonObject& schema)
   return ValidateAt(value, schema, QString());
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

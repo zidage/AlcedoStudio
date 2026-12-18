@@ -11,7 +11,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr std::uint32_t kMaskThumbnailSamplingVersion = 1;
 inline constexpr std::uint32_t kMaskThumbnailSize            = 128;
@@ -93,4 +93,4 @@ struct MaskThumbnailSpec {
                                               MaskListView                 masks)
     -> MaskThumbnailSpec;
 
-}  // namespace alcedo
+}  // namespace altraw

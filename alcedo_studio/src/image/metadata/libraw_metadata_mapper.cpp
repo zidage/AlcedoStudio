@@ -15,7 +15,7 @@
 #include "camera_color_matrix_db.hpp"
 #include "metadata_values.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 void SetDisplayDimensionsFromLibRaw(const LibRaw& raw_processor, ExifDisplayMetaData& display) {
   uint32_t width  = static_cast<uint32_t>(raw_processor.imgdata.sizes.width);
@@ -359,4 +359,4 @@ void MergeMetadataHint(const ExifDisplayMetaData* metadata_hint, RawRuntimeColor
   }
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

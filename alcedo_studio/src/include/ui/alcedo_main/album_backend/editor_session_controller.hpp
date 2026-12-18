@@ -46,20 +46,20 @@
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 
-namespace alcedo {
+namespace altraw {
 class CommitGraph;
 class IFrameSink;
 class IEditorSessionBackend;
 class PipelineDocument;
 struct NodeGraphTopologyChange;
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::ui {
+namespace altraw::ui {
 class IAlbumCatalog;
 class InteractionPolicyController;
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// QML-facing editor session facade used by workspace routing.
 ///
@@ -197,11 +197,11 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
 
  public:
   explicit EditorSessionController(QObject* parent = nullptr);
-  EditorSessionController(alcedo::IEditorSessionBackend* session_backend,
+  EditorSessionController(altraw::IEditorSessionBackend* session_backend,
                           QObject*                       parent = nullptr);
   ~EditorSessionController() override;
 
-  void                     SetSessionBackend(alcedo::IEditorSessionBackend* session_backend);
+  void                     SetSessionBackend(altraw::IEditorSessionBackend* session_backend);
   void                     SetInteractionPolicy(InteractionPolicyController* interaction_policy);
   void                     SetCopiedPackageAvailable(bool available);
   /// Album catalog used to mirror ODT HDR EOTF into the library HDR badge.
@@ -210,7 +210,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SetErrorRecordService(ErrorRecordService* records);
   /// The receiver of the error records of the editor and its comparison view; null in tests.
   [[nodiscard]] auto       error_records() const -> ErrorRecordService* { return error_records_; }
-  void SetMaskThumbnailService(std::shared_ptr<alcedo::MaskThumbnailService> service);
+  void SetMaskThumbnailService(std::shared_ptr<altraw::MaskThumbnailService> service);
   /// A LUT resource the open document may reference changed: the LUT library published a new
   /// inventory or root. Requests one Quality render of the current document without an edit;
   /// result validity resolves every LMT reference again, so a returned file restores its
@@ -218,7 +218,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// No-op without an interactive image.
   void               NotifyLutResourcesChanged();
   [[nodiscard]] auto mask_thumbnail_service() const
-      -> std::shared_ptr<alcedo::MaskThumbnailService>;
+      -> std::shared_ptr<altraw::MaskThumbnailService>;
 
   /// Called when the injected backend reports an async state/identity change
   /// (render presented, save finished, etc.). Mirrors backend into QML properties.
@@ -236,7 +236,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] uint       last_element_id() const { return last_element_id_; }
   [[nodiscard]] uint       last_image_id() const { return last_image_id_; }
   [[nodiscard]] QString    viewport_identity_key() const;
-  [[nodiscard]] auto       session_state() const -> alcedo::EditorSessionState;
+  [[nodiscard]] auto       session_state() const -> altraw::EditorSessionState;
   [[nodiscard]] QString    session_state_name() const;
   [[nodiscard]] bool       filmstrip_collapsed() const { return filmstrip_collapsed_; }
   [[nodiscard]] double     filmstrip_expanded_height() const { return filmstrip_expanded_height_; }
@@ -260,10 +260,10 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// Immutable document snapshot published by the backend before each change
   /// notification. Safe for GUI readers; null when no image is loaded.
   [[nodiscard]] auto       pipeline_document() const
-      -> std::shared_ptr<const alcedo::PipelineDocument>;
+      -> std::shared_ptr<const altraw::PipelineDocument>;
   // Phase 6C-7: load panel state from the backend adjustment snapshot.
   [[nodiscard]] auto       adjustment_snapshot() const -> QVariantMap;
-  [[nodiscard]] auto       history_snapshot() const -> alcedo::EditorHistorySnapshot;
+  [[nodiscard]] auto       history_snapshot() const -> altraw::EditorHistorySnapshot;
   [[nodiscard]] auto       actions() -> EditorActionAvailabilityModel* { return &actions_; }
 
   [[nodiscard]] bool       presentation_viewport_bound() const {
@@ -296,7 +296,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   // parameters or history were updated. These are user writes: they are refused while an
   // automation agent holds control (InteractionPolicyController::canChangeStateAsUser).
   Q_INVOKABLE bool   submitPatch(QString fieldKey, QString paramsJson, bool settled) override;
-  auto               submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto               submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override;
   /**
    * @brief submitWrite that returns the session result of the enqueue.
@@ -307,9 +307,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * session sees it returns Rejected with the reason. This is the shared operation of the user
    * write (submitWrite) and the automation write: it does not read agent control.
    */
-  auto EnqueueFieldWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled,
-                         std::optional<alcedo::EditCommitAttribution> attribution = std::nullopt)
-      -> alcedo::EditorSessionResult;
+  auto EnqueueFieldWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled,
+                         std::optional<altraw::EditCommitAttribution> attribution = std::nullopt)
+      -> altraw::EditorSessionResult;
   /**
    * @brief Enqueue one write for @p target, like EnqueueFieldWrite without the node selection.
    *
@@ -317,10 +317,10 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * (FieldOwnerParameterTarget), so a field of another node stays reachable while a node is
    * selected. An incomplete target returns Rejected with the reason.
    */
-  auto EnqueueTargetedFieldWrite(alcedo::EditorParameterTarget target,
-                                 alcedo::EditorParameterWrite write, bool settled,
-                                 std::optional<alcedo::EditCommitAttribution> attribution)
-      -> alcedo::EditorSessionResult;
+  auto EnqueueTargetedFieldWrite(altraw::EditorParameterTarget target,
+                                 altraw::EditorParameterWrite write, bool settled,
+                                 std::optional<altraw::EditCommitAttribution> attribution)
+      -> altraw::EditorSessionResult;
   /// Queue a node-switch seal so later writes start a new sequence. Old
   /// sequence ids keep their captured target. No live mutation.
   Q_INVOKABLE bool enqueueNodeSwitchBoundary();
@@ -332,13 +332,13 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * adjustment instance rejects the write and leaves the document unchanged.
    * @return false for an incomplete target, a session that cannot edit, or a rejected enqueue.
    */
-  auto             SubmitTargetedWrite(const alcedo::EditorParameterTarget& target,
-                                       alcedo::EditorParameterWrite write, bool settled) -> bool;
+  auto             SubmitTargetedWrite(const altraw::EditorParameterTarget& target,
+                                       altraw::EditorParameterWrite write, bool settled) -> bool;
   /// Primary selected node of the bound Nodes-page selection; empty when none is bound.
-  [[nodiscard]] auto selected_node_id() const -> alcedo::NodeId;
+  [[nodiscard]] auto selected_node_id() const -> altraw::NodeId;
   /// Color Grade the LUT adjustment panel edits when it becomes active: the last live Color
   /// Grade, else the first active one. Empty when no node selection is bound or none exists.
-  [[nodiscard]] auto lut_panel_node_id() const -> alcedo::NodeId;
+  [[nodiscard]] auto lut_panel_node_id() const -> altraw::NodeId;
   /// Bind the Nodes-page selection owner used to stamp submit targets.
   /// Emits NodeSelectionChanged now and whenever its selection changes.
   void             BindNodeSelectionSource(EditorNodeController* nodes);
@@ -349,10 +349,10 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * selection. The reader copies Image::exif_display_ and must not parse EXIF
    * JSON. Throw or missing images yield an em-dash EXIF line.
    */
-  void             SetImageExifReader(std::function<alcedo::EditorImageExifDisplay(uint)> reader);
+  void             SetImageExifReader(std::function<altraw::EditorImageExifDisplay(uint)> reader);
   /// Reproject panels for the selected node without rendering or committing.
-  void ApplySelectedAdjustmentNode(const alcedo::NodeId& node_id, alcedo::EditorNodeKind kind);
-  [[nodiscard]] auto PeekPendingInput() const -> alcedo::EditorPendingInputView;
+  void ApplySelectedAdjustmentNode(const altraw::NodeId& node_id, altraw::EditorNodeKind kind);
+  [[nodiscard]] auto PeekPendingInput() const -> altraw::EditorPendingInputView;
   [[nodiscard]] auto canEdit() const -> bool override { return can_edit(); }
 
   /// The QML-facing history and Version invokables below (Undo, Redo, the Version
@@ -374,39 +374,39 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   Q_INVOKABLE void   Undo();
   Q_INVOKABLE void   Redo();
   /// Undo and Redo that return the session result; its operation_id identifies the command.
-  auto               RequestUndo() -> alcedo::EditorSessionResult;
-  auto               RequestRedo() -> alcedo::EditorSessionResult;
+  auto               RequestUndo() -> altraw::EditorSessionResult;
+  auto               RequestRedo() -> altraw::EditorSessionResult;
   /// The Version commands that return the session result; its operation_id identifies the
   /// command. A request that the controller refuses returns Rejected with the reason.
-  auto RequestCheckoutVersion(const QString& versionId) -> alcedo::EditorSessionResult;
-  auto RequestCreateRootVersion(const QString& displayName) -> alcedo::EditorSessionResult;
+  auto RequestCheckoutVersion(const QString& versionId) -> altraw::EditorSessionResult;
+  auto RequestCreateRootVersion(const QString& displayName) -> altraw::EditorSessionResult;
   auto RequestBranchFromCommit(const QString& commitId, const QString& displayName)
-      -> alcedo::EditorSessionResult;
+      -> altraw::EditorSessionResult;
   auto RequestRenameVersion(const QString& versionId, const QString& displayName)
-      -> alcedo::EditorSessionResult;
-  auto               RequestRemoveVersion(const QString& versionId) -> alcedo::EditorSessionResult;
+      -> altraw::EditorSessionResult;
+  auto               RequestRemoveVersion(const QString& versionId) -> altraw::EditorSessionResult;
   Q_INVOKABLE void   MoveHeadToCommit(const QString& commitId);
   Q_INVOKABLE void   Close();
   Q_INVOKABLE void   Shutdown();
 
   /** Route a metadata-only Color Grade rename through the active session backend. */
-  auto               SubmitRenameColorGrade(const alcedo::NodeId& node_id, std::string display_name)
-      -> alcedo::EditorSessionResult;
+  auto               SubmitRenameColorGrade(const altraw::NodeId& node_id, std::string display_name)
+      -> altraw::EditorSessionResult;
   /// Route deletion-only metadata through the backend; rejects when no session is available.
-  auto SubmitSetColorGradeDeletionProtected(const alcedo::NodeId& node_id, bool deletion_protected)
-      -> alcedo::EditorSessionResult;
+  auto SubmitSetColorGradeDeletionProtected(const altraw::NodeId& node_id, bool deletion_protected)
+      -> altraw::EditorSessionResult;
   /// Route one show/hide change through the backend; a change renders. Rejects while an agent
   /// holds control.
-  auto SubmitSetColorGradeEnabled(const alcedo::NodeId& node_id, bool enabled)
-      -> alcedo::EditorSessionResult;
+  auto SubmitSetColorGradeEnabled(const altraw::NodeId& node_id, bool enabled)
+      -> altraw::EditorSessionResult;
   /// The show/hide change of SubmitSetColorGradeEnabled for the agent commands: the same
   /// backend command, without the agent control refusal of the user adapters. Its operation_id
   /// identifies the command.
-  auto RequestSetColorGradeEnabled(const alcedo::NodeId& node_id, bool enabled)
-      -> alcedo::EditorSessionResult;
+  auto RequestSetColorGradeEnabled(const altraw::NodeId& node_id, bool enabled)
+      -> altraw::EditorSessionResult;
   /** Route one net topology delta through the active session backend. */
-  auto SubmitNodeGraphTopologyEdit(const alcedo::NodeGraphTopologyChange& change)
-      -> alcedo::EditorSessionResult;
+  auto SubmitNodeGraphTopologyEdit(const altraw::NodeGraphTopologyChange& change)
+      -> altraw::EditorSessionResult;
   /**
    * @brief Mask Groups: insert one clean Color Grade at the top of the
    * scene-image backbone as one typed history commit.
@@ -415,15 +415,15 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * directly before DRT/Post; the owner re-checks it against the live backbone
    * so a stale request never inserts above a moved insertion point.
    */
-  auto SubmitInsertColorGradeAtTop(const alcedo::NodeId& new_id,
-                                   const alcedo::NodeId& expected_predecessor_id)
-      -> alcedo::EditorSessionResult;
+  auto SubmitInsertColorGradeAtTop(const altraw::NodeId& new_id,
+                                   const altraw::NodeId& expected_predecessor_id)
+      -> altraw::EditorSessionResult;
   /**
    * @brief Mask Groups: remove one Color Grade and bridge its scene-image
    * neighbors as one typed history commit. Endpoints are never removable.
    */
-  auto SubmitRemoveColorGradeAndBridge(const alcedo::NodeId& node_id)
-      -> alcedo::EditorSessionResult;
+  auto SubmitRemoveColorGradeAndBridge(const altraw::NodeId& node_id)
+      -> altraw::EditorSessionResult;
   /// Seal the active image via Close. persistChanges=true may leave
   /// sessionState at Saving, or closeInFlight while the owner thread still
   /// holds Interactive, until the checkpoint finishes; callers that must quit
@@ -483,18 +483,18 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   Q_INVOKABLE void   submitViewChange(int kind);
 
   /// A user Paste into the open image: refused while an automation agent holds control.
-  auto               PasteAdjustmentPackage(const alcedo::AdjustmentTransferPackage& package,
-                                            const QString& versionDisplayName) -> alcedo::EditorSessionResult;
+  auto               PasteAdjustmentPackage(const altraw::AdjustmentTransferPackage& package,
+                                            const QString& versionDisplayName) -> altraw::EditorSessionResult;
   /// The Paste of PasteAdjustmentPackage without the agent control check, for automation.
   /// @p attribution names the author of the Paste commit.
-  auto RequestPasteAdjustmentPackage(const alcedo::AdjustmentTransferPackage& package,
+  auto RequestPasteAdjustmentPackage(const altraw::AdjustmentTransferPackage& package,
                                      const QString&                           versionDisplayName,
-                                     std::optional<alcedo::EditCommitAttribution> attribution)
-      -> alcedo::EditorSessionResult;
+                                     std::optional<altraw::EditCommitAttribution> attribution)
+      -> altraw::EditorSessionResult;
   /// Detached copy of the open image's history for Copy Adjustments (see
   /// IEditorSessionBackend::SnapshotHistorySource). False when no image is open.
-  auto SnapshotHistorySource(std::shared_ptr<const alcedo::CommitGraph>*      graph,
-                             std::shared_ptr<const alcedo::PipelineDocument>* root_document,
+  auto SnapshotHistorySource(std::shared_ptr<const altraw::CommitGraph>*      graph,
+                             std::shared_ptr<const altraw::PipelineDocument>* root_document,
                              std::string*                                     error) -> bool;
 
   // Bound QQuickRhiItem (EditorViewportItem). QPointer may clear after destroy.
@@ -520,25 +520,25 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   [[nodiscard]] auto node_selection_source() const -> EditorNodeController* {
     return node_controller_;
   }
-  [[nodiscard]] auto session_backend() const -> alcedo::IEditorSessionBackend* {
+  [[nodiscard]] auto session_backend() const -> altraw::IEditorSessionBackend* {
     return session_backend_;
   }
-  auto               EnqueueMaskCreation(alcedo::EditorMaskCreationCommand command) -> bool;
-  [[nodiscard]] auto mask_creation_mask_id() const -> alcedo::MaskId;
-  [[nodiscard]] auto mask_creation_node_id() const -> alcedo::NodeId;
-  [[nodiscard]] auto mask_creation_state() const -> alcedo::EditorMaskCreationState;
-  [[nodiscard]] auto mask_creation_source() const -> std::optional<alcedo::MaskSource>;
-  [[nodiscard]] auto mask_creation_last_removed_mask_id() const -> alcedo::MaskId;
+  auto               EnqueueMaskCreation(altraw::EditorMaskCreationCommand command) -> bool;
+  [[nodiscard]] auto mask_creation_mask_id() const -> altraw::MaskId;
+  [[nodiscard]] auto mask_creation_node_id() const -> altraw::NodeId;
+  [[nodiscard]] auto mask_creation_state() const -> altraw::EditorMaskCreationState;
+  [[nodiscard]] auto mask_creation_source() const -> std::optional<altraw::MaskSource>;
+  [[nodiscard]] auto mask_creation_last_removed_mask_id() const -> altraw::MaskId;
   [[nodiscard]] auto mask_creation_commands_pending() const -> bool;
 
   /// The route of the primary presentation target: a frame presented to it reaches the bound
   /// viewport or the headless sink, and the taps of the target observe it. Null when no target
   /// is bound. Callers must read it again after PresentationBindingChanged / StateChanged.
-  [[nodiscard]] auto presentation_frame_sink() const -> alcedo::IFrameSink*;
+  [[nodiscard]] auto presentation_frame_sink() const -> altraw::IFrameSink*;
   /// The frame sink that the primary presentation target registered (the frame sink of the bound
   /// viewport or the headless sink), for a caller that reads the state of that sink. Null when no
   /// target is bound.
-  [[nodiscard]] auto presentation_target_frame_sink() const -> alcedo::IFrameSink*;
+  [[nodiscard]] auto presentation_target_frame_sink() const -> altraw::IFrameSink*;
   /// The presentation targets of the editor (#1326). The controller registers the bound viewport
   /// or the headless sink as the primary target; the render port presents to the target that the
   /// intent of a frame names. Lives as long as this controller.
@@ -546,11 +546,11 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
    * @brief Show @p region of the open image in the registered target @p target, which is not
    *        the editor target (#1489). The target gets a frame now and after each later edit.
    */
-  void ShowDetailRegion(alcedo::PresentationSinkId target,
-                        const alcedo::ViewportRenderRegion& region);
+  void ShowDetailRegion(altraw::PresentationSinkId target,
+                        const altraw::ViewportRenderRegion& region);
   /// Forget the region of @p target and cancel its renders. Call before the target leaves the
   /// presentation registry.
-  void CloseDetailRegion(alcedo::PresentationSinkId target);
+  void CloseDetailRegion(altraw::PresentationSinkId target);
   [[nodiscard]] auto presentation_registry() const -> std::shared_ptr<PresentationRegistry> {
     return presentation_registry_;
   }
@@ -559,7 +559,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// @p height the presentation size, so that an opened image can reach Interactive. Call on the
   /// GUI thread before the first image opens. @p sink must outlive the editor session. Returns
   /// false when no session backend is attached.
-  [[nodiscard]] auto BindHeadlessPresentationSink(alcedo::IFrameSink* sink, int width, int height)
+  [[nodiscard]] auto BindHeadlessPresentationSink(altraw::IFrameSink* sink, int width, int height)
       -> bool;
 
   void               set_filmstrip_collapsed(bool collapsed);
@@ -586,7 +586,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// Result of presenting the coverage preview again after the bound viewport lost the displayed
   /// coverage with its QRhi resources (#514). Not emitted when nothing was presented again
   /// (outcome Rejected). GUI thread.
-  void MaskCoveragePresentedAgain(alcedo::EditorMaskCoverageResult result);
+  void MaskCoveragePresentedAgain(altraw::EditorMaskCoverageResult result);
   void LastEditedImageChanged();
   // Phase 7A P1: emitted with the typed result of a history/Version operation.
   void HistoryOperationFinished();
@@ -594,7 +594,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void NodeSelectionChanged();
   /// Every result the session publishes, on the controller thread, before the change
   /// notification that the same publication queues.
-  void SessionResultObserved(const alcedo::EditorSessionResult& result);
+  void SessionResultObserved(const altraw::EditorSessionResult& result);
 
  private:
   void                     LoadFilmstripUiPrefs();
@@ -603,13 +603,13 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SaveDesktopUiPrefs() const;
   void                     SyncIdentityFromBackend();
   void                     RefreshImageExifDisplay();
-  void                     ApplyExifRowText(const alcedo::EditorExifRowText& text);
-  void                     ApplyImageIdentity(const alcedo::EditorImageExifDisplay& display);
+  void                     ApplyExifRowText(const altraw::EditorExifRowText& text);
+  void                     ApplyImageIdentity(const altraw::EditorImageExifDisplay& display);
   /// Enqueue @p patch (std::nullopt means the write was rejected before enqueueing, for
   /// @p rejection) and keep the viewport's interactive present loop in step with @p settled.
-  auto EnqueueAdjustmentPatch(std::optional<alcedo::EditorAdjustmentPatch> patch, bool settled,
-                              std::string rejection) -> alcedo::EditorSessionResult;
-  auto RequestUndoRedo(bool undo) -> alcedo::EditorSessionResult;
+  auto EnqueueAdjustmentPatch(std::optional<altraw::EditorAdjustmentPatch> patch, bool settled,
+                              std::string rejection) -> altraw::EditorSessionResult;
+  auto RequestUndoRedo(bool undo) -> altraw::EditorSessionResult;
   void                     ApplyOpenLocal(uint elementId, uint imageId);
   void                     ApplyCloseLocal();
   void                     SyncViewportIdentity();
@@ -621,7 +621,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     SyncViewportDisplayConfig();
   /// Register @p target as the primary presentation target under @p id, after the target this
   /// controller registered before goes. @p observe_scope attaches the scope tap of slot 0 to it.
-  void RegisterPresentationTarget(alcedo::PresentationSinkId id, PresentationTarget target,
+  void RegisterPresentationTarget(altraw::PresentationSinkId id, PresentationTarget target,
                                   bool observe_scope);
   /// Unregister the targets this controller registered (the primary target and the comparison
   /// target); waits for the frames in flight to them.
@@ -631,7 +631,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   void                     RegisterComparisonTarget(editor_rhi::EditorViewportItem* item);
   /// The render region of a detail frame of the primary target, or nullopt without a target.
   [[nodiscard]] auto       presentation_view_region() const
-      -> std::optional<alcedo::ViewportRenderRegion>;
+      -> std::optional<altraw::ViewportRenderRegion>;
   /// A render-reference frame of photo slot @p slot of @p item was presented: map the view of
   /// slot 1 to the new geometry, and render the detail regions of a zoomed view when a new
   /// comparison pair or the editor document after a comparison arrived (#1326 step 3).
@@ -651,7 +651,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   /// an empty string. Read only by the user-facing entry points.
   [[nodiscard]] auto       UserStateChangeRefusalText() const -> QString;
   /// A Rejected result with @p message, without a backend call.
-  [[nodiscard]] auto RejectedResult(const QString& message) const -> alcedo::EditorSessionResult;
+  [[nodiscard]] auto RejectedResult(const QString& message) const -> altraw::EditorSessionResult;
   void                     SetCloseInFlight(bool in_flight);
   void                     SetPersistInFlight(bool in_flight);
   [[nodiscard]] qulonglong SessionEpoch() const;
@@ -662,28 +662,28 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
                               const QString& selected_id = {});
   /// PublishHistoryRejected, and the Rejected result that the Request* commands return.
   auto RejectHistoryAction(const QString& action, const QString& message,
-                           const QString& selected_id = {}) -> alcedo::EditorSessionResult;
+                           const QString& selected_id = {}) -> altraw::EditorSessionResult;
   /// Publish the invokable return value and track async pending when needed.
   void PublishHistoryInvokableReturn(const QString&                     action,
-                                     const alcedo::EditorSessionResult& result,
+                                     const altraw::EditorSessionResult& result,
                                      const QString&                     selected_id = {});
   /// Correlate an async backend result observer delivery to a pending action.
-  void OnBackendSessionResult(const alcedo::EditorSessionResult& result);
+  void OnBackendSessionResult(const altraw::EditorSessionResult& result);
   void SetActiveAdjustmentPanel(const QString& panel, bool request_view);
   void SyncMaskAdjustmentPanel();
   /// Show the request of the curve histogram owner on the backend, or hide it (issue #888).
   void ApplyCurveHistogramRequest();
   /// Grade of the curve input histogram: the node of the `curve` field of @p projection, or none.
-  void SyncCurveHistogramGrade(const alcedo::EditorPanelProjection& projection);
+  void SyncCurveHistogramGrade(const altraw::EditorPanelProjection& projection);
   /// Node of the HSL eyedropper (#1461): the node of the `hls` field of @p projection, or none.
-  void SyncEyedropperGrade(const alcedo::EditorPanelProjection& projection);
+  void SyncEyedropperGrade(const altraw::EditorPanelProjection& projection);
   /// Show the Compare page while the backend comparison is open, and restore the panel that was
   /// active before it when the comparison closes.
   void SyncComparisonAdjustmentPanel();
   [[nodiscard]] static auto       NormalizeAdjustmentPanel(const QString& panel) -> QString;
   [[nodiscard]] static auto       NormalizeToolPanelPage(const QString& page) -> QString;
 
-  alcedo::IEditorSessionBackend*  session_backend_    = nullptr;
+  altraw::IEditorSessionBackend*  session_backend_    = nullptr;
   InteractionPolicyController*    interaction_policy_ = nullptr;
   IAlbumCatalog*                  album_catalog_      = nullptr;
   QPointer<EditorNodeController>  node_controller_;
@@ -698,7 +698,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   uint                            last_element_id_           = 0;
   uint                            last_image_id_             = 0;
   qulonglong                      session_generation_        = 0;
-  alcedo::EditorSessionState      session_state_             = alcedo::EditorSessionState::NoImage;
+  altraw::EditorSessionState      session_state_             = altraw::EditorSessionState::NoImage;
   bool                            filmstrip_collapsed_       = false;
   double                          filmstrip_expanded_height_ = 168.0;
   double                          filmstrip_scroll_position_ = 0.0;
@@ -733,7 +733,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   bool                            comparison_was_active_         = false;
   bool                            mask_panel_transition_         = false;
   QString                         editor_tool_panel_page_;
-  std::function<alcedo::EditorImageExifDisplay(uint)> image_exif_reader_;
+  std::function<altraw::EditorImageExifDisplay(uint)> image_exif_reader_;
   uint                                                exif_image_id_           = 0;
   qulonglong                                          exif_session_generation_ = 0;
   QString                 exif_line_text_     = QString::fromUtf8("\xE2\x80\x94");
@@ -773,10 +773,10 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   std::shared_ptr<PresentationRegistry>          presentation_registry_ =
       std::make_shared<PresentationRegistry>();
   /// The target this controller registered (the bound viewport or headless sink), or 0.
-  alcedo::PresentationSinkId            presentation_target_id_ = 0;
+  altraw::PresentationSinkId            presentation_target_id_ = 0;
   /// Photo slot 1 of the bound viewport, registered as the target of side B of a comparison
   /// (#1326 step 3), or 0. The scope tap of slot 1 observes it.
-  alcedo::PresentationSinkId                      comparison_target_id_    = 0;
+  altraw::PresentationSinkId                      comparison_target_id_    = 0;
   /// True while SetComparisonPresentation shows a comparison: the scope cards follow their
   /// source.
   bool                                            comparison_presented_    = false;
@@ -786,7 +786,7 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
   std::unique_ptr<EditorCurveHistogramController> curve_histogram_controller_;
   std::unique_ptr<EditorEyedropperController>     eyedropper_;
   std::unique_ptr<EditorMaskCreationAdapter>     mask_creation_;
-  std::shared_ptr<alcedo::MaskThumbnailService>  mask_thumbnail_service_;
+  std::shared_ptr<altraw::MaskThumbnailService>  mask_thumbnail_service_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

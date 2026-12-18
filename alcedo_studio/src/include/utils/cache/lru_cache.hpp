@@ -10,7 +10,7 @@
 #include <optional>
 #include <unordered_map>
 #include <vector>
-namespace alcedo {
+namespace altraw {
 template <typename K>
 concept Hashable = std::copy_constructible<K> && std::equality_comparable<K> && requires(K key) {
   { std::hash<K>{}(key) } -> std::convertible_to<std::size_t>;
@@ -158,4 +158,4 @@ class LRUCache {
     return keys;
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

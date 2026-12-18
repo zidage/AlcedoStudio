@@ -40,7 +40,7 @@
 #include "json.hpp"
 #include "support/editor_parameter_target_test.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void RoundTripOwner(PipelineDocument* document, const EditorParameterTarget& target,
@@ -624,4 +624,4 @@ TEST(PipelineHistoryApplierTest, MaskAddCreatesOneCommitAndUndoRedoRestoresIt) {
   EXPECT_FLOAT_EQ(restored_radial->major_radius, 0.3f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

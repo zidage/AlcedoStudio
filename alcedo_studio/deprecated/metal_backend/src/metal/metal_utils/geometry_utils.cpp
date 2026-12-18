@@ -15,7 +15,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo::metal::utils {
+namespace altraw::metal::utils {
 namespace {
 
 struct ResizeParams {
@@ -499,6 +499,6 @@ void WarpRectilinearTexture(const MetalImage& src, MetalImage& dst,
   DispatchWarpRectilinear(src, dst, warp);
 }
 
-}  // namespace alcedo::metal::utils
+}  // namespace altraw::metal::utils
 
 #endif

@@ -10,7 +10,7 @@
 
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MetalAvailable() -> bool {
@@ -72,6 +72,6 @@ TEST(ImageBufferMetalTest, ConvertGPUDataToFloat) {
   EXPECT_NEAR(converted.at<float>(2, 3), static_cast<float>(11.0 / 65535.0), 1e-6f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

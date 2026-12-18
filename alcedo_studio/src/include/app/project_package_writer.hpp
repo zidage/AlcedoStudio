@@ -16,7 +16,7 @@
 
 #include "app/project_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class ProjectSaveStep { kComplete, kPrepare, kCapture, kMetadata, kPublish };
 
@@ -73,4 +73,4 @@ class ProjectPackageWriter {
   std::thread                           worker_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

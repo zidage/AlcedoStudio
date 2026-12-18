@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct NormalizedCropRect {
   float x_ = 0.0f;
@@ -49,4 +49,4 @@ class CropRotateOp : public OperatorBase<CropRotateOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-};  // namespace alcedo
+};  // namespace altraw

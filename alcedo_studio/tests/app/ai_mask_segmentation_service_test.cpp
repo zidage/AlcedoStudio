@@ -15,7 +15,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using CallLog = std::vector<std::string>;
@@ -300,4 +300,4 @@ TEST(AiMaskSegmentationServiceTest, RunTaskUsesCurrentSession) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

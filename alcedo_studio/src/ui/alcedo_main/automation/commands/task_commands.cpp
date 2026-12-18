@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_task_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto TaskSchema() -> QJsonObject {
@@ -172,4 +172,4 @@ auto RegisterAutomationTaskCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(cancel), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

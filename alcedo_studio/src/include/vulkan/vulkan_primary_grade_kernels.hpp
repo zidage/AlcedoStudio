@@ -15,7 +15,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::primary_grade_kernels {
+namespace altraw::vulkan::primary_grade_kernels {
 
 /// The adjustments of one Grade stage and the optional (masked) mix with the Grade input.
 inline constexpr std::string_view kPointwiseScene      = "primary_grade_pointwise_scene_rgba32f";
@@ -114,4 +114,4 @@ static_assert(sizeof(PointSamplePushConstants) == 56);
           {}};
 }
 
-}  // namespace alcedo::vulkan::primary_grade_kernels
+}  // namespace altraw::vulkan::primary_grade_kernels

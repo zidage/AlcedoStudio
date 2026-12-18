@@ -15,7 +15,7 @@
 #include "storage/store/semantic/semantic_records.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Image embeddings of files (SemanticImageEmbedding, SemanticImageEmbedding768) and the
@@ -81,4 +81,4 @@ class SemanticEmbeddingStore {
 // no-op for an empty list.
 void DeleteSemanticRowsForFiles(duckdb_connection conn, std::span<const sl_element_id_t> file_ids);
 
-}  // namespace alcedo
+}  // namespace altraw

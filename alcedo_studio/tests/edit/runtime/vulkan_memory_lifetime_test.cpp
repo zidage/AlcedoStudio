@@ -19,7 +19,7 @@
 #include "vulkan/vulkan_test_fill_kernels.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using vulkan_workspace_test::VulkanWorkspaceFixture;
@@ -179,4 +179,4 @@ TEST_F(VulkanWorkspaceFixture, MemoryThatAnotherBackendFreesStaysUntilARunningDi
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

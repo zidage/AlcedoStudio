@@ -24,7 +24,7 @@
 
 #include "app/ai_mask_coverage_composition.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kLogitSize = 256;
@@ -1089,4 +1089,4 @@ TEST(AiMaskEditSessionTest, PrepareCommitRejectsEmptyCoverage) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -13,7 +13,7 @@
 
 #include "utils/logging/log.hpp"
 
-namespace alcedo::log {
+namespace altraw::log {
 namespace {
 
 std::vector<std::string> g_messages;
@@ -55,4 +55,4 @@ TEST_F(AlcedoLogReleaseFloorTest, InfoMessageAtInfoFloorReachesTheHandler) {
 }
 
 }  // namespace
-}  // namespace alcedo::log
+}  // namespace altraw::log

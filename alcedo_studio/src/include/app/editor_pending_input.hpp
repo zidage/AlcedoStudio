@@ -16,7 +16,7 @@
 #include "app/editor_monotonic_clock.hpp"
 #include "app/editor_session_types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Ordered boundary that seals one pending input sequence.
@@ -237,4 +237,4 @@ class EditorPendingInputQueue {
   return scalar->value;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

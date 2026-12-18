@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::perf {
+namespace altraw::perf {
 
 // Aggregate wall-clock / CUDA-event samples (milliseconds).
 struct TimingStats {
@@ -91,4 +91,4 @@ class CudaEventRange {
   cudaEvent_t stop_  = nullptr;
 };
 
-}  // namespace alcedo::perf
+}  // namespace altraw::perf

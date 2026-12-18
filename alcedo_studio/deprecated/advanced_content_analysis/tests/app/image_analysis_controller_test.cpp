@@ -36,7 +36,7 @@
 #include "app/image_analysis_service.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr int kStatusOk               = 1;
@@ -59,25 +59,25 @@ auto FsPathFromQStringForTest(const QString& path) -> std::filesystem::path {
 
 // Synchronous thumbnail provider: returns a ready guard holding a small CPU mat so
 // the encoder produces real JPEG bytes. No ThumbnailService / pipeline required.
-class FakeThumbProvider : public alcedo::IAnalysisRenditionProvider {
+class FakeThumbProvider : public altraw::IAnalysisRenditionProvider {
  public:
   void RequestRendition(sl_element_id_t element_id, image_id_t image_id,
-                        alcedo::ThumbnailResolution     resolution,
-                        alcedo::ThumbnailResultCallback callback) override {
-    alcedo::ImageAnalysisItem item{};
+                        altraw::ThumbnailResolution     resolution,
+                        altraw::ThumbnailResultCallback callback) override {
+    altraw::ImageAnalysisItem item{};
     item.element_id = element_id;
     item.image_id   = image_id;
     ++request_count_;
-    alcedo::ThumbnailRequestResult r;
-    r.key    = alcedo::ThumbnailCacheKey{item.element_id, resolution};
-    r.status = alcedo::ThumbnailRequestStatus::kReady;
+    altraw::ThumbnailRequestResult r;
+    r.key    = altraw::ThumbnailCacheKey{item.element_id, resolution};
+    r.status = altraw::ThumbnailRequestStatus::kReady;
     cv::Mat mat(16, 16, CV_8UC3, cv::Scalar(100, 150, 200));
-    r.guard                    = std::make_shared<alcedo::ThumbnailGuard>();
-    r.guard->thumbnail_buffer_ = std::make_unique<alcedo::ImageBuffer>(std::move(mat));
+    r.guard                    = std::make_shared<altraw::ThumbnailGuard>();
+    r.guard->thumbnail_buffer_ = std::make_unique<altraw::ImageBuffer>(std::move(mat));
     callback(std::move(r));
   }
-  void CancelRendition(const alcedo::ThumbnailCacheKey&) override {}
-  void ReleaseRendition(const alcedo::ThumbnailCacheKey&) override { ++release_count_; }
+  void CancelRendition(const altraw::ThumbnailCacheKey&) override {}
+  void ReleaseRendition(const altraw::ThumbnailCacheKey&) override { ++release_count_; }
   auto RequestCount() const -> int { return request_count_.load(); }
   auto ReleaseCount() const -> int { return release_count_.load(); }
 
@@ -86,7 +86,7 @@ class FakeThumbProvider : public alcedo::IAnalysisRenditionProvider {
   std::atomic<int> release_count_{0};
 };
 
-class FakeClient : public alcedo::IImageAnalysisClient {
+class FakeClient : public altraw::IImageAnalysisClient {
  public:
   enum class Outcome {
     kSuccess,
@@ -129,8 +129,8 @@ class FakeClient : public alcedo::IImageAnalysisClient {
     ++revoke_calls_;
     return true;
   }
-  auto DescribeImage(const alcedo::ImageAnalysisRequest& req, std::chrono::milliseconds)
-      -> alcedo::ImageAnalysisUnderstandingResult override {
+  auto DescribeImage(const altraw::ImageAnalysisRequest& req, std::chrono::milliseconds)
+      -> altraw::ImageAnalysisUnderstandingResult override {
     ++describe_calls_;
     last_output_language_ = req.output_language;
     if (block_mode_.load()) {
@@ -139,8 +139,8 @@ class FakeClient : public alcedo::IImageAnalysisClient {
     }
     return MakeUnderstanding(req, describe_outcome_);
   }
-  auto ScoreImage(const alcedo::ImageAnalysisRequest& req, std::chrono::milliseconds)
-      -> alcedo::ImageAnalysisRatingResult override {
+  auto ScoreImage(const altraw::ImageAnalysisRequest& req, std::chrono::milliseconds)
+      -> altraw::ImageAnalysisRatingResult override {
     ++score_calls_;
     last_output_language_ = req.output_language;
     last_rating_severity_ = req.rating_severity;
@@ -151,8 +151,8 @@ class FakeClient : public alcedo::IImageAnalysisClient {
     }
     return MakeRating(req, score_outcome_);
   }
-  auto AnalyzeImage(const alcedo::ImageAnalysisRequest& req, std::chrono::milliseconds)
-      -> alcedo::ImageAnalysisCombinedResult override {
+  auto AnalyzeImage(const altraw::ImageAnalysisRequest& req, std::chrono::milliseconds)
+      -> altraw::ImageAnalysisCombinedResult override {
     ++analyze_calls_;
     last_output_language_ = req.output_language;
     last_rating_severity_ = req.rating_severity;
@@ -161,7 +161,7 @@ class FakeClient : public alcedo::IImageAnalysisClient {
       std::unique_lock lk(block_mutex_);
       block_cv_.wait(lk, [this] { return release_blocked_.load(); });
     }
-    alcedo::ImageAnalysisCombinedResult r;
+    altraw::ImageAnalysisCombinedResult r;
     r.request_id = req.request_id;
     r.ok         = describe_outcome_ == Outcome::kSuccess && score_outcome_ == Outcome::kSuccess;
     r.status     = r.ok ? kStatusOk : kStatusProviderError;
@@ -178,10 +178,10 @@ class FakeClient : public alcedo::IImageAnalysisClient {
     return r;
   }
 
-  auto BatchAnalyzeImage(const std::vector<alcedo::ImageAnalysisRequest>& requests,
+  auto BatchAnalyzeImage(const std::vector<altraw::ImageAnalysisRequest>& requests,
                          std::chrono::milliseconds                        timeout)
-      -> std::vector<alcedo::ImageAnalysisCombinedResult> override {
-    std::vector<alcedo::ImageAnalysisCombinedResult> results;
+      -> std::vector<altraw::ImageAnalysisCombinedResult> override {
+    std::vector<altraw::ImageAnalysisCombinedResult> results;
     results.reserve(requests.size());
     for (const auto& request : requests) {
       results.push_back(AnalyzeImage(request, timeout));
@@ -197,13 +197,13 @@ class FakeClient : public alcedo::IImageAnalysisClient {
     return true;
   }
   auto ListModels(const std::string&, const std::string& credential_ref, std::chrono::milliseconds)
-      -> alcedo::ImageAnalysisListModelsResult override {
+      -> altraw::ImageAnalysisListModelsResult override {
     ++list_models_calls_;
     last_list_models_credential_ref_ = credential_ref;
-    alcedo::ImageAnalysisListModelsResult r;
+    altraw::ImageAnalysisListModelsResult r;
     r.ok     = true;
     r.status = kStatusOk;
-    r.models.push_back(alcedo::AiDiscoveredModel{.model_id = "fake-model"});
+    r.models.push_back(altraw::AiDiscoveredModel{.model_id = "fake-model"});
     return r;
   }
 
@@ -222,9 +222,9 @@ class FakeClient : public alcedo::IImageAnalysisClient {
   auto LastCameraContext() const -> std::string { return last_camera_context_; }
 
  private:
-  auto MakeUnderstanding(const alcedo::ImageAnalysisRequest& req, Outcome o)
-      -> alcedo::ImageAnalysisUnderstandingResult {
-    alcedo::ImageAnalysisUnderstandingResult r;
+  auto MakeUnderstanding(const altraw::ImageAnalysisRequest& req, Outcome o)
+      -> altraw::ImageAnalysisUnderstandingResult {
+    altraw::ImageAnalysisUnderstandingResult r;
     r.request_id = req.request_id;
     r.rendition  = req.rendition;
     r.provider   = "fake";
@@ -265,9 +265,9 @@ class FakeClient : public alcedo::IImageAnalysisClient {
     }
     return r;
   }
-  auto MakeRating(const alcedo::ImageAnalysisRequest& req, Outcome o)
-      -> alcedo::ImageAnalysisRatingResult {
-    alcedo::ImageAnalysisRatingResult r;
+  auto MakeRating(const altraw::ImageAnalysisRequest& req, Outcome o)
+      -> altraw::ImageAnalysisRatingResult {
+    altraw::ImageAnalysisRatingResult r;
     r.request_id = req.request_id;
     r.rendition  = req.rendition;
     r.provider   = "fake";
@@ -319,7 +319,7 @@ class FakeClient : public alcedo::IImageAnalysisClient {
   std::condition_variable block_cv_;
 };
 
-class CountingCredentialStore final : public alcedo::IAiCredentialStore {
+class CountingCredentialStore final : public altraw::IAiCredentialStore {
  public:
   auto SaveCredential(const std::string& slot, const std::string& secret, std::string* error)
       -> bool override {
@@ -342,7 +342,7 @@ class CountingCredentialStore final : public alcedo::IAiCredentialStore {
   auto HasCalls() const -> int { return has_calls_.load(); }
 
  private:
-  alcedo::InMemoryAiCredentialStore inner_;
+  altraw::InMemoryAiCredentialStore inner_;
   std::atomic<int>                  load_calls_{0};
   std::atomic<int>                  has_calls_{0};
 };
@@ -359,13 +359,13 @@ class FakeSink : public IImageAnalysisSink {
     int      rating;
   };
 
-  bool PersistUnderstanding(const alcedo::ImageAnalysisItemResult& r) override {
+  bool PersistUnderstanding(const altraw::ImageAnalysisItemResult& r) override {
     std::lock_guard lk(mu_);
     ++persist_understanding_calls_;
     understanding_element_ids_.push_back(r.item.element_id);
     return persist_ok_;
   }
-  bool PersistRatingReasons(const alcedo::ImageAnalysisItemResult& r) override {
+  bool PersistRatingReasons(const altraw::ImageAnalysisItemResult& r) override {
     std::lock_guard lk(mu_);
     ++persist_reasons_calls_;
     reasons_element_ids_.push_back(r.item.element_id);
@@ -441,24 +441,24 @@ class FakeSink : public IImageAnalysisSink {
 class FakeEnv : public IImageAnalysisEnvironment {
  public:
   FakeEnv(std::shared_ptr<FakeThumbProvider> thumbs, std::shared_ptr<FakeClient> client,
-          std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit,
-          std::shared_ptr<alcedo::IAiCredentialStore>            store)
+          std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit,
+          std::shared_ptr<altraw::IAiCredentialStore>            store)
       : thumbs_(std::move(thumbs)),
         client_(std::move(client)),
         concurrency_limit_(std::move(concurrency_limit)),
         store_(std::move(store)) {}
 
-  auto ThumbnailProvider() -> std::shared_ptr<alcedo::IAnalysisRenditionProvider> override {
+  auto ThumbnailProvider() -> std::shared_ptr<altraw::IAnalysisRenditionProvider> override {
     return thumbs_;
   }
-  auto AnalysisClient() -> std::shared_ptr<alcedo::IImageAnalysisClient> override {
+  auto AnalysisClient() -> std::shared_ptr<altraw::IImageAnalysisClient> override {
     return client_;
   }
-  auto CredentialStore() -> std::shared_ptr<alcedo::IAiCredentialStore> override { return store_; }
-  auto ConcurrencyLimit() -> std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> override {
+  auto CredentialStore() -> std::shared_ptr<altraw::IAiCredentialStore> override { return store_; }
+  auto ConcurrencyLimit() -> std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> override {
     return concurrency_limit_;
   }
-  auto CameraContextForItem(const alcedo::ImageAnalysisItem& item) -> std::string override {
+  auto CameraContextForItem(const altraw::ImageAnalysisItem& item) -> std::string override {
     const auto it = camera_contexts_.find(item.image_id);
     return it == camera_contexts_.end() ? std::string{} : it->second;
   }
@@ -485,8 +485,8 @@ class FakeEnv : public IImageAnalysisEnvironment {
  private:
   std::shared_ptr<FakeThumbProvider>                 thumbs_;
   std::shared_ptr<FakeClient>                        client_;
-  std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit_;
-  std::shared_ptr<alcedo::IAiCredentialStore>        store_;
+  std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit_;
+  std::shared_ptr<altraw::IAiCredentialStore>        store_;
   std::unordered_map<uint32_t, std::string>          camera_contexts_;
   std::atomic<bool>                                  sidecar_ensured_{false};
   std::atomic<bool>                                  last_provider_configs_dirty_{false};
@@ -538,11 +538,11 @@ auto SpinWaitFor(std::function<bool()> pred, std::chrono::milliseconds timeout) 
 struct EnvBundle {
   QTemporaryDir                            temp_dir;
   std::shared_ptr<CountingCredentialStore> store = std::make_shared<CountingCredentialStore>();
-  alcedo::AiProviderProfileController      profiles;
+  altraw::AiProviderProfileController      profiles;
   std::shared_ptr<FakeThumbProvider>       thumbs = std::make_shared<FakeThumbProvider>();
   std::shared_ptr<FakeClient>              client = std::make_shared<FakeClient>();
-  std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit =
-      std::make_shared<alcedo::ImageAnalysisConcurrencyLimit>();
+  std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit =
+      std::make_shared<altraw::ImageAnalysisConcurrencyLimit>();
   std::shared_ptr<FakeSink> sink = std::make_shared<FakeSink>();
   std::shared_ptr<FakeEnv>  env;
 
@@ -1116,4 +1116,4 @@ TEST_F(ImageAnalysisControllerTest, ValidateConnectionPopulatesDiscoveredModels)
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

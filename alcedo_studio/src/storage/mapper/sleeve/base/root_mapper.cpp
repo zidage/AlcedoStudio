@@ -5,7 +5,7 @@
 
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 auto RootMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> RootMapperParams {
   if (data.size() != FieldCount()) {
     throw std::runtime_error("Invalid DuckFieldDesc for Base");
@@ -21,4 +21,4 @@ auto RootMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> RootMappe
 auto RootMapper::ToParams(const sl_element_id_t source) -> RootMapperParams { return {source}; }
 
 auto RootMapper::FromParams(RootMapperParams&& param) -> sl_element_id_t { return param.id_; }
-}  // namespace alcedo
+}  // namespace altraw

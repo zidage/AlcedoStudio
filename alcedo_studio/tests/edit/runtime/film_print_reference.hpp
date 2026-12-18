@@ -13,7 +13,7 @@
 #include "edit/runtime/film/film_print_kernel_tables.hpp"
 #include "edit/runtime/film/film_print_tables.hpp"
 
-namespace alcedo::film_print_reference {
+namespace altraw::film_print_reference {
 
 #define FILM_KERNEL_DOUBLE
 #include "edit/runtime/film/film_print_math.h"
@@ -121,4 +121,4 @@ class FilmPrintPointReference {
   FilmKernelParams    params_{};
 };
 
-}  // namespace alcedo::film_print_reference
+}  // namespace altraw::film_print_reference

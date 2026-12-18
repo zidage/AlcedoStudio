@@ -9,7 +9,7 @@
 #include "decoders/processor/nn/utnet2_directml_session.hpp"
 #include "edit/input/ai_denoise_platform.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class DirectMlAiDenoisePlatform final : public AiDenoisePlatform {
@@ -31,4 +31,4 @@ auto CreateProductAiDenoisePlatform() -> std::unique_ptr<AiDenoisePlatform> {
   return std::make_unique<DirectMlAiDenoisePlatform>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

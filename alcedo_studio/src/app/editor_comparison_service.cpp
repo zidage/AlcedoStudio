@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 EditorComparisonService::EditorComparisonService(Dependencies dependencies)
     : dependencies_(dependencies) {}
@@ -163,4 +163,4 @@ void EditorComparisonService::Publish(EditorComparisonStatus status, std::string
   published_ = std::move(next);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

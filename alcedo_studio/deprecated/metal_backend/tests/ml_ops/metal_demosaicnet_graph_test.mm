@@ -18,7 +18,7 @@
 
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kConvInputElements  = 3U * 3U;
@@ -430,6 +430,6 @@ TEST(MetalDemosaicNetGraphTest, ResidualUnpackExpandMapsAllChannelGroupsToRgbSub
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

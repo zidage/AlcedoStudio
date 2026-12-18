@@ -31,7 +31,7 @@
 #include "lut_resource_runtime_test_support.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakePrepared() -> PreparedRawInput {
@@ -921,4 +921,4 @@ TEST(RuntimeInvalidation, LutResourceChangeInvalidatesGradeWithoutModelRevision)
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

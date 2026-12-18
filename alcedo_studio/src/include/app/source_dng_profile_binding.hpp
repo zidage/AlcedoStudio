@@ -11,7 +11,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Binding of DNG color profiles that project data references by fingerprint.
@@ -49,4 +49,4 @@ void BindSourceDngColorProfile(Storage& storage, sl_element_id_t id, PipelineDoc
 void BindSourceDngColorProfile(Storage& storage, sl_element_id_t id,
                                RawRuntimeColorContext& context);
 
-}  // namespace alcedo
+}  // namespace altraw

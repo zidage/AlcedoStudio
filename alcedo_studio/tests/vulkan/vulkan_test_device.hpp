@@ -21,7 +21,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_result.hpp"
 
-namespace alcedo::vulkan::test_support {
+namespace altraw::vulkan::test_support {
 
 /// The options of the run: validation on, and the device of `ALCEDO_VULKAN_DEVICE` (for example
 /// "Iris" for the Iris Xe run) or of the default rule.
@@ -267,4 +267,4 @@ inline void TransitionImage(const VolkDeviceTable& functions, VkCommandBuffer co
   functions.vkCmdPipelineBarrier2(command_buffer, &dependency);
 }
 
-}  // namespace alcedo::vulkan::test_support
+}  // namespace altraw::vulkan::test_support

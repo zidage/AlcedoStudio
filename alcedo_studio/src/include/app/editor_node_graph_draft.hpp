@@ -14,7 +14,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Domain admission result for one draft Add, Delete, or Connect attempt.
 /// The UI translates known values at the presentation boundary; unknown
@@ -264,4 +264,4 @@ class EditorNodeGraphDraft {
   EditorNodeGraphDraftWorkStats         work_stats_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

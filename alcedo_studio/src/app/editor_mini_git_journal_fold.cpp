@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 auto EditorMiniGitJournalFold::Fold(CommitGraph&                             graph,
                                     const std::vector<MiniGitJournalRecord>& records,
@@ -23,4 +23,4 @@ auto EditorMiniGitJournalFold::Fold(CommitGraph&                             gra
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

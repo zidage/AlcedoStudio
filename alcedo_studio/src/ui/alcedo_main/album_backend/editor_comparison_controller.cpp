@@ -13,7 +13,7 @@
 #include "app/editor_session_service.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto kRootValue    = "root";
@@ -34,37 +34,37 @@ EditorComparisonController::EditorComparisonController(EditorSessionController* 
   Refresh();
 }
 
-auto EditorComparisonController::Backend() const -> alcedo::IEditorSessionBackend* {
+auto EditorComparisonController::Backend() const -> altraw::IEditorSessionBackend* {
   return session_ ? session_->session_backend() : nullptr;
 }
 
 auto EditorComparisonController::status() const -> QString {
   switch (state_.status) {
-    case alcedo::EditorComparisonStatus::Inactive:
+    case altraw::EditorComparisonStatus::Inactive:
       return QStringLiteral("idle");
-    case alcedo::EditorComparisonStatus::Rendering:
+    case altraw::EditorComparisonStatus::Rendering:
       return QStringLiteral("loading");
-    case alcedo::EditorComparisonStatus::Ready:
+    case altraw::EditorComparisonStatus::Ready:
       return QStringLiteral("ready");
-    case alcedo::EditorComparisonStatus::Failed:
+    case altraw::EditorComparisonStatus::Failed:
       return QStringLiteral("failed");
   }
   return QStringLiteral("idle");
 }
 
 auto EditorComparisonController::error_text() const -> QString {
-  if (state_.status != alcedo::EditorComparisonStatus::Failed) {
+  if (state_.status != altraw::EditorComparisonStatus::Failed) {
     return {};
   }
   // The title of the record of the failure (#1304); the detail is in the log line of the record
   // that Refresh reports.
-  return ErrorRecordVariant(alcedo::ErrorRecordFromMessage(state_.error, alcedo::ErrorScope::Photo))
+  return ErrorRecordVariant(altraw::ErrorRecordFromMessage(state_.error, altraw::ErrorScope::Photo))
       .value(QStringLiteral("title"))
       .toString();
 }
 
 auto EditorComparisonController::comparison_kind() const -> QString {
-  return state_.kind == alcedo::EditorComparisonKind::Versions ? QStringLiteral("versions")
+  return state_.kind == altraw::EditorComparisonKind::Versions ? QStringLiteral("versions")
                                                                : QStringLiteral("beforeAfter");
 }
 
@@ -78,7 +78,7 @@ auto EditorComparisonController::open_unavailable_reason() const -> QString {
 
 auto EditorComparisonController::slot_layout() const -> editor_rhi::ViewportSlotLayout {
   editor_rhi::ViewportSlotLayout layout;
-  if (state_.status != alcedo::EditorComparisonStatus::Ready) {
+  if (state_.status != altraw::EditorComparisonStatus::Ready) {
     return layout;
   }
   layout.arrangement      = display_mode_ == QLatin1String("complete")
@@ -92,11 +92,11 @@ auto EditorComparisonController::slot_layout() const -> editor_rhi::ViewportSlot
   return layout;
 }
 
-void EditorComparisonController::openBeforeAfter() { Open(alcedo::EditorComparisonKind::BeforeAfter); }
+void EditorComparisonController::openBeforeAfter() { Open(altraw::EditorComparisonKind::BeforeAfter); }
 
-void EditorComparisonController::openVersions() { Open(alcedo::EditorComparisonKind::Versions); }
+void EditorComparisonController::openVersions() { Open(altraw::EditorComparisonKind::Versions); }
 
-void EditorComparisonController::Open(alcedo::EditorComparisonKind kind) {
+void EditorComparisonController::Open(altraw::EditorComparisonKind kind) {
   if (auto* backend = Backend()) {
     (void)backend->OpenComparison(kind);
   }
@@ -107,32 +107,32 @@ void EditorComparisonController::selectKind(const QString& kind) {
     return;
   }
   if (kind == QLatin1String("beforeAfter")) {
-    SelectSources(alcedo::EditorComparisonKind::BeforeAfter, alcedo::EditorComparisonSource::Root(),
-                  alcedo::EditorComparisonSource::Current());
+    SelectSources(altraw::EditorComparisonKind::BeforeAfter, altraw::EditorComparisonSource::Root(),
+                  altraw::EditorComparisonSource::Current());
   } else if (kind == QLatin1String("versions")) {
-    SelectSources(alcedo::EditorComparisonKind::Versions, state_.a, state_.b);
+    SelectSources(altraw::EditorComparisonKind::Versions, state_.a, state_.b);
   }
 }
 
 void EditorComparisonController::selectASource(const QString& value) {
-  alcedo::EditorComparisonSource source;
+  altraw::EditorComparisonSource source;
   if (!state_.active() || !ParseSourceValue(value, &source)) {
     return;
   }
-  SelectSources(alcedo::EditorComparisonKind::Versions, source, state_.b);
+  SelectSources(altraw::EditorComparisonKind::Versions, source, state_.b);
 }
 
 void EditorComparisonController::selectBSource(const QString& value) {
-  alcedo::EditorComparisonSource source;
+  altraw::EditorComparisonSource source;
   if (!state_.active() || !ParseSourceValue(value, &source)) {
     return;
   }
-  SelectSources(alcedo::EditorComparisonKind::Versions, state_.a, source);
+  SelectSources(altraw::EditorComparisonKind::Versions, state_.a, source);
 }
 
-void EditorComparisonController::SelectSources(alcedo::EditorComparisonKind          kind,
-                                               const alcedo::EditorComparisonSource& a,
-                                               const alcedo::EditorComparisonSource& b) {
+void EditorComparisonController::SelectSources(altraw::EditorComparisonKind          kind,
+                                               const altraw::EditorComparisonSource& a,
+                                               const altraw::EditorComparisonSource& b) {
   if (auto* backend = Backend()) {
     (void)backend->SelectComparisonSources(kind, a, b);
   }
@@ -196,7 +196,7 @@ void EditorComparisonController::close() {
 
 void EditorComparisonController::Refresh() {
   auto* backend = Backend();
-  auto  next    = backend ? backend->comparison_state() : alcedo::EditorComparisonState{};
+  auto  next    = backend ? backend->comparison_state() : altraw::EditorComparisonState{};
   if (!next.active()) {
     if (state_.active()) {
       state_ = {};
@@ -209,12 +209,12 @@ void EditorComparisonController::Refresh() {
   // A pair that fails reports the record of its error (#1299). The view shows the error
   // itself; a backend record also opens the backend error dialog.
   const bool newly_failed =
-      next.status == alcedo::EditorComparisonStatus::Failed &&
-      (state_.status != alcedo::EditorComparisonStatus::Failed || state_.pair_id != next.pair_id ||
+      next.status == altraw::EditorComparisonStatus::Failed &&
+      (state_.status != altraw::EditorComparisonStatus::Failed || state_.pair_id != next.pair_id ||
        state_.operation_id != next.operation_id);
   if (newly_failed && session_ != nullptr) {
     if (auto* records = session_->error_records()) {
-      records->Report(alcedo::ErrorRecordFromMessage(next.error, alcedo::ErrorScope::Photo),
+      records->Report(altraw::ErrorRecordFromMessage(next.error, altraw::ErrorScope::Photo),
                       FunctionErrorDisplay::ReportingPath);
     }
   }
@@ -262,11 +262,11 @@ void EditorComparisonController::RebuildSourceOptions() {
   for (const auto& version : history.versions) {
     const auto name  = QString::fromStdString(version.display_name);
     const auto label = version.active ? tr("%1 (working state)").arg(name) : name;
-    add(SourceValue(alcedo::EditorComparisonSource::Version(version.version_id)), label);
+    add(SourceValue(altraw::EditorComparisonSource::Version(version.version_id)), label);
   }
 }
 
-auto EditorComparisonController::SourceLabel(const alcedo::EditorComparisonSource& source) const
+auto EditorComparisonController::SourceLabel(const altraw::EditorComparisonSource& source) const
     -> QString {
   const auto value = SourceValue(source);
   for (const auto& entry : source_options_) {
@@ -278,37 +278,37 @@ auto EditorComparisonController::SourceLabel(const alcedo::EditorComparisonSourc
   return {};
 }
 
-auto EditorComparisonController::SourceValue(const alcedo::EditorComparisonSource& source)
+auto EditorComparisonController::SourceValue(const altraw::EditorComparisonSource& source)
     -> QString {
   switch (source.kind) {
-    case alcedo::EditorComparisonSourceKind::Root:
+    case altraw::EditorComparisonSourceKind::Root:
       return QString::fromLatin1(kRootValue);
-    case alcedo::EditorComparisonSourceKind::Current:
+    case altraw::EditorComparisonSourceKind::Current:
       return QString::fromLatin1(kCurrentValue);
-    case alcedo::EditorComparisonSourceKind::Version:
+    case altraw::EditorComparisonSourceKind::Version:
       return QString::fromLatin1(kVersionValue) + QString::fromStdString(source.version_id.ToString());
   }
   return {};
 }
 
 auto EditorComparisonController::ParseSourceValue(const QString&                  value,
-                                                  alcedo::EditorComparisonSource* source) -> bool {
+                                                  altraw::EditorComparisonSource* source) -> bool {
   if (source == nullptr) {
     return false;
   }
   if (value == QLatin1String(kRootValue)) {
-    *source = alcedo::EditorComparisonSource::Root();
+    *source = altraw::EditorComparisonSource::Root();
     return true;
   }
   if (value == QLatin1String(kCurrentValue)) {
-    *source = alcedo::EditorComparisonSource::Current();
+    *source = altraw::EditorComparisonSource::Current();
     return true;
   }
   if (!value.startsWith(QLatin1String(kVersionValue))) {
     return false;
   }
   try {
-    *source = alcedo::EditorComparisonSource::Version(alcedo::Hash128::FromString(
+    *source = altraw::EditorComparisonSource::Version(altraw::Hash128::FromString(
         value.mid(static_cast<int>(qstrlen(kVersionValue))).toStdString()));
     return true;
   } catch (const std::exception&) {
@@ -316,4 +316,4 @@ auto EditorComparisonController::ParseSourceValue(const QString&                
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -14,7 +14,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OpenCL {
 namespace {
 
@@ -97,6 +97,6 @@ void ApplyInverseCamMul(opencl::OpenClImage& img, const float* cam_mul) {
 }
 
 }  // namespace OpenCL
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

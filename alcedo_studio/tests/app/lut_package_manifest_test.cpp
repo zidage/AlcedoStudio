@@ -13,7 +13,7 @@ extern "C" {
 
 #include "app/lut_package_manifest.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 struct SignedFeed {
@@ -168,4 +168,4 @@ TEST(LutPackageManifestTest, OptionalPackageNameIsReadAndValidated) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

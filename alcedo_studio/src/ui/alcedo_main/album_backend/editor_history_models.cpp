@@ -10,30 +10,30 @@
 #include "app/version_name_rules.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-auto HeadText(const alcedo::head_commit_hash_t& head) -> QString {
+auto HeadText(const altraw::head_commit_hash_t& head) -> QString {
   return head.has_value() ? QString::fromStdString(head->ToString()) : QString{};
 }
 
-auto SameVersionIdentity(const alcedo::EditorHistoryVersion& left,
-                         const alcedo::EditorHistoryVersion& right) -> bool {
+auto SameVersionIdentity(const altraw::EditorHistoryVersion& left,
+                         const altraw::EditorHistoryVersion& right) -> bool {
   return left.version_id == right.version_id;
 }
 
-auto SameCommitIdentity(const alcedo::EditorHistoryCommit& left,
-                        const alcedo::EditorHistoryCommit& right) -> bool {
+auto SameCommitIdentity(const altraw::EditorHistoryCommit& left,
+                        const altraw::EditorHistoryCommit& right) -> bool {
   return left.commit_hash == right.commit_hash;
 }
 
-auto TimelinePositionName(alcedo::EditorHistoryTimelinePosition position) -> QString {
+auto TimelinePositionName(altraw::EditorHistoryTimelinePosition position) -> QString {
   switch (position) {
-    case alcedo::EditorHistoryTimelinePosition::Applied:
+    case altraw::EditorHistoryTimelinePosition::Applied:
       return QStringLiteral("applied");
-    case alcedo::EditorHistoryTimelinePosition::Current:
+    case altraw::EditorHistoryTimelinePosition::Current:
       return QStringLiteral("current");
-    case alcedo::EditorHistoryTimelinePosition::Future:
+    case altraw::EditorHistoryTimelinePosition::Future:
       return QStringLiteral("future");
   }
   return QStringLiteral("applied");
@@ -75,7 +75,7 @@ auto EditorVersionListModel::roleNames() const -> QHash<int, QByteArray> {
           {CreatedAtRole, "createdAt"},           {UpdatedAtRole, "updatedAt"}};
 }
 
-void EditorVersionListModel::SetRows(std::vector<alcedo::EditorHistoryVersion> rows) {
+void EditorVersionListModel::SetRows(std::vector<altraw::EditorHistoryVersion> rows) {
   // Same Version IDs in the same order: only per-row data (display name, head,
   // active flag, updated_at) may have changed. Emit targeted dataChanged for
   // the affected rows instead of repainting the whole list so checkout/rename
@@ -154,7 +154,7 @@ auto EditorHistoryModel::data(const QModelIndex& index, int role) const -> QVari
     case FieldKeyRole:
       return QString::fromStdString(row.field_key);
     case CurrentRole:
-      return row.position == alcedo::EditorHistoryTimelinePosition::Current;
+      return row.position == altraw::EditorHistoryTimelinePosition::Current;
     case TimelinePositionRole:
       return TimelinePositionName(row.position);
     case BeforeTextRole:
@@ -184,7 +184,7 @@ auto EditorHistoryModel::roleNames() const -> QHash<int, QByteArray> {
           {AuthorRole, "author"},           {NoteRole, "note"}};
 }
 
-void EditorHistoryModel::SetSnapshot(alcedo::EditorHistorySnapshot snapshot) {
+void EditorHistoryModel::SetSnapshot(altraw::EditorHistorySnapshot snapshot) {
   const QString active_version_id = QString::fromStdString(snapshot.active_version_id.ToString());
   const QString active_head_commit = HeadText(snapshot.active_head);
   QString       active_display_name;
@@ -205,7 +205,7 @@ void EditorHistoryModel::SetSnapshot(alcedo::EditorHistorySnapshot snapshot) {
   emit StateChanged();
 }
 
-auto EditorHistoryModel::PresentationFor(const alcedo::EditorHistoryCommit& commit)
+auto EditorHistoryModel::PresentationFor(const altraw::EditorHistoryCommit& commit)
     -> EditorHistoryCommitPresentation {
   if (const auto it = presentation_cache_.find(commit.commit_hash);
       it != presentation_cache_.end()) {
@@ -216,7 +216,7 @@ auto EditorHistoryModel::PresentationFor(const alcedo::EditorHistoryCommit& comm
   return pres;
 }
 
-void EditorHistoryModel::ApplyCommits(std::vector<alcedo::EditorHistoryCommit> commits) {
+void EditorHistoryModel::ApplyCommits(std::vector<altraw::EditorHistoryCommit> commits) {
   // Same commit identities in the same order: only timeline positions may have
   // changed (a head move within the visible set). Refresh the cached rows and
   // emit targeted dataChanged for the rows whose position changed instead of
@@ -318,18 +318,18 @@ void EditorHistoryModel::removeVersion(const QString& versionId) {
 }
 
 QString EditorHistoryModel::normalizeVersionName(const QString& text) const {
-  const auto name = alcedo::NormalizeVersionName(text.toStdString());
+  const auto name = altraw::NormalizeVersionName(text.toStdString());
   return name.has_value() ? QString::fromStdString(*name) : QString{};
 }
 
 QString EditorHistoryModel::defaultVersionName(const QString& pattern) const {
-  return QString::fromStdString(alcedo::DefaultVersionName(
+  return QString::fromStdString(altraw::DefaultVersionName(
       static_cast<std::size_t>(versions_->rowCount()), pattern.toStdString()));
 }
 
 bool EditorHistoryModel::isUnchangedVersionName(const QString& current,
                                                 const QString& requested) const {
-  return alcedo::IsUnchangedVersionName(current.toStdString(), requested.toStdString());
+  return altraw::IsUnchangedVersionName(current.toStdString(), requested.toStdString());
 }
 
 void RegisterEditorHistoryQmlTypes() {
@@ -337,4 +337,4 @@ void RegisterEditorHistoryQmlTypes() {
   qmlRegisterType<EditorVersionListModel>("Alcedo.Main", 1, 0, "EditorVersionListModel");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

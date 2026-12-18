@@ -18,7 +18,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::film_grain_kernels {
+namespace altraw::vulkan::film_grain_kernels {
 
 inline constexpr std::string_view kPost               = "film_grain_post_rgba32f";
 inline constexpr std::string_view kNegativeAmounts    = "film_grain_negative_amounts";
@@ -66,4 +66,4 @@ static_assert(sizeof(NegativeAmountsPushConstants) == 24);
   return {PostDescriptor(), NegativeAmountsDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::film_grain_kernels
+}  // namespace altraw::vulkan::film_grain_kernels

@@ -20,7 +20,7 @@
  * `OpenCL::Geometry::ApplyLensCalibration` together with the resize back to the sensor size of
  * `ExecuteOpenClLensCalibration`.
  */
-namespace alcedo::vulkan::lens {
+namespace altraw::vulkan::lens {
 
 /// Bytes of the parameter view of @ref EncodeLensCalibration.
 inline constexpr std::size_t kLensCalibParameterBytes = sizeof(LensCalibGpuParams);
@@ -77,6 +77,6 @@ void EncodeLensCalibration(VulkanBackend& backend, VulkanCommandContext& command
                            VulkanBackend::Texture2D& image, const LensCalibrationScratch& scratch,
                            VulkanBufferView parameters, const LensCalibGpuParams& params);
 
-}  // namespace alcedo::vulkan::lens
+}  // namespace altraw::vulkan::lens
 
 #endif  // HAVE_VULKAN

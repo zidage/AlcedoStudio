@@ -14,7 +14,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 // Matches DESIGN.md: close-button inset that lines the lights up with the
 // collections wordmark after the default system leading margin.
@@ -156,7 +156,7 @@ auto InstallTitlebarClickThrough(NSWindow* window) -> void {
   SwizzleTitlebarHitTest(NSClassFromString(@"NSTitlebarView"));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 @interface AlcedoTrafficLightController : NSObject
 - (instancetype)initWithWindow:(NSWindow*)window;
@@ -273,13 +273,13 @@ auto InstallTitlebarClickThrough(NSWindow* window) -> void {
     return;
   }
 
-  alcedo::ui::RestoreButtonsToTitlebar(_window);
-  alcedo::ui::InstallTitlebarClickThrough(_window);
+  altraw::ui::RestoreButtonsToTitlebar(_window);
+  altraw::ui::InstallTitlebarClickThrough(_window);
 
   NSButton* close = [_window standardWindowButton:NSWindowCloseButton];
   NSButton* mini  = [_window standardWindowButton:NSWindowMiniaturizeButton];
   NSButton* zoom  = [_window standardWindowButton:NSWindowZoomButton];
-  NSView*   host  = alcedo::ui::TitlebarContainer(_window);
+  NSView*   host  = altraw::ui::TitlebarContainer(_window);
   if (!close || !mini || !zoom || !host) {
     return;
   }
@@ -290,19 +290,19 @@ auto InstallTitlebarClickThrough(NSWindow* window) -> void {
 
   const CGFloat button_height    = NSHeight(close.frame);
   const CGFloat button_width     = NSWidth(close.frame);
-  const CGFloat center_from_top  = alcedo::ui::ToolbarCenterFromTop();
+  const CGFloat center_from_top  = altraw::ui::ToolbarCenterFromTop();
   const CGFloat top_margin       = std::max(CGFloat(0.0), center_from_top - button_height / 2.0);
-  const CGFloat container_height = top_margin + button_height + alcedo::ui::kTitlebarBottomPad;
-  const CGFloat start_x          = _baseCloseX + alcedo::ui::kTrafficLightHorizontalOffset;
-  const CGFloat origin_y         = alcedo::ui::kTitlebarBottomPad;
+  const CGFloat container_height = top_margin + button_height + altraw::ui::kTitlebarBottomPad;
+  const CGFloat start_x          = _baseCloseX + altraw::ui::kTrafficLightHorizontalOffset;
+  const CGFloat origin_y         = altraw::ui::kTitlebarBottomPad;
 
   NSRect container_frame      = host.frame;
   container_frame.size.height = container_height;
   container_frame.origin.y    = NSHeight(_window.frame) - container_height;
 
   const bool container_moved =
-      std::abs(NSMinY(host.frame) - NSMinY(container_frame)) >= alcedo::ui::kPositionEpsilon ||
-      std::abs(NSHeight(host.frame) - container_height) >= alcedo::ui::kPositionEpsilon;
+      std::abs(NSMinY(host.frame) - NSMinY(container_frame)) >= altraw::ui::kPositionEpsilon ||
+      std::abs(NSHeight(host.frame) - container_height) >= altraw::ui::kPositionEpsilon;
   if (container_moved) {
     host.postsFrameChangedNotifications = YES;
     host.frame                          = container_frame;
@@ -318,8 +318,8 @@ auto InstallTitlebarClickThrough(NSWindow* window) -> void {
     NSButton* button = buttons[index];
     button.hidden    = NO;
     button.translatesAutoresizingMaskIntoConstraints = YES;
-    if (std::abs(NSMinX(button.frame) - origins[index].x) < alcedo::ui::kPositionEpsilon &&
-        std::abs(NSMinY(button.frame) - origins[index].y) < alcedo::ui::kPositionEpsilon) {
+    if (std::abs(NSMinX(button.frame) - origins[index].x) < altraw::ui::kPositionEpsilon &&
+        std::abs(NSMinY(button.frame) - origins[index].y) < altraw::ui::kPositionEpsilon) {
       continue;
     }
     button.postsFrameChangedNotifications = YES;
@@ -333,7 +333,7 @@ auto InstallTitlebarClickThrough(NSWindow* window) -> void {
 
 @end
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ControllerFor(NSWindow* window) -> AlcedoTrafficLightController* {
@@ -412,4 +412,4 @@ auto MacosFramelessWindow::Install(QQuickWindow* window) -> bool {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

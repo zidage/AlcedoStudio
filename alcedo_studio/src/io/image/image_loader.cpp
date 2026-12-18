@@ -14,7 +14,7 @@
 #include "decoders/decoder_scheduler.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadWholeFile(const image_path_t& path) -> std::vector<uint8_t> {
@@ -117,4 +117,4 @@ auto ByteBufferLoader::LoadByteBufferFromPath(const image_path_t& path) -> std::
   return ReadWholeFile(path);
 }
 
-};  // namespace alcedo
+};  // namespace altraw

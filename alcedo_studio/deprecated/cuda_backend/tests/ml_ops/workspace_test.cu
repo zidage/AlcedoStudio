@@ -13,7 +13,7 @@
 #include "cuda/nn/relu.hpp"
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -200,4 +200,4 @@ TEST_F(MlOpsWorkspaceTest, BadAlignmentThrows) {
   EXPECT_THROW((void)pool.Allocate(16, /*alignment=*/3), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

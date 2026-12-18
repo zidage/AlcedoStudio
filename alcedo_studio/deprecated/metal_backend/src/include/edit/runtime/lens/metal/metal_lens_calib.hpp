@@ -7,11 +7,11 @@
 
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 class MetalImage;
 
 void ApplyLensCalibration(MetalImage& image, const LensCalibGpuParams& params);
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif

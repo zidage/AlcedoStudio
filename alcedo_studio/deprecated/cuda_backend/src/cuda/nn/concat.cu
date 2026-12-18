@@ -11,7 +11,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -160,4 +160,4 @@ void ConcatChannels(const DeviceTensor& a, const DeviceTensor& b, DeviceTensor& 
   CheckCuda(cudaGetLastError(), "ConcatChannelsKernel launch");
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

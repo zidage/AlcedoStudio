@@ -21,7 +21,7 @@
 #include "../support/storage_test_access.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Count rows directly on the project's own Database connection (the same DuckDB
@@ -547,4 +547,4 @@ TEST_F(AiStoreTest, SleeveServiceDeleteElementCascadesAiRows) {
   EXPECT_FALSE(ai.GetActiveRating(file_id).has_value());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

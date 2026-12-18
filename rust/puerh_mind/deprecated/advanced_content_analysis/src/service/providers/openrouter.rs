@@ -20,7 +20,7 @@ pub type OpenRouterChatProvider = super::openai_chat_compatible::OpenAiChatCompa
 #[cfg(test)]
 mod tests {
     use super::OpenRouterChatProvider;
-    use crate::proto::alcedo::ai::image_analysis_service_server::ImageAnalysisService;
+    use crate::proto::altraw::ai::image_analysis_service_server::ImageAnalysisService;
     use crate::service::credential_vault::SecretString;
     use crate::service::image_analysis::{
         ImageAnalysisProvider, ProviderError, validate_rating, validate_understanding,
@@ -572,7 +572,7 @@ mod tests {
 
     #[tokio::test]
     async fn cancellation_drops_in_flight_request() {
-        use crate::proto::alcedo::ai::{
+        use crate::proto::altraw::ai::{
             AiErrorCode, AiPriority, AiRequestHeader, AiResponseStatus, DescribeImageRequest,
             RenditionMetadata as ProtoRendition,
         };
@@ -648,7 +648,7 @@ mod tests {
 
     #[tokio::test]
     async fn timeout_returns_deadline_exceeded() {
-        use crate::proto::alcedo::ai::{
+        use crate::proto::altraw::ai::{
             AiErrorCode, AiPriority, AiRequestHeader, AiResponseStatus, DescribeImageRequest,
             RenditionMetadata as ProtoRendition,
         };

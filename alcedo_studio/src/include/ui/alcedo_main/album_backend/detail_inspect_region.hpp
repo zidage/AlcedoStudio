@@ -11,7 +11,7 @@
 
 #include "edit/frame_presentation_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The magnifications of the Detail page: 100 % and 200 %.
 inline constexpr int kDetailInspectMinMagnification = 1;
@@ -28,7 +28,7 @@ inline constexpr int kDetailInspectMaxMagnification = 2;
 struct DetailInspectRegion {
   /// The request of the region: reference = the edit frame in full-resolution pixels, so x and y
   /// are pixels of the edited photo; target = one pixel for each photo pixel of the region.
-  alcedo::ViewportRenderRegion region{};
+  altraw::ViewportRenderRegion region{};
   /// The center of the region after the clamp to the edit frame.
   QPointF                      center_uv{};
   /// The shown part of the photo.
@@ -74,4 +74,4 @@ struct DetailInspectRegion {
                                           double device_pixel_ratio, QSize edit_extent,
                                           int magnification) -> QPointF;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

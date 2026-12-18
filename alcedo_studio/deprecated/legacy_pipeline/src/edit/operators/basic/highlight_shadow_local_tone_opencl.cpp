@@ -14,7 +14,7 @@
 #include "image/opencl_image.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo::highlight_shadow_local_tone {
+namespace altraw::highlight_shadow_local_tone {
 
 OpenClStage::OpenClStage()
     : extract_kernel_(OpenCL::Pipeline::kDetailProgramName,
@@ -456,6 +456,6 @@ void OpenClStage::Execute(const FusedOperatorParams& params, cl_mem fused_params
   }
 }
 
-}  // namespace alcedo::highlight_shadow_local_tone
+}  // namespace altraw::highlight_shadow_local_tone
 
 #endif  // HAVE_OPENCL

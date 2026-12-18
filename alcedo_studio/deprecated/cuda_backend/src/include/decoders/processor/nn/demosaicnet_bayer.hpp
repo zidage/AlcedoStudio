@@ -15,7 +15,7 @@
 #include "decoders/processor/nn/demosaicnet_module.hpp"
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Hard-coded Bayer student DemosaicNet (`bayer_s24_d8`). Topology matches
 // student_handoff/bayer_architecture.md and bundled bayer.safetensors — not a
@@ -115,4 +115,4 @@ class BayerDemosaicNet : public NnWeightModule<BayerDemosaicNet> {
   cuda::nn::DeviceBufferF32 output_b_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

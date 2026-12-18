@@ -26,7 +26,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Minimal serialized assertion output, owned only by a test and never used to update storage.
 struct PhotoStackTestTextRow {
@@ -140,4 +140,4 @@ class PhotoStackProjectTest : public ::testing::Test {
   }
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

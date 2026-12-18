@@ -44,7 +44,7 @@
 #include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo::vulkan_film_print_test {
+namespace altraw::vulkan_film_print_test {
 
 namespace fs = std::filesystem;
 using namespace vulkan_pass_test;
@@ -280,4 +280,4 @@ inline auto ExpectRenderInRange(const std::string& label, const PipelineDocument
   return output;
 }
 
-}  // namespace alcedo::vulkan_film_print_test
+}  // namespace altraw::vulkan_film_print_test

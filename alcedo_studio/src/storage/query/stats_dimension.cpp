@@ -15,7 +15,7 @@
 #include "image/color_label.hpp"
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 
-namespace alcedo::stats_dimension {
+namespace altraw::stats_dimension {
 namespace {
 
 using duckorm::SqlFragment;
@@ -273,4 +273,4 @@ auto SemanticLabelRowCondition(const std::string& semantic_model_key) -> SqlFrag
                      expr::raw("TRIM(sl.label) <> ''")});
 }
 
-}  // namespace alcedo::stats_dimension
+}  // namespace altraw::stats_dimension

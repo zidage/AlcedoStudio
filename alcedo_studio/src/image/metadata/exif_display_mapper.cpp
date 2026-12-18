@@ -11,7 +11,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 // IFD0 tags.
 constexpr uint16_t kImageWidthTag            = 0x0100;
@@ -194,4 +194,4 @@ void PopulateStandardRating(const FileMetadata& metadata, ExifDisplayMetaData& d
   }
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

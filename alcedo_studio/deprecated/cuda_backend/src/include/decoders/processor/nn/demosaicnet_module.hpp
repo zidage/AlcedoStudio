@@ -11,7 +11,7 @@
 #include "cuda/nn/device_buffer.hpp"
 #include "cuda/nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // CRTP base that standardizes weight ingestion for hard-coded RAW NN modules.
 //
@@ -48,4 +48,4 @@ class NnWeightModule {
   bool loaded_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

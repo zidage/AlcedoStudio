@@ -15,7 +15,7 @@
 #include "type/type.hpp"
 #include "utils/queue/queue.hpp"
 
-namespace alcedo {
+namespace altraw {
 class Database {
  private:
   duckdb_database                       db_;
@@ -368,4 +368,4 @@ class Database {
 
   auto GetConnectionGuard() -> ConnectionGuard;
 };
-};  // namespace alcedo
+};  // namespace altraw

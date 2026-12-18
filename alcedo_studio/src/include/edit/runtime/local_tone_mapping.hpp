@@ -12,7 +12,7 @@
 
 #include "color/color_encoding_math.h"
 
-namespace alcedo::local_tone_mapping {
+namespace altraw::local_tone_mapping {
 
 constexpr int   kMaxLevels                = 12;
 constexpr int   kMaxSamples               = 32;
@@ -327,4 +327,4 @@ inline auto ShouldRun(float shadow_amount, float highlight_amount) -> bool {
   return std::abs(shadow_amount) > 1.0e-6f || std::abs(highlight_amount) > 1.0e-6f;
 }
 
-}  // namespace alcedo::local_tone_mapping
+}  // namespace altraw::local_tone_mapping

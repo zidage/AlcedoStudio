@@ -6,7 +6,7 @@
 #include <QCoreApplication>
 #include <QString>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto Translate(const char* source) -> QString {
@@ -46,4 +46,4 @@ auto PresentNodeGraphDraftIssue(NodeGraphDraftIssue issue, std::string_view tech
   return DetailText(technical_detail);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

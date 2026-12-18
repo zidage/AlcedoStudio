@@ -11,7 +11,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CudaLocalToneResult {
   std::uint64_t reference_resource_id       = 0;
@@ -40,4 +40,4 @@ struct CudaLocalToneResult {
                                         const ResolvedRenderGeometry& geometry, float mix,
                                         const GraphValueId* mask_id) -> CudaLocalToneResult;
 
-}  // namespace alcedo
+}  // namespace altraw

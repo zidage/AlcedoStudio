@@ -15,7 +15,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_project_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto PathText(const std::filesystem::path& path) -> QString {
@@ -243,4 +243,4 @@ auto RegisterAutomationProjectCommands(AutomationCommandRegistry& registry,
   return ok && RegisterAutomationMaintenanceCommands(registry, host, error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

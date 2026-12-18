@@ -21,7 +21,7 @@
 #include "image/dng_color_profile_import.hpp"
 #include "image/dng_tone_curve.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // DNG 1.6 tag numbers that the reader uses or rejects.
@@ -467,4 +467,4 @@ auto ReadDcpCameraProfile(const std::filesystem::path& path) -> DcpCameraProfile
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

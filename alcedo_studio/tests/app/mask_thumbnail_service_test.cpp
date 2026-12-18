@@ -23,7 +23,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kAnalyticEpsilon = 1.0e-6f;
@@ -359,4 +359,4 @@ TEST(MaskThumbnailService, CropChangeMissesAndEvictedQImageHandleStaysValid) {
   EXPECT_EQ(qGray(retained.pixel(64, 64)), 255);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

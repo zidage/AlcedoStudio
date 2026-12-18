@@ -49,7 +49,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/plot_pane/plot_pane.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter {
@@ -68,9 +68,9 @@ class SnapshotSession final : public QObject, public IEditorAdjustmentSubmitter 
 
   auto adjustmentSnapshot() const -> QVariantMap { return snapshot_; }
   auto snapshotRevision() const -> quint64 { return revision_; }
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
-    if (const auto* scalar = std::get_if<alcedo::EditorScalarWrite>(&write)) {
+    if (const auto* scalar = std::get_if<altraw::EditorScalarWrite>(&write)) {
       last_scalar_field_ = fieldKey;
       last_scalar_value_ = scalar->value;
     }
@@ -264,22 +264,22 @@ TEST(EditorAdjustmentSnapshotQmlTest, ExistingSnapshotIsAppliedOnFirstEditorBind
 }
 
 TEST(EditorAdjustmentSnapshotQmlTest, QmlLoadFromTypedProjectionDoesNotSubmit) {
-  alcedo::EditorPanelProjection projection;
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
-  alcedo::EditorPanelFieldPresentation exposure;
+  altraw::EditorPanelFieldPresentation exposure;
   exposure.field_key = "exposure";
-  exposure.value     = alcedo::EditorPanelScalarValue{"exposure", -1.5f};
-  alcedo::EditorPanelFieldPresentation saturation;
+  exposure.value     = altraw::EditorPanelScalarValue{"exposure", -1.5f};
+  altraw::EditorPanelFieldPresentation saturation;
   saturation.field_key = "saturation";
-  saturation.value     = alcedo::EditorPanelScalarValue{"saturation", 1.4f};
-  alcedo::EditorPanelFieldPresentation lut;
+  saturation.value     = altraw::EditorPanelScalarValue{"saturation", 1.4f};
+  altraw::EditorPanelFieldPresentation lut;
   lut.field_key = "lut";
-  lut.value     = alcedo::EditorPanelLutValue{alcedo::FileLutReference{"D:/luts/look.cube"}};
+  lut.value     = altraw::EditorPanelLutValue{altraw::FileLutReference{"D:/luts/look.cube"}};
   projection.fields.push_back(std::move(exposure));
   projection.fields.push_back(std::move(saturation));
   projection.fields.push_back(std::move(lut));
 
-  SnapshotSession              session(alcedo::ui::PanelProjectionToVariantMap(projection), 1);
+  SnapshotSession              session(altraw::ui::PanelProjectionToVariantMap(projection), 1);
   AdjustmentSnapshotQmlHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
 
@@ -299,19 +299,19 @@ TEST(EditorAdjustmentSnapshotQmlTest, QmlLoadFromTypedProjectionDoesNotSubmit) {
 
 /// A snapshot with Clarity and Sharpen values of the DRT/Post finish and of the selected grade.
 auto DetailSnapshot() -> QVariantMap {
-  alcedo::EditorPanelProjection projection;
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
   const auto add = [&projection](const char* field_key, const char* model_key, float value) {
-    alcedo::EditorPanelFieldPresentation field;
+    altraw::EditorPanelFieldPresentation field;
     field.field_key = field_key;
-    field.value     = alcedo::EditorPanelScalarValue{model_key, value};
+    field.value     = altraw::EditorPanelScalarValue{model_key, value};
     projection.fields.push_back(std::move(field));
   };
   add("clarity", "clarity", 20.0f);
   add("sharpen_radius", "radius", 2.5f);
   add("grade_sharpen", "amount", -40.0f);
   add("grade_clarity_scale", "band_scale", 32.0f);
-  return alcedo::ui::PanelProjectionToVariantMap(projection);
+  return altraw::ui::PanelProjectionToVariantMap(projection);
 }
 
 TEST(EditorAdjustmentSnapshotQmlTest, DetailControlsLoadThePostFinishAndTheSelectedGradeWithoutSubmit) {
@@ -443,20 +443,20 @@ TEST(EditorAdjustmentSnapshotQmlTest, ToneExposureAndContrastResetToZeroNotProdu
 TEST(EditorAdjustmentSnapshotQmlTest, LookHlsLoadsCatalogUiValuesAndRanges) {
   // The Model stores lightness and chroma divided by the panel scale.
   // A stored HLS of the layout before EY4 with an adjustment: the panel keeps its centers.
-  alcedo::EditorPanelHlsValue hls;
-  hls.hls_adj_table[2] = alcedo::HlsVec3{12.0f, 0.02f, -0.04f};
-  hls.bands = alcedo::HlsPanelBands{alcedo::HlsBandLayout::Uniform, alcedo::kHlsUniformBandHues,
-                                    alcedo::kHlsUniformBandWidths};
+  altraw::EditorPanelHlsValue hls;
+  hls.hls_adj_table[2] = altraw::HlsVec3{12.0f, 0.02f, -0.04f};
+  hls.bands = altraw::HlsPanelBands{altraw::HlsBandLayout::Uniform, altraw::kHlsUniformBandHues,
+                                    altraw::kHlsUniformBandWidths};
   hls.bands.widths[2]  = 60.0f;
-  hls.target_hls       = alcedo::HlsVec3{90.0f, 0.5f, 0.5f};
-  alcedo::EditorPanelProjection projection;
+  hls.target_hls       = altraw::HlsVec3{90.0f, 0.5f, 0.5f};
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = "hls";
   field.value     = hls;
   projection.fields.push_back(std::move(field));
 
-  SnapshotSession              session(alcedo::ui::PanelProjectionToVariantMap(projection), 1);
+  SnapshotSession              session(altraw::ui::PanelProjectionToVariantMap(projection), 1);
   AdjustmentSnapshotQmlHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
 
@@ -632,19 +632,19 @@ TEST(EditorAdjustmentSnapshotQmlTest, LookHlsRailsFollowTheSelectedHue) {
 }
 
 TEST(EditorAdjustmentSnapshotQmlTest, ToneCurveSectionLoadsFourCurvesAndMarksTheChangedChannels) {
-  alcedo::EditorPanelCurveValue curve;
+  altraw::EditorPanelCurveValue curve;
   curve.points = {{0.0f, 0.0f}, {0.5f, 0.6f}, {1.0f, 1.0f}};
   curve.red    = {{0.0f, 0.1f}, {1.0f, 1.0f}};
   curve.green  = {{0.0f, 0.0f}, {1.0f, 1.0f}};
   curve.blue   = {{0.0f, 0.0f}, {0.3f, 0.2f}, {1.0f, 0.9f}};
-  alcedo::EditorPanelProjection projection;
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = "curve";
   field.value     = curve;
   projection.fields.push_back(std::move(field));
 
-  SnapshotSession              session(alcedo::ui::PanelProjectionToVariantMap(projection), 1);
+  SnapshotSession              session(altraw::ui::PanelProjectionToVariantMap(projection), 1);
   AdjustmentSnapshotQmlHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
 
@@ -695,21 +695,21 @@ TEST(EditorAdjustmentSnapshotQmlTest, ToneCurveSectionLoadsFourCurvesAndMarksThe
 TEST(EditorAdjustmentSnapshotQmlTest, ToneCurvePresetMenuNamesThePresetOfTheCurveAndAppliesOne) {
   // A document with the Cl. Digit RGB curve (the RAW import look) and a custom red
   // curve.
-  const auto* cl_digital = alcedo::FindToneCurvePreset("cl_digital");
+  const auto* cl_digital = altraw::FindToneCurvePreset("cl_digital");
   ASSERT_NE(cl_digital, nullptr);
-  alcedo::EditorPanelCurveValue curve;
+  altraw::EditorPanelCurveValue curve;
   curve.points = cl_digital->PointList();
   curve.red    = {{0.0f, 0.1f}, {0.5f, 0.45f}, {1.0f, 1.0f}};
-  curve.green  = alcedo::IdentityCurvePoints();
-  curve.blue   = alcedo::IdentityCurvePoints();
-  alcedo::EditorPanelProjection projection;
+  curve.green  = altraw::IdentityCurvePoints();
+  curve.blue   = altraw::IdentityCurvePoints();
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = "curve";
   field.value     = curve;
   projection.fields.push_back(std::move(field));
 
-  SnapshotSession              session(alcedo::ui::PanelProjectionToVariantMap(projection), 1);
+  SnapshotSession              session(altraw::ui::PanelProjectionToVariantMap(projection), 1);
   AdjustmentSnapshotQmlHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   auto* model  = harness.root()->findChild<QObject*>(QStringLiteral("toneCurveModel"));
@@ -739,20 +739,20 @@ TEST(EditorAdjustmentSnapshotQmlTest, ToneCurvePresetMenuNamesThePresetOfTheCurv
 }
 
 TEST(EditorAdjustmentSnapshotQmlTest, ToneCurveRightClickRemovesAnInteriorPointAndNoEndPoint) {
-  alcedo::EditorPanelCurveValue curve;
+  altraw::EditorPanelCurveValue curve;
   curve.points = {{0.0f, 0.0f},  {0.2f, 0.15f}, {0.4f, 0.4f},
                   {0.6f, 0.65f}, {0.8f, 0.85f}, {1.0f, 1.0f}};
-  curve.red    = alcedo::IdentityCurvePoints();
-  curve.green  = alcedo::IdentityCurvePoints();
-  curve.blue   = alcedo::IdentityCurvePoints();
-  alcedo::EditorPanelProjection projection;
+  curve.red    = altraw::IdentityCurvePoints();
+  curve.green  = altraw::IdentityCurvePoints();
+  curve.blue   = altraw::IdentityCurvePoints();
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = "curve";
   field.value     = curve;
   projection.fields.push_back(std::move(field));
 
-  SnapshotSession              session(alcedo::ui::PanelProjectionToVariantMap(projection), 1);
+  SnapshotSession              session(altraw::ui::PanelProjectionToVariantMap(projection), 1);
   AdjustmentSnapshotQmlHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   auto* model = harness.root()->findChild<QObject*>(QStringLiteral("toneCurveModel"));
@@ -830,19 +830,19 @@ void CollectTextItems(QQuickItem* item, std::vector<QQuickItem*>& out) {
 TEST(EditorAdjustmentSnapshotQmlTest, ToneCurveSectionShowsAllTextInFullAtTheDefaultPanelWidth) {
   // Modified RGB and red curves show the modified dots. The selected end point at 1.0 has the
   // longest EV texts of the fields (+10.27 EV).
-  alcedo::EditorPanelCurveValue curve;
+  altraw::EditorPanelCurveValue curve;
   curve.points = {{0.0f, 0.0f}, {0.06f, 0.03f}, {0.75f, 0.82f}, {1.0f, 1.0f}};
   curve.red    = {{0.0f, 0.1f}, {1.0f, 1.0f}};
-  curve.green  = alcedo::IdentityCurvePoints();
-  curve.blue   = alcedo::IdentityCurvePoints();
-  alcedo::EditorPanelProjection projection;
+  curve.green  = altraw::IdentityCurvePoints();
+  curve.blue   = altraw::IdentityCurvePoints();
+  altraw::EditorPanelProjection projection;
   projection.session_generation = 1;
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   field.field_key = "curve";
   field.value     = curve;
   projection.fields.push_back(std::move(field));
 
-  SnapshotSession              session(alcedo::ui::PanelProjectionToVariantMap(projection), 1);
+  SnapshotSession              session(altraw::ui::PanelProjectionToVariantMap(projection), 1);
   AdjustmentSnapshotQmlHarness harness(&session);
   ASSERT_NE(harness.root(), nullptr) << harness.errors().toStdString();
   const AppTheme& theme = AppTheme::Instance();
@@ -930,6 +930,6 @@ TEST(EditorAdjustmentSnapshotQmlTest, ToneCurveSectionShowsAllTextInFullAtTheDef
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_adjustment_snapshot_qml_test.moc"

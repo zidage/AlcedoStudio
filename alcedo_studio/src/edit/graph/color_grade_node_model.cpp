@@ -23,7 +23,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/adjustment_catalog.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void PopulateAdjustments(ColorGradeNodeModel& node, std::span<const OperatorTypeId> types) {
@@ -625,4 +625,4 @@ auto ColorGradeNodeModel::FindMask(const MaskId& mask_id) const -> const MaskMod
   return index.has_value() ? (*mask_entries_)[*index].mask.get() : nullptr;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

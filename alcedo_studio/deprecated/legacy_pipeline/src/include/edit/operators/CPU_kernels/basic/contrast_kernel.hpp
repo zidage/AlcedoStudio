@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ContrastOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
@@ -15,4 +15,4 @@ struct ContrastOpKernel : PointOpTag {
     p.b_ = (p.b_ - 0.05707762557f) * params.contrast_scale_ + 0.05707762557f;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

@@ -25,7 +25,7 @@
 #include "type/album_scope.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct AlbumFolderView {
   sl_element_id_t           folder_id_ = 0;
@@ -256,4 +256,4 @@ class AlbumBrowseService {
   QueryThreadObserver                  query_thread_observer_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

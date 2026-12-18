@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// FNV-1a 64-bit hash used for stable OperatorTypeId lookup.
 /// @param text UTF-8 type string. Must be non-empty for registered types.
@@ -55,4 +55,4 @@ class OperatorTypeId {
   std::uint64_t hash_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

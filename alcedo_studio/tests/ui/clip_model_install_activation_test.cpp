@@ -40,7 +40,7 @@
 #define ALCEDO_RPC_FAKE_ARIA2_PATH ""
 #endif
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs             = std::filesystem;
@@ -593,4 +593,4 @@ TEST_F(SemanticGenerationEditorGpuReleaseTest, ReleaseFailureEndsTheGenerationWi
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

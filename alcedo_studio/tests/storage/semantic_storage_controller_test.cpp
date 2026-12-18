@@ -25,7 +25,7 @@
 #include "storage/store/duckdb_extension.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr const char* kModelKey       = "mobileclip-test";
 constexpr const char* kSiglipModelKey = "siglip2-test";
@@ -1205,4 +1205,4 @@ TEST_F(SemanticStoreTest, DeletingFileRemovesSemanticRows) {
   ASSERT_TRUE(error.empty()) << error;
   EXPECT_EQ(FileIdsOf(results), (std::vector<sl_element_id_t>{keep_id}));
 }
-}  // namespace alcedo
+}  // namespace altraw

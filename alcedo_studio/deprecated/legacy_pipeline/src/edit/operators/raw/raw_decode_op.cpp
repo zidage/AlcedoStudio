@@ -24,7 +24,7 @@
 #include "image/image_buffer.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using ProfileClock = std::chrono::steady_clock;
 
@@ -359,4 +359,4 @@ void RawDecodeOp::EnableGlobalParams(OperatorParams&, bool) {
   // Still DO NOTHING
   // RawDecodeOp is not a streamable operator
 }
-};  // namespace alcedo
+};  // namespace altraw

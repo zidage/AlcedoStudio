@@ -16,7 +16,7 @@
 #include "edit/runtime/metal/metal_backend.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Layout of `AiMaskEdgeGrid` in mask.metal.
@@ -159,4 +159,4 @@ void MetalBackend::RecordAiMaskEdge(const AiMaskEdgeDispatch&            dispatc
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 
 #include "ui/edit_viewer/overlay_triangle_primitives.hpp"
 
-namespace alcedo::ui::plot_primitives {
+namespace altraw::ui::plot_primitives {
 namespace {
 
 constexpr int   kRingSegments = 32;
@@ -121,4 +121,4 @@ auto AdditiveVertex(const QPointF& point, const QColor& color, float scale) -> M
   return vertex;
 }
 
-}  // namespace alcedo::ui::plot_primitives
+}  // namespace altraw::ui::plot_primitives

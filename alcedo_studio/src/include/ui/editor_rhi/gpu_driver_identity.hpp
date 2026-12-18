@@ -7,7 +7,7 @@
 
 class QSettings;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // The identity of the GPU drivers of this computer: each hardware display adapter with its vendor
 // id, device id, and user-mode driver version (Windows, DXGI), or the kernel version (macOS: the
@@ -32,4 +32,4 @@ auto RemoveRetiredVulkanSessionKeys(QSettings& settings) -> bool;
 // when a stored choice was removed.
 auto RemoveRetiredBackendChoice(QSettings& settings) -> bool;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

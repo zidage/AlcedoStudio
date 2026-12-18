@@ -15,7 +15,7 @@
 #include "ui/editor_rhi/direct_present_queue.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 class EditorViewportItem;
 
@@ -27,7 +27,7 @@ class EditorViewportItem;
 // Each photo slot of the viewport has one sink (#1326 step 2). The sink writes into the present
 // queue of its slot, checks frames against the image session of its slot, and reports the render
 // region of the view state of its slot.
-class DirectFrameSink final : public alcedo::IFrameSink {
+class DirectFrameSink final : public altraw::IFrameSink {
  public:
   /// The sink of photo slot @p photo_slot of @p item.
   DirectFrameSink(EditorViewportItem* item, int photo_slot);
@@ -83,4 +83,4 @@ class DirectFrameSink final : public alcedo::IFrameSink {
   std::uint64_t submitted_frame_count_ = 0;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

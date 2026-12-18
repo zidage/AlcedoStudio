@@ -24,7 +24,7 @@
 #include <cerrno>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /**
@@ -174,4 +174,4 @@ auto ComputeSourceFileFingerprint(const std::filesystem::path& path)
                                            .version = kSourceFileFingerprintVersion}};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

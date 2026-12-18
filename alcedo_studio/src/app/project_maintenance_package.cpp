@@ -24,7 +24,7 @@
 
 #include "app/project_maintenance_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 /// Propagate checked package errors with their original detail.
 void Require(bool result, const QString& error) {
@@ -291,4 +291,4 @@ void ProjectMaintenancePackage::VerifyActivatedProject(const ProjectService& pro
     throw std::runtime_error("Project package changed during activation; recovery required");
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

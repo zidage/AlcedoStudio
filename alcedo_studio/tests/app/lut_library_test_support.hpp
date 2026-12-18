@@ -23,7 +23,7 @@
 
 #include "app/lut_library_service.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 namespace fs  = std::filesystem;
 using Service = LutLibraryService;
@@ -152,4 +152,4 @@ class LutLibraryRootFixture : public ::testing::Test {
   bool                             open_result_ = true;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

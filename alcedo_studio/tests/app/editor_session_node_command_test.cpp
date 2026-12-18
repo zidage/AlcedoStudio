@@ -16,7 +16,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "support/editor_session_command_queue_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class RecordingNodeCommandScheduler final : public IEditorPipelineSchedulerPort {
@@ -389,4 +389,4 @@ TEST_F(EditorSessionNodeCommandTest, MaskGroupCommandsRejectANonInteractiveSessi
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

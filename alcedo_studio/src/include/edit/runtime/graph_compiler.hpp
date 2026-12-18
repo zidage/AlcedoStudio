@@ -10,7 +10,7 @@
 #include "edit/runtime/develop_compile_source.hpp"
 #include "edit/runtime/execution_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Builds Develop -> every backbone Color Grade -> DRT. Does not allocate GPU memory.
@@ -84,4 +84,4 @@ class GraphCompiler {
       -> StaticPlanKey;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

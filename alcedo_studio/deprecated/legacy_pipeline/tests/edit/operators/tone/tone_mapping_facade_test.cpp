@@ -8,7 +8,7 @@
 #include "edit/operators/basic/shadow_op.hpp"
 #include "edit/operators/detail/clarity_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(ToneMappingFacadeTest, LegacyToneSlidersPopulateGlobalToneMappingPayload) {
@@ -93,4 +93,4 @@ TEST(ToneMappingFacadeTest, FusedParamsUseToneMappingPayloadAsInternalSource) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

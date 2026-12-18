@@ -8,7 +8,7 @@
 #include "type/type.hpp"
 #include "utils/file/source_file_fingerprint.hpp"
 
-namespace alcedo {
+namespace altraw {
 enum class SourceImageStatus { Readable, Missing, Error };
 struct SourceImageStatusResult {
   SourceImageStatus status = SourceImageStatus::Error;
@@ -19,4 +19,4 @@ struct SourceImageStatusResult {
 auto CheckSourceImageStatus(const image_path_t& path) -> SourceImageStatusResult;
 /// Return a fingerprint only when the attributes agree before and after the read.
 auto ReadMaintenanceFingerprint(const image_path_t& path) -> std::optional<SourceFileFingerprint>;
-}  // namespace alcedo
+}  // namespace altraw

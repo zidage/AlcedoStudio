@@ -21,7 +21,7 @@
 #include "sleeve/sleeve_element/sleeve_folder.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto IsRootPath(const std::filesystem::path& path) -> bool {
   const auto normalized = path.lexically_normal();
@@ -623,4 +623,4 @@ void FileSystem::ReadSleeveMeta(const std::filesystem::path& meta_path) {
 auto FileSystem::Tree(const std::filesystem::path& path) -> std::wstring {
   return resolver_.Tree(path);
 }
-};  // namespace alcedo
+};  // namespace altraw

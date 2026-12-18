@@ -15,7 +15,7 @@
 
 #include "edit/scope/scope_analyzer.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using Card = EditorInspectCardsModel::Card;
@@ -514,4 +514,4 @@ TEST_F(EditorInspectCardsModelTest, DockRoundTripsAndALayoutWithoutOneReadsTheRa
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

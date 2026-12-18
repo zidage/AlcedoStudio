@@ -21,7 +21,7 @@
 #include "vulkan/vulkan_result.hpp"
 #include "vulkan/vulkan_test_fault.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using vulkan::ThrowIfVulkanError;
@@ -1346,4 +1346,4 @@ void VulkanBackend::ResetCounters() {
   last_texture_rectangles_.clear();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

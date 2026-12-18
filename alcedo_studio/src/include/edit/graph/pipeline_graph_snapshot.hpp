@@ -11,7 +11,7 @@
 #include "edit/history/commit_types.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Identity of one load of one image's pipeline history.
@@ -111,4 +111,4 @@ class PipelineGraphSnapshot {
   bool                                    committed_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

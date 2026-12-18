@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string>
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 class CredentialClient {
  public:
@@ -20,4 +20,4 @@ class CredentialClient {
                                 bool* revoked, std::string* error) -> bool = 0;
 };
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

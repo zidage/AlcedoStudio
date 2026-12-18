@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 namespace {
 
 auto AlignUp(std::size_t value, std::size_t alignment) -> std::size_t {
@@ -95,4 +95,4 @@ void ActivationSlots::EnsureSlotBytes(VulkanBackend& backend, std::size_t slot_b
   ++allocation_generation_;
 }
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn

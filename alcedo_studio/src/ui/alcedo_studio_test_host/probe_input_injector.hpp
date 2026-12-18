@@ -13,7 +13,7 @@
 
 #include "probe_item_tree.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Real-path mouse/key injection and window screenshot capture for the probe.
 ///
@@ -67,4 +67,4 @@ class ProbeInputInjector final {
   static constexpr int      kReadyPollIntervalMs   = 100;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

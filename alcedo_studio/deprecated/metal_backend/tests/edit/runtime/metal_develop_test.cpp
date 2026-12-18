@@ -45,7 +45,7 @@
 #include "image/metal_image.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasMetalDevice() -> bool {
@@ -973,4 +973,4 @@ TEST_F(MetalDevelopFixture, MetalGeometryResampleMissingMetallibThrowsExplicitEr
                std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

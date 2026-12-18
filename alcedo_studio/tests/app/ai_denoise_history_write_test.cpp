@@ -29,7 +29,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr sl_element_id_t kImage = 801;
@@ -170,4 +170,4 @@ TEST_F(AiDenoiseHistoryWriteTest, WriteRefusesAnImageThatTheEditorHolds) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -25,7 +25,7 @@
 #include <CL/cl_gl.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct OpenClDeviceCandidate {
@@ -739,6 +739,6 @@ auto OpenClThreadQueueScope::operator=(OpenClThreadQueueScope&& other) noexcept
   return *this;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

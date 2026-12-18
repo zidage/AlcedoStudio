@@ -22,7 +22,7 @@
 #include "edit/pipeline/pipeline_executor.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ProfileClock                = std::chrono::steady_clock;
@@ -322,4 +322,4 @@ TEST(MetalFastPreviewProfile, LocalPhotosFastPreview) {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

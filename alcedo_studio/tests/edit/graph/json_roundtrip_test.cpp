@@ -22,7 +22,7 @@
 #include "grade_owned_mask_support.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 #ifdef ALCEDO_ENABLE_BRUSH_MASK
 TEST(GpuDagModelGraph, BrushMaskRoundTripPreservesStrokeBodiesWithoutAssetKey) {
@@ -159,4 +159,4 @@ TEST(GpuDagModelGraph, MultiGradeJsonRoundTripPreservesOwnersAndEdges) {
   EXPECT_THROW((void)PipelineDocument::FromJson(malformed), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

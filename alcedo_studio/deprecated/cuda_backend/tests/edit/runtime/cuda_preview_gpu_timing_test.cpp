@@ -32,7 +32,7 @@
 #include "multi_grade_runtime_test_support.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -700,4 +700,4 @@ void InteractiveDagBaselinesDumpCurrentExecutionGpuTimesRetiredDead() {
 }
 #endif
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -17,7 +17,7 @@
 #include "sleeve/sleeve_filter/filter_factory.hpp"
 #include "support/photo_stack_test_library.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// The approved four-photo example plus two unstacked photos. Expected data is authored
 /// independently of SQL output; the base fixture supplies real project services and roots.
@@ -130,4 +130,4 @@ class AlbumStackTestLibrary : public PhotoStackProjectTest {
     return query;
   }
 };
-}  // namespace alcedo::test
+}  // namespace altraw::test

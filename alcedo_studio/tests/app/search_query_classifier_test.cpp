@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Route = SearchQueryRoute;
@@ -129,4 +129,4 @@ TEST(SearchQueryClassifierTest, EstimatePromptTokensCountsCjkAndWords) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

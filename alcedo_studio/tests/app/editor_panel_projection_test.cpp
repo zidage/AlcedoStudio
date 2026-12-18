@@ -37,7 +37,7 @@
 #include "json.hpp"
 #include "support/editor_parameter_target_test.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class SerializationCountingModel : public IOperatorModel {
@@ -761,4 +761,4 @@ TEST(EditorPanelProjectionTest, LutWriteWithUnknownEncodingIsRejectedWithoutChan
   EXPECT_EQ(after, before);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

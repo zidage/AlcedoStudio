@@ -10,7 +10,7 @@
 
 #include "ui/alcedo_main/editor_support/modules/geometry.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto IsPositiveFinite(double value) -> bool {
@@ -99,4 +99,4 @@ QVariantList EditorGeometryMath::ToRectVariantList(const std::array<float, 4>& r
   return result;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

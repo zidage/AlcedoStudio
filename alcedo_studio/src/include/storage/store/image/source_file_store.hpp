@@ -12,7 +12,7 @@
 #include "type/type.hpp"
 #include "utils/file/source_file_fingerprint.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// A result for one ordinary source, checked against the baseline used during the scan.
 struct SourceChangeMark {
@@ -44,4 +44,4 @@ class SourceFileStore {
   Database& database_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 
 #include "app/mask_thumbnail_spec.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Render one 128×128 grayscale8 Mask thumbnail from @p spec.
@@ -20,4 +20,4 @@ namespace alcedo {
  */
 [[nodiscard]] auto RenderMaskThumbnail(const MaskThumbnailSpec& spec) -> QImage;
 
-}  // namespace alcedo
+}  // namespace altraw

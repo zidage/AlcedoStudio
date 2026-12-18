@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo::color {
+namespace altraw::color {
 namespace {
 
 constexpr float                      kD65X = 0.3127f, kD65Y = 0.3290f;
@@ -417,4 +417,4 @@ auto GamutConversionMatrix(ColorGamutId from, ColorGamutId to) -> Matrix33d {
                                  to_xyz));
 }
 
-}  // namespace alcedo::color
+}  // namespace altraw::color

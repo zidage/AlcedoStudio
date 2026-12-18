@@ -15,7 +15,7 @@
 #include "vulkan/vulkan_shared_frame_image.hpp"
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Presentation target of the headless host. It replaces the QML viewport so that the editor
 /// session can present frames and reach Interactive without a window.
@@ -70,4 +70,4 @@ class HeadlessFrameSink final : public IFrameSink {
   std::atomic<std::uint64_t> ready_frame_count_ = 0;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

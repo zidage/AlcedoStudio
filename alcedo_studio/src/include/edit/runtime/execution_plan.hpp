@@ -19,7 +19,7 @@
 #include "edit/runtime/pass_kind.hpp"
 #include "io/image/export_color_profile_config.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Unique compiled-pass identity. Distinguishes repeated kinds within and across nodes.
@@ -457,4 +457,4 @@ class RemainingValueConsumers {
   std::map<GraphValueId, std::uint32_t> remaining_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

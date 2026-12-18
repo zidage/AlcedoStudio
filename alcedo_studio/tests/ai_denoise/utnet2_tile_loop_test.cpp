@@ -20,7 +20,7 @@
 #include "decoders/processor/nn/overlap_tile_jobs.hpp"
 #include "decoders/processor/nn/utnet2_specs.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 constexpr int kAlignment = UtNet2Spec::kSizeAlignment;
@@ -543,4 +543,4 @@ TEST(UtNet2TileLoopTest, SlowDeviceCheckUsesTheFastestMeasuredTile) {
 }
 
 }  // namespace
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

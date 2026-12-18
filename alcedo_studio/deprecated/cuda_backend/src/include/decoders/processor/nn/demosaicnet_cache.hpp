@@ -15,7 +15,7 @@
 #include "decoders/processor/nn/demosaicnet_bayer.hpp"
 #include "decoders/processor/nn/demosaicnet_xtrans.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Lazy cache of hard-coded DemosaicNet module instances (RAW domain only).
 //
@@ -79,4 +79,4 @@ class DemosaicNetModelCache {
   std::string                        last_error_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

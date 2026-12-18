@@ -38,25 +38,25 @@
 
 namespace {
 
-using alcedo::AddCleanColorGrade;
-using alcedo::CreateDefaultPipelineDocument;
-using alcedo::EditorNodeGraphProjection;
-using alcedo::EditorParameterOwnerKind;
-using alcedo::EditorPendingInputBoundaryKind;
-using alcedo::EditorPendingInputView;
-using alcedo::EditorScalarWrite;
-using alcedo::EditorSessionIdentity;
-using alcedo::EditorSessionResult;
-using alcedo::EditorSessionState;
-using alcedo::IEditorSessionBackend;
-using alcedo::ImageGeometryUpdate;
-using alcedo::NodeId;
-using alcedo::PipelineDocument;
-using alcedo::ui::EditorNodeController;
-using alcedo::ui::EditorNodeLayoutStore;
-using alcedo::ui::EditorSessionController;
-using alcedo::ui::NodeIdToQString;
-using alcedo::ui::PresentNodeGraphDraftIssue;
+using altraw::AddCleanColorGrade;
+using altraw::CreateDefaultPipelineDocument;
+using altraw::EditorNodeGraphProjection;
+using altraw::EditorParameterOwnerKind;
+using altraw::EditorPendingInputBoundaryKind;
+using altraw::EditorPendingInputView;
+using altraw::EditorScalarWrite;
+using altraw::EditorSessionIdentity;
+using altraw::EditorSessionResult;
+using altraw::EditorSessionState;
+using altraw::IEditorSessionBackend;
+using altraw::ImageGeometryUpdate;
+using altraw::NodeId;
+using altraw::PipelineDocument;
+using altraw::ui::EditorNodeController;
+using altraw::ui::EditorNodeLayoutStore;
+using altraw::ui::EditorSessionController;
+using altraw::ui::NodeIdToQString;
+using altraw::ui::PresentNodeGraphDraftIssue;
 
 class DocumentSessionBackend final : public IEditorSessionBackend {
  public:
@@ -64,9 +64,9 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
     identity_.element_id = 8;
     identity_.image_id   = 9;
     document_            = CreateDefaultPipelineDocument();
-    availability_.decisions[static_cast<std::size_t>(alcedo::EditorAction::PreviewAdjustment)]
+    availability_.decisions[static_cast<std::size_t>(altraw::EditorAction::PreviewAdjustment)]
         .allowed = true;
-    availability_.decisions[static_cast<std::size_t>(alcedo::EditorAction::CommitAdjustment)]
+    availability_.decisions[static_cast<std::size_t>(altraw::EditorAction::CommitAdjustment)]
         .allowed = true;
   }
 
@@ -81,18 +81,18 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
   [[nodiscard]] auto history_revision() const -> std::uint64_t override {
     return history_revision_;
   }
-  [[nodiscard]] auto active_version_id() const -> alcedo::version_ref_id_t override {
+  [[nodiscard]] auto active_version_id() const -> altraw::version_ref_id_t override {
     ++active_version_read_count_;
     return {};
   }
-  [[nodiscard]] auto history_snapshot() -> alcedo::EditorHistorySnapshot override {
+  [[nodiscard]] auto history_snapshot() -> altraw::EditorHistorySnapshot override {
     ++history_snapshot_read_count_;
     return {};
   }
-  [[nodiscard]] auto active_image_load_request() const -> alcedo::ImageLoadRequestId override {
+  [[nodiscard]] auto active_image_load_request() const -> altraw::ImageLoadRequestId override {
     return request_;
   }
-  [[nodiscard]] auto action_availability() const -> alcedo::EditorActionAvailability override {
+  [[nodiscard]] auto action_availability() const -> altraw::EditorActionAvailability override {
     return availability_;
   }
 
@@ -101,14 +101,14 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
     availability_observer_ = std::move(observer);
   }
 
-  void SetPresentationSinkId(alcedo::PresentationSinkId) override {}
+  void SetPresentationSinkId(altraw::PresentationSinkId) override {}
   void SetPresentationSize(int, int) override {}
   auto SetAdjustmentProjectionNode(const NodeId& node_id) -> EditorSessionResult override {
     ++set_projection_count_;
     last_projection_node_ = node_id;
     return Accepted("Selected node panel projection updated");
   }
-  auto EnqueueAdjustmentInput(alcedo::EditorAdjustmentPatch patch) -> EditorSessionResult override {
+  auto EnqueueAdjustmentInput(altraw::EditorAdjustmentPatch patch) -> EditorSessionResult override {
     ++enqueue_count_;
     const auto admitted = pending_input_.AdmitFieldChange(identity_, std::move(patch));
     if (!admitted.accepted) {
@@ -117,7 +117,7 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
     return Accepted("Adjustment input queued");
   }
   auto EnqueuePendingInputBoundary(EditorPendingInputBoundaryKind kind,
-                                   std::optional<alcedo::EditCommitAttribution> = std::nullopt)
+                                   std::optional<altraw::EditCommitAttribution> = std::nullopt)
       -> EditorSessionResult override {
     ++boundary_count_;
     last_boundary_      = kind;
@@ -130,11 +130,11 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
   [[nodiscard]] auto PeekPendingInput() const -> EditorPendingInputView override {
     return pending_input_.Peek();
   }
-  auto RequestViewChange(alcedo::EditorRenderReason, std::optional<alcedo::ViewportRenderRegion>)
+  auto RequestViewChange(altraw::EditorRenderReason, std::optional<altraw::ViewportRenderRegion>)
       -> EditorSessionResult override {
     ++view_change_count_;
     auto result = Accepted("View change recorded");
-    result.kind = alcedo::EditorSessionResultKind::RenderRouted;
+    result.kind = altraw::EditorSessionResultKind::RenderRouted;
     return result;
   }
   auto Open(sl_element_id_t element_id, image_id_t image_id) -> EditorSessionResult override {
@@ -161,21 +161,21 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
       -> EditorSessionResult override {
     ++rename_count_;
     if (fail_commands_) return Rejected("mini-Git journal append failed");
-    const auto errors = alcedo::RenameColorGrade(document_, node_id, std::move(display_name));
+    const auto errors = altraw::RenameColorGrade(document_, node_id, std::move(display_name));
     if (!errors.empty()) return Rejected(errors.front().message);
     NotifyChange();
     return Accepted("Color Grade renamed");
   }
-  auto EditNodeGraph(alcedo::NodeGraphTopologyChange change) -> EditorSessionResult override {
+  auto EditNodeGraph(altraw::NodeGraphTopologyChange change) -> EditorSessionResult override {
     ++edit_node_graph_count_;
     last_topology_change_ = change;
     if (fail_commands_) return Rejected("mini-Git journal append failed");
-    const auto errors = alcedo::ApplyNodeGraphTopologyChange(
-        document_, change, alcedo::PipelineEditApplyDirection::Forward);
+    const auto errors = altraw::ApplyNodeGraphTopologyChange(
+        document_, change, altraw::PipelineEditApplyDirection::Forward);
     if (!errors.empty()) return Rejected(errors.front().message);
     NotifyChange();
     auto result = Accepted("Node graph topology updated");
-    result.kind = alcedo::EditorSessionResultKind::RenderRouted;
+    result.kind = altraw::EditorSessionResultKind::RenderRouted;
     return result;
   }
   auto InsertColorGradeAtTop(const NodeId& new_id, const NodeId& expected_predecessor_id)
@@ -195,22 +195,22 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
       deferred_insert_id_ = new_id;
       return Accepted("Editor session command queued");
     }
-    const auto errors = alcedo::AddCleanColorGrade(document_, backbone.back(), new_id);
+    const auto errors = altraw::AddCleanColorGrade(document_, backbone.back(), new_id);
     if (!errors.empty()) return Rejected(errors.front().message);
     PublishHistoryChange();
     auto result = Accepted("Mask Group inserted");
-    result.kind = alcedo::EditorSessionResultKind::RenderRouted;
+    result.kind = altraw::EditorSessionResultKind::RenderRouted;
     return result;
   }
   auto RemoveColorGradeAndBridge(const NodeId& node_id) -> EditorSessionResult override {
     ++remove_grade_count_;
     last_removed_node_id_ = node_id;
     if (fail_commands_) return Rejected("mini-Git journal append failed");
-    const auto errors = alcedo::RemoveColorGradeAndBridge(document_, node_id);
+    const auto errors = altraw::RemoveColorGradeAndBridge(document_, node_id);
     if (!errors.empty()) return Rejected(errors.front().message);
     PublishHistoryChange();
     auto result = Accepted("Mask Group removed");
-    result.kind = alcedo::EditorSessionResultKind::RenderRouted;
+    result.kind = altraw::EditorSessionResultKind::RenderRouted;
     return result;
   }
 
@@ -237,11 +237,11 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
   void CommitDeferredInsert() {
     ASSERT_FALSE(deferred_insert_id_.Empty());
     const auto backbone = document_.Graph().ImageBackboneNodeIds();
-    ASSERT_TRUE(alcedo::AddCleanColorGrade(document_, backbone.back(), deferred_insert_id_).empty());
+    ASSERT_TRUE(altraw::AddCleanColorGrade(document_, backbone.back(), deferred_insert_id_).empty());
     deferred_insert_id_ = {};
     PublishHistoryChange();
   }
-  void PublishAvailability(alcedo::EditorActionAvailability availability) {
+  void PublishAvailability(altraw::EditorActionAvailability availability) {
     availability_ = std::move(availability);
     if (availability_observer_) {
       availability_observer_(availability_);
@@ -256,7 +256,7 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
     return last_expected_predecessor_;
   }
   [[nodiscard]] auto last_removed_node_id() const -> NodeId { return last_removed_node_id_; }
-  [[nodiscard]] auto last_topology_change() const -> const alcedo::NodeGraphTopologyChange& {
+  [[nodiscard]] auto last_topology_change() const -> const altraw::NodeGraphTopologyChange& {
     return last_topology_change_;
   }
   [[nodiscard]] auto active_version_read_count() const -> int { return active_version_read_count_; }
@@ -275,7 +275,7 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
  private:
   auto Accepted(std::string message) const -> EditorSessionResult {
     EditorSessionResult result;
-    result.kind     = alcedo::EditorSessionResultKind::Accepted;
+    result.kind     = altraw::EditorSessionResultKind::Accepted;
     result.state    = EditorSessionState::Interactive;
     result.identity = identity_;
     result.message  = std::move(message);
@@ -283,14 +283,14 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
   }
   auto Rejected(std::string message) const -> EditorSessionResult {
     auto result = Accepted(std::move(message));
-    result.kind = alcedo::EditorSessionResultKind::Rejected;
+    result.kind = altraw::EditorSessionResultKind::Rejected;
     return result;
   }
 
   EditorSessionIdentity                             identity_{};
   PipelineDocument                                  document_;
-  alcedo::ImageLoadRequestId                        request_{};
-  alcedo::EditorActionAvailability                  availability_{};
+  altraw::ImageLoadRequestId                        request_{};
+  altraw::EditorActionAvailability                  availability_{};
   IEditorSessionBackend::ActionAvailabilityObserver availability_observer_;
   EditorSessionState                                state_     = EditorSessionState::Interactive;
   bool                                              has_image_ = true;
@@ -313,8 +313,8 @@ class DocumentSessionBackend final : public IEditorSessionBackend {
   int                                               view_change_count_           = 0;
   NodeId                                            last_projection_node_;
   EditorPendingInputBoundaryKind  last_boundary_ = EditorPendingInputBoundaryKind::None;
-  alcedo::EditorPendingInputQueue pending_input_;
-  alcedo::NodeGraphTopologyChange last_topology_change_{};
+  altraw::EditorPendingInputQueue pending_input_;
+  altraw::NodeGraphTopologyChange last_topology_change_{};
 };
 
 TEST(EditorNodeController, LayoutStoreBindingDoesNotPublishASnapshot) {
@@ -339,15 +339,15 @@ TEST(EditorNodeController, PublishDocumentSelectsPrimaryColorGrade) {
 // Plan L5: the LUT target follows the session's node selection and submits the captured
 // Color Grade target through EditorSessionController::SubmitTargetedWrite.
 TEST(EditorNodeController, LutTargetFollowsSelectionAndQueuesTheCapturedGrade) {
-  alcedo::ui::test::TemporaryLutLibrary library(
-      {{"looks/teal.cube", alcedo::ui::test::CubeWithMetadata({})}});
+  altraw::ui::test::TemporaryLutLibrary library(
+      {{"looks/teal.cube", altraw::ui::test::CubeWithMetadata({})}});
   DocumentSessionBackend backend;
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    nodes;
   nodes.set_editor_session(&session);
-  alcedo::ui::LutLibraryController target;
+  altraw::ui::LutLibraryController target;
   target.setLibrary(library.Service());
   target.setEditorSession(&session);
 
@@ -357,19 +357,19 @@ TEST(EditorNodeController, LutTargetFollowsSelectionAndQueuesTheCapturedGrade) {
   ASSERT_TRUE(target.applyEntry(QStringLiteral("library:looks/teal.cube")));
   EXPECT_EQ(backend.enqueue_count(), 1);
   const auto  pending = backend.PeekPendingInput();
-  const auto* field   = alcedo::FindPendingField(pending, "lut");
+  const auto* field   = altraw::FindPendingField(pending, "lut");
   ASSERT_NE(field, nullptr);
   EXPECT_EQ(field->target.owner_kind, EditorParameterOwnerKind::ColorGrade);
   EXPECT_EQ(field->target.node_id, NodeId{"grade.extra"});
-  const auto* extra = dynamic_cast<const alcedo::ColorGradeNodeModel*>(
+  const auto* extra = dynamic_cast<const altraw::ColorGradeNodeModel*>(
       backend.Document().Graph().FindNode(NodeId{"grade.extra"}));
   ASSERT_NE(extra, nullptr);
   EXPECT_EQ(field->target.adjustment_instance_id,
-            *extra->FindAdjustmentIdByType(alcedo::type_ids::Lmt()));
-  const auto* write = std::get_if<alcedo::EditorLutWrite>(&field->write);
+            *extra->FindAdjustmentIdByType(altraw::type_ids::Lmt()));
+  const auto* write = std::get_if<altraw::EditorLutWrite>(&field->write);
   ASSERT_NE(write, nullptr);
   EXPECT_EQ(write->reference,
-            std::optional<alcedo::LutReference>(alcedo::LibraryLutReference{"looks/teal.cube"}));
+            std::optional<altraw::LutReference>(altraw::LibraryLutReference{"looks/teal.cube"}));
   EXPECT_FALSE(write->strength.has_value());
 
   // Selecting DRT or Develop opens its panel; the LUT still goes to the last Grade.
@@ -383,7 +383,7 @@ TEST(EditorNodeController, LutTargetFollowsSelectionAndQueuesTheCapturedGrade) {
   // The Geometry panel keeps Develop as the target and rejects LUT changes.
   session.set_active_adjustment_panel(QStringLiteral("geometry"));
   ASSERT_EQ(nodes.selected_node_id(), NodeId{"develop"});
-  EXPECT_EQ(target.state(), alcedo::ui::LutTargetState::kNotColorGrade);
+  EXPECT_EQ(target.state(), altraw::ui::LutTargetState::kNotColorGrade);
   EXPECT_FALSE(target.applyEntry(QStringLiteral("library:looks/teal.cube")));
   EXPECT_EQ(backend.enqueue_count(), 1);
 }
@@ -392,22 +392,22 @@ TEST(EditorNodeController, LutTargetFollowsSelectionAndQueuesTheCapturedGrade) {
 // and closing it are UI state only: the image, the primary node, and the LUT target stay, and
 // nothing is submitted.
 TEST(EditorNodeController, LutPagePreservesImageAndNode) {
-  alcedo::ui::test::TemporaryLutLibrary library(
-      {{"looks/teal.cube", alcedo::ui::test::CubeWithMetadata({})}});
+  altraw::ui::test::TemporaryLutLibrary library(
+      {{"looks/teal.cube", altraw::ui::test::CubeWithMetadata({})}});
   DocumentSessionBackend backend;
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    nodes;
   nodes.set_editor_session(&session);
-  alcedo::ui::LutLibraryController target;
+  altraw::ui::LutLibraryController target;
   target.setLibrary(library.Service());
   target.setEditorSession(&session);
   nodes.selectNode(QStringLiteral("grade.extra"));
   ASSERT_TRUE(target.canApply()) << target.targetMessage().toStdString();
   const bool has_image = session.has_image();
   const uint image_id  = session.image_id();
-  QSignalSpy target_changes(&target, &alcedo::ui::LutLibraryController::targetChanged);
+  QSignalSpy target_changes(&target, &altraw::ui::LutLibraryController::targetChanged);
 
   for (const QString& page :
        {QStringLiteral("luts"), QStringLiteral("nodes"), QStringLiteral("LUTS"), QString()}) {
@@ -427,7 +427,7 @@ TEST(EditorNodeController, TopologyEditSelectsTheSurvivingDownstreamNode) {
   DocumentSessionBackend backend;
   backend.SetGeneration(17);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
   controller.set_editor_session(&session);
@@ -475,7 +475,7 @@ TEST(EditorNodeController, EmptySnapshotIsRejectedAndKeepsTheLiveProjection) {
   ASSERT_TRUE(controller.has_snapshot());
   const auto nodes_before = controller.snapshot().nodes.size();
 
-  EXPECT_FALSE(controller.PublishSnapshot(alcedo::EditorNodeGraphSnapshot{}));
+  EXPECT_FALSE(controller.PublishSnapshot(altraw::EditorNodeGraphSnapshot{}));
   EXPECT_TRUE(controller.has_snapshot());
   EXPECT_EQ(controller.snapshot().nodes.size(), nodes_before);
   EXPECT_FALSE(controller.last_error().isEmpty());
@@ -555,7 +555,7 @@ TEST(EditorNodeController, DeleteOfADraftGradeDoesNotSubmitWhileThePathIsBroken)
   backend.SetGeneration(17);
   backend.Document().PrimaryGrade()->SetDeletionProtected(false);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
   controller.set_editor_session(&session);
@@ -627,8 +627,8 @@ TEST(EditorNodeController, PublishDocumentSelectsRemappedDefaultGradeWithoutPrim
   // every adjustment panel write is rejected.
   auto document = CreateDefaultPipelineDocument();
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(document, NodeId{"drt"}, NodeId{"grade.pasted"}).empty());
-  ASSERT_TRUE(alcedo::RemoveColorGradeAndBridge(document, NodeId{"grade.primary"}).empty());
+      altraw::AddCleanColorGrade(document, NodeId{"drt"}, NodeId{"grade.pasted"}).empty());
+  ASSERT_TRUE(altraw::RemoveColorGradeAndBridge(document, NodeId{"grade.primary"}).empty());
   document.SetDefaultGradeId(NodeId{"grade.pasted"});
 
   EditorNodeController controller;
@@ -639,7 +639,7 @@ TEST(EditorNodeController, PublishDocumentSelectsRemappedDefaultGradeWithoutPrim
 TEST(EditorNodeController, VanishedSelectedGradeFallsBackToDefaultAndRestoresOnReturn) {
   auto document = CreateDefaultPipelineDocument();
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(document, NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(document, NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorNodeController controller;
   ASSERT_TRUE(controller.PublishDocument(document, 5));
   controller.selectNode(QStringLiteral("grade.extra"));
@@ -661,7 +661,7 @@ TEST(EditorNodeController, BlockedEditAvailabilityDisablesAddWithoutSnapshotChan
   controller.set_editor_session(&session);
   ASSERT_TRUE(controller.can_add_color_grade());
 
-  alcedo::EditorActionAvailability blocked;
+  altraw::EditorActionAvailability blocked;
   backend.PublishAvailability(blocked);
   EXPECT_FALSE(session.can_edit());
   EXPECT_FALSE(controller.can_add_color_grade());
@@ -722,7 +722,7 @@ TEST(EditorNodeController, ProductTopologyCommitKeepsProjectionFailureVisible) {
   backend.SetGeneration(33);
   EditorSessionController    session(&backend);
   EditorNodeController       controller;
-  alcedo::ui::AlcedoQanGraph adapter;
+  altraw::ui::AlcedoQanGraph adapter;
   controller.set_editor_session(&session);
   controller.set_graph_adapter(&adapter);
 
@@ -885,7 +885,7 @@ TEST(EditorNodeController, ChangedHistoryProjectionPublishesExactlyOneApply) {
   const auto revision = controller.projection_revision();
   const auto queued   = controller.queued_projection_apply_count();
   ASSERT_TRUE(
-      alcedo::RenameColorGrade(backend.Document(), NodeId{"grade.primary"}, "Updated").empty());
+      altraw::RenameColorGrade(backend.Document(), NodeId{"grade.primary"}, "Updated").empty());
 
   backend.PublishHistoryChange();
 
@@ -1001,17 +1001,17 @@ TEST(EditorNodeController, KnownDraftIssuesArePresentedAndUnknownFailuresKeepExa
     }
   };
 
-  EXPECT_EQ(PresentNodeGraphDraftIssue(alcedo::NodeGraphDraftIssue::None,
+  EXPECT_EQ(PresentNodeGraphDraftIssue(altraw::NodeGraphDraftIssue::None,
                                        "mini-Git journal append failed"),
             QStringLiteral("mini-Git journal append failed"));
-  EXPECT_EQ(PresentNodeGraphDraftIssue(alcedo::NodeGraphDraftIssue::SelfConnection, {}),
+  EXPECT_EQ(PresentNodeGraphDraftIssue(altraw::NodeGraphDraftIssue::SelfConnection, {}),
             QStringLiteral("A node cannot connect to itself"));
 
   SelfConnectTranslator translator;
   ASSERT_TRUE(QCoreApplication::installTranslator(&translator));
-  EXPECT_EQ(PresentNodeGraphDraftIssue(alcedo::NodeGraphDraftIssue::SelfConnection, {}),
+  EXPECT_EQ(PresentNodeGraphDraftIssue(altraw::NodeGraphDraftIssue::SelfConnection, {}),
             QStringLiteral("Ein Knoten kann nicht mit sich selbst verbunden werden"));
-  EXPECT_EQ(PresentNodeGraphDraftIssue(alcedo::NodeGraphDraftIssue::None,
+  EXPECT_EQ(PresentNodeGraphDraftIssue(altraw::NodeGraphDraftIssue::None,
                                        "mini-Git journal append failed"),
             QStringLiteral("mini-Git journal append failed"));
 
@@ -1059,14 +1059,14 @@ TEST(EditorNodeController, SubmitWriteStampsSelectedColorGradeInstance) {
   EXPECT_EQ(pending.sequences.front().captured_target.owner_kind,
             EditorParameterOwnerKind::ColorGrade);
   EXPECT_EQ(pending.sequences.front().captured_target.node_id, NodeId{"grade.b"});
-  const auto* extra = dynamic_cast<alcedo::ColorGradeNodeModel*>(
+  const auto* extra = dynamic_cast<altraw::ColorGradeNodeModel*>(
       backend.Document().Graph().FindNode(NodeId{"grade.b"}));
   ASSERT_NE(extra, nullptr);
-  const auto* instance = extra->FindAdjustmentIdByType(alcedo::type_ids::Exposure());
+  const auto* instance = extra->FindAdjustmentIdByType(altraw::type_ids::Exposure());
   ASSERT_NE(instance, nullptr);
   EXPECT_EQ(pending.sequences.front().captured_target.adjustment_instance_id, *instance);
   EXPECT_NE(pending.sequences.front().captured_target.adjustment_instance_id,
-            alcedo::AdjustmentInstanceId{"grade.primary.exposure"});
+            altraw::AdjustmentInstanceId{"grade.primary.exposure"});
 }
 
 TEST(EditorNodeController, LookPanelClarityWriteQueuesDrtTargetWhileColorGradeSelected) {
@@ -1086,7 +1086,7 @@ TEST(EditorNodeController, LookPanelClarityWriteQueuesDrtTargetWhileColorGradeSe
   EXPECT_EQ(pending.sequences.front().captured_target.node_id, NodeId{"drt"});
   const auto* drt = backend.Document().Drt();
   ASSERT_NE(drt, nullptr);
-  const auto* instance = drt->FindAdjustmentIdByType(alcedo::type_ids::Clarity());
+  const auto* instance = drt->FindAdjustmentIdByType(altraw::type_ids::Clarity());
   ASSERT_NE(instance, nullptr);
   EXPECT_EQ(pending.sequences.front().captured_target.adjustment_instance_id, *instance);
   EXPECT_EQ(backend.enqueue_count(), 1);
@@ -1104,10 +1104,10 @@ TEST(EditorNodeController, GeometryWriteTargetsTheDocumentWhenColorGradeIsSelect
   EXPECT_TRUE(session.submitWrite(QStringLiteral("crop_rotate"), ImageGeometryUpdate{}, false));
   EXPECT_EQ(nodes.selected_node_id(), NodeId{"grade.primary"});
   const auto  pending  = session.PeekPendingInput();
-  const auto* exposure = alcedo::FindPendingField(pending, "exposure");
+  const auto* exposure = altraw::FindPendingField(pending, "exposure");
   ASSERT_NE(exposure, nullptr);
   EXPECT_EQ(exposure->target.owner_kind, EditorParameterOwnerKind::ColorGrade);
-  const auto* geometry = alcedo::FindPendingField(pending, "crop_rotate");
+  const auto* geometry = altraw::FindPendingField(pending, "crop_rotate");
   ASSERT_NE(geometry, nullptr);
   EXPECT_EQ(geometry->target.owner_kind, EditorParameterOwnerKind::Document);
   EXPECT_TRUE(geometry->target.node_id.Empty());
@@ -1250,7 +1250,7 @@ TEST(EditorNodeController, MaskGroupsPublishDownstreamFirstWithEmptyDrawers) {
   DocumentSessionBackend backend;
   backend.SetGeneration(40);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
           .empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
@@ -1450,9 +1450,9 @@ TEST(EditorNodeController, MoveMaskGroupToIndexMovesAcrossMultiplePositionsAndKe
   // Backbone: develop -> grade.primary -> grade.a -> grade.b -> drt; the Mask
   // Groups view lists them downstream-first as [grade.b, grade.a, grade.primary].
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.a"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.a"}).empty());
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.b"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.b"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
   controller.set_editor_session(&session);
@@ -1495,7 +1495,7 @@ TEST(EditorNodeController, MoveMaskGroupToIndexClampsOutOfRangeIndices) {
   backend.SetGeneration(51);
   // Backbone: develop -> grade.top -> grade.primary -> drt.
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
           .empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
@@ -1520,7 +1520,7 @@ TEST(EditorNodeController, MoveMaskGroupToIndexSameSlotIsAnAcceptedNoOp) {
   backend.SetGeneration(52);
   // Backbone: develop -> grade.top -> grade.primary -> drt.
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
           .empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
@@ -1551,7 +1551,7 @@ TEST(EditorNodeController, MoveMaskGroupToIndexRejectsEndpointsUnknownDraftAndFa
   backend.SetGeneration(54);
   // Backbone: develop -> grade.top -> grade.primary -> drt.
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"grade.primary"}, NodeId{"grade.top"})
           .empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
@@ -1646,9 +1646,9 @@ TEST(EditorNodeController, SessionRefreshPrunesMissingSelectedIdsAndPreservesRem
   DocumentSessionBackend backend;
   backend.SetGeneration(60);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.other"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.other"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
   controller.set_editor_session(&session);
@@ -1663,14 +1663,14 @@ TEST(EditorNodeController, SessionRefreshPrunesMissingSelectedIdsAndPreservesRem
   // A history refresh that drops one member keeps the surviving order and the
   // live primary; dropping the primary promotes the most recent survivor.
   ASSERT_TRUE(
-      alcedo::RemoveColorGradeAndBridge(backend.Document(), NodeId{"grade.extra"}).empty());
+      altraw::RemoveColorGradeAndBridge(backend.Document(), NodeId{"grade.extra"}).empty());
   backend.PublishHistoryChange();
   EXPECT_EQ(controller.selected_node_ids(),
             (QStringList{QStringLiteral("grade.primary"), QStringLiteral("grade.other")}));
   EXPECT_EQ(controller.selected_node_id(), NodeId{"grade.other"});
 
   ASSERT_TRUE(
-      alcedo::RemoveColorGradeAndBridge(backend.Document(), NodeId{"grade.other"}).empty());
+      altraw::RemoveColorGradeAndBridge(backend.Document(), NodeId{"grade.other"}).empty());
   backend.PublishHistoryChange();
   EXPECT_EQ(controller.selected_node_ids(), QStringList{QStringLiteral("grade.primary")});
   EXPECT_EQ(controller.selected_node_id(), NodeId{"grade.primary"});
@@ -1717,7 +1717,7 @@ TEST(EditorNodeController, PrimaryNodeAloneDrivesAdjustmentAndRenameActions) {
   DocumentSessionBackend backend;
   backend.SetGeneration(61);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.b"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.b"}).empty());
   backend.Document().PrimaryGrade()->SetDeletionProtected(false);
   EditorSessionController session(&backend);
   EditorNodeController    controller;
@@ -1743,7 +1743,7 @@ TEST(EditorNodeController, MultiDeleteStaysAnIncompleteDraftUntilOneReconnectSub
   DocumentSessionBackend backend;
   backend.SetGeneration(62);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   backend.Document().PrimaryGrade()->SetDeletionProtected(false);
   EditorSessionController session(&backend);
   EditorNodeController    controller;
@@ -1775,7 +1775,7 @@ TEST(EditorNodeController, RejectedMultiDeleteLeavesSelectionDraftAndHistoryUnto
   DocumentSessionBackend backend;
   backend.SetGeneration(63);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
   controller.set_editor_session(&session);
@@ -1810,7 +1810,7 @@ TEST(EditorNodeController, DeleteSelectedNodesLeavesUnselectedGradesUntilReconne
   DocumentSessionBackend backend;
   backend.SetGeneration(64);
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
+      altraw::AddCleanColorGrade(backend.Document(), NodeId{"drt"}, NodeId{"grade.extra"}).empty());
   EditorSessionController session(&backend);
   EditorNodeController    controller;
   controller.set_editor_session(&session);

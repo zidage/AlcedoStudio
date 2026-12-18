@@ -14,7 +14,7 @@
 
 #include "metadata_values.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 OIIO_NAMESPACE_USING
 
@@ -143,4 +143,4 @@ auto DetectHdrMetadata(const image_path_t& image_path, const FileMetadata* metad
   return FileSignaturesSuggestHdr(image_path);
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

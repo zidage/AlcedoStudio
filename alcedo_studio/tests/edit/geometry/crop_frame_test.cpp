@@ -8,7 +8,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kCornerEps = 1.0e-2f;
@@ -84,4 +84,4 @@ TEST(GpuDagGeometry, ClampRejectsNonFiniteCropAndEmptySource) {
                std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

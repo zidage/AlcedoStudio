@@ -13,7 +13,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/editor_support/modules/hls.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Phase 6D selective HSL model (named bands: EY4, #1460). Owns the eight bands of the HLS that
 /// the panel shows (centers, widths, adjustments) and the active band. Submits operator-shaped
@@ -160,10 +160,10 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
   void                 submitInteractive();
   void                 submitSettled();
   /// The HLS values that the model holds, in Model units.
-  [[nodiscard]] auto   currentPayload() const -> alcedo::HlsPayload;
-  [[nodiscard]] auto   currentHlsWrite() const -> alcedo::HlsUpdate;
+  [[nodiscard]] auto   currentPayload() const -> altraw::HlsPayload;
+  [[nodiscard]] auto   currentHlsWrite() const -> altraw::HlsUpdate;
   [[nodiscard]] auto   buildParamsJson() const -> QString;
-  [[nodiscard]] auto   activeBandColorAcescc() const -> alcedo::HlsRgb;
+  [[nodiscard]] auto   activeBandColorAcescc() const -> altraw::HlsRgb;
   /// Rail stops of the active band with the field @p field (0 hue, 1 lightness, 2 chroma) from
   /// @p minimum to @p maximum in panel units.
   [[nodiscard]] auto   railStops(int field, float minimum, float maximum) const -> QVariantList;
@@ -172,18 +172,18 @@ class EditorHlsModel : public EditorAdjustmentModelBase {
   float                hueShift_       = 0.0f;
   float                lightness_      = 0.0f;
   float                chroma_         = 0.0f;
-  float                hueSmoothness_  = alcedo::kHlsNamedBandWidths[0];
+  float                hueSmoothness_  = altraw::kHlsNamedBandWidths[0];
 
-  HlsBandValues        bandCenters_    = alcedo::kHlsNamedBandHues;
+  HlsBandValues        bandCenters_    = altraw::kHlsNamedBandHues;
   bool                 namedLayout_    = true;
 
   hls::HlsProfileArray hueShiftTable_{};
   hls::HlsProfileArray lightnessTable_{};
   hls::HlsProfileArray chromaTable_{};
-  hls::HlsProfileArray hueRangeTable_ = alcedo::kHlsNamedBandWidths;
+  hls::HlsProfileArray hueRangeTable_ = altraw::kHlsNamedBandWidths;
 
   bool                 dragActive_    = false;
   DragTarget           dragTarget_    = DragTarget::None;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

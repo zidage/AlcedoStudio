@@ -17,7 +17,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto WhiteBalanceFields() -> DirtyFieldMask { return DirtyFieldMask{DevelopDirty::WhiteBalance}; }
@@ -206,4 +206,4 @@ TEST(GpuDagModelGraph, TopologyChangeTakesANewTopologyRevision) {
   EXPECT_NE(document.TopologyRevision(), before);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

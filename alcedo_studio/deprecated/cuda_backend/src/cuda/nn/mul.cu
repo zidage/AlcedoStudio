@@ -11,7 +11,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -184,4 +184,4 @@ void MulInplace(DeviceTensor& a, const DeviceTensor& b, cudaStream_t stream) {
   Mul(a, b, a, stream);
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

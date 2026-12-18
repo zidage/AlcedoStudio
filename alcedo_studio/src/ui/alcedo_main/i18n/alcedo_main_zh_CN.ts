@@ -9919,7 +9919,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::UpdateService</name>
+    <name>altraw::UpdateService</name>
     <message>
         <location filename="../../../app/update_service.cpp" line="+67"/>
         <source>%1 (build %2)</source>
@@ -10064,7 +10064,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorCameraProfileListModel</name>
+    <name>altraw::ui::EditorCameraProfileListModel</name>
     <message>
         <location filename="../album_backend/editor_camera_profile_list_model.cpp" line="+155"/>
         <source>Embedded</source>
@@ -10077,7 +10077,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorComparisonController</name>
+    <name>altraw::ui::EditorComparisonController</name>
     <message>
         <source>Unadjusted</source>
         <translation>未调整</translation>
@@ -10092,7 +10092,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorLensCatalogModel</name>
+    <name>altraw::ui::EditorLensCatalogModel</name>
     <message>
         <location filename="../album_backend/editor_lens_catalog_model.cpp" line="+23"/>
         <source>Lens catalog is unavailable</source>
@@ -10105,7 +10105,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorNodeController</name>
+    <name>altraw::ui::EditorNodeController</name>
     <message>
         <location filename="../album_backend/editor_node_controller.cpp" line="+461"/>
         <source>Connect Color Grades into one Develop to DRT path.</source>
@@ -10253,7 +10253,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ProjectModule</name>
+    <name>altraw::ui::ProjectModule</name>
     <message>
         <location filename="../album_backend/project_module.cpp" line="+377"/>
         <source>Select Project Package</source>
@@ -10407,7 +10407,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ApplicationCloseCoordinator</name>
+    <name>altraw::ui::ApplicationCloseCoordinator</name>
     <message>
         <source>Application close was canceled.</source>
         <translation>已取消退出应用。</translation>
@@ -10430,21 +10430,21 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::LibrarySelection</name>
+    <name>altraw::ui::LibrarySelection</name>
     <message>
         <source>(unnamed)</source>
         <translation>（未命名）</translation>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ExportQueue</name>
+    <name>altraw::ui::ExportQueue</name>
     <message>
         <source>(unnamed)</source>
         <translation>（未命名）</translation>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::LibraryMutationOperations</name>
+    <name>altraw::ui::LibraryMutationOperations</name>
     <message>
         <source>(unnamed)</source>
         <translation>（未命名）</translation>
@@ -10780,7 +10780,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::AiModelPackageService</name>
+    <name>altraw::AiModelPackageService</name>
     <message>
         <source>AI Mask</source>
         <translation>AI 蒙版</translation>
@@ -10874,7 +10874,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::EditorAiMaskTool</name>
+    <name>altraw::ui::EditorAiMaskTool</name>
     <message>
         <source>Drag a box around the object.</source>
         <translation>请拖动以框住对象。</translation>
@@ -11151,7 +11151,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ProjectMaintenanceController</name>
+    <name>altraw::ui::ProjectMaintenanceController</name>
     <message>
         <source>Scanning the complete project</source>
         <translation>正在扫描整个项目</translation>
@@ -11260,7 +11260,7 @@ The verified backup was restored and reopened.</source>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::ProjectMaintenanceModel</name>
+    <name>altraw::ui::ProjectMaintenanceModel</name>
     <message>
         <source>%1 commits; %2 Versions</source>
         <translation>%1 个提交；%2 个版本</translation>
@@ -11271,7 +11271,7 @@ The verified backup was restored and reopened.</source>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::LibraryViewPreferences</name>
+    <name>altraw::ui::LibraryViewPreferences</name>
     <message>
         <source>Red</source>
         <translation>红色</translation>
@@ -11415,7 +11415,7 @@ The verified backup was restored and reopened.</source>
     <message><source>Expand/Collapse All Matched Stacks</source><translation>展开/收起所有匹配的堆叠</translation></message>
 </context>
 <context>
-    <name>alcedo::ui::PhotoStackController</name>
+    <name>altraw::ui::PhotoStackController</name>
     <message><source>A photo stack command is running.</source><translation>正在执行照片堆叠操作。</translation></message>
     <message><source>No project is available.</source><translation>没有可用的项目。</translation></message>
     <message><source>A photo File ID is invalid.</source><translation>照片文件 ID 无效。</translation></message>
@@ -11459,7 +11459,7 @@ The verified backup was restored and reopened.</source>
     </message>
 </context>
 <context>
-    <name>alcedo::ui::RawImportLookSettingsModel</name>
+    <name>altraw::ui::RawImportLookSettingsModel</name>
     <message>
         <source>Linear</source>
         <translation>线性</translation>

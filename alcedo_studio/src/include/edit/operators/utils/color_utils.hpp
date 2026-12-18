@@ -15,7 +15,7 @@
 #include "color/color_encoding_catalog.hpp"
 #include "color/color_encoding_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace ColorUtils {
 
 enum class ColorSpace : int {
@@ -1205,4 +1205,4 @@ inline cv::Matx12f DetermineHueLinearitySearchRange(
   return hue_linearity_search_range;
 }
 }  // namespace ColorUtils
-};  // namespace alcedo
+};  // namespace altraw

@@ -11,7 +11,7 @@
 
 #include "ui/alcedo_main/editor_support/modules/color_temp.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ModeString(int mode_index) -> QString {
@@ -391,8 +391,8 @@ void EditorColorTempModel::submitInteractive() { submitNow(currentColorTempWrite
 
 void EditorColorTempModel::submitSettled() { submitNow(currentColorTempWrite(), true); }
 
-auto EditorColorTempModel::currentColorTempWrite() const -> alcedo::DevelopColorTemperatureUpdate {
-  alcedo::DevelopColorTemperatureUpdate update;
+auto EditorColorTempModel::currentColorTempWrite() const -> altraw::DevelopColorTemperatureUpdate {
+  altraw::DevelopColorTemperatureUpdate update;
   update.wb_mode      = ModeString(modeIndex_).toStdString();
   update.custom_cct   = static_cast<float>(ClampCct(cct_));
   update.custom_tint  = static_cast<float>(ClampTint(tint_));
@@ -423,4 +423,4 @@ void EditorColorTempModel::setDragActive(bool active, DragTarget target) {
   emit dragActiveChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

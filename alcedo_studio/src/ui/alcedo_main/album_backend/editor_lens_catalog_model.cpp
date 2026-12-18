@@ -8,7 +8,7 @@
 
 #include "app/editor_adjustment_context.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorLensCatalogModel::EditorLensCatalogModel(QObject* parent) : QObject(parent) {
   catalog_ = lens_calib::LoadLensCatalog();
@@ -40,4 +40,4 @@ QVariantList EditorLensCatalogModel::modelsForBrand(const QString& brand) const 
   return result;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

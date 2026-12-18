@@ -22,7 +22,7 @@
 #include "sidecar_client/client.hpp"
 #include "sidecar_client/dto/runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class AiSidecarRuntimeState : uint8_t {
   kStopped = 0,
@@ -227,4 +227,4 @@ class AiSidecarRuntimeService final : public QObject {
 auto ToString(AiSidecarRuntimeState state) -> const char*;
 auto ToString(AiSidecarRuntimeIssue issue) -> const char*;
 
-}  // namespace alcedo
+}  // namespace altraw

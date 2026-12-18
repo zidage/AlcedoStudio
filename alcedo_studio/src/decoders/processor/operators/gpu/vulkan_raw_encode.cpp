@@ -15,7 +15,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 
-namespace alcedo::vulkan::raw {
+namespace altraw::vulkan::raw {
 namespace {
 
 constexpr std::size_t kU16Bytes        = sizeof(std::uint16_t);
@@ -268,6 +268,6 @@ void EncodeCopyRgbaCropInverseOrient(VulkanBackend& backend, VulkanCommandContex
                        Groups(push.params.src_width, push.params.src_height));
 }
 
-}  // namespace alcedo::vulkan::raw
+}  // namespace altraw::vulkan::raw
 
 #endif  // HAVE_VULKAN

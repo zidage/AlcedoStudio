@@ -5,11 +5,11 @@
 
 #include <algorithm>
 
-namespace alcedo::ui::hls {
+namespace altraw::ui::hls {
 
 auto DisplayQColor(const HlsRgb& srgb) -> QColor {
   return QColor::fromRgbF(std::clamp(srgb[0], 0.0f, 1.0f), std::clamp(srgb[1], 0.0f, 1.0f),
                           std::clamp(srgb[2], 0.0f, 1.0f));
 }
 
-}  // namespace alcedo::ui::hls
+}  // namespace altraw::ui::hls

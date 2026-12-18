@@ -27,7 +27,7 @@
 #include "film_print_grain_checks.hpp"
 #include "vulkan_film_print_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace vulkan_film_print_test;
@@ -524,4 +524,4 @@ TEST_F(VulkanFilmGrainTest, GrainRecordsIntoTheOpenRecordingAndAStableRenderCrea
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

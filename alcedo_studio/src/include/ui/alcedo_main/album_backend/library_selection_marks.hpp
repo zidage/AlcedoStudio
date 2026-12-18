@@ -15,7 +15,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The rating, the color labels, and the Delete mark of the selected photos, as one summary for
 /// the marks control of the Library inspector (#772). Owned by LibraryModule. GUI thread only.
@@ -88,4 +88,4 @@ class LibrarySelectionMarks final : public QObject {
   std::uint64_t                                   local_change_revision_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

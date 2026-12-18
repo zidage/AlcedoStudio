@@ -10,7 +10,7 @@
 #include "image/gpu_backend.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ImageBuffer;
 class IFrameSink;
 
@@ -64,4 +64,4 @@ class GPUPipelineWrapper {
   std::unique_ptr<GPUPipelineImpl> impl_;
   GpuBackendKind                   backend_ = GpuBackendKind::None;
 };
-}  // namespace alcedo
+}  // namespace altraw

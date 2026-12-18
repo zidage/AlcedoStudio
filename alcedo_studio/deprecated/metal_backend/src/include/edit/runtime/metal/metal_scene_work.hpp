@@ -10,7 +10,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Resolve a frame-local scene binding to the Metal RGBA32Float texture.
@@ -41,6 +41,6 @@ namespace alcedo {
   return MetalSceneTexture(device, binding).Height();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

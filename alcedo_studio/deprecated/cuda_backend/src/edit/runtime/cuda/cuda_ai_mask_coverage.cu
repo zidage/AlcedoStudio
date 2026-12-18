@@ -14,7 +14,7 @@
 #include "edit/runtime/ai_mask_coverage_work.hpp"
 #include "edit/runtime/cuda/cuda_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int kBlockWidth  = 16;
@@ -193,4 +193,4 @@ void CudaBackend::RecordAiMaskEdge(const AiMaskEdgeDispatch&            dispatch
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

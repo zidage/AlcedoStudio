@@ -24,7 +24,7 @@
 #pragma comment(lib, "delayimp.lib")
 #include <wrl/client.h>
 
-// ORT_API_MANUAL_INIT comes from the alcedo::onnxruntime_directml target: onnxruntime.dll is
+// ORT_API_MANUAL_INIT comes from the altraw::onnxruntime_directml target: onnxruntime.dll is
 // delay-loaded, and OnnxRuntimeApi() loads it at the first session.
 #include <dml_provider_factory.h>
 #include <onnxruntime_cxx_api.h>
@@ -47,7 +47,7 @@
 #include "decoders/processor/nn/utnet2_specs.hpp"
 #include "decoders/processor/nn/utnet2_tile_io.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -684,4 +684,4 @@ auto UtNet2DirectMlSession::LastRunDeviceTime() const -> std::chrono::nanosecond
   return impl_->last_device_time;
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

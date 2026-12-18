@@ -6,7 +6,7 @@
 
 #include "editor_history_versions_rail_qml_harness.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using rail_harness::Click;
@@ -234,4 +234,4 @@ TEST_F(EditorHistoryTransactionsPanelQmlTest, AgentCommitShowsAgentChipAndNote) 
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

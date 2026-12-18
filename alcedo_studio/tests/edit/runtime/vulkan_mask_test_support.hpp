@@ -28,7 +28,7 @@
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 #include "mask_range_reference.hpp"
 
-namespace alcedo::vulkan_mask_test {
+namespace altraw::vulkan_mask_test {
 
 using mask_range_reference::ScenePixel;
 
@@ -120,4 +120,4 @@ inline auto UploadScene(VulkanRenderDevice& device, std::span<const ScenePixel> 
   return FrameSceneBinding::CachedImage(kRangeSceneId);
 }
 
-}  // namespace alcedo::vulkan_mask_test
+}  // namespace altraw::vulkan_mask_test

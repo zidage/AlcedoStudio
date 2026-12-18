@@ -12,7 +12,7 @@
 #include "io/image/export_color_profile_config.hpp"
 #include "type/supported_file_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class ExportResizeMode : uint8_t {
   ORIGINAL_PIXELS,
@@ -168,4 +168,4 @@ auto IsSupportedExportOutputFormat(ImageFormatType format) -> bool;
 /** Return the canonical extension for an export format. */
 auto ExportFileExtension(ImageFormatType format) -> std::wstring;
 
-}  // namespace alcedo
+}  // namespace altraw

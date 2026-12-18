@@ -13,7 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr const char* kDefaultSemanticPhotographyPromptConfigHash =
     "photography-labels-v5-en";
@@ -274,4 +274,4 @@ inline auto DefaultSemanticPhotographyLabels(
   return labels;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -30,7 +30,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/ai_mask_coverage_work.hpp"
 
-namespace alcedo::ai_mask_test {
+namespace altraw::ai_mask_test {
 
 /// Odd analysis size of the edge checks.
 inline constexpr Extent2D kEdgeAnalysisExtent{67, 45};
@@ -360,4 +360,4 @@ inline void CheckFailedEdgeWorkKeepsPublishedCoverage(AiMaskBackendHarness& h) {
   EXPECT_EQ(h.cache_uploads(), uploads);
 }
 
-}  // namespace alcedo::ai_mask_test
+}  // namespace altraw::ai_mask_test

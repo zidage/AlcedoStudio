@@ -13,7 +13,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Set 0 of a kernel has few images; the plan keeps one set of images for each kernel.
@@ -172,6 +172,6 @@ void RecordKernelDispatch(VulkanBackend& backend, VulkanCommandContext& command_
   command_context.NoteWrite();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

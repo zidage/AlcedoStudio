@@ -5,7 +5,7 @@
 
 #ifdef HAVE_METAL
 #include <alcedo/metal/Metal.hpp>
-namespace alcedo {
+namespace altraw {
 class MetalContext {
  private:
   MTL::Device*       device_ = nullptr;
@@ -36,6 +36,6 @@ class MetalContext {
   auto        Queue() const -> MTL::CommandQueue*;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

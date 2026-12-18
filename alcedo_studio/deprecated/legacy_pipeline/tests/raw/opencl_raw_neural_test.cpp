@@ -24,7 +24,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureOpenCl() -> bool {
@@ -448,4 +448,4 @@ TEST(OpenClRawNeuralTest, HighlightReconstructionEnabledProducesFiniteOpenClRgba
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

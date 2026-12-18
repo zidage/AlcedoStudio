@@ -27,7 +27,7 @@
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class ImportExportHandler;
 class LibraryModule;
@@ -432,4 +432,4 @@ class FolderController final : public QObject {
   std::unordered_set<sl_element_id_t>                         missing_mounted_ids_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

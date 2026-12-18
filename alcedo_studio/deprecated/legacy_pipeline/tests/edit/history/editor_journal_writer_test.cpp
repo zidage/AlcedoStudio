@@ -21,7 +21,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeExposureTransaction(float exposure) -> EditTransaction {
@@ -263,4 +263,4 @@ TEST(EditorJournalFileAtomicReplaceTest, PreservesDestinationWhenSourceMissing) 
   std::filesystem::remove_all(dir, ec);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

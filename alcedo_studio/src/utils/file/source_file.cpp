@@ -15,7 +15,7 @@
 #include <sys/stat.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 #ifndef _WIN32
@@ -93,4 +93,4 @@ auto SourcePathKey(const std::filesystem::path& path) -> std::filesystem::path::
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

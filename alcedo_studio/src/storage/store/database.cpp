@@ -19,7 +19,7 @@
 #include "utf8/checked.h"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 // Run a multi-statement DDL string (for example `ai_annotation_table_query`) and throw on the
 // first failing statement. Both open paths run the CREATE ... IF NOT EXISTS strings, so an
@@ -143,4 +143,4 @@ void Database::PopulateSemanticLabelQueries(duckdb_connection conn) {
   duckorm::execute(conn, statement);
 }
 
-};  // namespace alcedo
+};  // namespace altraw

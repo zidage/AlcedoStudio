@@ -7,7 +7,7 @@
 
 #include "support/editor_session_navigation_fixture.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSessionNavigationControllerTest : public ::testing::Test {
@@ -572,4 +572,4 @@ TEST_F(EditorSessionNavigationControllerTest, CaptureFailureKeepsAAndNeverStarts
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

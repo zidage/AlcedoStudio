@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 namespace {
 
@@ -284,5 +284,5 @@ void MetalImage::Swap(MetalImage& other) noexcept {
 }
 
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 #endif

@@ -18,7 +18,7 @@
 #include <system_error>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace album_util;
 
@@ -498,4 +498,4 @@ void NikonHeRecoveryController::RemoveUnsupportedEntriesAndContinue(
   FinishAndClose(PL_TEXT("%1", summary), delete_result.deleted_count_ > 0 ? 100 : 0);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

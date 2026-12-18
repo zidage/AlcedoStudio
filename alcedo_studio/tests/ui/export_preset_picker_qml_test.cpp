@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/album_backend/export_recipe_builder.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto SourceQmlDirectory() -> QString {
@@ -213,4 +213,4 @@ TEST_F(ExportPresetPickerQmlTest, CustomOptionsCanBeSavedAsUserPresetAndDeleted)
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

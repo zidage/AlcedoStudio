@@ -17,7 +17,7 @@
 #include "app/project_package_backend.hpp"
 #include "support/storage_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /**
  * @brief Unpack each project package (.alcd) under @p dir and check the storage invariants of
@@ -56,9 +56,9 @@ inline void ExpectSavedProjectInvariants(const std::filesystem::path& dir) {
                     << " does not unpack: " << error.toStdString();
       continue;
     }
-    alcedo::test::ExpectStoredStorageInvariants(db_path);
+    altraw::test::ExpectStoredStorageInvariants(db_path);
   }
   std::filesystem::remove_all(check_root, ec);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

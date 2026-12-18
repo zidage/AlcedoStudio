@@ -17,7 +17,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_lens_calib_kernels.hpp"
 
-namespace alcedo::vulkan::lens {
+namespace altraw::vulkan::lens {
 namespace {
 
 constexpr const char* kOperation       = "vulkan::lens::EncodeLensCalibration";
@@ -215,6 +215,6 @@ void EncodeLensCalibration(VulkanBackend& backend, VulkanCommandContext& command
   }
 }
 
-}  // namespace alcedo::vulkan::lens
+}  // namespace altraw::vulkan::lens
 
 #endif  // HAVE_VULKAN

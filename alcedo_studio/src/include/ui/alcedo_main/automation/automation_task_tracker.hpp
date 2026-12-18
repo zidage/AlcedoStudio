@@ -13,7 +13,7 @@
 
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Task ids of the automation protocol and the task state that `tasks.list`, `tasks.wait`, and
 /// the `task.updated` and `task.finished` notifications report. GUI thread only.
@@ -88,4 +88,4 @@ class AutomationTaskTracker final : public QObject {
   std::map<QString, QString>          background_states_;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

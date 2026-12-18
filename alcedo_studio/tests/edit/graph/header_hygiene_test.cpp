@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -58,4 +58,4 @@ TEST(GpuDagModelGraph, ModelAndGraphHeadersDoNotIncludeGpuOrImageBuffer) {
   EXPECT_TRUE(hits.empty()) << (hits.empty() ? "" : hits.front());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

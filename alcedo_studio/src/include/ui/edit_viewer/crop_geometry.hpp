@@ -11,7 +11,7 @@
 #include "edit/geometry/types.hpp"
 #include "ui/edit_viewer/overlay_cursor.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class CropCorner {
   None,
@@ -129,4 +129,4 @@ class CropGeometry {
                                     const QPointF&                event_pos) -> CropHitTestResult;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

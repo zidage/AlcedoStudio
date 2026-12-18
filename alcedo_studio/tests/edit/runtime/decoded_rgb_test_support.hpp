@@ -26,7 +26,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo::gpu_dag_test {
+namespace altraw::gpu_dag_test {
 
 template <typename Device>
 auto DownloadRgb(Device& device, const GraphValueId& id) -> cv::Mat {
@@ -208,4 +208,4 @@ void VerifyCameraRgbFile(const char* filename, ImageType type, const char* backe
   }
 }
 
-}  // namespace alcedo::gpu_dag_test
+}  // namespace altraw::gpu_dag_test

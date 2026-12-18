@@ -9,7 +9,7 @@
 
 #include "color/color_encoding_math.h"
 
-namespace alcedo::color_wheel {
+namespace altraw::color_wheel {
 namespace {
 
 constexpr double kToneRangeEv     = static_cast<double>(kToneWhiteEv - kToneBlackEv);
@@ -305,4 +305,4 @@ auto ConvertLegacyColorWheel(const LegacyColorWheelValues& legacy) -> ColorWheel
   return payload;
 }
 
-}  // namespace alcedo::color_wheel
+}  // namespace altraw::color_wheel

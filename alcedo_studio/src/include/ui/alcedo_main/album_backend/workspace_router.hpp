@@ -8,7 +8,7 @@
 
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorSessionController;
 
@@ -51,4 +51,4 @@ class WorkspaceRouter final : public QObject {
   uint                     image_id_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

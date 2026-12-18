@@ -25,7 +25,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -192,4 +192,4 @@ TEST_F(LibraryBuildMemoryTest, DISABLED_ReportsPrivateBytesOfEachSleeveSyncStep)
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

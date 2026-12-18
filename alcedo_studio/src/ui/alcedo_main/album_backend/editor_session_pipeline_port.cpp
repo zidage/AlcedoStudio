@@ -9,7 +9,7 @@
 
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 void EditorSessionPipelinePort::SetServices(EditorSessionPipelineMappers services) {
   std::scoped_lock lock(mutex_);
@@ -18,8 +18,8 @@ void EditorSessionPipelinePort::SetServices(EditorSessionPipelineMappers service
 
 auto EditorSessionPipelinePort::AcquireLease(sl_element_id_t element_id, std::string* error)
     -> std::optional<EditorImageLease> {
-  std::function<alcedo::EditorHistoryLease(sl_element_id_t)> acquire;
-  std::shared_ptr<alcedo::PipelineMgmtService>               service;
+  std::function<altraw::EditorHistoryLease(sl_element_id_t)> acquire;
+  std::shared_ptr<altraw::PipelineMgmtService>               service;
   {
     std::scoped_lock lock(mutex_);
     if (leases_.contains(element_id)) {
@@ -40,10 +40,10 @@ auto EditorSessionPipelinePort::AcquireLease(sl_element_id_t element_id, std::st
     auto lease          = acquire ? acquire(element_id) : service->AcquireEditorLease(element_id);
     service_lease_taken = !acquire;
     EditorImageLease held{
-        .graph_ = std::make_shared<alcedo::CommitGraph>(std::move(lease.graph_)),
+        .graph_ = std::make_shared<altraw::CommitGraph>(std::move(lease.graph_)),
         .root_  = std::move(lease.root_),
         .document_ =
-            std::make_shared<alcedo::EditorWorkingDocument>(element_id, std::move(lease.document_)),
+            std::make_shared<altraw::EditorWorkingDocument>(element_id, std::move(lease.document_)),
     };
     std::scoped_lock lock(mutex_);
     leases_[element_id] = held.document_;
@@ -61,7 +61,7 @@ auto EditorSessionPipelinePort::AcquireLease(sl_element_id_t element_id, std::st
 }
 
 void EditorSessionPipelinePort::ReleaseLease(sl_element_id_t element_id) {
-  std::shared_ptr<alcedo::PipelineMgmtService> service;
+  std::shared_ptr<altraw::PipelineMgmtService> service;
   {
     std::scoped_lock lock(mutex_);
     if (leases_.erase(element_id) == 0) {
@@ -76,7 +76,7 @@ void EditorSessionPipelinePort::ReleaseLease(sl_element_id_t element_id) {
   }
 }
 
-void EditorSessionPipelinePort::ReturnLeaseToService(alcedo::PipelineMgmtService& service,
+void EditorSessionPipelinePort::ReturnLeaseToService(altraw::PipelineMgmtService& service,
                                                      sl_element_id_t              element_id) {
   // The lease ends inside ReleaseEditorLease before its compatibility write of the element
   // pipeline JSON. A failed write leaves the history in storage intact and must not escape a
@@ -84,23 +84,23 @@ void EditorSessionPipelinePort::ReturnLeaseToService(alcedo::PipelineMgmtService
   try {
     service.ReleaseEditorLease(element_id);
   } catch (const std::exception& ex) {
-    qCWarning(alcedo::diag::editorLog,
+    qCWarning(altraw::diag::editorLog,
               "Editor lease of image %llu: element pipeline JSON was not written: %s",
               static_cast<unsigned long long>(element_id), ex.what());
   }
 }
 
 auto EditorSessionPipelinePort::CurrentPreview(sl_element_id_t element_id) const
-    -> std::shared_ptr<const alcedo::PipelineGraphSnapshot> {
+    -> std::shared_ptr<const altraw::PipelineGraphSnapshot> {
   std::scoped_lock lock(mutex_);
   const auto       it = leases_.find(element_id);
   return it == leases_.end() ? nullptr : it->second->CurrentPreview();
 }
 
 auto EditorSessionPipelinePort::PipelineMapper() const
-    -> std::shared_ptr<alcedo::PipelineMgmtService> {
+    -> std::shared_ptr<altraw::PipelineMgmtService> {
   std::scoped_lock lock(mutex_);
   return services_.pipeline_service ? services_.pipeline_service() : nullptr;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

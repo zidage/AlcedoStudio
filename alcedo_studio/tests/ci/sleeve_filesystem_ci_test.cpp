@@ -13,7 +13,7 @@
 #include "sleeve/sleeve_element/sleeve_file.hpp"
 #include "sleeve/sleeve_filesystem.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ContainsId(const std::vector<sl_element_id_t>& ids, sl_element_id_t id) -> bool {
@@ -112,4 +112,4 @@ TEST_F(SleeveFilesystemCiTest, AlbumDeleteUnlinksButRootDeleteRemovesEveryMember
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

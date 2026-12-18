@@ -9,10 +9,10 @@
 #include "sleeve_file.hpp"
 #include "sleeve_folder.hpp"
 
-namespace alcedo {
+namespace altraw {
 class SleeveElementFactory {
  public:
   static std::shared_ptr<SleeveElement> CreateElement(const ElementType& type, sl_element_id_t id,
                                                       file_name_t element_name);
 };
-};  // namespace alcedo
+};  // namespace altraw

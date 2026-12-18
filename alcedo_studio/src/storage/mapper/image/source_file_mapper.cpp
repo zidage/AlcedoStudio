@@ -15,7 +15,7 @@
 
 #include "storage/mapper/utc_timestamp_text.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void SourceFileMapper::ClearChangeMarks(std::span<const sl_element_id_t> element_ids) {
   if (!element_ids.empty()) {
@@ -132,4 +132,4 @@ auto SourceFileMapper::FromParams(SourceFileMapperParams&& param) -> SourceFileR
   return record;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -19,7 +19,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_display_to_ap1_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels = vulkan::display_to_ap1_kernels;
@@ -147,6 +147,6 @@ void ExecuteVulkanDisplayToAp1(VulkanRenderDevice& device, const ExecutionPlan& 
                            ALCEDO_D2A_PACKED_SIZE, DisplayToAp1Output::AcesccAp1);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

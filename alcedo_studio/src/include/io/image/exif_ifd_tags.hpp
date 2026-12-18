@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// One entry of a TIFF/EXIF IFD as stored in the file: tag number, TIFF field type (1..12), the
 /// number of values, and the value bytes in little-endian byte order.
@@ -92,4 +92,4 @@ void WriteTiffExifIfdEntries(const std::filesystem::path& tiff_path, const ExifI
 void WritePngExifChunk(const std::filesystem::path& png_path,
                        const std::vector<uint8_t>&  exif_tiff_block);
 
-}  // namespace alcedo
+}  // namespace altraw

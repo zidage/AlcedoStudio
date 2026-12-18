@@ -23,9 +23,9 @@
 #include "support/editor_session_command_queue_test_support.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
-using namespace alcedo::test;
+using namespace altraw::test;
 
 class RecordingScheduler final : public IEditorPipelineSchedulerPort {
  public:
@@ -544,4 +544,4 @@ TEST(EditorSessionActionPolicyStaticApiBan, QmlAndPublicApiOmitSessionGeneration
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

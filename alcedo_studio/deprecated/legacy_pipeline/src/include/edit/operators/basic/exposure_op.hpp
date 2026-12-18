@@ -12,7 +12,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ExposureOp : public OperatorBase<ExposureOp>, PointOpTag {
  private:
   /**
@@ -49,4 +49,4 @@ class ExposureOp : public OperatorBase<ExposureOp>, PointOpTag {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

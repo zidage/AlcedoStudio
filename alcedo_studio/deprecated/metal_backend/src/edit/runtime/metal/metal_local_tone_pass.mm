@@ -22,7 +22,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using local_tone_mapping::LlfSample;
@@ -565,4 +565,4 @@ auto ExecuteMetalLocalTone(MetalRenderDevice& device, const FrameSceneBinding& a
 }
 
 
-}  // namespace alcedo
+}  // namespace altraw

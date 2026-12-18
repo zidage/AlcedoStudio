@@ -10,7 +10,7 @@
 #include "app/document_transfer.hpp"
 #include "edit/history/edit_commit.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto UniqueVersionDisplayNameForGraph(const CommitGraph& graph, std::string requested,
@@ -114,4 +114,4 @@ auto AdjustmentTransferService::PasteAsRootRelativeVersion(
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

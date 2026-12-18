@@ -18,7 +18,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::mask_kernels {
+namespace altraw::vulkan::mask_kernels {
 
 /// The analytic MaskEvaluate (Radial, Linear Gradient) with the optional ranges, into R8.
 inline constexpr std::string_view kAnalytic          = "mask_analytic_r8";
@@ -162,4 +162,4 @@ template <class PushConstants>
           FillZeroDescriptor(), UnionMaxDescriptor(), ValueDisplayDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::mask_kernels
+}  // namespace altraw::vulkan::mask_kernels

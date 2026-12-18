@@ -12,7 +12,7 @@
 #include "edit/mask/brush_raster_encoding.hpp"
 #include "edit/mask/brush_source_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kSignedDistanceInfinite = 1.0e20f;
@@ -163,4 +163,4 @@ auto BrushSignedDistanceFeather::Apply(std::span<const std::uint8_t> source, Ext
   return output;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -13,7 +13,7 @@
 
 class QSettings;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // The Vulkan start check (#1302). Before the first Vulkan start, the start runs
 // `alcedo-gpu-check --vulkan` in a child process: it creates the device, compiles each pipeline,
@@ -145,4 +145,4 @@ struct VulkanStartCheckOptions {
 [[nodiscard]] auto VulkanStartCheckLogLine(const VulkanStartCheckResult& result,
                                            std::string_view driver_identity) -> std::string;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

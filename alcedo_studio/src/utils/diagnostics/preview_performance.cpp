@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 auto SteadyPreviewMonotonicClock::NowNs() const -> std::int64_t {
   return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -25,9 +25,9 @@ auto SteadyPreviewMonotonicClock::NowNs() const -> std::int64_t {
       .count();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::diag {
+namespace altraw::diag {
 namespace {
 
 constexpr std::size_t kMaxPassesPerRequest     = 32;
@@ -1283,4 +1283,4 @@ void PreviewPerformance::NoteGpuRequestDuration(const std::uint64_t request_id,
   sample->gpu_status = status;
 }
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

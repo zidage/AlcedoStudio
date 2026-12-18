@@ -12,7 +12,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // CREATE TABLE VersionRef (
 //   version_id VARCHAR PRIMARY KEY,
@@ -51,4 +51,4 @@ class VersionRefMapper
   using Mapper::Mapper;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

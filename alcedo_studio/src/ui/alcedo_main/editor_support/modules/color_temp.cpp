@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui::color_temp {
+namespace altraw::ui::color_temp {
 
 auto SliderPosToCct(int pos) -> float {
   const float min_cct     = static_cast<float>(kCctMin);
@@ -44,4 +44,4 @@ auto CctToSliderPos(float cct) -> int {
   return std::clamp(static_cast<int>(std::lround(pos)), kSliderUiMin, kSliderUiMax);
 }
 
-}  // namespace alcedo::ui::color_temp
+}  // namespace altraw::ui::color_temp

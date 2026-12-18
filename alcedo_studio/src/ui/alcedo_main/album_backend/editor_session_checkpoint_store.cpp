@@ -8,7 +8,7 @@
 #include "app/editor_mini_git_materializer.hpp"
 #include "app/editor_save_checkpoint_coordinator.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorSessionCheckpointStore::~EditorSessionCheckpointStore() {
   std::vector<std::thread> workers;
@@ -28,9 +28,9 @@ void EditorSessionCheckpointStore::SetServices(Services services) {
 }
 
 auto EditorSessionCheckpointStore::MakeMaterializer()
-    -> std::unique_ptr<alcedo::EditorMiniGitMaterializer> {
-  std::function<std::shared_ptr<alcedo::Storage>()>        storage_service;
-  std::shared_ptr<alcedo::EditorSaveCheckpointCoordinator> save_coordinator;
+    -> std::unique_ptr<altraw::EditorMiniGitMaterializer> {
+  std::function<std::shared_ptr<altraw::Storage>()>        storage_service;
+  std::shared_ptr<altraw::EditorSaveCheckpointCoordinator> save_coordinator;
   {
     std::scoped_lock lock(mutex_);
     storage_service  = services_.storage_service;
@@ -40,7 +40,7 @@ auto EditorSessionCheckpointStore::MakeMaterializer()
   auto storage = storage_service();
   if (!storage) return nullptr;
   try {
-    return std::make_unique<alcedo::EditorMiniGitMaterializer>(std::move(storage),
+    return std::make_unique<altraw::EditorMiniGitMaterializer>(std::move(storage),
                                                                std::move(save_coordinator));
   } catch (...) {
     return nullptr;
@@ -66,8 +66,8 @@ auto EditorSessionCheckpointStore::ResolveJournalPath(sl_element_id_t element_id
 }
 
 auto EditorSessionCheckpointStore::Materialize(
-    std::shared_ptr<const alcedo::EditorMiniGitSaveCapture> capture, std::string* error)
-    -> alcedo::EditorMaterializeOutcome {
+    std::shared_ptr<const altraw::EditorMiniGitSaveCapture> capture, std::string* error)
+    -> altraw::EditorMaterializeOutcome {
   // Fail closed: null capture is not an empty-journal success. Empty journals
   // still produce a non-null capture value from the history port.
   if (!capture) {
@@ -85,8 +85,8 @@ auto EditorSessionCheckpointStore::Materialize(
 }
 
 auto EditorSessionCheckpointStore::MaterializeAsync(
-    std::shared_ptr<const alcedo::EditorMiniGitSaveCapture> capture,
-    alcedo::EditorMaterializeCallback                       callback) -> bool {
+    std::shared_ptr<const altraw::EditorMiniGitSaveCapture> capture,
+    altraw::EditorMaterializeCallback                       callback) -> bool {
   std::scoped_lock lock(mutex_);
   if (shutting_down_) return false;
   workers_.emplace_back(
@@ -102,7 +102,7 @@ auto EditorSessionCheckpointStore::MaterializeAsync(
 auto EditorSessionCheckpointStore::RecoverAndMaterialize(sl_element_id_t element_id,
                                                          std::uint64_t /*session_generation*/,
                                                          std::string* error)
-    -> alcedo::EditorMaterializeOutcome {
+    -> altraw::EditorMaterializeOutcome {
   auto journal_path = ResolveJournalPath(element_id, error);
   if (journal_path.empty()) {
     if (error && error->empty()) *error = "Mini-Git journal path is unavailable";
@@ -119,7 +119,7 @@ auto EditorSessionCheckpointStore::RecoverAndMaterialize(sl_element_id_t element
 
 auto EditorSessionCheckpointStore::RecoverAndMaterializeAsync(
     sl_element_id_t element_id, std::uint64_t session_generation,
-    alcedo::EditorMaterializeCallback callback) -> bool {
+    altraw::EditorMaterializeCallback callback) -> bool {
   std::scoped_lock lock(mutex_);
   if (shutting_down_) return false;
   workers_.emplace_back([this, element_id, session_generation,
@@ -132,4 +132,4 @@ auto EditorSessionCheckpointStore::RecoverAndMaterializeAsync(
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -27,7 +27,7 @@
 #include "edit/input/raw_input_loader.hpp"
 #include "utils/hash/sha256.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ai_denoise_test::BayerPattern;
@@ -504,4 +504,4 @@ TEST(AiDenoiseModelSessionTest, NonBayerInputKeepsItsEntryWithoutARun) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

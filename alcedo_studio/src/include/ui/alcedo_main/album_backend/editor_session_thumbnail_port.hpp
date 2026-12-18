@@ -8,11 +8,11 @@
 #include "app/editor_session_ports.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Owns the thumbnail refresh callback used after a checkpoint succeeds. It
 /// has no knowledge of history, storage, tasks, or rendering.
-class EditorSessionThumbnailPort final : public alcedo::IEditorThumbnailPort {
+class EditorSessionThumbnailPort final : public altraw::IEditorThumbnailPort {
  public:
   /// Construct a port around the focused-thumbnail refresh callback.
   explicit EditorSessionThumbnailPort(std::function<void(sl_element_id_t)> refresh_thumbnail);
@@ -24,4 +24,4 @@ class EditorSessionThumbnailPort final : public alcedo::IEditorThumbnailPort {
   std::function<void(sl_element_id_t)> refresh_thumbnail_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

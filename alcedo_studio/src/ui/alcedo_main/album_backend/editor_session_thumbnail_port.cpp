@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorSessionThumbnailPort::EditorSessionThumbnailPort(
     std::function<void(sl_element_id_t)> refresh_thumbnail)
@@ -21,4 +21,4 @@ void EditorSessionThumbnailPort::RefreshAfterMaterialization(sl_element_id_t ele
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

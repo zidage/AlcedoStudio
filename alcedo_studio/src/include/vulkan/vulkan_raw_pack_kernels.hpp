@@ -16,7 +16,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::raw_pack_kernels {
+namespace altraw::vulkan::raw_pack_kernels {
 
 /// R, G, B planes to the destination image.
 inline constexpr std::string_view kPackPlanes         = "pack_planes_crop_inverse_orient";
@@ -74,4 +74,4 @@ static_assert(sizeof(CopyRgbaPushConstants) == 56);
           {}};
 }
 
-}  // namespace alcedo::vulkan::raw_pack_kernels
+}  // namespace altraw::vulkan::raw_pack_kernels

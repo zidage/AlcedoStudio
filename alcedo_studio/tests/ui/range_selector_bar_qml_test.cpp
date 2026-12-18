@@ -29,7 +29,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto QmlDirectory() -> QString {
@@ -184,4 +184,4 @@ TEST(RangeSelectorBarQmlTest, KeysStepTheFocusedHandleAndTheWheelStepsTheHandleU
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

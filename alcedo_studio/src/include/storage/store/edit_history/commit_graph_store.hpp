@@ -26,7 +26,7 @@
 #include "storage/mapper/sleeve/edit_history/version_ref_mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief History identity of the materialized state of one image, read without its checkpoint.
@@ -258,4 +258,4 @@ class CommitGraphStore {
   static auto FromImageEditStateParams(ImageEditStateMapperParams&& params) -> ImageEditState;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

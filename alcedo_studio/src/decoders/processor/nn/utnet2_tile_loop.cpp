@@ -12,7 +12,7 @@
 
 #include "decoders/processor/nn/denoise_errors.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 namespace {
 
 auto MebibyteText(std::uint64_t bytes) -> std::string {
@@ -216,4 +216,4 @@ auto DenoiseBayerMosaic(UtNet2TileSession& session, const PackedMosaicView& mosa
   return record;
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

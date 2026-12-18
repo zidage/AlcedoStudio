@@ -14,7 +14,7 @@
 #include "decoders/processor/raw_rgb_linearization_params.hpp"
 #include "edit/geometry/types.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 
 /// Linearize uploaded RGBA in place before the normal RAW HLR/pack stages.
 void EncodeLinearizeRgb(void* command_buffer, void* rgba, const RawRgbLinearizationParams& params);
@@ -60,6 +60,6 @@ void EncodeWarpRectilinear(void* command_buffer, void* src_rgba, void* dst_rgba,
                            const dng::WarpRectilinear& warp, std::uint32_t width,
                            std::uint32_t height);
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif

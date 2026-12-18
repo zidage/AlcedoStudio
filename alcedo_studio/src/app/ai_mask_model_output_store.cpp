@@ -14,7 +14,7 @@
 
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kClickLevelCount = 3;
@@ -330,4 +330,4 @@ auto AiMaskModelOutputStore::ComponentCoverage(const AiMaskComponent& component)
   return coverage;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

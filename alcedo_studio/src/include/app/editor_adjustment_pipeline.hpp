@@ -13,7 +13,7 @@
 #include "app/editor_adjustment_field.hpp"
 #include "app/editor_adjustment_types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Every accepted field key with the adjustment it controls, including the aliases that panels
 /// and older history rows use.
@@ -33,4 +33,4 @@ auto ResolveEditorAdjustmentField(const std::string& field_key)
 auto EditorAdjustmentDocumentParamsFromWrite(const std::string& field_key, nlohmann::json params)
     -> nlohmann::json;
 
-}  // namespace alcedo
+}  // namespace altraw

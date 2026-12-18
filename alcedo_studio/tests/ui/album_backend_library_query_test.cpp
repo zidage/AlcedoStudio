@@ -48,7 +48,7 @@
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using LibraryQueryTests = ApplicationModuleHostTestFixture;
@@ -1355,4 +1355,4 @@ TEST_F(LibraryQueryTests, ContentRefreshAfterAnUnpublishedFilterRefreshReplacesT
   EXPECT_EQ(applied.count(), 0);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

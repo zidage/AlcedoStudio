@@ -14,7 +14,7 @@
 #include "edit/runtime/mask_coverage_texture_cache.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The R8 output of one Mask pass on Vulkan: the form of `OpenClMaskResult`.
 struct VulkanMaskResult {
@@ -118,6 +118,6 @@ void RecordMaskCandidateRangeDisplay(VulkanRenderDevice& device, const Execution
 void RecordMaskValueDisplay(VulkanRenderDevice& device, const VulkanBackend::Texture2D& mask,
                             VulkanBackend::Texture2D& output);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

@@ -15,7 +15,7 @@
 #include "edit/graph/graph_ids.hpp"
 #include "edit/runtime/adjustment_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto Enabled(AdjustmentBehavior behavior) -> GradeNeighborParams {
@@ -263,4 +263,4 @@ TEST(DrtWriteSequence, TwoPostsStartAndEndOnDisplay) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -18,7 +18,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/lut/lut_inventory_digest.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                              = std::filesystem;
@@ -30,7 +30,7 @@ constexpr const char* kLegacyFavoritesKey = "editor/lutPanel/favoritePaths";
 /// does not keep them.
 void ReportDroppedUserStateItems(const LutLibraryUserStateReadResult& read) {
   for (const std::string& item : read.dropped_items) {
-    qCWarning(alcedo::diag::editorLog, "LUT library state item ignored: %s", item.c_str());
+    qCWarning(altraw::diag::editorLog, "LUT library state item ignored: %s", item.c_str());
   }
 }
 
@@ -987,4 +987,4 @@ auto LutLibraryService::migrateRoot(const QString& folder) -> bool {
   return MigrateRoot(FolderFromQml(folder)) == Status::kOk;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

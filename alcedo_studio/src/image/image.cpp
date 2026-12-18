@@ -12,7 +12,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 using json = nlohmann::json;
 
 namespace {
@@ -329,4 +329,4 @@ auto Image::GetThumbnailBuffer() -> ImageBuffer& { return thumbnail_; }
 void Image::MarkSyncState(ImageSyncState state) { sync_state_ = state; }
 
 auto Image::GetSyncState() -> ImageSyncState { return sync_state_.load(); }
-};  // namespace alcedo
+};  // namespace altraw

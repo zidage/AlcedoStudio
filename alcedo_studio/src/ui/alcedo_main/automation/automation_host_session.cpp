@@ -29,7 +29,7 @@
 #include "ui/alcedo_main/automation/automation_task_commands.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr auto kGuiHostMode    = "gui";
@@ -119,7 +119,7 @@ auto AutomationHostSession::Start(QString* error) -> bool {
     if (session_file_written_ && !host_->project()->ProjectLoading()) {
       QString rewrite_error;
       if (!WriteSessionFile(&rewrite_error)) {
-        qCWarning(alcedo::diag::automationLog).noquote()
+        qCWarning(altraw::diag::automationLog).noquote()
             << "automation.session.file.rewrite.failed" << rewrite_error;
       }
     }
@@ -210,4 +210,4 @@ void AutomationHostSession::Stop() {
   RemoveSessionFile();
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

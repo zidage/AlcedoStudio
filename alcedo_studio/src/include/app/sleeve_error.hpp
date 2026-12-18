@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 /// Why a user operation on the sleeve tree was refused (Mounted Folder Plan, MF5).
 enum class SleeveError : std::uint8_t {
@@ -39,4 +39,4 @@ class SleeveOperationError : public std::runtime_error {
   SleeveError code_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

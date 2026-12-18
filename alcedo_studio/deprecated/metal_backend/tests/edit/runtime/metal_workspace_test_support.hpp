@@ -14,7 +14,7 @@
 #include "edit/runtime/metal/metal_renderer.hpp"
 #include "edit/runtime/parameter_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal_workspace_test {
 
 inline auto HasMetalDevice() -> bool {
@@ -79,4 +79,4 @@ auto UploadPackedModel(MetalRenderDevice& device, ParameterSlotKey key, Model& m
 }
 
 }  // namespace metal_workspace_test
-}  // namespace alcedo
+}  // namespace altraw

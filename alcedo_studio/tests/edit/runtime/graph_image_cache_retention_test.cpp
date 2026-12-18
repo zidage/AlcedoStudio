@@ -28,7 +28,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/texture_pool.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct HostTextureBackend {
@@ -617,4 +617,4 @@ TEST(TexturePoolRetention, LeasedTextureAddressSurvivesPoolGrowth) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -30,7 +30,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs            = std::filesystem;
@@ -772,4 +772,4 @@ TEST_F(OpenClDemosaicNetModuleTest,
                           [](const float value) { return std::isfinite(value); }));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

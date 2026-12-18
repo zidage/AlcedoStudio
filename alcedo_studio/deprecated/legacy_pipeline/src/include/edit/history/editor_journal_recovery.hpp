@@ -12,7 +12,7 @@
 #include "edit/history/editor_transaction_journal.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// DuckDB recovery metadata state for one image/journal generation.
 struct EditorRecoveryMetadata {
@@ -54,4 +54,4 @@ struct EditorJournalRecoveryResult {
 
 [[nodiscard]] auto ComputePipelineParameterHash(const nlohmann::json& params) -> Hash128;
 
-}  // namespace alcedo
+}  // namespace altraw

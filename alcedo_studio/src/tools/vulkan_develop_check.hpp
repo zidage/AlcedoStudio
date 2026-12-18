@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace alcedo::gpu_check {
+namespace altraw::gpu_check {
 
 /// The render of the Vulkan start check (#1302): the built-in 256 x 256 Bayer image through the
 /// Develop pass with the LMMSE demosaic and highlight reconstruction, on the device of the
@@ -23,6 +23,6 @@ namespace alcedo::gpu_check {
 /// @throws std::runtime_error When the Develop gives no output, or an output of another size.
 auto RunVulkanDevelopCheck() -> std::string;
 
-}  // namespace alcedo::gpu_check
+}  // namespace altraw::gpu_check
 
 #endif  // HAVE_VULKAN

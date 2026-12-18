@@ -44,7 +44,7 @@
 #include "utils/string/search_text.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::LibraryRootFolderId;
@@ -936,4 +936,4 @@ TEST_F(LibrarySearchColumnsTest, ApplySearchEvaluatesThePredicateOnce) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -20,7 +20,7 @@
 #include "edit/runtime/runtime_revision.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class PipelineDocument;
 
@@ -245,4 +245,4 @@ class RuntimeInvalidationState {
   GraphValueId                                      display_output_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

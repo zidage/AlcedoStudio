@@ -13,7 +13,7 @@
 #include "opencl/nn/tensor_view.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 // Byte-ranged view into a WorkspacePool base buffer (no extra cl_mem).
 struct WorkspaceSlice {
@@ -204,6 +204,6 @@ class WorkspaceScope {
   std::size_t    mark_ = 0;
 };
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

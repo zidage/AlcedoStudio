@@ -35,7 +35,7 @@
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using GlobalSearchDialogQmlTests = ApplicationModuleHostTestFixture;
@@ -742,4 +742,4 @@ TEST_F(GlobalSearchDialogQmlTests, TypingTwentyCharactersQuicklyAppliesOnlyTheLa
   ASSERT_TRUE(harness.Close());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

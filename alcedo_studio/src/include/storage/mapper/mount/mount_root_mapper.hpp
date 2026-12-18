@@ -13,7 +13,7 @@
 #include "type/mount_records.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /// One MountRoot row (see `mount_schema_query` in database.hpp), in table order.
 struct MountRootMapperParams {
   mount_id_t      id             = 0;
@@ -55,4 +55,4 @@ class MountRootMapper
   friend struct FieldReflectable<MountRootMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

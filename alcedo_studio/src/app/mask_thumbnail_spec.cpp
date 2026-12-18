@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[nodiscard]] auto CanonicalFloat(float value, std::string_view name) -> float {
@@ -285,4 +285,4 @@ auto MakeGroupMaskThumbnailSpec(const MaskThumbnailGeometry& geometry,
   return CanonicalizeMaskThumbnailSpec(std::move(spec));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

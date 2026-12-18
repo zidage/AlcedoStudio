@@ -67,7 +67,7 @@ class QQmlEngine;
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/alcedo_main/album_backend/workspace_router.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Process-local UI module composition root. Owns module lifecycle and exposes
 /// typed module accessors for QML (`appModules`). Does not forward module
@@ -92,18 +92,18 @@ class ApplicationModuleHost final : public QObject {
   /// Turn-taking control between the user and an automation agent in the GUI session.
   Q_PROPERTY(AgentControlOwner* agentControl READ agent_control CONSTANT)
   Q_PROPERTY(ModelDownloadController* modelDownload READ model_download CONSTANT)
-  Q_PROPERTY(alcedo::UpdateService* updates READ updates CONSTANT)
-  Q_PROPERTY(alcedo::LutLibraryService* lutLibrary READ lut_library CONSTANT)
-  Q_PROPERTY(alcedo::LutPackageService* lutPackages READ lut_packages CONSTANT)
+  Q_PROPERTY(altraw::UpdateService* updates READ updates CONSTANT)
+  Q_PROPERTY(altraw::LutLibraryService* lutLibrary READ lut_library CONSTANT)
+  Q_PROPERTY(altraw::LutPackageService* lutPackages READ lut_packages CONSTANT)
   /// DCP library folder and its scans (Settings > LUTs and Color Management).
   Q_PROPERTY(
-      alcedo::CameraProfileLibraryService* cameraProfiles READ camera_profiles CONSTANT)
+      altraw::CameraProfileLibraryService* cameraProfiles READ camera_profiles CONSTANT)
   /// Preset folder, its inventory, and its package cache (edit presets plan, PS1).
-  Q_PROPERTY(alcedo::PresetLibraryService* presetLibrary READ preset_library CONSTANT)
+  Q_PROPERTY(altraw::PresetLibraryService* presetLibrary READ preset_library CONSTANT)
   /// Preset browser rows and commands of the Versions panel (edit presets plan, PS2).
   Q_PROPERTY(PresetController* presets READ presets CONSTANT)
   /// Signed AI model package feed and the AI Mask model set install (AI Models plan, AM1).
-  Q_PROPERTY(alcedo::AiModelPackageService* aiModelPackages READ ai_model_packages CONSTANT)
+  Q_PROPERTY(altraw::AiModelPackageService* aiModelPackages READ ai_model_packages CONSTANT)
   /// LUT browser rows over lutLibrary; one instance shared by every LUT surface (plan 6.4).
   Q_PROPERTY(LutLibraryModel* lutBrowser READ lut_browser CONSTANT)
   /// The Color Grade target of LUT application, read from editorSession.
@@ -116,7 +116,7 @@ class ApplicationModuleHost final : public QObject {
   Q_PROPERTY(PresetPreviewController* presetDialogPreview READ preset_dialog_preview CONSTANT)
   Q_PROPERTY(SemanticGenerationController* semanticGeneration READ semantic_generation CONSTANT)
   Q_PROPERTY(
-      alcedo::AiProviderProfileController* aiProviderProfiles READ ai_provider_profiles CONSTANT)
+      altraw::AiProviderProfileController* aiProviderProfiles READ ai_provider_profiles CONSTANT)
   Q_PROPERTY(AdjustmentTransferController* adjustmentTransfer READ adjustment_transfer CONSTANT)
   Q_PROPERTY(EditorSessionController* editorSession READ editor_session CONSTANT)
   /// The editor comparison of the open image (Compare actions, panel, and view).
@@ -165,11 +165,11 @@ class ApplicationModuleHost final : public QObject {
   /// the shared admission and the AI model directory when they have none. Tests use these
   /// factories to point the services at a temporary root and a local feed.
   struct PackageServiceFactories {
-    std::function<alcedo::LutLibraryServiceOptions()>     library_options;
-    std::function<alcedo::LutPackageServiceOptions()>     package_options;
-    std::function<alcedo::AiModelPackageServiceOptions()> ai_model_package_options;
+    std::function<altraw::LutLibraryServiceOptions()>     library_options;
+    std::function<altraw::LutPackageServiceOptions()>     package_options;
+    std::function<altraw::AiModelPackageServiceOptions()> ai_model_package_options;
     /// Preset library options; the host sets the LUT reference lookup when it has none.
-    std::function<alcedo::PresetLibraryServiceOptions()>  preset_library_options;
+    std::function<altraw::PresetLibraryServiceOptions()>  preset_library_options;
   };
 
   /// @param mount_watcher The mode of the mount directory watcher (MountWatcherMode). Only the
@@ -207,22 +207,22 @@ class ApplicationModuleHost final : public QObject {
   [[nodiscard]] auto agent_control() -> AgentControlOwner* { return agent_control_.get(); }
   [[nodiscard]] auto mount_scans() -> MountScanCoordinator* { return mount_scans_.get(); }
   [[nodiscard]] auto model_download() -> ModelDownloadController* { return model_download_.get(); }
-  [[nodiscard]] auto updates() -> alcedo::UpdateService* { return updates_.get(); }
-  [[nodiscard]] auto lut_library() -> alcedo::LutLibraryService* { return lut_library_.get(); }
-  [[nodiscard]] auto lut_packages() -> alcedo::LutPackageService* { return lut_packages_.get(); }
-  [[nodiscard]] auto camera_profiles() -> alcedo::CameraProfileLibraryService* {
+  [[nodiscard]] auto updates() -> altraw::UpdateService* { return updates_.get(); }
+  [[nodiscard]] auto lut_library() -> altraw::LutLibraryService* { return lut_library_.get(); }
+  [[nodiscard]] auto lut_packages() -> altraw::LutPackageService* { return lut_packages_.get(); }
+  [[nodiscard]] auto camera_profiles() -> altraw::CameraProfileLibraryService* {
     return camera_profiles_.get();
   }
-  [[nodiscard]] auto preset_library() -> alcedo::PresetLibraryService* {
+  [[nodiscard]] auto preset_library() -> altraw::PresetLibraryService* {
     return preset_library_.get();
   }
-  [[nodiscard]] auto ai_model_packages() -> alcedo::AiModelPackageService* {
+  [[nodiscard]] auto ai_model_packages() -> altraw::AiModelPackageService* {
     return ai_model_packages_.get();
   }
   [[nodiscard]] auto semantic_generation() -> SemanticGenerationController* {
     return semantic_generation_.get();
   }
-  [[nodiscard]] auto ai_provider_profiles() -> alcedo::AiProviderProfileController* {
+  [[nodiscard]] auto ai_provider_profiles() -> altraw::AiProviderProfileController* {
     return ai_provider_profiles_.get();
   }
   [[nodiscard]] auto adjustment_transfer() -> AdjustmentTransferController* {
@@ -271,10 +271,10 @@ class ApplicationModuleHost final : public QObject {
   [[nodiscard]] auto export_queue() -> ExportQueue* { return export_queue_.get(); }
   [[nodiscard]] auto export_recipe() -> ExportRecipeBuilder* { return export_recipe_.get(); }
   /// Phase 5A application-layer editor session (owned by the host, not QML).
-  [[nodiscard]] auto editor_session_service() -> alcedo::EditorSessionService* {
+  [[nodiscard]] auto editor_session_service() -> altraw::EditorSessionService* {
     return editor_session_runtime_ ? editor_session_runtime_->service.get() : nullptr;
   }
-  [[nodiscard]] auto editor_render_coordinator() -> alcedo::EditorRenderCoordinator* {
+  [[nodiscard]] auto editor_render_coordinator() -> altraw::EditorRenderCoordinator* {
     return editor_session_runtime_ ? editor_session_runtime_->coordinator.get() : nullptr;
   }
   /// First-frame scheduler (null when runtime uses bootstrap only).
@@ -317,14 +317,14 @@ class ApplicationModuleHost final : public QObject {
   std::unique_ptr<BackgroundTaskController>            background_tasks_;
   std::unique_ptr<InteractionPolicyController>         interaction_policy_;
   std::unique_ptr<AgentControlOwner>                   agent_control_;
-  std::unique_ptr<alcedo::DownloadService>             download_service_;
-  std::unique_ptr<alcedo::ModelDownloadService>        model_download_service_;
-  std::unique_ptr<alcedo::UpdateService>               updates_;
-  std::unique_ptr<alcedo::LutLibraryService>           lut_library_;
-  std::unique_ptr<alcedo::LutPackageService>           lut_packages_;
+  std::unique_ptr<altraw::DownloadService>             download_service_;
+  std::unique_ptr<altraw::ModelDownloadService>        model_download_service_;
+  std::unique_ptr<altraw::UpdateService>               updates_;
+  std::unique_ptr<altraw::LutLibraryService>           lut_library_;
+  std::unique_ptr<altraw::LutPackageService>           lut_packages_;
   /// Saves read LUT references from lut_library_, so it is destroyed before lut_library_.
-  std::unique_ptr<alcedo::PresetLibraryService>        preset_library_;
-  std::unique_ptr<alcedo::CameraProfileLibraryService> camera_profiles_;
+  std::unique_ptr<altraw::PresetLibraryService>        preset_library_;
+  std::unique_ptr<altraw::CameraProfileLibraryService> camera_profiles_;
   std::unique_ptr<ProjectModule>                       project_;
   std::unique_ptr<ErrorRecordService>                  error_records_;
   std::unique_ptr<LibraryModule>                       library_;
@@ -334,9 +334,9 @@ class ApplicationModuleHost final : public QObject {
   std::unique_ptr<StatsEngine>                         stats_;
   std::unique_ptr<SearchController>                    search_;
   std::unique_ptr<ModelDownloadController>             model_download_;
-  std::unique_ptr<alcedo::AiModelPackageService>       ai_model_packages_;
+  std::unique_ptr<altraw::AiModelPackageService>       ai_model_packages_;
   std::unique_ptr<AiModelDownloadTaskPublisher>        ai_model_download_tasks_;
-  std::unique_ptr<alcedo::AiProviderProfileController> ai_provider_profiles_;
+  std::unique_ptr<altraw::AiProviderProfileController> ai_provider_profiles_;
   std::unique_ptr<SemanticGenerationController>        semantic_generation_;
   std::unique_ptr<ImportExportHandler>                 import_export_;
   std::unique_ptr<ExportQueue>                         export_queue_;
@@ -345,7 +345,7 @@ class ApplicationModuleHost final : public QObject {
   std::unique_ptr<AdjustmentTransferController>        adjustment_transfer_;
   /// Reads the Copy dialog model of adjustment_transfer_, so it is destroyed before it.
   std::unique_ptr<PresetController>                    presets_;
-  std::unique_ptr<alcedo::EditorSessionRuntime>        editor_session_runtime_;
+  std::unique_ptr<altraw::EditorSessionRuntime>        editor_session_runtime_;
   std::shared_ptr<EditorSessionRenderSchedulerPort>    editor_session_scheduler_;
   std::unique_ptr<EditorSessionController>             editor_session_;
   std::unique_ptr<EditorComparisonController>          editor_comparison_;
@@ -383,4 +383,4 @@ class ApplicationModuleHost final : public QObject {
   std::thread                                          lensfun_preload_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

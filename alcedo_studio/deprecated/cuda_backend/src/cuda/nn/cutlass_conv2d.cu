@@ -19,7 +19,7 @@
 #include "cutlass/cutlass.h"
 #include "cutlass/epilogue/thread/linear_combination_relu.h"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 void CheckCutlass(const cutlass::Status status, const char* operation) {
@@ -104,4 +104,4 @@ void Conv2d3x3NhwcCutlassBiasRelu(const float* input_nhwc, float* output_nhwc,
       input_nhwc, output_nhwc, weight_krsc, bias, batch, height, width, channels, stream);
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

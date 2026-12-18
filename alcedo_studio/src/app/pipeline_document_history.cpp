@@ -12,7 +12,7 @@
 #include "edit/history/edit_commit.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void Fail(std::string message) { throw std::runtime_error(std::move(message)); }
@@ -572,4 +572,4 @@ auto PublishTypedPipelineEdit(MiniGitWorkingHistory& history, const PipelineEdit
   return history.PublishPreparedEdit(history.PrepareAppendEdit(batch));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// Stored slider ranges of the film print.
 inline constexpr float                            kFilmLightSpreadMin   = 0.0f;
@@ -315,4 +315,4 @@ template <std::size_t Count>
   return print_material == kFilmNegativeScanId && !IsFilmReversalIdentifier(negative);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

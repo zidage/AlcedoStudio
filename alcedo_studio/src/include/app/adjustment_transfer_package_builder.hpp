@@ -11,7 +11,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/mask/mask_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Builds sparse v6 transfer packages from one source document.
@@ -94,4 +94,4 @@ struct AiMaskTransferExclusion {
 [[nodiscard]] auto SelectPresetItems(const PipelineDocument& document)
     -> AdjustmentTransferSelection;
 
-}  // namespace alcedo
+}  // namespace altraw

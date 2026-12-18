@@ -13,7 +13,7 @@
 #include "edit/mask/brush_stroke.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One indexed sample span: identities, evaluation range, and local texel bounds.
@@ -101,4 +101,4 @@ class BrushSpatialIndex {
   std::vector<std::vector<std::size_t>> tile_span_indices_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

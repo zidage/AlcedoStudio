@@ -11,7 +11,7 @@
 #include "edit/input/prepared_raw_input.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief CPU LibRaw unpack, active-area metadata, and DecodeRes downsample.
@@ -86,4 +86,4 @@ class RawInputLoader {
   return 0;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

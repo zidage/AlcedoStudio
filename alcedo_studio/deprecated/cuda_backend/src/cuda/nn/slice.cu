@@ -12,7 +12,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -228,4 +228,4 @@ void SplitChannels(const DeviceTensor& input, DeviceTensor& first, DeviceTensor&
   SliceChannels(input, second, first_channels, second_channels, stream);
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

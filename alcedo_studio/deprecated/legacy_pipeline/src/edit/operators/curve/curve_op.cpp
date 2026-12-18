@@ -12,7 +12,7 @@
 
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 CurveOp::CurveOp(const std::vector<cv::Point2f>& control_points) { SetCtrlPts(control_points); }
 
@@ -241,4 +241,4 @@ void CurveOp::SetGlobalParams(OperatorParams& params) const {
 void CurveOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.curve_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

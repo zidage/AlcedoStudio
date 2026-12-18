@@ -17,7 +17,7 @@
 #include "app/lut_library_service.hpp"
 #include "lut_library_test_support.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 using LutRememberedEncodingsTest = LutLibraryRootFixture;
@@ -282,4 +282,4 @@ TEST_F(LutRememberedEncodingsTest, UserRefreshCoalescedIntoRunningRefreshWritesD
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

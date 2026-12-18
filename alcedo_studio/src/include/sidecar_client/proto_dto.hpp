@@ -3,7 +3,7 @@
 
 #pragma once
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 template <typename Derived, typename Proto>
 struct ProtoDto {
@@ -16,4 +16,4 @@ struct ProtoDto {
   void ToProto(Proto* proto) const { static_cast<const Derived*>(this)->ToProto(proto); }
 };
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

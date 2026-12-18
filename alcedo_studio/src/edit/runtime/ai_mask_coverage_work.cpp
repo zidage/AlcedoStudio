@@ -10,7 +10,7 @@
 
 #include "edit/mask/ai_mask_coverage_texture.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void Fail(const std::string& message) {
@@ -109,4 +109,4 @@ auto MakeAiMaskEdgeDispatch(const AiMaskCoverageWork& work) -> AiMaskEdgeDispatc
   return dispatch;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

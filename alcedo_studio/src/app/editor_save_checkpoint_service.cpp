@@ -8,7 +8,7 @@
 #include <memory>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 // ── AsyncCallbackGate ────────────────────────────────────────────────────────
 
@@ -322,4 +322,4 @@ auto EditorSaveCheckpointService::TakePendingSave(
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

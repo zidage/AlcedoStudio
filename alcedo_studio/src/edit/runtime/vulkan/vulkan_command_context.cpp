@@ -17,7 +17,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_result.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using vulkan::ThrowIfVulkanError;
 
@@ -515,4 +515,4 @@ auto VulkanCommandContext::AcquireFence() -> VkFence {
   return fence;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

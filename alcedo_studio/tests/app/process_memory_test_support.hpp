@@ -17,7 +17,7 @@
 #include <psapi.h>
 #endif
 
-namespace alcedo::process_memory_test {
+namespace altraw::process_memory_test {
 
 /// Private bytes committed by this process (Windows `PrivateUsage`: heap, DuckDB buffers, and
 /// every other private allocation, resident or paged out). Returns -1 on other platforms.
@@ -39,4 +39,4 @@ inline auto Mebibytes(int64_t bytes) -> double {
   return static_cast<double>(bytes) / (1024.0 * 1024.0);
 }
 
-}  // namespace alcedo::process_memory_test
+}  // namespace altraw::process_memory_test

@@ -34,7 +34,7 @@
 extern char** environ;
 #endif
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr auto kGroup             = "gpu/vulkanStartCheck";
@@ -562,4 +562,4 @@ auto VulkanStartCheckLogLine(const VulkanStartCheckResult& result,
   return line;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

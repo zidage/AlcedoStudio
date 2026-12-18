@@ -25,7 +25,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace diffusion_filter_test;
@@ -110,7 +110,7 @@ class CudaDiffusionFilterFixture : public ::testing::Test {
   auto Run(const std::vector<Rgb>& linear, std::uint32_t width, std::uint32_t height,
            float strength) -> std::vector<Rgba> {
     auto document =
-        ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+        ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
     document.Drt()->Params().ApplyDiffusionStrength(strength);
     SetFullFrame(width, height);
     return Render(document, linear, false);
@@ -238,7 +238,7 @@ TEST_F(CudaDiffusionFilterFixture, RoiRenderSamplesThePublishedFullFrameScatter)
   // The bright patch sits left of the ROI; its glow must still reach into the ROI.
   const auto linear   = PatchField(kWidth, kHeight, 76, 90, 8);
   auto                    document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   document.Drt()->Params().ApplyDiffusionStrength(0.8f);
 
   SetFullFrame(kWidth, kHeight);
@@ -276,7 +276,7 @@ TEST_F(CudaDiffusionFilterFixture, RoiRenderWithoutPublishedScatterDoesNotPublis
   constexpr std::uint32_t kWidth  = 128;
   constexpr std::uint32_t kHeight = 96;
   auto                    document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   document.Drt()->Params().ApplyDiffusionStrength(0.5f);
   const auto linear = PatchField(64, 64, 20, 20, 4);
   SetView({kWidth, kHeight}, {64, 64}, Matrix3x3::Translate(32.0f, 16.0f));
@@ -294,7 +294,7 @@ TEST_F(CudaDiffusionFilterFixture, PreviewAndFullResolutionReadTheSameGlow) {
   // The patch is aligned to the 2 x 2 preview blocks, so the preview input is exact.
   const auto linear   = PatchField(kWidth, kHeight, 124, 92, 8);
   auto                    document =
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20);
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20);
   document.Drt()->Params().ApplyDiffusionStrength(1.0f);
 
   SetFullFrame(kWidth, kHeight);
@@ -335,4 +335,4 @@ TEST_F(CudaDiffusionFilterFixture, PreviewAndFullResolutionReadTheSameGlow) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

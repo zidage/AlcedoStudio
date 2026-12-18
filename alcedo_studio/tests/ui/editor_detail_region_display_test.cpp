@@ -18,7 +18,7 @@
 #include "json.hpp"
 #include "support/editor_slider_to_display_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr double kExposureDragStops = 1.0;
@@ -250,4 +250,4 @@ TEST_F(EditorDetailRegionDisplayTest, ClosedTargetGetsNoFrameAndTheEditorKeepsRe
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

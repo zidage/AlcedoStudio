@@ -6,7 +6,7 @@
 
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 MTL::Device*       g_pending_device       = nullptr;
@@ -93,5 +93,5 @@ auto MetalContext::Instance() -> MetalContext& {
 auto MetalContext::Device() const -> MTL::Device* { return device_; }
 
 auto MetalContext::Queue() const -> MTL::CommandQueue* { return queue_; }
-}  // namespace alcedo
+}  // namespace altraw
 #endif

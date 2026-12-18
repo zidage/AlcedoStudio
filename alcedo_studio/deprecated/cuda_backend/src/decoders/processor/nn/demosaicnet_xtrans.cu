@@ -18,7 +18,7 @@
 #include "decoders/processor/nn/demosaicnet_activation_slots.hpp"
 #include "decoders/processor/nn/demosaicnet_profiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using cuda::nn::Conv2d;
@@ -340,4 +340,4 @@ void XTransDemosaicNet::ForwardHwcChannelsLast(
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

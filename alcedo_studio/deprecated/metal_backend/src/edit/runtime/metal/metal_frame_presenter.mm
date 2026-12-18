@@ -16,7 +16,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void WaitForViewerTexture(MTL::CommandBuffer* command_buffer) {
@@ -133,4 +133,4 @@ auto FramePresenter<MetalBackend>::Download(BasicRenderDevice<MetalBackend>& dev
   return std::make_shared<ImageBuffer>(std::move(pixels));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

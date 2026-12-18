@@ -13,7 +13,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_export_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ui::ExportRecipeBuilder;
@@ -317,4 +317,4 @@ auto RegisterAutomationExportCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

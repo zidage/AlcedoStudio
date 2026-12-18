@@ -11,7 +11,7 @@
 #include "edit/runtime/adjustment_runtime.hpp"
 #include "edit/runtime/execution_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnabledNeighbor(AdjustmentBehavior behavior) -> GradeNeighborParams {
@@ -187,4 +187,4 @@ TEST(GradeSchedule, EquivalentCompilerStagesProduceIdenticalDecisionTraces) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

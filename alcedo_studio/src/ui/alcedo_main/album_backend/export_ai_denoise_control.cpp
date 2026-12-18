@@ -11,7 +11,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 ExportAiDenoiseControl::ExportAiDenoiseControl(Services                  services,
                                                BackgroundTaskController* background_tasks,
@@ -129,4 +129,4 @@ void ExportAiDenoiseControl::Finish(sl_element_id_t                      element
   emit              turnOffFinished(result);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

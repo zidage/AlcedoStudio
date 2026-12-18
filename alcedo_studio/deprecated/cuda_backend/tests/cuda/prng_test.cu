@@ -12,7 +12,7 @@
 
 #include "cuda/prng.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 __global__ void GeneratePrngSamples(std::uint64_t seed, std::uint64_t* hashes, float* uniforms,
@@ -171,4 +171,4 @@ TEST(CudaPrngTest, DeviceResultsMatchHostCounterGeneration) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

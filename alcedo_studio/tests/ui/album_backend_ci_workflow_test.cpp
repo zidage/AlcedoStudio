@@ -6,7 +6,7 @@
 
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostCiWorkflowTest = ApplicationModuleHostTestFixture;
@@ -71,4 +71,4 @@ TEST_F(ApplicationModuleHostCiWorkflowTest, ImportCiRawFilesPublishesAlbumItems)
   EXPECT_FALSE(details.isEmpty());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

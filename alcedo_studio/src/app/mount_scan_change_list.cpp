@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// The match key of a fingerprint: the hash words and the version.
@@ -305,4 +305,4 @@ auto BuildMountScanChangeList(const MountScanRecords& records, const MountDirect
   return changes;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

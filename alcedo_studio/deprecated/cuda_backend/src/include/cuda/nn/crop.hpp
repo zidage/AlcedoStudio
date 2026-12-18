@@ -7,7 +7,7 @@
 
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Center-crop spatial dimensions of a rank-4 NCHW tensor to (target_h, target_w).
 //
@@ -46,4 +46,4 @@ struct CenterCropOffsets {
 [[nodiscard]] auto ComputeCenterCropOffsets(int src_h, int src_w, int tgt_h, int tgt_w)
     -> CenterCropOffsets;
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

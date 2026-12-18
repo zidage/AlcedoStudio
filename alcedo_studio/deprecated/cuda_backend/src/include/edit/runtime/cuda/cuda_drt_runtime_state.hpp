@@ -6,7 +6,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "edit/runtime/cuda/cuda_drt_gpu_params.cuh"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief CUDA DRT parameter block and the ACES lookup tables it references, owned by one render
@@ -37,4 +37,4 @@ class CudaDrtRuntimeState {
   CudaDrtGpuParams params_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

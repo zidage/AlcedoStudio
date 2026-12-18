@@ -11,7 +11,7 @@
 #include "edit/operators/geometry/resize_algorithm.hpp"
 #include "image/opencl_image.hpp"
 
-namespace alcedo::OpenCL::Geometry {
+namespace altraw::OpenCL::Geometry {
 
 void Resize(const opencl::OpenClImage& src, opencl::OpenClImage& dst, cv::Size dst_size,
             ResizeDownsampleAlgorithm downsample_algorithm = ResizeDownsampleAlgorithm::Area);
@@ -36,6 +36,6 @@ void Rotate90CW(opencl::OpenClImage& image);
 
 void Rotate90CCW(opencl::OpenClImage& image);
 
-}  // namespace alcedo::OpenCL::Geometry
+}  // namespace altraw::OpenCL::Geometry
 
 #endif

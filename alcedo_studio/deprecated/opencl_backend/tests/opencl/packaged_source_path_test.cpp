@@ -10,7 +10,7 @@
 
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class PackagedOpenClPathTest : public ::testing::Test {
@@ -76,4 +76,4 @@ TEST_F(PackagedOpenClPathTest, MissingPackagedSubdirectoryDoesNotReadCheckout) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include "type/album_scope.hpp"
 #include "ui/alcedo_main/album_backend/album_thumbnail_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Sole GUI-thread owner of ordered display pages and session fragment expansion. Photo
 /// values stay in AlbumThumbnailModel, which must outlive this model when supplied. Pages
@@ -133,4 +133,4 @@ class LibraryDisplayModel final : public QAbstractListModel {
   int                                page_update_delta_ = 0;
   int                                previous_loaded_end_ = 0;
 };
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

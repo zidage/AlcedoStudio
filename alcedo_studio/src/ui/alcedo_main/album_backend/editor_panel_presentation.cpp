@@ -10,12 +10,12 @@
 #include <variant>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto String(const std::string& value) -> QString { return QString::fromStdString(value); }
 
-auto ControlMap(const alcedo::ColorWheelControl& control) -> QVariantMap {
+auto ControlMap(const altraw::ColorWheelControl& control) -> QVariantMap {
   QVariantMap disc;
   disc.insert(QStringLiteral("x"), control.disc.x);
   disc.insert(QStringLiteral("y"), control.disc.y);
@@ -26,32 +26,32 @@ auto ControlMap(const alcedo::ColorWheelControl& control) -> QVariantMap {
   return map;
 }
 
-auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap {
+auto FieldMap(const altraw::EditorPanelFieldPresentation& field) -> QVariantMap {
   QVariantMap map;
   std::visit(
       [&](const auto& value) {
         using T = std::decay_t<decltype(value)>;
-        if constexpr (std::is_same_v<T, alcedo::EditorPanelScalarValue>) {
+        if constexpr (std::is_same_v<T, altraw::EditorPanelScalarValue>) {
           map.insert(String(value.display_key), value.value);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelNestedScalarValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelNestedScalarValue>) {
           QVariantMap inner;
           inner.insert(String(value.value_key), value.value);
           map.insert(String(value.object_key), inner);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelLutValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelLutValue>) {
           // `path`/`ocio_lmt` carry a file reference's path; official and library references
           // are resolved to their current file by the LUT library model (loadSelection).
           QString kind = QStringLiteral("none");
           QString path;
-          if (const auto* file = std::get_if<alcedo::FileLutReference>(&value.reference)) {
+          if (const auto* file = std::get_if<altraw::FileLutReference>(&value.reference)) {
             kind = QStringLiteral("file");
             path = String(file->path);
           } else if (const auto* official =
-                         std::get_if<alcedo::OfficialLutReference>(&value.reference)) {
+                         std::get_if<altraw::OfficialLutReference>(&value.reference)) {
             kind = QStringLiteral("official");
             map.insert(QStringLiteral("packageId"), String(official->package_id));
             map.insert(QStringLiteral("lutId"), String(official->lut_id));
           } else if (const auto* library =
-                         std::get_if<alcedo::LibraryLutReference>(&value.reference)) {
+                         std::get_if<altraw::LibraryLutReference>(&value.reference)) {
             kind = QStringLiteral("library");
             map.insert(QStringLiteral("libraryPath"), String(library->relative_path));
           }
@@ -62,8 +62,8 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           map.insert(QStringLiteral("strength"), value.strength);
           map.insert(QStringLiteral("input_encoding"), String(value.input_encoding));
           map.insert(QStringLiteral("output_encoding"), String(value.output_encoding));
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelCurveValue>) {
-          const auto point_list = [](const std::vector<alcedo::CurvePoint>& curve_points) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelCurveValue>) {
+          const auto point_list = [](const std::vector<altraw::CurvePoint>& curve_points) {
             QVariantList points;
             points.reserve(static_cast<int>(curve_points.size()));
             for (const auto& point : curve_points) {
@@ -80,15 +80,15 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           curve.insert(QStringLiteral("green"), point_list(value.green));
           curve.insert(QStringLiteral("blue"), point_list(value.blue));
           map.insert(QStringLiteral("curve"), curve);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelHlsValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelHlsValue>) {
           // The panel bands: the catalog reads them as the stored hue_bins and h_range_table.
           QVariantList table;
           QVariantList centers;
           QVariantList ranges;
-          table.reserve(alcedo::kHlsHueBinCount);
-          centers.reserve(alcedo::kHlsHueBinCount);
-          ranges.reserve(alcedo::kHlsHueBinCount);
-          for (int i = 0; i < alcedo::kHlsHueBinCount; ++i) {
+          table.reserve(altraw::kHlsHueBinCount);
+          centers.reserve(altraw::kHlsHueBinCount);
+          ranges.reserve(altraw::kHlsHueBinCount);
+          for (int i = 0; i < altraw::kHlsHueBinCount; ++i) {
             const auto& row = value.hls_adj_table[static_cast<std::size_t>(i)];
             table.push_back(QVariantList{row.h, row.l, row.s});
             centers.push_back(value.bands.centers[static_cast<std::size_t>(i)]);
@@ -101,14 +101,14 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           hls.insert(QStringLiteral("target_hls"),
                      QVariantList{value.target_hls.h, value.target_hls.l, value.target_hls.s});
           map.insert(QStringLiteral("HLS"), hls);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelColorWheelValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelColorWheelValue>) {
           QVariantMap wheels;
           wheels.insert(QStringLiteral("lift"), ControlMap(value.lift));
           wheels.insert(QStringLiteral("gamma"), ControlMap(value.gamma));
           wheels.insert(QStringLiteral("gain"), ControlMap(value.gain));
           wheels.insert(QStringLiteral("offset"), ControlMap(value.offset));
           map.insert(QStringLiteral("color_wheel"), wheels);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelColorTempValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelColorTempValue>) {
           QVariantMap temp;
           temp.insert(QStringLiteral("mode"), String(value.mode));
           temp.insert(QStringLiteral("custom_cct"), value.custom_cct);
@@ -116,18 +116,18 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           temp.insert(QStringLiteral("as_shot_cct"), value.as_shot_cct);
           temp.insert(QStringLiteral("as_shot_tint"), value.as_shot_tint);
           map.insert(QStringLiteral("color_temp"), temp);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelGradeWhiteBalanceValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelGradeWhiteBalanceValue>) {
           QVariantMap white_balance;
           white_balance.insert(QStringLiteral("temperature"), value.temperature);
           white_balance.insert(QStringLiteral("tint"), value.tint);
           map.insert(QStringLiteral("grade_white_balance"), white_balance);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelRawDecodeValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelRawDecodeValue>) {
           QVariantMap raw;
           raw.insert(QStringLiteral("method"), String(value.method));
           raw.insert(QStringLiteral("highlights_reconstruct"), value.highlights_reconstruct);
           raw.insert(QStringLiteral("ai_denoise"), value.ai_denoise);
           map.insert(QStringLiteral("raw"), raw);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelOdtValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelOdtValue>) {
           QVariantMap film_print;
           film_print.insert(QStringLiteral("negative"), String(value.film_print.negative));
           film_print.insert(QStringLiteral("print_material"),
@@ -162,13 +162,13 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           odt.insert(QStringLiteral("film_print"), film_print);
           odt.insert(QStringLiteral("film_as_shot_available"), value.film_as_shot_available);
           map.insert(QStringLiteral("odt"), odt);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelLensValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelLensValue>) {
           QVariantMap lens;
           lens.insert(QStringLiteral("enabled"), value.enabled);
           lens.insert(QStringLiteral("lens_maker"), String(value.lens_maker));
           lens.insert(QStringLiteral("lens_model"), String(value.lens_model));
           map.insert(QStringLiteral("lens_calib"), lens);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelInputProfileValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelInputProfileValue>) {
           QVariantMap input;
           input.insert(QStringLiteral("raster"), value.raster);
           input.insert(QStringLiteral("profile_override"), String(value.profile_override));
@@ -176,7 +176,7 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           input.insert(QStringLiteral("origin"), String(value.origin));
           input.insert(QStringLiteral("referral"), String(value.referral));
           map.insert(QStringLiteral("input"), input);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelCameraProfileFileValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelCameraProfileFileValue>) {
           QVariantMap reference;
           reference.insert(QStringLiteral("raster"), value.raster);
           reference.insert(QStringLiteral("embedded_default"), value.embedded_default);
@@ -187,11 +187,11 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
           reference.insert(QStringLiteral("camera_model"), String(value.camera_model));
           reference.insert(QStringLiteral("profile_name"), String(value.profile_name));
           map.insert(QStringLiteral("camera_profile_file"), reference);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelFilmFormatValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelFilmFormatValue>) {
           QVariantMap format;
           format.insert(QStringLiteral("film_format"), String(value.film_format));
           map.insert(QStringLiteral("film_format"), format);
-        } else if constexpr (std::is_same_v<T, alcedo::EditorPanelGeometryValue>) {
+        } else if constexpr (std::is_same_v<T, altraw::EditorPanelGeometryValue>) {
           QVariantMap rect;
           rect.insert(QStringLiteral("x"), value.crop_rect.x);
           rect.insert(QStringLiteral("y"), value.crop_rect.y);
@@ -214,7 +214,7 @@ auto FieldMap(const alcedo::EditorPanelFieldPresentation& field) -> QVariantMap 
 
 }  // namespace
 
-auto PanelProjectionToVariantMap(const alcedo::EditorPanelProjection& projection) -> QVariantMap {
+auto PanelProjectionToVariantMap(const altraw::EditorPanelProjection& projection) -> QVariantMap {
   QVariantMap map;
   for (const auto& field : projection.fields) {
     map.insert(QString::fromStdString(field.field_key), FieldMap(field));
@@ -222,12 +222,12 @@ auto PanelProjectionToVariantMap(const alcedo::EditorPanelProjection& projection
   return map;
 }
 
-auto ApplyPanelProjectionToSnapshotMap(const alcedo::EditorPanelProjection& projection,
+auto ApplyPanelProjectionToSnapshotMap(const altraw::EditorPanelProjection& projection,
                                        std::uint64_t session_generation, QVariantMap* dest) -> bool {
   if (dest == nullptr) {
     return false;
   }
-  if (!alcedo::EditorPanelProjectionIsCurrent(projection, session_generation)) {
+  if (!altraw::EditorPanelProjectionIsCurrent(projection, session_generation)) {
     return false;
   }
   const auto incoming = PanelProjectionToVariantMap(projection);
@@ -248,4 +248,4 @@ auto ApplyPanelProjectionToSnapshotMap(const alcedo::EditorPanelProjection& proj
   return changed;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -15,7 +15,7 @@
 #include "edit/runtime/develop_compile_source.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DirectRgbSource() -> DevelopCompileSource {
@@ -109,4 +109,4 @@ TEST(GpuDagModelGraph, PostAdjustmentsRejectGradeOwnership) {
   EXPECT_EQ(plan.drt.post_adjustments[0].type, type_ids::Clarity());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

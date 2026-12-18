@@ -18,7 +18,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo::scope::vulkan_detail {
+namespace altraw::scope::vulkan_detail {
 
 /**
  * @brief The final display image of a Vulkan frame (`GpuBackend::Vulkan`, phase VK17).
@@ -82,6 +82,6 @@ struct VulkanReadbackResource {
   }
 };
 
-}  // namespace alcedo::scope::vulkan_detail
+}  // namespace altraw::scope::vulkan_detail
 
 #endif  // HAVE_VULKAN

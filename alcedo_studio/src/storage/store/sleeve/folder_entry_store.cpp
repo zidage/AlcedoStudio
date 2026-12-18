@@ -17,7 +17,7 @@
 #include "storage/mapper/sleeve/element/element_mapper.hpp"
 #include "storage/mapper/sleeve/element/folder_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// One row of FolderEntryStore::ReadMountFileFolders. `Element.mount_id` is NULL for an
@@ -151,4 +151,4 @@ auto FolderEntryStore::ReadChildIds(sl_element_id_t folder_id, ElementType type,
   return child_ids;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

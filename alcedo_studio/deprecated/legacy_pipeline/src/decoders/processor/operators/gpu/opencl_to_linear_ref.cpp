@@ -13,7 +13,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OpenCL {
 namespace {
 
@@ -158,6 +158,6 @@ void LinearizeRgb(opencl::OpenClImage& img, const RawRgbLinearizationParams& par
 }
 
 }  // namespace OpenCL
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

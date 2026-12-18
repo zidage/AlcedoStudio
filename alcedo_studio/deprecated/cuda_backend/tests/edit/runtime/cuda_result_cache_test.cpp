@@ -39,7 +39,7 @@
 #include "support/render_snapshot_source.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -1086,4 +1086,4 @@ TEST_F(CudaResultCacheDeviceFixture,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

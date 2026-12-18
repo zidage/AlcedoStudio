@@ -27,7 +27,7 @@
 #include "edit/operators/models/lut_reference.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// The open photo and the library entries, with renders that complete only when the test runs
@@ -334,12 +334,12 @@ TEST_F(LutPreviewControllerTest, PreviewIsConvertedToTheDestination) {
   ASSERT_TRUE(dir.isValid());
   const auto profile_path =
       std::filesystem::path(dir.filePath(QStringLiteral("p3.icc")).toStdWString());
-  const auto p3_bytes = alcedo::test::P3DisplayProfileBytes();
-  alcedo::test::WriteProfileFile(profile_path, p3_bytes);
+  const auto p3_bytes = altraw::test::P3DisplayProfileBytes();
+  altraw::test::WriteProfileFile(profile_path, p3_bytes);
   const QString url_before      = Url(QStringLiteral("a"));
   const int     revision_before = controller_.revision();
   WindowDisplayDestination::ForWindow(&window)->ApplyMonitorReading(
-      alcedo::test::MonitorWithProfile(profile_path));
+      altraw::test::MonitorWithProfile(profile_path));
 
   EXPECT_NE(Url(QStringLiteral("a")), url_before) << "the tile requests the new conversion";
   EXPECT_NE(controller_.revision(), revision_before);
@@ -348,14 +348,14 @@ TEST_F(LutPreviewControllerTest, PreviewIsConvertedToTheDestination) {
   EXPECT_EQ(store_->Get(display_id_of(QStringLiteral("a"))), source)
       << "the store keeps the source pixels";
   const QImage shown = provider.requestImage(provider_id(QStringLiteral("a")), nullptr, {});
-  EXPECT_EQ(shown, alcedo::test::ExpectedDisplayImage(source, source_.render_encoding, p3_bytes));
+  EXPECT_EQ(shown, altraw::test::ExpectedDisplayImage(source, source_.render_encoding, p3_bytes));
   EXPECT_NE(shown, source);
 
   // A preview shown after the change is converted too.
   Watch(QStringLiteral("b"));
   source_.Complete(1, EditorBrowserPreviewStatus::Completed);
   EXPECT_EQ(provider.requestImage(provider_id(QStringLiteral("b")), nullptr, {}),
-            alcedo::test::ExpectedDisplayImage(store_->Get(display_id_of(QStringLiteral("b"))),
+            altraw::test::ExpectedDisplayImage(store_->Get(display_id_of(QStringLiteral("b"))),
                                                source_.render_encoding, p3_bytes));
 
   // The window leaves its monitor: no conversion.
@@ -365,4 +365,4 @@ TEST_F(LutPreviewControllerTest, PreviewIsConvertedToTheDestination) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

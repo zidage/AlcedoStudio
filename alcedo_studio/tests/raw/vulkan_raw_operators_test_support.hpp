@@ -25,7 +25,7 @@
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 #include "edit/runtime/vulkan/vulkan_buffer_view.hpp"
 
-namespace alcedo::vulkan_raw_test {
+namespace altraw::vulkan_raw_test {
 
 // ---- Real RAW inputs ------------------------------------------------------------------------
 
@@ -130,4 +130,4 @@ inline auto ViewOf(VulkanBackend::Buffer& buffer, std::uint32_t offset_bytes = 0
   return {&buffer, offset_bytes};
 }
 
-}  // namespace alcedo::vulkan_raw_test
+}  // namespace altraw::vulkan_raw_test

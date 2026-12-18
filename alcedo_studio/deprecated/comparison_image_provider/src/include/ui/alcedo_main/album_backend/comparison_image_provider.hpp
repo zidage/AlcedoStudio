@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 inline constexpr const char* kComparisonImageProviderId = "alcedo-comparison";
 
@@ -152,4 +152,4 @@ struct ComparisonPairPublication {
                                          const RenderedPipelineImage& b)
     -> ComparisonPairPublication;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

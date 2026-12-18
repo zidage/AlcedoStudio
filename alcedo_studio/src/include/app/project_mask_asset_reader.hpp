@@ -9,7 +9,7 @@
 #include "edit/runtime/mask_asset_reader.hpp"
 #include "sleeve/storage.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Reads the Mask assets of one project database for its renderers.
@@ -33,4 +33,4 @@ class ProjectMaskAssetReader final : public MaskAssetReader {
   std::shared_ptr<Storage> storage_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

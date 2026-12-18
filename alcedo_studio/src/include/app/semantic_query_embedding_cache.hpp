@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Least-recently-used cache of text embeddings, keyed by model key and text.
@@ -66,4 +66,4 @@ class SemanticQueryEmbeddingCache {
   std::map<Key, std::list<Entry>::iterator>    index_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

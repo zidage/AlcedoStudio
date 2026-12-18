@@ -24,7 +24,7 @@
 #include "edit/runtime/drt/drt_output_resolver.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kWidth  = 16;
@@ -177,4 +177,4 @@ TEST(CudaDrtParameterBytes, CudaDrtRuntimeStateRepacksAfterMethodSwitch) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 // Mirrors the model asset catalog in rust/puerh_mind/src/service/model_assets.rs.
 // The C++ application layer (ModelDownloadService) uses this to know which
@@ -143,4 +143,4 @@ auto WriteResolvedManifest(const ModelProfileSpec& profile, const std::filesyste
 auto PromoteStagingRoot(const std::filesystem::path& staging, const std::filesystem::path& root)
     -> std::optional<std::string>;
 
-}  // namespace alcedo
+}  // namespace altraw

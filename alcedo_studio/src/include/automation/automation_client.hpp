@@ -12,7 +12,7 @@
 
 #include "automation/automation_protocol.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Blocking JSON-RPC client for one automation session. It is for a process that does not run
 /// the session event loop, such as `alcedo-cli`. Do not use it on the thread of the server.
@@ -44,4 +44,4 @@ class AutomationClient {
   QString      error_;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

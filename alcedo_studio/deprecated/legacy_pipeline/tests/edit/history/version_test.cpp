@@ -13,7 +13,7 @@
 #include "history_test_fixation.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 TEST_F(EditHistoryTests, DISABLED_VersionIDGenerationTest) {
   {
     Version v{0};
@@ -139,4 +139,4 @@ TEST_F(EditHistoryTests, JSONSerializationTest) {
   EXPECT_EQ(tx1_reloaded.ToJSON().dump(), j_tx1.dump());
   EXPECT_EQ(tx2_reloaded.ToJSON().dump(), j_tx2.dump());
 }
-}  // namespace alcedo
+}  // namespace altraw

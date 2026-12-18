@@ -25,7 +25,7 @@
 #define ALCEDO_LIBRAW_ASAN_ENABLED 0
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace libraw_guard {
 
 inline constexpr bool kAsanEnabled = ALCEDO_LIBRAW_ASAN_ENABLED != 0;
@@ -65,4 +65,4 @@ inline auto Unpack(LibRaw& raw_processor) -> int {
 }
 
 }  // namespace libraw_guard
-}  // namespace alcedo
+}  // namespace altraw

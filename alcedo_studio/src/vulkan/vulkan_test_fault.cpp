@@ -10,7 +10,7 @@
 
 #include "utils/logging/log.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 constexpr int kNoFault = -1;
@@ -114,4 +114,4 @@ auto ConsumeVulkanTestFault(ErrorCategory category) -> bool {
   }
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

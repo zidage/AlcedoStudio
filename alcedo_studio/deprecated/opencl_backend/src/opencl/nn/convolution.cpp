@@ -12,7 +12,7 @@
 #include "opencl/nn/demosaicnet_stage_profiler.hpp"
 #include "opencl/opencl_api_counters.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 namespace {
 
 thread_local DispatchInstrumentation g_instrumentation{};
@@ -434,6 +434,6 @@ auto EventDurationNs(cl_event event) -> std::uint64_t {
   return static_cast<std::uint64_t>(end - start);
 }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

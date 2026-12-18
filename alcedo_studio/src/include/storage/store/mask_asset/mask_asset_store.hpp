@@ -11,7 +11,7 @@
 
 #include "edit/mask/mask_asset.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Codec text of the `MaskAsset.data` column: zlib `compress2` of the tightly packed R8 pixels.
 inline constexpr const char* kMaskAssetZlibCodec = "zlib";
@@ -66,4 +66,4 @@ class MaskAssetStore {
   duckdb_connection conn_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

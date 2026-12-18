@@ -11,7 +11,7 @@
 
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The enumerator name of @p result, for example `VK_ERROR_DEVICE_LOST`.
 [[nodiscard]] auto VulkanResultName(VkResult result) -> std::string_view;
@@ -48,4 +48,4 @@ void ThrowIfVulkanError(VkResult result, std::string_view operation);
  */
 [[nodiscard]] auto ToErrorRecord(const VulkanError& error) -> ErrorRecord;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

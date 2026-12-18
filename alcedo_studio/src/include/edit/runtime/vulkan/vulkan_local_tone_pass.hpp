@@ -13,7 +13,7 @@
 #include "edit/runtime/local_tone_plan.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The outcome of one Local Laplacian stage on Vulkan: the fields of `OpenClLocalToneResult` and
 /// the decision of the shared executor.
@@ -56,6 +56,6 @@ struct VulkanLocalToneResult {
                                           const ResolvedRenderGeometry& geometry, float mix,
                                           const GraphValueId* mask_id) -> VulkanLocalToneResult;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

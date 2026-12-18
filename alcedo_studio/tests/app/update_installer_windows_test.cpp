@@ -7,7 +7,7 @@
 
 #include "app/update_installer_windows.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 TEST(UpdateInstallerWindowsTests, SilentInstallKeepsTheExistingDriveAndDirectory) {
   const QString install_path = QStringLiteral("D:/Photo Tools/Alcedo Studio/");
@@ -25,4 +25,4 @@ TEST(UpdateInstallerWindowsTests, DestinationOverrideIsUnquotedAndLast) {
   EXPECT_FALSE(arguments.contains(QLatin1Char('"')));
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

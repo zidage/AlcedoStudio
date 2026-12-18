@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::test_support {
+namespace altraw::test_support {
 
 /// Insert the APP1 segment with @p payload directly after the SOI marker of the JPEG file
 /// @p path. A reader that takes the first segment of its kind reads this one.
@@ -64,4 +64,4 @@ inline void InsertJpegXmpPacket(const std::filesystem::path& path, std::string_v
   InsertJpegApp1Segment(path, payload);
 }
 
-}  // namespace alcedo::test_support
+}  // namespace altraw::test_support

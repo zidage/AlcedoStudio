@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// Author declaration of a LUT file. It classifies the file; it is not a signature.
 enum class LutOrigin { kUnannotated, kAlcedo, kUser };
@@ -135,4 +135,4 @@ inline constexpr std::size_t kLutMetadataLineLimitBytes = 16 * 1024;
 /// so a `<film.id>` prefix finds every print option of one film.
 [[nodiscard]] auto CanonicalLutFileStem(const LutMetadata& metadata) -> std::string;
 
-}  // namespace alcedo
+}  // namespace altraw

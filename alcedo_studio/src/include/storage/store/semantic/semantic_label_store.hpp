@@ -14,7 +14,7 @@
 #include "storage/store/semantic/semantic_records.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The semantic label vocabulary and the labels assigned to files.
@@ -74,4 +74,4 @@ class SemanticLabelStore {
   Database& database_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

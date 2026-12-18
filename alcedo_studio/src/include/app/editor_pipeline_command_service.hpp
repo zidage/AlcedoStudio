@@ -14,7 +14,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Validate and apply one parameter patch to the existing live Model.
@@ -197,4 +197,4 @@ auto PipelineDocumentPassesValidation(const PipelineDocument& document, std::str
                                                        std::string field_key, std::string* error)
     -> std::optional<EditorParameterTarget>;
 
-}  // namespace alcedo
+}  // namespace altraw

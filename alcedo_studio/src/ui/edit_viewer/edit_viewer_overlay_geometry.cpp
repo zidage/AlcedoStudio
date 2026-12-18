@@ -7,7 +7,7 @@
 
 #include "ui/edit_viewer/crop_interaction_controller.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ResolveZoomPan(const EditViewerOverlaySnapshot& snapshot) -> std::pair<float, QVector2D> {
@@ -137,4 +137,4 @@ auto EditViewerOverlayGeometry::ComputeHover(const EditViewerOverlaySnapshot& sn
   return hover;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

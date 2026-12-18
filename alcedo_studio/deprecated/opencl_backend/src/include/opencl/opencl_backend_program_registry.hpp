@@ -13,7 +13,7 @@
 
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct OpenClProgramManifest {
   std::string                          name;
@@ -51,6 +51,6 @@ class OpenClBackendProgramRegistry {
 // be registered before OpenCL context warm-up, then activated through this call.
 void RegisterOpenClBackendPrograms();
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

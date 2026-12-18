@@ -8,7 +8,7 @@
 
 #include "utils/lut/lut_inventory_digest.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -160,4 +160,4 @@ void LutLibraryPublication::ReadResource(
   visitor(Resolve(reference));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 
 #include "decoders/processor/nn/utnet2_specs.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 auto UtNet2TileText(const PackedTileRect& tile) -> std::string {
   std::ostringstream text;
@@ -113,4 +113,4 @@ void WriteUtNet2OutputCrop(const UtNet2Float16OutputRows& source, const PackedTi
   }
 }
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

@@ -20,7 +20,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ProjectPackageService;
 enum class ProjectOpenMode {
   kLoadOrCreate = 0,
@@ -111,4 +111,4 @@ class ProjectService {
   mutable std::mutex                     ai_sidecar_runtime_mutex_;
   mutable std::shared_ptr<AiSidecarRuntimeService> ai_sidecar_runtime_service_;
 };
-};  // namespace alcedo
+};  // namespace altraw

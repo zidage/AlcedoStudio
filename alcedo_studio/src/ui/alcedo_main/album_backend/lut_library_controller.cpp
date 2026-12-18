@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/lut_library_model.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr const char* kLutFieldKey = "lut";
@@ -113,17 +113,17 @@ void LutLibraryController::SetTargetSource(LutTargetSource* source) {
   reload();
 }
 
-void LutLibraryController::setLibrary(alcedo::LutLibraryService* library) {
+void LutLibraryController::setLibrary(altraw::LutLibraryService* library) {
   if (library_ == library) return;
   if (library_) disconnect(library_, nullptr, this, nullptr);
   library_ = library;
   if (library_) {
     // Availability and entry IDs follow the published inventory and root.
-    connect(library_, &alcedo::LutLibraryService::InventoryChanged, this,
+    connect(library_, &altraw::LutLibraryService::InventoryChanged, this,
             &LutLibraryController::reload);
-    connect(library_, &alcedo::LutLibraryService::RootChanged, this,
+    connect(library_, &altraw::LutLibraryService::RootChanged, this,
             &LutLibraryController::reload);
-    connect(library_, &alcedo::LutLibraryService::RememberedEncodingsChanged, this,
+    connect(library_, &altraw::LutLibraryService::RememberedEncodingsChanged, this,
             &LutLibraryController::reload);
   }
   emit libraryChanged();
@@ -299,7 +299,7 @@ auto LutLibraryController::EntryIdForReference(const LutReference& reference) co
   return entry_id;
 }
 
-auto LutLibraryController::ReadEntryWrite(const alcedo::LutLibraryService& library,
+auto LutLibraryController::ReadEntryWrite(const altraw::LutLibraryService& library,
                                           const QString& entry_id, EditorLutWrite* write,
                                           QString* problem) -> bool {
   LutReference reference;
@@ -360,7 +360,7 @@ auto LutLibraryController::setRememberEncodings(bool remember) -> bool {
     encodings = LutRememberedEncodings{ToUtf8(input_encoding_), ToUtf8(output_encoding_)};
   }
   if (library_->SetRememberedEncodings(ToUtf8(association_entry_id_), std::move(encodings)) !=
-      alcedo::LutLibraryService::Status::kOk) {
+      altraw::LutLibraryService::Status::kOk) {
     SetLastError(Tr("The LUT library cannot save the remembered encodings."));
     return false;
   }
@@ -380,7 +380,7 @@ void LutLibraryController::RememberEncodingSide(LutEncodingSide side,
     pair->input_encoding = ToUtf8(encoding_id);
   }
   if (library_->SetRememberedEncodings(entry_id, std::move(pair)) !=
-      alcedo::LutLibraryService::Status::kOk) {
+      altraw::LutLibraryService::Status::kOk) {
     SetLastError(Tr("The LUT library cannot save the remembered encodings."));
   }
 }
@@ -420,4 +420,4 @@ void LutLibraryController::SetLastError(const QString& message) {
   emit lastErrorChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -18,7 +18,7 @@
 
 #define GPU_HD_FUNC __host__ __device__ __forceinline__
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 GPU_FUNC float hls_oklch_wrap_hue(float h) {
@@ -339,4 +339,4 @@ struct GPU_ColorWheelOpKernel : GPUPointOpTag {
   }
 };
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

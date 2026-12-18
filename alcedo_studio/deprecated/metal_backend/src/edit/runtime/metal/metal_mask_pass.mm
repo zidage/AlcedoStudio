@@ -19,7 +19,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct alignas(16) MaskAnalyticParams {
@@ -418,4 +418,4 @@ void RecordMaskValueDisplay(MetalRenderDevice& device, const MetalBackend::Textu
   device.Workspace().Device().NoteComputeDispatch(device.CommandContext());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

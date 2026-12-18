@@ -7,7 +7,7 @@
 
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 void XTransToRGB_Ref(cv::cuda::GpuMat& image, const XTransPattern6x6& pattern, int passes);
@@ -20,4 +20,4 @@ void XTransToRGB_Ref(const cv::cuda::GpuMat& raw, cv::cuda::GpuMat& green, cv::c
                      const XTransPattern6x6& pattern, int passes, cv::cuda::Stream* stream);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

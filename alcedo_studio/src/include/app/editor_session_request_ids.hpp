@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /// Opaque id for one image-load / switch acquire. Completions match by equality
 /// only; values are not ordered and are discarded when the load finishes or is
@@ -44,4 +44,4 @@ struct MergePreviewId {
   [[nodiscard]] auto operator==(const MergePreviewId&) const -> bool = default;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace alcedo::test {
+namespace altraw::test {
 
 class ManualMonotonicClock {
  public:
@@ -29,4 +29,4 @@ class ManualMonotonicClock {
   std::atomic<nanoseconds> now_ns_{0};
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

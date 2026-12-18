@@ -18,7 +18,7 @@
 #include "metadata_values.hpp"
 #include "read_only_file_mapping.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 // IFD0 tags of a DNG file.
 constexpr uint16_t kMakeTag                   = 0x010F;
@@ -200,4 +200,4 @@ void PopulateDngColorMetadataFromExif(const ExifData& exif_data, RawRuntimeColor
   }
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

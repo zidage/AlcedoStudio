@@ -19,7 +19,7 @@
 #include "operators/cpu/raw_proc_utils.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class RawGpuBackend {
   CPU,
@@ -125,4 +125,4 @@ class RawProcessor {
     return runtime_color_context_;
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

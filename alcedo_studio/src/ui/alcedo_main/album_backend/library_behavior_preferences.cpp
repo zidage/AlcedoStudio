@@ -6,7 +6,7 @@
 #include <QLatin1String>
 #include <QSettings>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 constexpr auto kSkipDuplicateImportsKey = "import/skipDuplicates";
 }
@@ -48,4 +48,4 @@ void LibraryBehaviorPreferences::setSkipDuplicateImports(bool enabled) {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -5,7 +5,7 @@
 
 #include "edit/operators/basic/color_temp_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(ColorTempOpParamsTest, GetParamsExportsAsShotAndCustomKeys) {
@@ -61,4 +61,4 @@ TEST(ColorTempOpParamsTest, RoundTripPreservesAsShotBaselineAcrossModeChange) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,7 +15,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::color_math_check_kernels {
+namespace altraw::vulkan::color_math_check_kernels {
 
 /// output[tf * count + i] = CeDecode or CeEncode of input[i] for each transfer function id tf.
 inline constexpr std::string_view kTransfer  = "color_math_check_transfer";
@@ -58,4 +58,4 @@ static_assert(sizeof(ColorPushConstants) == 24);
   return {std::string(kColor), {}, sizeof(ColorPushConstants), {}};
 }
 
-}  // namespace alcedo::vulkan::color_math_check_kernels
+}  // namespace altraw::vulkan::color_math_check_kernels

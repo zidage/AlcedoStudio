@@ -10,7 +10,7 @@
 #include <variant>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto TestIdentity() -> EditorSessionIdentity {
@@ -290,4 +290,4 @@ TEST(EditorPendingInputTest, OpenSequenceHoldsIndependentTypedWritesUntilMovedOn
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

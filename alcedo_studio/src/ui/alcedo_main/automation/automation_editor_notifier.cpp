@@ -10,7 +10,7 @@
 #include "app/editor_history_types.hpp"
 #include "app/editor_session_types.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 AutomationEditorNotifier::AutomationEditorNotifier(ui::EditorSessionController* editor,
                                                    QObject*                     parent)
@@ -62,4 +62,4 @@ auto AutomationEditorNotifier::ReadHistory() const -> QJsonObject {
                      {"version_id", QString::fromStdString(history.active_version_id.ToString())}};
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

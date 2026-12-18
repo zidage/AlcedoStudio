@@ -12,7 +12,7 @@
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "json.hpp"
 
-namespace alcedo::pipeline_edit_json {
+namespace altraw::pipeline_edit_json {
 
 /**
  * @brief JSON collection helpers for typed history payloads.
@@ -80,4 +80,4 @@ void               ValidateParameterTarget(const PipelineParameterTarget& target
 [[nodiscard]] auto TargetToJson(const PipelineParameterTarget& target) -> nlohmann::json;
 [[nodiscard]] auto TargetFromJson(const nlohmann::json& json) -> PipelineParameterTarget;
 
-}  // namespace alcedo::pipeline_edit_json
+}  // namespace altraw::pipeline_edit_json

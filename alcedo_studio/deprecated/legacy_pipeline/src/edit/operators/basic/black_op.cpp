@@ -8,7 +8,7 @@
 
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 BlackOp::BlackOp(float offset) : offset_(offset) {}
 
 BlackOp::BlackOp(const nlohmann::json& params) { SetParams(params); }
@@ -68,4 +68,4 @@ void BlackOp::EnableGlobalParams(OperatorParams& params, bool enable) {
     params.slope_       = params.white_point_;
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

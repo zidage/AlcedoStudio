@@ -12,7 +12,7 @@
 #include "edit/geometry/texture_sampling_plan.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto FileContainsToken(const std::filesystem::path& path, const char* token) -> bool {
@@ -172,4 +172,4 @@ TEST(GpuDagGeometry, GeometryHeadersDoNotIncludeGpuOrImageBuffer) {
   EXPECT_TRUE(hits.empty()) << (hits.empty() ? "" : hits.front());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

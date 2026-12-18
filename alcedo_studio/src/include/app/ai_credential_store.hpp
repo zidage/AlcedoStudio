@@ -7,7 +7,7 @@
 #include <string>
 #include <unordered_map>
 
-namespace alcedo {
+namespace altraw {
 
 // Phase 6c: host-side OS credential store for long-lived provider API keys.
 //
@@ -118,4 +118,4 @@ class InMemoryAiCredentialStore final : public IAiCredentialStore {
 // secrets across process exit.
 auto MakeDefaultAiCredentialStore() -> std::shared_ptr<IAiCredentialStore>;
 
-}  // namespace alcedo
+}  // namespace altraw

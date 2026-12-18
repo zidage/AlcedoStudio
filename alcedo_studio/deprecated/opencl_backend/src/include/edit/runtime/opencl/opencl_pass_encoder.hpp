@@ -15,7 +15,7 @@
 #include "edit/runtime/pass_encoder.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline void CopyOpenClGraphImage(OpenClRenderDevice& device, const GraphValueId& src_id,
                                  const GraphValueId& dst_id) {
@@ -121,6 +121,6 @@ struct PassEncoder<OpenClBackend, GpuPassKind::Drt> {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

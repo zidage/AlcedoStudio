@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
-namespace alcedo::ui::quicktest {
+namespace altraw::ui::quicktest {
 namespace {
 
 auto SrcQmlDir() -> QString {
@@ -64,7 +64,7 @@ class LensPanelSession final : public QObject, public IEditorAdjustmentSubmitter
 
   [[nodiscard]] auto canEdit() const -> bool override { return true; }
 
-  auto               submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto               submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     calls_.push_back(MakeCall(fieldKey, QString(), settled, write));
     emit callsChanged();
@@ -82,7 +82,7 @@ class LensPanelSession final : public QObject, public IEditorAdjustmentSubmitter
       return false;
     }
     std::string error;
-    auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
+    auto        write = altraw::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
     if (!write.has_value()) {
       return false;
     }
@@ -127,12 +127,12 @@ class LensPanelSession final : public QObject, public IEditorAdjustmentSubmitter
   /// lens_model) so QML assertions work uniformly for both the typed
   /// submitWrite path (models) and the raw JSON submitPatch path (panel).
   static auto MakeCall(const QString& fieldKey, const QString& paramsJson, bool settled,
-                       const alcedo::EditorParameterWrite& write) -> QVariantMap {
+                       const altraw::EditorParameterWrite& write) -> QVariantMap {
     QVariantMap call;
     call.insert(QStringLiteral("fieldKey"), fieldKey);
     call.insert(QStringLiteral("paramsJson"), paramsJson);
     call.insert(QStringLiteral("settled"), settled);
-    if (const auto* lens = std::get_if<alcedo::DevelopLensCalibrationUpdate>(&write)) {
+    if (const auto* lens = std::get_if<altraw::DevelopLensCalibrationUpdate>(&write)) {
       QVariantMap lens_map;
       if (lens->lens_enabled.has_value()) {
         lens_map.insert(QStringLiteral("enabled"), *lens->lens_enabled);
@@ -191,17 +191,17 @@ class LensPickerSetup : public QObject {
 };
 
 }  // namespace
-}  // namespace alcedo::ui::quicktest
+}  // namespace altraw::ui::quicktest
 
 int main(int argc, char** argv) {
   qputenv("QML_DISABLE_DISK_CACHE", QByteArray("1"));
   // Stamps QT_PLUGIN_PATH (imageformats → qsvg for ColorImage SVG icons) and
   // QML2_IMPORT_PATH before QApplication — the isolated runtime dir only
   // carries applocal DLLs.
-  alcedo::ui::test::ConfigureQtPluginPaths(argv[0]);
+  altraw::ui::test::ConfigureQtPluginPaths(argv[0]);
   QApplication app(argc, argv);
   QQuickStyle::setStyle(QStringLiteral("Basic"));
-  alcedo::ui::quicktest::LensPickerSetup setup;
+  altraw::ui::quicktest::LensPickerSetup setup;
   return quick_test_main_with_setup(argc, argv, "EditorLensPickerQuickTest", QUICK_TEST_SOURCE_DIR,
                                     &setup);
 }

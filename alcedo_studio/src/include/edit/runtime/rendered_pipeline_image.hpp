@@ -10,7 +10,7 @@
 #include "image/image_buffer.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Host pixels of one render, with the geometry and display encoding that produced them.
@@ -34,4 +34,4 @@ struct RenderedPipelineImage {
   MaskCoverageProbeOutcome     mask_coverage = MaskCoverageProbeOutcome::NotRequested;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include "ui/alcedo_main/automation/automation_control_commands.hpp"
 #include "ui/alcedo_main/automation/automation_host_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto ObjectSchema(QJsonObject properties = {}, QJsonArray required = {}) -> QJsonObject {
@@ -43,15 +43,15 @@ auto ReadProjectState(ui::ApplicationModuleHost& host) -> QJsonObject {
 }
 
 auto ReadEditorState(ui::ApplicationModuleHost& host) -> QJsonObject {
-  alcedo::EditorSessionService* service = host.editor_session_service();
+  altraw::EditorSessionService* service = host.editor_session_service();
   if (service == nullptr) {
     return QJsonObject{
-        {"state", alcedo::EditorSessionStateName(alcedo::EditorSessionState::NoImage)},
+        {"state", altraw::EditorSessionStateName(altraw::EditorSessionState::NoImage)},
         {"element_id", 0},
         {"image_id", 0}};
   }
-  const alcedo::EditorSessionIdentity identity = service->identity();
-  return QJsonObject{{"state", alcedo::EditorSessionStateName(service->state())},
+  const altraw::EditorSessionIdentity identity = service->identity();
+  return QJsonObject{{"state", altraw::EditorSessionStateName(service->state())},
                      {"element_id", static_cast<double>(identity.element_id)},
                      {"image_id", static_cast<double>(identity.image_id)}};
 }
@@ -166,4 +166,4 @@ auto RegisterAutomationHostCommands(AutomationCommandRegistry&   registry,
   return registry.Register(std::move(shutdown), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

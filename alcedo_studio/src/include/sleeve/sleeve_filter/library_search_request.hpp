@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// What a library search term means (Decision D4 of library_search_and_project_size_plan.md).
 enum class SearchTermKind {
@@ -83,7 +83,7 @@ struct SearchTerm {
 ///
 /// Declared `enum class` (scoped) deliberately: an unscoped enum would leak the
 /// enumerator names (notably `AiDescription`, which collides with the
-/// `alcedo::AiDescription` struct in ai/ai_description.hpp) into the `alcedo`
+/// `altraw::AiDescription` struct in ai/ai_description.hpp) into the `altraw`
 /// namespace. The bitmask operators below let callers write
 /// `mask |= SearchField::Filename` / `mask & SearchField::Exif` directly.
 enum class SearchField : std::uint8_t {
@@ -145,4 +145,4 @@ struct LibrarySearchCondition {
   SearchCapabilities   capabilities{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

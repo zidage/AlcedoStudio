@@ -17,7 +17,7 @@
 #include "storage/store/store_types.hpp"
 #include "type/source_file_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One connection of the project database, held under the database lock, and the stores
@@ -91,4 +91,4 @@ class StorageSession {
   MaskAssetStore                         mask_assets_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

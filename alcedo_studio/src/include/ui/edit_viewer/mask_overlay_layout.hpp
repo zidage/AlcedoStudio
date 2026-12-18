@@ -13,7 +13,7 @@
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 #include "ui/edit_viewer/overlay_cursor.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Map a normalized ReferenceSpace point to item coordinates.
@@ -188,4 +188,4 @@ namespace alcedo {
                                             Vector2 center_reference, float radius_reference_px)
     -> std::optional<float>;
 
-}  // namespace alcedo
+}  // namespace altraw

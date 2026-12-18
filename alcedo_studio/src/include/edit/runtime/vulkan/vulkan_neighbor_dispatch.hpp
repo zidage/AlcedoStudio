@@ -14,7 +14,7 @@
 #include "edit/runtime/texture_pool.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Checks that @p params is a behavior of the separable neighborhood kernels: Halation.
@@ -124,6 +124,6 @@ struct VulkanNeighborOps {
                              std::uint32_t width, std::uint32_t height);
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

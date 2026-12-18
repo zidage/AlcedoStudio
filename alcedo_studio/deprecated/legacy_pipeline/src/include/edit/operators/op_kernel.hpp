@@ -7,7 +7,7 @@
 
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct Pixel {
   float r_, g_, b_, a_;
@@ -213,4 +213,4 @@ struct NeighborOpTag {};
 struct GPUPointOpTag {};
 struct GPUNeighborOpTag {};
 
-};  // namespace alcedo
+};  // namespace altraw

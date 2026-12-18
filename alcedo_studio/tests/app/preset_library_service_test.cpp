@@ -24,7 +24,7 @@
 #include "support/document_transfer_test_support.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs  = std::filesystem;
@@ -365,4 +365,4 @@ TEST_F(PresetLibraryServiceTest, ScanStopsAtFileLimitWithError) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

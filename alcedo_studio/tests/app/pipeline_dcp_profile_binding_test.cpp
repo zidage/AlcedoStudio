@@ -54,7 +54,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using test::DcpTestFileWriter;
@@ -875,4 +875,4 @@ TEST_F(PipelineDcpProfileDngSourceTest, SourceFileWithAnotherProfileIsMergedAgai
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

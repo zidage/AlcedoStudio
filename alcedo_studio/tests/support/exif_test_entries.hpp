@@ -14,7 +14,7 @@
 
 #include "image/file_metadata.hpp"
 
-namespace alcedo::test_support {
+namespace altraw::test_support {
 
 namespace exif_test_detail {
 inline void AppendU16(std::vector<uint8_t>& out, uint16_t value) {
@@ -88,4 +88,4 @@ inline auto FloatEntry(uint16_t tag, std::initializer_list<float> values) -> Exi
   return ExifEntry(tag, 11, static_cast<uint32_t>(values.size()), std::move(value), false);
 }
 
-}  // namespace alcedo::test_support
+}  // namespace altraw::test_support

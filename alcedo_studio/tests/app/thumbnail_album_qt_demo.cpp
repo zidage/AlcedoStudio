@@ -58,7 +58,7 @@
 #include "storage/query/filter_compiler.hpp"
 #include "type/supported_file_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 
@@ -1350,14 +1350,14 @@ class AlbumWidget final : public QWidget {
 };
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 int main(int argc, char** argv) {
   QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
       Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
 
   QApplication app(argc, argv);
-  alcedo::ApplyExternalAppFont(app, argc, argv);
+  altraw::ApplyExternalAppFont(app, argc, argv);
 
   try {
     const auto db_path   = std::filesystem::temp_directory_path() / "thumbnail_album_demo.db";
@@ -1371,17 +1371,17 @@ int main(int argc, char** argv) {
       std::filesystem::remove(meta_path);
     }
 
-    auto                     imported = alcedo::ImportBatchToTempProject(db_path, meta_path);
+    auto                     imported = altraw::ImportBatchToTempProject(db_path, meta_path);
 
-    alcedo::ProjectService project(db_path, meta_path);
+    altraw::ProjectService project(db_path, meta_path);
     auto                     img_pool = project.GetImagePoolService();
     auto                     pipeline_service =
-        std::make_shared<alcedo::PipelineMgmtService>(project.GetStorage());
+        std::make_shared<altraw::PipelineMgmtService>(project.GetStorage());
 
-    auto thumbnail_service = std::make_shared<alcedo::ThumbnailService>(
+    auto thumbnail_service = std::make_shared<altraw::ThumbnailService>(
         project.GetSleeveService(), img_pool, pipeline_service);
 
-    auto* w = new alcedo::AlbumWidget(thumbnail_service, project.GetSleeveService(),
+    auto* w = new altraw::AlbumWidget(thumbnail_service, project.GetSleeveService(),
                                         project.GetStorage(), std::move(imported.ids));
     w->setWindowTitle("alcedo - Thumbnail Album Qt Demo");
     w->resize(1400, 900);

@@ -34,7 +34,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct TextRow {
@@ -666,4 +666,4 @@ TEST_F(PhotoStackStoreTest, CoverWriteFailureRollsBackBothShortcutAndNeighborReo
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

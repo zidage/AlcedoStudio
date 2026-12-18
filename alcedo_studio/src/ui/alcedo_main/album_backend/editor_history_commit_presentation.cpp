@@ -22,7 +22,7 @@
 #include "edit/graph/image_geometry_model.hpp"
 #include "json.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // ---- Formatting primitives (ported from legacy history_cards.cpp so the QML
@@ -740,7 +740,7 @@ auto SummarizeFilmPrint(const nlohmann::json& after, const nlohmann::json& befor
     }
   }
   // Negative Scan: the Model omits a key at its default, so a missing key reads as the default.
-  const alcedo::FilmNegativeScanParams scan;
+  const altraw::FilmNegativeScanParams scan;
   const std::pair<const char*, QString> scan_options[] = {
       {"auto", QString::fromStdString(scan.auto_colour)},
       {"scanner_light", QString::fromStdString(scan.scanner_light)}};
@@ -946,18 +946,18 @@ auto DisplayTextFromStoredJson(const std::string& json_text, const std::string& 
   return QString::fromStdString(fallback);
 }
 
-auto PresentGraphOperation(const alcedo::EditorHistoryCommit& commit)
+auto PresentGraphOperation(const altraw::EditorHistoryCommit& commit)
     -> std::optional<EditorHistoryCommitPresentation> {
   const auto add_key =
-      alcedo::PresentationKeyForOperation(alcedo::PipelineEditOperationKind::AddColorGrade);
+      altraw::PresentationKeyForOperation(altraw::PipelineEditOperationKind::AddColorGrade);
   const auto rename_key =
-      alcedo::PresentationKeyForOperation(alcedo::PipelineEditOperationKind::RenameColorGrade);
+      altraw::PresentationKeyForOperation(altraw::PipelineEditOperationKind::RenameColorGrade);
   const auto remove_key =
-      alcedo::PresentationKeyForOperation(alcedo::PipelineEditOperationKind::RemoveColorGrade);
+      altraw::PresentationKeyForOperation(altraw::PipelineEditOperationKind::RemoveColorGrade);
   const auto topology_key =
-      alcedo::PresentationKeyForOperation(alcedo::PipelineEditOperationKind::EditNodeGraph);
+      altraw::PresentationKeyForOperation(altraw::PipelineEditOperationKind::EditNodeGraph);
   const auto enabled_key =
-      alcedo::PresentationKeyForOperation(alcedo::PipelineEditOperationKind::SetNodeEnabled);
+      altraw::PresentationKeyForOperation(altraw::PipelineEditOperationKind::SetNodeEnabled);
   if (commit.presentation_key != add_key && commit.presentation_key != rename_key &&
       commit.presentation_key != remove_key && commit.presentation_key != topology_key &&
       commit.presentation_key != enabled_key) {
@@ -1019,7 +1019,7 @@ auto PresentEditorHistoryCommit(const std::string& field_key, const std::string&
                                 const std::string& after_value_json, bool before_enabled,
                                 bool after_enabled)
     -> EditorHistoryCommitPresentation {
-  alcedo::EditorHistoryCommit commit;
+  altraw::EditorHistoryCommit commit;
   commit.field_key         = field_key;
   commit.before_value_json = before_value_json;
   commit.after_value_json  = after_value_json;
@@ -1028,7 +1028,7 @@ auto PresentEditorHistoryCommit(const std::string& field_key, const std::string&
   return PresentEditorHistoryCommit(commit);
 }
 
-auto PresentEditorHistoryCommit(const alcedo::EditorHistoryCommit& commit)
+auto PresentEditorHistoryCommit(const altraw::EditorHistoryCommit& commit)
     -> EditorHistoryCommitPresentation {
   if (const auto graph = PresentGraphOperation(commit)) {
     return *graph;
@@ -1041,7 +1041,7 @@ auto PresentEditorHistoryCommit(const alcedo::EditorHistoryCommit& commit)
   const bool  after_enabled     = commit.after_enabled;
 
   EditorHistoryCommitPresentation out;
-  const auto field = alcedo::ResolveEditorAdjustmentField(field_key);
+  const auto field = altraw::ResolveEditorAdjustmentField(field_key);
   out.display_name = DisplayName(field);
   out.icon_key     = IconResource(field);
 
@@ -1091,4 +1091,4 @@ auto PresentEditorHistoryCommit(const alcedo::EditorHistoryCommit& commit)
   return out;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -38,7 +38,7 @@
 #include "app/ai_provider_profile.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr auto kApiKeyProfileId = "11111111-1111-1111-1111-111111111111";
@@ -268,7 +268,7 @@ void ExpectFakeMatchesProductionClass(const QMetaObject& fake, const QMetaObject
 
 TEST(SavedAiKeysPanelQmlTest, FakeControllerUsesProductionNames) {
   ExpectFakeMatchesProductionClass(FakeProfileController::staticMetaObject,
-                                   alcedo::AiProviderProfileController::staticMetaObject);
+                                   altraw::AiProviderProfileController::staticMetaObject);
 }
 
 TEST(SavedAiKeysPanelQmlTest, PageShowsRemovalNoticeAndNoAnalysisSettings) {
@@ -429,6 +429,6 @@ TEST(SavedAiKeysPanelQmlTest, LaunchReminderStaysHiddenWithoutASavedCredential) 
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "saved_ai_keys_panel_qml_test.moc"

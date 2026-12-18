@@ -8,7 +8,7 @@
 
 #include <cuda_runtime.h>
 
-namespace alcedo::cuda {
+namespace altraw::cuda {
 
 inline void CheckCuda(cudaError_t status, const char* what) {
   if (status != cudaSuccess) {
@@ -16,4 +16,4 @@ inline void CheckCuda(cudaError_t status, const char* what) {
   }
 }
 
-}  // namespace alcedo::cuda
+}  // namespace altraw::cuda

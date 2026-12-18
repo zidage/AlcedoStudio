@@ -17,7 +17,7 @@
 #include "storage/store/sleeve/folder_entry_store.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One folder of the folder tree at one path (Sleeve Node Cache Plan, SN3). The fields are
 /// copies of the folder fields that the read makes under the file system lock, so the entry
@@ -158,4 +158,4 @@ class NodeStorageHandler {
   NodeCache&        nodes_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

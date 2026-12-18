@@ -20,7 +20,7 @@
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
 #include "edit/runtime/grade_lut.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Edge of every composite table, whatever the source LUT size (plan decision E3).
 inline constexpr std::uint32_t kLmtCompositeEdge = 65;
@@ -112,4 +112,4 @@ class LmtEncodingConversion {
 /// Number of composite tables that ResolveLmtSampledTable has baked in this process.
 [[nodiscard]] auto LmtCompositeBakeCount() -> std::uint64_t;
 
-}  // namespace alcedo
+}  // namespace altraw

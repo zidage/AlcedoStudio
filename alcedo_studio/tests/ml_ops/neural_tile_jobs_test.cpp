@@ -14,7 +14,7 @@
 #include "decoders/processor/neural_tile_jobs.hpp"
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using detail::BuildTileJobs;
@@ -200,4 +200,4 @@ TEST(NeuralTileJobsTest, StudentPeriodSafeStepFloorsToCfaPeriod) {
   EXPECT_THROW(StudentPeriodSafeStep(5, 6), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

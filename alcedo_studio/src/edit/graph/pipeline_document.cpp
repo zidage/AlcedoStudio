@@ -21,7 +21,7 @@
 #include "edit/operators/models/curve_model.hpp"
 #include "edit/operators/models/tone_curve_presets.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -633,4 +633,4 @@ auto ColorGradesOnImageBackbone(const PipelineDocument& document)
   return grades;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

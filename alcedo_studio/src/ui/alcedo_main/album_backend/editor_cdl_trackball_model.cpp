@@ -9,7 +9,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr std::array<EditorCdlTrackballModel::WheelId, 4> kAllWheels = {
@@ -41,13 +41,13 @@ void UpdateDerived(CdlWheelState& wheel) {
   wheel.color_offset_  = color_wheel::DiscToChannelStops(wheel.disc_position_, wheel.strength_);
 }
 
-auto WheelWrite(const CdlWheelState& wheel) -> alcedo::ColorWheelControlUpdate {
-  alcedo::ColorWheelControlUpdate update;
-  update.disc = alcedo::Vec2f{static_cast<float>(wheel.disc_position_.x()),
+auto WheelWrite(const CdlWheelState& wheel) -> altraw::ColorWheelControlUpdate {
+  altraw::ColorWheelControlUpdate update;
+  update.disc = altraw::Vec2f{static_cast<float>(wheel.disc_position_.x()),
                               static_cast<float>(wheel.disc_position_.y())};
   update.strength = wheel.strength_;
   update.color_offset =
-      alcedo::Vec3f{wheel.color_offset_[0], wheel.color_offset_[1], wheel.color_offset_[2]};
+      altraw::Vec3f{wheel.color_offset_[0], wheel.color_offset_[1], wheel.color_offset_[2]};
   update.luminance_offset = wheel.master_offset_;
   return update;
 }
@@ -320,8 +320,8 @@ void EditorCdlTrackballModel::submitWheels(std::initializer_list<WheelId> ids, b
 }
 
 auto EditorCdlTrackballModel::colorWheelWrite(std::initializer_list<WheelId> ids) const
-    -> alcedo::ColorWheelUpdate {
-  alcedo::ColorWheelUpdate update;
+    -> altraw::ColorWheelUpdate {
+  altraw::ColorWheelUpdate update;
   for (const auto id : ids) {
     const auto control = WheelWrite(wheel(id));
     switch (id) {
@@ -342,4 +342,4 @@ auto EditorCdlTrackballModel::colorWheelWrite(std::initializer_list<WheelId> ids
   return update;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

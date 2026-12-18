@@ -22,7 +22,7 @@
 #include "ui/alcedo_main/album_backend/editor_history_shared_helpers.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_state_detail.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -37,10 +37,10 @@ EditorHistoryTransfer::EditorHistoryTransfer(EditorHistoryState& state) : state_
 namespace {
 
 struct LivePastePriorState {
-  alcedo::CommitGraph                       graph;  // includes logical head on active Version
-  alcedo::MiniGitWorkingSelection           selection;
+  altraw::CommitGraph                       graph;  // includes logical head on active Version
+  altraw::MiniGitWorkingSelection           selection;
   bool                                      recovered = false;
-  std::optional<alcedo::EditorRenderReason> published_reason;
+  std::optional<altraw::EditorRenderReason> published_reason;
 };
 
 auto CaptureLivePastePrior(HistoryWorkingState& state, EditorHistoryState& history_state)
@@ -60,9 +60,9 @@ void RestoreLivePastePrior(HistoryWorkingState& state, EditorHistoryState& histo
 }  // namespace
 
 auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::AdjustmentTransferPackage& package,
-    std::string version_display_name, alcedo::AdjustmentPasteResult* result, std::string* error,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::AdjustmentTransferPackage& package,
+    std::string version_display_name, altraw::AdjustmentPasteResult* result, std::string* error,
+    std::optional<altraw::EditCommitAttribution> attribution) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
   if (result == nullptr) return SetError(error, "Paste result storage is required");
@@ -76,11 +76,11 @@ auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
   const auto prior_version_id = graph.GetActiveVersionId();
   const auto prior = CaptureLivePastePrior(*state, state_);
 
-  alcedo::DocumentTransferPasteOptions options;
+  altraw::DocumentTransferPasteOptions options;
 
-  alcedo::PreparedDocumentPaste prepared;
+  altraw::PreparedDocumentPaste prepared;
   try {
-    prepared = alcedo::DocumentTransferPlanner::Plan(package, state->root->document, options);
+    prepared = altraw::DocumentTransferPlanner::Plan(package, state->root->document, options);
   } catch (const std::exception& ex) {
     return SetError(error, ex.what());
   }
@@ -92,7 +92,7 @@ auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
   if (!pasted_document) return false;
 
   const auto expected_before_version = graph.GetImageEditState();
-  alcedo::version_ref_id_t new_version_id{};
+  altraw::version_ref_id_t new_version_id{};
   try {
     new_version_id =
         graph.CreateVersionRefAtRoot(UniqueVersionName(graph, std::move(version_display_name)));
@@ -107,7 +107,7 @@ auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
   }
 
   bool version_persisted = false;
-  alcedo::ImageEditState persisted_version_state{};
+  altraw::ImageEditState persisted_version_state{};
   if (auto pipeline_service = state_.PipelineMapper()) {
     std::string persistence_error;
     if (!pipeline_service->PersistEditorHistory(graph, expected_before_version, *pasted_document,
@@ -138,8 +138,8 @@ auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
     return true;
   };
 
-  if (!alcedo::ApplyPipelineEditBatch(*pasted_document, prepared.batch,
-                                      alcedo::PipelineEditApplyDirection::Forward, error)) {
+  if (!altraw::ApplyPipelineEditBatch(*pasted_document, prepared.batch,
+                                      altraw::PipelineEditApplyDirection::Forward, error)) {
     (void)rollback_after_version();
     return false;
   }
@@ -147,8 +147,8 @@ auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
   // Project the panels from the pasted document before publishing, as Version
   // checkout does. Without it every panel (LUT included) keeps the prior
   // Version values after the paste.
-  alcedo::NodeId                pasted_projection_node_id = state->panel_projection_node_id;
-  alcedo::EditorPanelProjection pasted_projection;
+  altraw::NodeId                pasted_projection_node_id = state->panel_projection_node_id;
+  altraw::EditorPanelProjection pasted_projection;
   try {
     if (!ProjectPanelFieldsForDocument(*pasted_document, &pasted_projection_node_id,
                                        &pasted_projection, error)) {
@@ -183,14 +183,14 @@ auto EditorHistoryTransfer::PasteLiveRootRelativeVersion(
   state->panel_projection_node_id = std::move(pasted_projection_node_id);
   state->panel_projection         = std::move(pasted_projection);
 
-  state_.RecordPublishedRenderReason(alcedo::RenderReasonForBatch(prepared.batch));
+  state_.RecordPublishedRenderReason(altraw::RenderReasonForBatch(prepared.batch));
   state->recovered_head = false;
 
   result->pasted = true;
   result->new_version_id = new_version_id;
   result->prior_version_id = prior_version_id;
-  result->new_head = state->history->working_head().value_or(alcedo::commit_hash_t{});
+  result->new_head = state->history->working_head().value_or(altraw::commit_hash_t{});
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -28,37 +28,37 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
-using alcedo::diag::editorPresentLog;
+namespace altraw::ui {
+using altraw::diag::editorPresentLog;
 
 namespace {
 
-auto RenderTypeForIntent(const alcedo::EditorRenderIntent& intent) -> alcedo::RenderType {
+auto RenderTypeForIntent(const altraw::EditorRenderIntent& intent) -> altraw::RenderType {
   switch (intent.quality) {
-    case alcedo::EditorRenderQuality::Detail:
-      return alcedo::RenderType::DETAIL_ROI_PREVIEW;
-    case alcedo::EditorRenderQuality::Quality:
-      return alcedo::RenderType::QUALITY_BASE_PREVIEW;
-    case alcedo::EditorRenderQuality::Interactive:
-      return alcedo::RenderType::FAST_PREVIEW;
+    case altraw::EditorRenderQuality::Detail:
+      return altraw::RenderType::DETAIL_ROI_PREVIEW;
+    case altraw::EditorRenderQuality::Quality:
+      return altraw::RenderType::QUALITY_BASE_PREVIEW;
+    case altraw::EditorRenderQuality::Interactive:
+      return altraw::RenderType::FAST_PREVIEW;
   }
-  return alcedo::RenderType::FAST_PREVIEW;
+  return altraw::RenderType::FAST_PREVIEW;
 }
 
-auto FrameRoleToPreviewMetadata(const alcedo::EditorRenderIntent& intent)
-    -> alcedo::FramePreviewMetadata {
-  alcedo::FramePreviewMetadata meta;
+auto FrameRoleToPreviewMetadata(const altraw::EditorRenderIntent& intent)
+    -> altraw::FramePreviewMetadata {
+  altraw::FramePreviewMetadata meta;
   meta.frame_role              = intent.frame_role;
   meta.detail_serial           = 0;
   meta.image_identity          = static_cast<std::uint64_t>(intent.image_id);
   meta.session_epoch           = intent.image_load_request_id.value;
-  meta.scope_update_allowed    = alcedo::ScopeUpdateAllowedForReason(intent.reason);
+  meta.scope_update_allowed    = altraw::ScopeUpdateAllowedForReason(intent.reason);
   return meta;
 }
 
-void TraceDetailRequest(const char* stage, const alcedo::EditorRenderRequest& request,
+void TraceDetailRequest(const char* stage, const altraw::EditorRenderRequest& request,
                         const char* outcome = "", long long elapsed_ms = -1) {
-  if (request.intent.frame_role != alcedo::FrameRole::DetailPatch) {
+  if (request.intent.frame_role != altraw::FrameRole::DetailPatch) {
     return;
   }
   if (!editorPresentLog().isDebugEnabled()) {
@@ -97,18 +97,18 @@ void TraceDetailRequest(const char* stage, const alcedo::EditorRenderRequest& re
 
 }  // namespace
 
-auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request) -> alcedo::RenderDesc {
+auto MakeEditorRenderDesc(const altraw::EditorRenderRequest& request) -> altraw::RenderDesc {
   const auto&        intent = request.intent;
-  alcedo::RenderDesc desc;
+  altraw::RenderDesc desc;
   desc.render_type_         = RenderTypeForIntent(intent);
   // A scope refresh renders the whole frame like every other non-detail frame (#1596).
-  desc.use_viewport_region_ = intent.quality == alcedo::EditorRenderQuality::Detail;
+  desc.use_viewport_region_ = intent.quality == altraw::EditorRenderQuality::Detail;
   desc.viewport_region_                        = intent.view_region;
   desc.frame_metadata_                         = FrameRoleToPreviewMetadata(intent);
   desc.frame_metadata_.presentation_request_id = request.request_id;
   desc.document_geometry_ = intent.geometry_overlay_only
-                                ? alcedo::DocumentGeometryUse::RotatedUncroppedSource
-                                : alcedo::DocumentGeometryUse::ApplyCropAndRotation;
+                                ? altraw::DocumentGeometryUse::RotatedUncroppedSource
+                                : altraw::DocumentGeometryUse::ApplyCropAndRotation;
   // PipelineTask::MakeApplyRequest keeps both only for a render of the whole frame.
   desc.curve_input_histogram_                  = intent.curve_input_histogram;
   desc.pipeline_point_sample_                  = intent.pipeline_point_sample;
@@ -117,13 +117,13 @@ auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request) -> alcedo:
 }
 
 EditorSessionRenderSchedulerPort::EditorSessionRenderSchedulerPort(
-    std::shared_ptr<alcedo::PipelineScheduler> pipeline_scheduler)
+    std::shared_ptr<altraw::PipelineScheduler> pipeline_scheduler)
     : pipeline_scheduler_(std::move(pipeline_scheduler)) {}
 
 EditorSessionRenderSchedulerPort::~EditorSessionRenderSchedulerPort() { Shutdown(); }
 
 void EditorSessionRenderSchedulerPort::Shutdown() {
-  std::shared_ptr<alcedo::EditorRenderCancellationToken> running_cancellation;
+  std::shared_ptr<altraw::EditorRenderCancellationToken> running_cancellation;
   {
     std::scoped_lock lock(mutex_);
     shutting_down_ = true;
@@ -185,7 +185,7 @@ void EditorSessionRenderSchedulerPort::SetServices(EditorSessionSchedulerService
 
 void EditorSessionRenderSchedulerPort::BindSessionContext(
     std::uint64_t epoch, sl_element_id_t element_id, image_id_t image_id,
-    alcedo::PresentationSinkId presentation_sink_id) {
+    altraw::PresentationSinkId presentation_sink_id) {
   std::scoped_lock lock(mutex_);
   // Same open image: keep Image / ImageBuffer. RouteInitialRender
   // (undo, head-move, quality re-route) rebinds with the same element/image and
@@ -206,7 +206,7 @@ void EditorSessionRenderSchedulerPort::BindSessionContext(
 }
 
 void EditorSessionRenderSchedulerPort::ClearSessionContext() {
-  std::shared_ptr<alcedo::PipelineExecutor> executor;
+  std::shared_ptr<altraw::PipelineExecutor> executor;
   {
     std::scoped_lock lock(mutex_);
     session_context_.reset();
@@ -226,7 +226,7 @@ void EditorSessionRenderSchedulerPort::ClearSessionContext() {
 
 auto EditorSessionRenderSchedulerPort::AcquireGpuResourceRelease(
     EditorGpuReleaseHolder holder, EditorGpuResourceReleaseCompletion on_released) -> bool {
-  std::shared_ptr<alcedo::PipelineExecutor> executor;
+  std::shared_ptr<altraw::PipelineExecutor> executor;
   bool                                      first = false;
   {
     std::scoped_lock lock(mutex_);
@@ -275,7 +275,7 @@ auto EditorSessionRenderSchedulerPort::AcquireGpuResourceRelease(
 auto EditorSessionRenderSchedulerPort::EndGpuResourceRelease(EditorGpuReleaseHolder holder)
     -> bool {
   bool                                      last = false;
-  std::shared_ptr<alcedo::PipelineExecutor> executor;
+  std::shared_ptr<altraw::PipelineExecutor> executor;
   {
     std::scoped_lock lock(mutex_);
     if (!std::exchange(gpu_release_holders_[static_cast<std::size_t>(holder)], false)) {
@@ -352,7 +352,7 @@ auto EditorSessionRenderSchedulerPort::ContextMatches(const EditorRenderSessionC
 }
 
 auto EditorSessionRenderSchedulerPort::ContextMatchesRequest(
-    const EditorRenderSessionContext& context, const alcedo::EditorRenderRequest& request) const
+    const EditorRenderSessionContext& context, const altraw::EditorRenderRequest& request) const
     -> bool {
   return ContextMatches(context, request.intent.image_load_request_id.value,
                         request.intent.element_id, request.intent.image_id);
@@ -364,8 +364,8 @@ auto EditorSessionRenderSchedulerPort::ContextPayloadReady(
 }
 
 auto EditorSessionRenderSchedulerPort::Schedule(
-    const alcedo::EditorRenderRequest&       request,
-    alcedo::EditorPipelineScheduleCompletion on_complete) -> std::uint64_t {
+    const altraw::EditorRenderRequest&       request,
+    altraw::EditorPipelineScheduleCompletion on_complete) -> std::uint64_t {
   if (!CanProduceFrame(request)) {
     TraceDetailRequest("scheduler-reject", request, "no-frame-source");
     return 0;
@@ -391,7 +391,7 @@ auto EditorSessionRenderSchedulerPort::Schedule(
 }
 
 auto EditorSessionRenderSchedulerPort::CanProduceFrame(
-    const alcedo::EditorRenderRequest& request) const -> bool {
+    const altraw::EditorRenderRequest& request) const -> bool {
   bool has_matching_context = false;
   bool payload_ready        = false;
   bool has_image_pool       = false;
@@ -415,7 +415,7 @@ auto EditorSessionRenderSchedulerPort::CanProduceFrame(
 }
 
 auto EditorSessionRenderSchedulerPort::EnsureContextForRequest(
-    const alcedo::EditorRenderRequest& request, std::string* error)
+    const altraw::EditorRenderRequest& request, std::string* error)
     -> std::optional<EditorRenderSessionContext> {
   return EnsureContext(request.intent.image_load_request_id.value, request.intent.element_id,
                        request.intent.image_id, request.intent.presentation_sink_id, error);
@@ -423,7 +423,7 @@ auto EditorSessionRenderSchedulerPort::EnsureContextForRequest(
 
 auto EditorSessionRenderSchedulerPort::EnsureContext(
     std::uint64_t epoch, sl_element_id_t element_id, image_id_t image_id,
-    alcedo::PresentationSinkId presentation_sink_id, std::string* error)
+    altraw::PresentationSinkId presentation_sink_id, std::string* error)
     -> std::optional<EditorRenderSessionContext> {
   {
     std::scoped_lock lock(mutex_);
@@ -434,7 +434,7 @@ auto EditorSessionRenderSchedulerPort::EnsureContext(
   }
 
   std::shared_ptr<EditorSessionPipelinePort>                 pipeline_port;
-  std::function<std::shared_ptr<alcedo::ImagePoolService>()> image_pool_resolver;
+  std::function<std::shared_ptr<altraw::ImagePoolService>()> image_pool_resolver;
   {
     std::scoped_lock lock(mutex_);
     pipeline_port       = pipeline_port_;
@@ -481,11 +481,11 @@ auto EditorSessionRenderSchedulerPort::EnsureContext(
     return std::nullopt;
   }
 
-  std::shared_ptr<alcedo::Image>       image_desc;
-  std::shared_ptr<alcedo::ImageBuffer> input;
+  std::shared_ptr<altraw::Image>       image_desc;
+  std::shared_ptr<altraw::ImageBuffer> input;
   try {
-    image_desc = image_pool->Read<std::shared_ptr<alcedo::Image>>(
-        image_id, [](const std::shared_ptr<alcedo::Image>& image) { return image; });
+    image_desc = image_pool->Read<std::shared_ptr<altraw::Image>>(
+        image_id, [](const std::shared_ptr<altraw::Image>& image) { return image; });
     if (!image_desc || image_desc->image_path_.empty()) {
       if (error) {
         *error = "Image descriptor is missing or has an empty path";
@@ -523,16 +523,16 @@ auto EditorSessionRenderSchedulerPort::EnsureContext(
 }
 
 auto EditorSessionRenderSchedulerPort::EnsurePipelineScheduler()
-    -> std::shared_ptr<alcedo::PipelineScheduler> {
+    -> std::shared_ptr<altraw::PipelineScheduler> {
   std::scoped_lock lock(mutex_);
   if (!pipeline_scheduler_) {
-    pipeline_scheduler_ = std::make_shared<alcedo::PipelineScheduler>(1);
+    pipeline_scheduler_ = std::make_shared<altraw::PipelineScheduler>(1);
   }
   return pipeline_scheduler_;
 }
 
 auto EditorSessionRenderSchedulerPort::EnsureExecutor()
-    -> std::shared_ptr<alcedo::PipelineExecutor> {
+    -> std::shared_ptr<altraw::PipelineExecutor> {
   std::shared_ptr<EditorSessionPipelinePort> pipeline_port;
   {
     std::scoped_lock lock(mutex_);
@@ -546,11 +546,11 @@ auto EditorSessionRenderSchedulerPort::EnsureExecutor()
   const auto service = pipeline_port ? pipeline_port->PipelineMapper() : nullptr;
   // The executor lives for the application; its Mask asset reader reads from the open project.
   auto       mask_assets = std::make_shared<const CurrentProjectMaskAssetReader>(
-      [pipeline_port]() -> std::shared_ptr<alcedo::PipelineMgmtService> {
+      [pipeline_port]() -> std::shared_ptr<altraw::PipelineMgmtService> {
         return pipeline_port ? pipeline_port->PipelineMapper() : nullptr;
       });
-  auto executor = std::make_shared<alcedo::PipelineExecutor>(
-      alcedo::ExecutorRole::Interactive, service ? service->LutResources() : nullptr,
+  auto executor = std::make_shared<altraw::PipelineExecutor>(
+      altraw::ExecutorRole::Interactive, service ? service->LutResources() : nullptr,
       std::move(mask_assets));
   if (service) {
     executor->SetAcceleratorBackendPreference(service->GetAcceleratorBackendPreference());
@@ -563,14 +563,14 @@ auto EditorSessionRenderSchedulerPort::EnsureExecutor()
 }
 
 auto EditorSessionRenderSchedulerPort::interactive_executor() const
-    -> std::shared_ptr<alcedo::PipelineExecutor> {
+    -> std::shared_ptr<altraw::PipelineExecutor> {
   std::scoped_lock lock(mutex_);
   return executor_;
 }
 
 void EditorSessionRenderSchedulerPort::DispatchJob(Job job) {
   std::shared_ptr<PresentationRegistry> registry;
-  alcedo::PresentationSinkId            bound_sink_id = 0;
+  altraw::PresentationSinkId            bound_sink_id = 0;
   bool                                  has_context   = false;
   {
     std::scoped_lock lock(mutex_);
@@ -665,9 +665,9 @@ void EditorSessionRenderSchedulerPort::DispatchComparisonFrame(
     FailJobOnWorker(job, "Editor pipeline is not held for this image; the render request is stale");
     return;
   }
-  const auto binding = alcedo::RenderBindingKey::Of(*current);
+  const auto binding = altraw::RenderBindingKey::Of(*current);
   for (const auto& document : comparison.documents) {
-    if (!document.snapshot || alcedo::RenderBindingKey::Of(*document.snapshot) != binding) {
+    if (!document.snapshot || altraw::RenderBindingKey::Of(*document.snapshot) != binding) {
       FailJobOnWorker(job, "A comparison document does not belong to the loaded editor image");
       return;
     }
@@ -675,14 +675,14 @@ void EditorSessionRenderSchedulerPort::DispatchComparisonFrame(
 
   try {
     auto                              executor = EnsureExecutor();
-    std::vector<alcedo::PipelineTask> tasks;
+    std::vector<altraw::PipelineTask> tasks;
     tasks.reserve(comparison.documents.size());
     for (std::size_t index = 0; index < comparison.documents.size(); ++index) {
       const auto& document          = comparison.documents[index];
       auto* const sink              = targets[index].frame_sink();
       auto        side_request      = job.request;
       side_request.intent.view_region = document.view_region;
-      alcedo::PipelineTask task;
+      altraw::PipelineTask task;
       task.input_                    = context->input;
       task.input_desc_               = context->image;
       task.pipeline_executor_        = executor;
@@ -696,9 +696,9 @@ void EditorSessionRenderSchedulerPort::DispatchComparisonFrame(
       task.options_.is_callback_     = false;
       task.options_.is_seq_callback_ = false;
       task.options_.is_blocking_     = false;
-      task.prepare_ = [this, sink](alcedo::PipelineTask& prepared_task) {
+      task.prepare_ = [this, sink](altraw::PipelineTask& prepared_task) {
         if (const auto released = GpuReleasedMessage(); !released.empty()) {
-          throw std::runtime_error(std::string(alcedo::kPresentationSuspendedMessage) + released);
+          throw std::runtime_error(std::string(altraw::kPresentationSuspendedMessage) + released);
         }
         auto& prepared_executor = *prepared_task.pipeline_executor_;
         if (prepared_executor.GetFrameSink() != sink) {
@@ -766,16 +766,16 @@ void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(
   // A frame with a Mask coverage probe presents its coverage to the channel of its frame role
   // in its target (Mask ranges D10). Without that channel the frame renders without the probe.
   const auto& probe        = job.request.intent.mask_coverage_probe;
-  const bool  detail_frame = job.request.intent.frame_role == alcedo::FrameRole::DetailPatch;
-  alcedo::IMaskCoverageSink* coverage_sink        = nullptr;
-  alcedo::IMaskCoverageSink* detail_coverage_sink = nullptr;
+  const bool  detail_frame = job.request.intent.frame_role == altraw::FrameRole::DetailPatch;
+  altraw::IMaskCoverageSink* coverage_sink        = nullptr;
+  altraw::IMaskCoverageSink* detail_coverage_sink = nullptr;
   if (probe.has_value()) {
     detail_coverage_sink = target.detail_mask_coverage_sink();
     coverage_sink        = detail_frame ? detail_coverage_sink : target.mask_coverage_sink();
   }
   // A base frame with a probe makes the detail coverage of an earlier frame stale: the detail
   // channel is cleared before the base coverage is published, until the next detail frame.
-  alcedo::IMaskCoverageSink* stale_detail_coverage =
+  altraw::IMaskCoverageSink* stale_detail_coverage =
       probe.has_value() && !detail_frame ? detail_coverage_sink : nullptr;
   auto snapshot =
       pipeline_port ? pipeline_port->CurrentPreview(job.request.intent.element_id) : nullptr;
@@ -789,7 +789,7 @@ void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(
 
   try {
     TraceDetailRequest("pipeline-submit", job.request);
-    alcedo::PipelineTask task;
+    altraw::PipelineTask task;
     task.input_                      = context->input;
     task.input_desc_                 = context->image;
     task.pipeline_executor_          = EnsureExecutor();
@@ -806,11 +806,11 @@ void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(
     // The executor belongs to this port and every use of it runs on the single worker, which has
     // exclusive access, so the target sink is attached there before the frame. It changes only
     // when the frame goes to another target.
-    task.prepare_ = [this, sink, stale_detail_coverage](alcedo::PipelineTask& prepared_task) {
+    task.prepare_ = [this, sink, stale_detail_coverage](altraw::PipelineTask& prepared_task) {
       // Read on the worker, which orders it against the release work item: a frame that runs
       // after AcquireGpuResourceRelease allocates nothing while a holder holds the GPU.
       if (const auto released = GpuReleasedMessage(); !released.empty()) {
-        throw std::runtime_error(std::string(alcedo::kPresentationSuspendedMessage) + released);
+        throw std::runtime_error(std::string(altraw::kPresentationSuspendedMessage) + released);
       }
       auto& executor = *prepared_task.pipeline_executor_;
       if (executor.GetFrameSink() != sink) {
@@ -854,7 +854,7 @@ void EditorSessionRenderSchedulerPort::DispatchPipelineFrame(
 }
 
 void EditorSessionRenderSchedulerPort::Cancel(std::uint64_t scheduler_job_id) {
-  std::shared_ptr<alcedo::EditorRenderCancellationToken> cancellation;
+  std::shared_ptr<altraw::EditorRenderCancellationToken> cancellation;
   {
     std::scoped_lock lock(mutex_);
     if (!running_job_ || running_job_->job_id != scheduler_job_id) {
@@ -870,7 +870,7 @@ void EditorSessionRenderSchedulerPort::Cancel(std::uint64_t scheduler_job_id) {
 }
 
 auto EditorSessionRenderSchedulerPort::ScheduleImages(
-    alcedo::EditorImageRenderRequest request, alcedo::EditorImageRenderCompletion on_complete,
+    altraw::EditorImageRenderRequest request, altraw::EditorImageRenderCompletion on_complete,
     std::string* error) -> std::uint64_t {
   const auto reject = [error](std::string message) -> std::uint64_t {
     if (error) {
@@ -878,7 +878,7 @@ auto EditorSessionRenderSchedulerPort::ScheduleImages(
     }
     return 0;
   };
-  if (request.snapshots.empty() || request.snapshots.size() > alcedo::kMaxEditorImagesPerJob) {
+  if (request.snapshots.empty() || request.snapshots.size() > altraw::kMaxEditorImagesPerJob) {
     return reject("An image job renders one or two documents");
   }
   for (const auto& snapshot : request.snapshots) {
@@ -910,9 +910,9 @@ auto EditorSessionRenderSchedulerPort::ScheduleImages(
   if (!current) {
     return reject("Editor pipeline is not held for this image; the image job is stale");
   }
-  const auto binding = alcedo::RenderBindingKey::Of(*current);
+  const auto binding = altraw::RenderBindingKey::Of(*current);
   for (const auto& snapshot : request.snapshots) {
-    if (alcedo::RenderBindingKey::Of(*snapshot) != binding) {
+    if (altraw::RenderBindingKey::Of(*snapshot) != binding) {
       return reject("An image job document does not belong to the loaded editor image");
     }
   }
@@ -920,7 +920,7 @@ auto EditorSessionRenderSchedulerPort::ScheduleImages(
   std::string context_error;
   const auto  context =
       EnsureContext(request.image_load_request_id.value, request.element_id, request.image_id,
-                    alcedo::PresentationSinkId{0}, &context_error);
+                    altraw::PresentationSinkId{0}, &context_error);
   if (!context) {
     return reject(context_error.empty() ? "Session render context is unavailable"
                                         : std::move(context_error));
@@ -960,23 +960,23 @@ auto EditorSessionRenderSchedulerPort::HasImageJob() const -> bool {
 }
 
 void EditorSessionRenderSchedulerPort::RunImageJob(
-    std::uint64_t job_id, const std::shared_ptr<alcedo::PipelineExecutor>& executor,
-    const std::shared_ptr<alcedo::ImageBuffer>& input,
-    const alcedo::EditorImageRenderRequest&     request,
-    alcedo::EditorImageRenderCompletion         on_complete) {
-  alcedo::EditorImageRenderResult result;
+    std::uint64_t job_id, const std::shared_ptr<altraw::PipelineExecutor>& executor,
+    const std::shared_ptr<altraw::ImageBuffer>& input,
+    const altraw::EditorImageRenderRequest&     request,
+    altraw::EditorImageRenderCompletion         on_complete) {
+  altraw::EditorImageRenderResult result;
   try {
     // A release that started after this job was accepted released the executor; the job must
     // not allocate it again.
     if (auto released = GpuReleasedMessage(); !released.empty()) {
       throw std::runtime_error(std::move(released));
     }
-    alcedo::FramePreviewMetadata metadata;
+    altraw::FramePreviewMetadata metadata;
     metadata.image_identity       = static_cast<std::uint64_t>(request.image_id);
     metadata.session_epoch        = request.image_load_request_id.value;
     // A one-shot image is not a viewport frame; scope analysis must not read it.
     metadata.scope_update_allowed = false;
-    auto apply = alcedo::MakeQualityBaseApplyRequest(metadata, request.geometry.document_geometry);
+    auto apply = altraw::MakeQualityBaseApplyRequest(metadata, request.geometry.document_geometry);
     apply.geometry            = request.geometry;
     apply.require_host_output = true;
     apply.output_color        = request.output_color;
@@ -993,15 +993,15 @@ void EditorSessionRenderSchedulerPort::RunImageJob(
       // the host pixels of this one exist.
       result.images.push_back(executor->ApplyImage(*snapshot, input, apply));
     }
-    result.status = alcedo::EditorImageRenderStatus::Completed;
+    result.status = altraw::EditorImageRenderStatus::Completed;
   } catch (const std::exception& ex) {
-    result.status  = alcedo::EditorImageRenderStatus::Failed;
+    result.status  = altraw::EditorImageRenderStatus::Failed;
     result.message = ex.what();
   } catch (...) {
-    result.status  = alcedo::EditorImageRenderStatus::Failed;
+    result.status  = altraw::EditorImageRenderStatus::Failed;
     result.message = "Image render failed";
   }
-  if (result.status == alcedo::EditorImageRenderStatus::Failed) {
+  if (result.status == altraw::EditorImageRenderStatus::Failed) {
     // A partial job publishes nothing; the host pixels of earlier documents are released here.
     result.images.clear();
   }
@@ -1009,10 +1009,10 @@ void EditorSessionRenderSchedulerPort::RunImageJob(
 }
 
 void EditorSessionRenderSchedulerPort::FinishImageJob(
-    std::uint64_t job_id, alcedo::EditorImageRenderResult result,
-    const alcedo::EditorImageRenderCompletion& on_complete) {
+    std::uint64_t job_id, altraw::EditorImageRenderResult result,
+    const altraw::EditorImageRenderCompletion& on_complete) {
   if (ImageJobIsCancelled(job_id)) {
-    result.status  = alcedo::EditorImageRenderStatus::Cancelled;
+    result.status  = altraw::EditorImageRenderStatus::Cancelled;
     result.message = "Image job was cancelled";
     result.images.clear();
   }
@@ -1049,7 +1049,7 @@ auto EditorSessionRenderSchedulerPort::FindImageJob(std::uint64_t job_id) -> Ima
 }
 
 auto EditorSessionRenderSchedulerPort::ScheduleMaskCoverage(
-    alcedo::EditorMaskCoverageRequest request, alcedo::EditorMaskCoverageJobCompletion on_complete,
+    altraw::EditorMaskCoverageRequest request, altraw::EditorMaskCoverageJobCompletion on_complete,
     std::string* error) -> std::uint64_t {
   const auto reject = [error](std::string message) -> std::uint64_t {
     if (error) {
@@ -1058,14 +1058,14 @@ auto EditorSessionRenderSchedulerPort::ScheduleMaskCoverage(
     return 0;
   };
   std::shared_ptr<PresentationRegistry>     registry;
-  std::shared_ptr<alcedo::PipelineExecutor> executor;
+  std::shared_ptr<altraw::PipelineExecutor> executor;
   {
     std::scoped_lock lock(mutex_);
     if (shutting_down_) {
       return reject("The editor render port is shutting down");
     }
     if (const auto released = GpuReleasedMessageLocked(); !released.empty()) {
-      return reject(std::string(alcedo::kPresentationSuspendedMessage) + released);
+      return reject(std::string(altraw::kPresentationSuspendedMessage) + released);
     }
     if (mask_coverage_job_) {
       return reject("Another coverage job is running");
@@ -1115,34 +1115,34 @@ auto EditorSessionRenderSchedulerPort::ScheduleMaskCoverage(
 }
 
 void EditorSessionRenderSchedulerPort::RunMaskCoverageJob(
-    const std::shared_ptr<alcedo::PipelineExecutor>& executor,
-    const alcedo::EditorMaskCoverageRequest& request, alcedo::IMaskCoverageSink& sink,
-    const alcedo::EditorMaskCoverageJobCompletion& on_complete) {
-  alcedo::EditorMaskCoverageJobResult result;
+    const std::shared_ptr<altraw::PipelineExecutor>& executor,
+    const altraw::EditorMaskCoverageRequest& request, altraw::IMaskCoverageSink& sink,
+    const altraw::EditorMaskCoverageJobCompletion& on_complete) {
+  altraw::EditorMaskCoverageJobResult result;
   try {
     // A release that started after this job was accepted released the executor; the job must
     // not allocate it again.
     if (const auto released = GpuReleasedMessage(); !released.empty()) {
-      throw std::runtime_error(std::string(alcedo::kPresentationSuspendedMessage) + released);
+      throw std::runtime_error(std::string(altraw::kPresentationSuspendedMessage) + released);
     }
-    const alcedo::MaskCoverageFrameIdentity identity{
+    const altraw::MaskCoverageFrameIdentity identity{
         .request_id     = request.request_id,
         .session_epoch  = request.image_load_request_id.value,
         .image_identity = static_cast<std::uint64_t>(request.image_id)};
     std::unique_lock render_lock(executor->GetRenderLock());
     const auto       publication =
         executor->PresentMaskCoverage(request.selection, request.mask, identity, sink);
-    result.status = publication == alcedo::MaskCoveragePublication::Published
-                        ? alcedo::EditorMaskCoverageJobStatus::Presented
-                        : alcedo::EditorMaskCoverageJobStatus::DiscardedForImageChange;
+    result.status = publication == altraw::MaskCoveragePublication::Published
+                        ? altraw::EditorMaskCoverageJobStatus::Presented
+                        : altraw::EditorMaskCoverageJobStatus::DiscardedForImageChange;
   } catch (const std::exception& ex) {
-    result.status  = alcedo::EditorMaskCoverageJobStatus::Failed;
+    result.status  = altraw::EditorMaskCoverageJobStatus::Failed;
     result.message = ex.what();
   } catch (...) {
-    result.status  = alcedo::EditorMaskCoverageJobStatus::Failed;
+    result.status  = altraw::EditorMaskCoverageJobStatus::Failed;
     result.message = "Mask coverage display failed";
   }
-  if (result.status == alcedo::EditorMaskCoverageJobStatus::Failed) {
+  if (result.status == altraw::EditorMaskCoverageJobStatus::Failed) {
     qCWarning(editorPresentLog).noquote()
         << QStringLiteral("editor coverage presentation failed: %1")
                .arg(QString::fromStdString(result.message));
@@ -1207,7 +1207,7 @@ void EditorSessionRenderSchedulerPort::FinishMaskCoverageWork(bool coverage_job)
 }
 
 auto EditorSessionRenderSchedulerPort::last_scheduled() const
-    -> std::vector<alcedo::EditorRenderRequest> {
+    -> std::vector<altraw::EditorRenderRequest> {
   std::scoped_lock lock(mutex_);
   return scheduled_;
 }
@@ -1228,7 +1228,7 @@ auto EditorSessionRenderSchedulerPort::JobIsCancelled(const Job& job) const -> b
 void EditorSessionRenderSchedulerPort::FinishJob(const Job& job, bool success,
                                                  std::string message) {
   bool                                     should_complete = false;
-  alcedo::EditorPipelineScheduleCompletion on_complete;
+  altraw::EditorPipelineScheduleCompletion on_complete;
   std::vector<PresentationTargetLease>     finished_targets;
   {
     std::scoped_lock lock(mutex_);
@@ -1255,8 +1255,8 @@ void EditorSessionRenderSchedulerPort::FinishJob(const Job& job, bool success,
 }
 
 void EditorSessionRenderSchedulerPort::CompleteJob(
-    const alcedo::EditorRenderRequest& /*request*/, bool success, std::string message,
-    alcedo::EditorPipelineScheduleCompletion on_complete) {
+    const altraw::EditorRenderRequest& /*request*/, bool success, std::string message,
+    altraw::EditorPipelineScheduleCompletion on_complete) {
   if (!on_complete) {
     return;
   }
@@ -1265,4 +1265,4 @@ void EditorSessionRenderSchedulerPort::CompleteJob(
   on_complete(success, std::move(message));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

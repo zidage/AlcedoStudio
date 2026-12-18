@@ -9,7 +9,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // CREATE TABLE Sleeve (id BIGINT PRIMARY KEY);
 struct BaseMapperParams {
   sleeve_id_t id;
@@ -63,4 +63,4 @@ class RootMapper : public Mapper<RootMapper, sl_element_id_t, RootMapperParams, 
   friend struct FieldReflectable<RootMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

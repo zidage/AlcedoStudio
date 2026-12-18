@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ShadowsOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
@@ -32,4 +32,4 @@ struct ShadowsOpKernel : PointOpTag {
     }
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

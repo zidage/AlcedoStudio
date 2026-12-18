@@ -19,7 +19,7 @@ class Device;
 class Texture;
 }  // namespace MTL
 
-namespace alcedo {
+namespace altraw {
 
 // Host-side layout for demosaicnet_io.metal fused-tail params. Must match the
 // shader struct byte-for-byte.
@@ -202,6 +202,6 @@ class MetalXTransDemosaicNet {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

@@ -23,7 +23,7 @@
 #include "renderer/pipeline_task.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Minimal mock IFrameSink that tracks call counts for verification.
@@ -798,4 +798,4 @@ TEST_F(PipelineFrameSinkTest, AcceleratorPreferenceResolvesRuntimeBackend) {
   EXPECT_EQ(exec->GetResolvedAcceleratorBackend(), GpuBackendKind::None);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

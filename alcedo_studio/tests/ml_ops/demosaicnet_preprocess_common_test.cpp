@@ -11,7 +11,7 @@
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Camera pattern such that cropping by (sy,sx) restores the training origin:
@@ -213,4 +213,4 @@ TEST(DemosaicNetPreprocessCommonTest, CfaPeriodMatchesVariantContract) {
   EXPECT_EQ(CfaPeriod(RawCfaKind::XTrans6x6), 6);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

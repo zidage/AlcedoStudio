@@ -38,7 +38,7 @@
  * each sample of the grid (color probe, #1388). The renderer reads it with the counts, so the
  * markers of the color probe on the curve read their points from the host copy, with no render.
  */
-namespace alcedo {
+namespace altraw {
 
 /// Bins of each channel on the curve axis [0, 1].
 inline constexpr std::uint32_t kCurveInputHistogramBins         = 256;
@@ -360,4 +360,4 @@ template <class Device>
   return map;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

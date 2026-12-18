@@ -10,7 +10,7 @@
 #include "decoders/processor/raw_color_context.hpp"
 #include "image/file_metadata.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 /// DNG geometry tags (default crop, WarpRectilinear) of the file at @p path.
 /// @return std::nullopt when the file cannot be mapped.
@@ -25,4 +25,4 @@ auto ReadDngFileMetadata(const std::filesystem::path& path) -> FileMetadata;
 /// color profile from the IFD0 tags of a DNG file.
 void PopulateDngColorMetadataFromExif(const ExifData& exif_data, RawRuntimeColorContext& ctx);
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

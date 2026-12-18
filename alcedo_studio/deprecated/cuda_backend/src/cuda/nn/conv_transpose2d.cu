@@ -11,7 +11,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -312,4 +312,4 @@ void ConvTranspose2d(const DeviceTensor& input, DeviceTensor& output,
   LaunchConvTranspose2d(input, output, params, stream, workspace);
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

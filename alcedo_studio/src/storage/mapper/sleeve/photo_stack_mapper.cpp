@@ -7,7 +7,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void PhotoStackMapper::Insert(const std::string& stack_id, sl_element_id_t cover_file_id) {
   duckorm::Statement statement(connection_,
@@ -51,4 +51,4 @@ void PhotoStackMemberMapper::RemoveStack(const std::string& stack_id) {
   duckorm::remove(connection_, "PhotoStackMember", duckorm::expr::column_eq("stack_id", stack_id));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

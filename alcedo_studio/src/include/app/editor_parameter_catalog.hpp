@@ -12,7 +12,7 @@
 
 #include "app/editor_adjustment_pipeline.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Shape of the UI value of one editor field.
 enum class EditorParameterValueKind {
@@ -314,4 +314,4 @@ class EditorParameterCatalog {
   [[nodiscard]] static auto CatalogJson() -> nlohmann::json;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

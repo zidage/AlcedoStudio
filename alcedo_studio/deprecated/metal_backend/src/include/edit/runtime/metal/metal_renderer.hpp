@@ -10,8 +10,8 @@
 #include "edit/runtime/renderer.hpp"
 #include "edit/runtime/detail/renderer.inl.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using MetalRenderer = Renderer<MetalBackend>;
 
-}  // namespace alcedo
+}  // namespace altraw

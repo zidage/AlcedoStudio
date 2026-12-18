@@ -11,7 +11,7 @@
 
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /**
  * @brief One RGBA32F frame image of the editor viewport (plan section 4.2).
@@ -68,4 +68,4 @@ struct VulkanSharedFrameImage {
 /// buffer uses them.
 void DestroyVulkanSharedFrameImage(VulkanContext& context, VulkanSharedFrameImage& image) noexcept;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

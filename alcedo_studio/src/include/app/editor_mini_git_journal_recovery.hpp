@@ -13,7 +13,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Validate a mini-Git WAL against durable history without creating a shadow
 /// graph and without folding WAL records into DuckDB.
@@ -59,4 +59,4 @@ class EditorMiniGitJournalRecovery final {
   std::shared_ptr<Storage> storage_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

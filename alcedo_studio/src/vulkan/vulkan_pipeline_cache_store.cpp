@@ -14,7 +14,7 @@
 
 #include "utils/hash/sha256.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 /// File header of the application, before the data of `vkGetPipelineCacheData`.
@@ -228,4 +228,4 @@ void WriteStoredPipelineCacheData(const std::filesystem::path& path,
   }
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

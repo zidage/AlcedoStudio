@@ -9,7 +9,7 @@
 
 #include "../input/prepared_raw_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(CachedVersusFreshPixelFixture,
@@ -57,4 +57,4 @@ TEST(CachedVersusFreshPixelFixture, NonFiniteSampleFailsComparisonWithoutTuningT
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

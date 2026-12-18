@@ -6,7 +6,7 @@
 // Backend-neutral Bayer / X-Trans DemosaicNet topology and tile constants.
 // Shared by CUDA, OpenCL, and Metal product paths so tile lists and export geometry match.
 
-namespace alcedo {
+namespace altraw {
 
 // Hard-coded Bayer student DemosaicNet (`bayer_s24_d8`).
 struct DemosaicNetBayerSpec {
@@ -144,4 +144,4 @@ struct DemosaicNetXTransSpec {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

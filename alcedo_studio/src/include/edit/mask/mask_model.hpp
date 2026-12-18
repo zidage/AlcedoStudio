@@ -26,7 +26,7 @@
 #include "edit/mask/brush_stroke.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 
 /** @brief Discriminator for @ref MaskSource. */
 enum class MaskSourceKind : std::uint8_t {
@@ -499,4 +499,4 @@ enum class AnalyticMaskKind : std::uint8_t {
 [[nodiscard]] auto RadialParamsFromMask(const MaskModel& mask) -> RadialMaskParams;
 [[nodiscard]] auto LinearGradientParamsFromMask(const MaskModel& mask) -> LinearGradientMaskParams;
 
-}  // namespace alcedo
+}  // namespace altraw

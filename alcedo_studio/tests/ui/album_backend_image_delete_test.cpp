@@ -26,7 +26,7 @@
 #include "ui/saved_project_invariants.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class DeleteTests : public ApplicationModuleHostTestFixture {
@@ -703,4 +703,4 @@ TEST_F(DeleteTests, DeleteRunsOnWorkerWhileUiThreadProcessesEventsAndReportsComp
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

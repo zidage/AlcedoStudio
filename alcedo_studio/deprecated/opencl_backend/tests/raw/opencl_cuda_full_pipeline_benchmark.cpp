@@ -27,7 +27,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ProfileClock = std::chrono::steady_clock;
@@ -130,7 +130,7 @@ struct BenchmarkScenario {
 /// Preview snapshot of a Default document in a new lineage; every backend renders the same graph.
 auto MakeDefaultSnapshot() -> std::shared_ptr<const PipelineGraphSnapshot> {
   auto document = std::make_shared<const PipelineDocument>(
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20));
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20));
   return PipelineGraphSnapshot::Preview(std::move(document), 1, PipelineLineageId::Next(),
                                         transaction_chain_hash_t{});
 }
@@ -369,4 +369,4 @@ TEST(OpenClCudaFullPipelineBenchmark, RepeatedFrameTimingStability) {
   EXPECT_LT(opencl_stats.avg_ms, 120000.0) << "OpenCL frame time unreasonably high";
 }
 
-}  // namespace alcedo
+}  // namespace altraw

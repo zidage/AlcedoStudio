@@ -14,7 +14,7 @@
 #include "edit/history/edit_commit.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr auto    kRawDecodeField = "raw_decode";
@@ -87,4 +87,4 @@ auto WriteAiDenoiseSwitchToStoredHistory(PipelineMgmtService& pipelines, sl_elem
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

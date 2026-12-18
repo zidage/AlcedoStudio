@@ -14,7 +14,7 @@
 
 class QRhi;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // Native target creation is intentionally isolated behind this interface. It
 // is called only by EditorViewportRenderer on the scene-graph render thread.
@@ -158,4 +158,4 @@ class UnsupportedLeaseTargetAdapter final : public ILeaseTargetAdapter {
                                         std::uintptr_t            writable_resource) -> bool;
 [[nodiscard]] auto VulkanProducerWritableIdle(std::uintptr_t writable_resource) -> bool;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -12,7 +12,7 @@
 
 #include "ui/alcedo_main/language_manager.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class LanguageManagerTest : public ::testing::Test {
@@ -69,4 +69,4 @@ TEST_F(LanguageManagerTest, SetLanguage_SystemSelectionPersistsLiteralSystemCode
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -8,7 +8,7 @@
 #include "decoders/dng_default_crop.hpp"
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 
-namespace alcedo::vulkan::geometry {
+namespace altraw::vulkan::geometry {
 
 /**
  * @brief Records the DNG OpcodeList3 WarpRectilinear of @p source into @p destination (phase
@@ -29,6 +29,6 @@ void EncodeWarpRectilinear(VulkanBackend& backend, VulkanCommandContext& command
                            const VulkanBackend::Texture2D& source,
                            VulkanBackend::Texture2D& destination, const dng::WarpRectilinear& warp);
 
-}  // namespace alcedo::vulkan::geometry
+}  // namespace altraw::vulkan::geometry
 
 #endif  // HAVE_VULKAN

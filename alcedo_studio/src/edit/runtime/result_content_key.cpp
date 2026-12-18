@@ -21,7 +21,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/runtime/compiled_mask_stack.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MixExtent(ContentHash& hash, Extent2D extent) -> void {
@@ -691,4 +691,4 @@ auto BuildFrameResultContentKeys(const ExecutionPlan& plan, const PreparedRawInp
   return keys;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

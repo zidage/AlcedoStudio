@@ -40,7 +40,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class RawDecodeSession final : public QObject, public IEditorAdjustmentSubmitter {
@@ -59,7 +59,7 @@ class RawDecodeSession final : public QObject, public IEditorAdjustmentSubmitter
     QString                      field_key;
     QString                      params_json;
     bool                         settled = false;
-    alcedo::EditorParameterWrite write   = alcedo::EditorScalarWrite{};
+    altraw::EditorParameterWrite write   = altraw::EditorScalarWrite{};
   };
 
   explicit RawDecodeSession(QVariantMap snapshot, QObject* parent = nullptr)
@@ -77,11 +77,11 @@ class RawDecodeSession final : public QObject, public IEditorAdjustmentSubmitter
   }
   [[nodiscard]] auto canEdit() const -> bool override { return true; }
 
-  auto               submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto               submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     calls.push_back({fieldKey, QString(), settled, write});
     if (settled) {
-      if (const auto* raw = std::get_if<alcedo::DevelopRawDecodeUpdate>(&write)) {
+      if (const auto* raw = std::get_if<altraw::DevelopRawDecodeUpdate>(&write)) {
         QVariantMap raw_map;
         if (raw->demosaic_method.has_value()) {
           raw_map.insert(QStringLiteral("method"), QString::fromStdString(*raw->demosaic_method));
@@ -114,7 +114,7 @@ class RawDecodeSession final : public QObject, public IEditorAdjustmentSubmitter
       return false;
     }
     std::string error;
-    auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
+    auto        write = altraw::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
     if (!write.has_value()) {
       return false;
     }
@@ -359,7 +359,7 @@ TEST(EditorRawDecodePanelQmlTest, UserChangesSubmitCompleteRawOperatorParams) {
   EXPECT_EQ(session.calls.back().field_key, QStringLiteral("raw_decode"));
   EXPECT_TRUE(session.calls.back().settled);
   const auto* raw_after_method =
-      std::get_if<alcedo::DevelopRawDecodeUpdate>(&session.calls.back().write);
+      std::get_if<altraw::DevelopRawDecodeUpdate>(&session.calls.back().write);
   ASSERT_NE(raw_after_method, nullptr);
   ASSERT_TRUE(raw_after_method->demosaic_method.has_value());
   EXPECT_EQ(*raw_after_method->demosaic_method, "neural_engine");
@@ -380,7 +380,7 @@ TEST(EditorRawDecodePanelQmlTest, UserChangesSubmitCompleteRawOperatorParams) {
   ProcessEvents(80);
   ASSERT_EQ(session.calls.size(), 2u);
   const auto* raw_after_toggle =
-      std::get_if<alcedo::DevelopRawDecodeUpdate>(&session.calls.back().write);
+      std::get_if<altraw::DevelopRawDecodeUpdate>(&session.calls.back().write);
   ASSERT_NE(raw_after_toggle, nullptr);
   ASSERT_TRUE(raw_after_toggle->demosaic_method.has_value());
   EXPECT_EQ(*raw_after_toggle->demosaic_method, "neural_engine");
@@ -440,7 +440,7 @@ TEST(EditorRawDecodePanelQmlTest, EnablingLensCalibrationSubmitsEnabledUpdate) {
   ASSERT_NE(enabled, nullptr);
   ASSERT_TRUE(QMetaObject::invokeMethod(enabled, "toggle"));
   ASSERT_EQ(session.calls.size(), 1u);
-  const auto* lens = std::get_if<alcedo::DevelopLensCalibrationUpdate>(&session.calls.back().write);
+  const auto* lens = std::get_if<altraw::DevelopLensCalibrationUpdate>(&session.calls.back().write);
   ASSERT_NE(lens, nullptr);
   ASSERT_TRUE(lens->lens_enabled.has_value());
   EXPECT_TRUE(*lens->lens_enabled);
@@ -465,7 +465,7 @@ TEST(EditorRawDecodePanelQmlTest, LensSelectionKeepsLegacyDefaultsAndIsAvailable
 
   ASSERT_TRUE(QMetaObject::invokeMethod(brand, "selectIndex", Q_ARG(int, 1)));
   ASSERT_EQ(session.calls.size(), 1u);
-  const auto* lens = std::get_if<alcedo::DevelopLensCalibrationUpdate>(&session.calls.back().write);
+  const auto* lens = std::get_if<altraw::DevelopLensCalibrationUpdate>(&session.calls.back().write);
   ASSERT_NE(lens, nullptr);
   EXPECT_TRUE(lens->apply_distortion.has_value());
   EXPECT_TRUE(lens->lens_profile_db_path.has_value());
@@ -547,7 +547,7 @@ TEST(EditorRawDecodePanelQmlTest, RasterImageShowsInputColorAndSubmitsInputProfi
   ASSERT_FALSE(session.calls.empty());
   EXPECT_EQ(session.calls.back().field_key, QStringLiteral("input_profile"));
   EXPECT_TRUE(session.calls.back().settled);
-  const auto* update = std::get_if<alcedo::DevelopInputProfileUpdate>(&session.calls.back().write);
+  const auto* update = std::get_if<altraw::DevelopInputProfileUpdate>(&session.calls.back().write);
   ASSERT_NE(update, nullptr);
   EXPECT_EQ(update->profile_override, "adobe_rgb");
 
@@ -570,9 +570,9 @@ TEST(EditorRawDecodePanelQmlTest, CameraProfileSectionListsMatchedProfilesAndSub
                      std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
   const auto folder = temp / "Camera";
   fs::create_directories(folder);
-  alcedo::test::MinimalDcpProfile("Canon EOS R6", "Camera Standard").Write(folder / "standard.dcp");
-  alcedo::test::MinimalDcpProfile("Canon EOS R6", "Adobe Color").Write(folder / "adobe.dcp");
-  alcedo::test::MinimalDcpProfile("Sony ILCE-7M4", "Camera ST").Write(folder / "sony.dcp");
+  altraw::test::MinimalDcpProfile("Canon EOS R6", "Camera Standard").Write(folder / "standard.dcp");
+  altraw::test::MinimalDcpProfile("Canon EOS R6", "Adobe Color").Write(folder / "adobe.dcp");
+  altraw::test::MinimalDcpProfile("Sony ILCE-7M4", "Camera ST").Write(folder / "sony.dcp");
   struct Cleanup {
     fs::path temp;
     ~Cleanup() {
@@ -632,7 +632,7 @@ TEST(EditorRawDecodePanelQmlTest, CameraProfileSectionListsMatchedProfilesAndSub
   // A folder without a profile of this camera (Canon EOS R6): the default entry and a note.
   const auto other_folder = temp / "Other";
   fs::create_directories(other_folder);
-  alcedo::test::MinimalDcpProfile("Sony ILCE-7M4", "Camera ST").Write(other_folder / "sony.dcp");
+  altraw::test::MinimalDcpProfile("Sony ILCE-7M4", "Camera ST").Write(other_folder / "sony.dcp");
   QSignalSpy finished(&library, &CameraProfileLibraryService::ScanFinished);
   library.setRootFolder(QUrl::fromLocalFile(QString::fromStdWString(other_folder.wstring())));
   ASSERT_TRUE(finished.wait(10000));
@@ -661,7 +661,7 @@ TEST(EditorRawDecodePanelQmlTest, CameraProfileSectionListsMatchedProfilesAndSub
   EXPECT_EQ(session.calls.back().field_key, QStringLiteral("camera_profile_file"));
   EXPECT_TRUE(session.calls.back().settled);
   const auto* update =
-      std::get_if<alcedo::DevelopCameraProfileFileUpdate>(&session.calls.back().write);
+      std::get_if<altraw::DevelopCameraProfileFileUpdate>(&session.calls.back().write);
   ASSERT_NE(update, nullptr);
   ASSERT_NE(update->profile, nullptr);
   EXPECT_EQ(update->profile->profile_name, "Camera Standard");
@@ -695,10 +695,10 @@ TEST(EditorRawDecodePanelQmlTest, CameraProfileToneCurveSwitchCommitsAndFollowsT
   const auto folder = temp / "Camera";
   fs::create_directories(folder);
   constexpr std::uint16_t kProfileToneCurve = 50940;
-  alcedo::test::MinimalDcpProfile("Canon EOS R6", "Camera Standard")
+  altraw::test::MinimalDcpProfile("Canon EOS R6", "Camera Standard")
       .Floats(kProfileToneCurve, {0.0f, 0.0f, 0.18f, 0.44f, 1.0f, 1.0f})
       .Write(folder / "standard.dcp");
-  alcedo::test::MinimalDcpProfile("Canon EOS R6", "Camera Flat").Write(folder / "flat.dcp");
+  altraw::test::MinimalDcpProfile("Canon EOS R6", "Camera Flat").Write(folder / "flat.dcp");
   struct Cleanup {
     fs::path temp;
     ~Cleanup() {
@@ -761,7 +761,7 @@ TEST(EditorRawDecodePanelQmlTest, CameraProfileToneCurveSwitchCommitsAndFollowsT
   EXPECT_EQ(session.calls.back().field_key, QStringLiteral("camera_profile_file"));
   EXPECT_TRUE(session.calls.back().settled);
   const auto* update =
-      std::get_if<alcedo::DevelopCameraProfileFileUpdate>(&session.calls.back().write);
+      std::get_if<altraw::DevelopCameraProfileFileUpdate>(&session.calls.back().write);
   ASSERT_NE(update, nullptr);
   ASSERT_NE(update->profile, nullptr);
   EXPECT_EQ(update->profile->profile_name, "Camera Standard");
@@ -787,6 +787,6 @@ TEST(EditorRawDecodePanelQmlTest, CameraProfileToneCurveSwitchCommitsAndFollowsT
   EXPECT_EQ(session.calls.size(), 1u);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_raw_decode_panel_qml_test.moc"

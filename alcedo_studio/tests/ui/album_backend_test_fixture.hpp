@@ -37,7 +37,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/profiler/profiler.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -164,7 +164,7 @@ class ApplicationModuleHostTestFixture : public ::testing::Test {
   std::filesystem::path meta_path_;  ///< Temp metadata JSON path.
 
   void                  SetUp() override {
-    alcedo::TimeProvider::Refresh();
+    altraw::TimeProvider::Refresh();
 
     // Create a unique temp directory for each test.
     temp_dir_ = std::filesystem::temp_directory_path() /
@@ -205,4 +205,4 @@ class ApplicationModuleHostTestFixture : public ::testing::Test {
   }
 };
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

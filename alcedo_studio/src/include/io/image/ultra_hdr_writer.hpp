@@ -11,7 +11,7 @@
 #include "io/image/image_writer.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class UltraHdrWriter {
  public:
@@ -24,4 +24,4 @@ class UltraHdrWriter {
                                const ExifIfdEntries& source_exif_entries = {});
 };
 
-}  // namespace alcedo
+}  // namespace altraw

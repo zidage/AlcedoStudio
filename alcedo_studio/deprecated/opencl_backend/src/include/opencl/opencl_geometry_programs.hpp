@@ -5,7 +5,7 @@
 
 #ifdef HAVE_OPENCL
 
-namespace alcedo::OpenCL::Geometry {
+namespace altraw::OpenCL::Geometry {
 
 inline constexpr const char* kManifestName               = "opencl_geometry";
 
@@ -20,6 +20,6 @@ inline constexpr const char* kLensCalibProgramName       = "edit_geometry_lens_c
 inline constexpr const char* kLensVignettingKernelName   = "edit_geometry_lens_vignetting_rgba32f";
 inline constexpr const char* kLensWarpKernelName         = "edit_geometry_lens_warp_rgba32f";
 
-}  // namespace alcedo::OpenCL::Geometry
+}  // namespace altraw::OpenCL::Geometry
 
 #endif

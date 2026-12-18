@@ -32,7 +32,7 @@
 #include <QVersionNumber>
 #include <exception>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
 // Every editor window keeps a pointer to the instance, and the VkInstance is not destroyed before
@@ -78,7 +78,7 @@ namespace {
 /// Reads the kernel inventory of @p context, so that a start without readable kernels reports the
 /// error (#1284, #1409). The kernel modules themselves load at their first use. Throws on an
 /// inventory that cannot be read.
-[[maybe_unused]] auto CheckVulkanKernelInventory(alcedo::vulkan::VulkanContext& context)
+[[maybe_unused]] auto CheckVulkanKernelInventory(altraw::vulkan::VulkanContext& context)
     -> std::string {
   auto& modules = context.ShaderModules();
   if (modules.KernelNames().empty()) {
@@ -92,13 +92,13 @@ namespace {
 
 auto PrepareVulkanEditorContext() -> std::string {
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
-  auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
+  auto options                  = altraw::vulkan::VulkanInitializationOptions::FromEnvironment();
   options.create_display_device = true;
   for (const QByteArray& name : QRhiVulkanInitParams::preferredExtensionsForImportedDevice()) {
     options.display_device_extensions.push_back(name.toStdString());
   }
   try {
-    auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+    auto& context = altraw::vulkan::VulkanContext::InstanceOrCreate(options);
     if (!context.HasDisplayDevice()) {
       return "the Vulkan context was created before the editor without a display device";
     }
@@ -107,10 +107,10 @@ auto PrepareVulkanEditorContext() -> std::string {
     return error.what();
   }
 #elif defined(__APPLE__) && defined(HAVE_VULKAN)
-  auto options                  = alcedo::vulkan::VulkanInitializationOptions::FromEnvironment();
+  auto options                  = altraw::vulkan::VulkanInitializationOptions::FromEnvironment();
   options.create_display_device = true;
   try {
-    auto& context = alcedo::vulkan::VulkanContext::InstanceOrCreate(options);
+    auto& context = altraw::vulkan::VulkanContext::InstanceOrCreate(options);
     if (!context.HasEditorDisplay()) {
       return "device " + context.Capabilities().name +
              " exports no MTLDevice (VK_EXT_metal_objects); the editor display needs it";
@@ -139,14 +139,14 @@ void ConfigureVulkanPipelineCacheFolder() {
   if (cache_folder.empty()) {
     return;
   }
-  alcedo::vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(cache_folder);
+  altraw::vulkan::VulkanInitializationOptions::SetProcessPipelineCacheFolder(cache_folder);
 #endif
 }
 
 void StoreVulkanPipelineCache() {
 #if defined(HAVE_VULKAN)
-  if (alcedo::vulkan::VulkanContext::IsCreated()) {
-    alcedo::vulkan::VulkanContext::Instance().StorePipelineCache();
+  if (altraw::vulkan::VulkanContext::IsCreated()) {
+    altraw::vulkan::VulkanContext::Instance().StorePipelineCache();
   }
 #endif
 }
@@ -165,7 +165,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
     result.error = "Vulkan editor startup failed: " + error;
     return result;
   }
-  if (alcedo::vulkan::ConsumeVulkanTestFault(ErrorCategory::DeviceCreateFailed)) {
+  if (altraw::vulkan::ConsumeVulkanTestFault(ErrorCategory::DeviceCreateFailed)) {
     // The test switch of #1301: a device start that fails after the context check.
     result.error =
         "QVulkanInstance::create failed for the Vulkan instance of Alcedo (test fault "
@@ -173,7 +173,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
     return result;
   }
   try {
-    auto&            context  = alcedo::vulkan::VulkanContext::Instance();
+    auto&            context  = altraw::vulkan::VulkanContext::Instance();
     QVulkanInstance* instance = EditorVulkanInstance();
     if (!instance->isValid()) {
       QByteArrayList extensions;
@@ -189,7 +189,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
       }
     }
     result.diagnostics.adapter_description = context.Capabilities().name;
-    result.diagnostics.driver_version      = alcedo::vulkan::FormatVulkanDriverVersion(
+    result.diagnostics.driver_version      = altraw::vulkan::FormatVulkanDriverVersion(
         context.Capabilities().vendor_id, context.Capabilities().driver_version);
   } catch (const std::exception& error) {
     result.error = std::string("Vulkan editor startup failed: ") + error.what();
@@ -207,7 +207,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
     return result;
   }
   try {
-    auto& context = alcedo::vulkan::VulkanContext::Instance();
+    auto& context = altraw::vulkan::VulkanContext::Instance();
     auto& display = VulkanMetalDisplaySlot();
     if (display.queue == nullptr) {
       // Qt Quick gets a command queue of its own: the pipeline queue of MoltenVK would order
@@ -223,7 +223,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
       display.queue  = queue;
     }
     result.diagnostics.adapter_description = context.Capabilities().name;
-    result.diagnostics.driver_version      = alcedo::vulkan::FormatVulkanDriverVersion(
+    result.diagnostics.driver_version      = altraw::vulkan::FormatVulkanDriverVersion(
         context.Capabilities().vendor_id, context.Capabilities().driver_version);
   } catch (const std::exception& error) {
     result.error = std::string("Vulkan editor startup failed: ") + error.what();
@@ -247,7 +247,7 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
   }
 #if (defined(_WIN32) || defined(__linux__)) && defined(HAVE_VULKAN)
   // Qt Quick renders on the display device of the Vulkan context (decision B5).
-  const auto& context = alcedo::vulkan::VulkanContext::Instance();
+  const auto& context = altraw::vulkan::VulkanContext::Instance();
   window->setVulkanInstance(EditorVulkanInstance());
   window->setGraphicsDevice(QQuickGraphicsDevice::fromDeviceObjects(
       context.PhysicalDevice(), context.DisplayQueue().device,
@@ -268,4 +268,4 @@ void BindEditorGraphicsToWindow(QQuickWindow* window, const EditorStartupResult&
 #endif
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

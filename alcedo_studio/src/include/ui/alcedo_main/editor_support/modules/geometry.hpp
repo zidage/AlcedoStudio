@@ -7,7 +7,7 @@
 #include <optional>
 #include <string_view>
 
-namespace alcedo::ui::geometry {
+namespace altraw::ui::geometry {
 
 constexpr float kRotationSliderScale = 100.0f;
 constexpr float kCropRectSliderScale = 1000.0f;
@@ -66,4 +66,4 @@ auto ResolveCropRect(float x, float y, float w, float h, float image_aspect,
                      CropAspectPreset preset, float aspect_width, float aspect_height,
                      int source_width = 0, int source_height = 0) -> ResolvedCropRect;
 
-}  // namespace alcedo::ui::geometry
+}  // namespace altraw::ui::geometry

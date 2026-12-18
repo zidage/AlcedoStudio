@@ -32,7 +32,7 @@
 #include <csignal>
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 void SetError(QString* error, QString message) {
@@ -218,4 +218,4 @@ auto IsAutomationProcessRunning(qint64 pid) -> bool {
 #endif
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

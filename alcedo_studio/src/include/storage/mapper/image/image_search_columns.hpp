@@ -12,7 +12,7 @@
 #include "storage/mapper/image/image_mapper.hpp"
 #include "storage/query/capture_date_time.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Write the search columns of @p row from the Image file name, path, and metadata.
@@ -38,4 +38,4 @@ namespace alcedo {
 void FillImageSearchColumns(const std::wstring& file_name, const std::filesystem::path& image_path,
                             const ExifDisplayMetaData& metadata, ImageMapperParams& row);
 
-}  // namespace alcedo
+}  // namespace altraw

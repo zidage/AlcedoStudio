@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Convert unpacked RGB codes to white-balanced linear RGB on the GPU.
@@ -29,4 +29,4 @@ struct RawRgbLinearizationParams {
 
 static_assert(sizeof(RawRgbLinearizationParams) == 44);
 
-}  // namespace alcedo
+}  // namespace altraw

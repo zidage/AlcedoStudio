@@ -3,7 +3,7 @@
 
 #include "sleeve/storage.hpp"
 
-namespace alcedo {
+namespace altraw {
 Storage::Storage(std::filesystem::path db_path)
     : database_(db_path),
       element_store_(database_),
@@ -55,4 +55,4 @@ auto Storage::GetSemanticVectorSearch() -> SemanticVectorSearch& {
 auto Storage::GetAiStore() -> AiStore& {
   return ai_store_;
 }
-};  // namespace alcedo
+};  // namespace altraw

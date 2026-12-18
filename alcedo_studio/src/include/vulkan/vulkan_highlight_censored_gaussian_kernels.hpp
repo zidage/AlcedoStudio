@@ -18,7 +18,7 @@
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 
-namespace alcedo::vulkan::highlight_gaussian_kernels {
+namespace altraw::vulkan::highlight_gaussian_kernels {
 
 /// The moments of each 4 x 4 cell of the crop: level 0 of the moment pyramid.
 inline constexpr std::string_view kCellStatistics     = "hcg_cell_statistics";
@@ -123,4 +123,4 @@ static_assert(sizeof(ReconstructPushConstants) == 120);
           ReconstructPackDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::highlight_gaussian_kernels
+}  // namespace altraw::vulkan::highlight_gaussian_kernels

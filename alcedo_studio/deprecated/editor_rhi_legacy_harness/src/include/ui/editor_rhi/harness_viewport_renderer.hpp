@@ -16,7 +16,7 @@
 #include "ui/editor_rhi/harness_fixtures.hpp"
 #include "ui/editor_rhi/harness_viewport_item.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
  public:
@@ -69,4 +69,4 @@ class HarnessViewportRenderer final : public QQuickRhiItemRenderer {
 
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

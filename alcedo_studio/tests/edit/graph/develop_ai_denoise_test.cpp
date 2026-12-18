@@ -13,7 +13,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/operators/models/dirty_field_mask.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 const std::string kVersionA(64, 'a');
@@ -132,4 +132,4 @@ TEST(DevelopAiDenoiseTest, AiDenoiseIsRejectedForARasterDocument) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

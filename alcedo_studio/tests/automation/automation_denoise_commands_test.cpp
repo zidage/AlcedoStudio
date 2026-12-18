@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/automation/headless_host.hpp"
 #include "ui/editor_rhi/editor_backend.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::InProcessAutomationSession;
@@ -334,4 +334,4 @@ TEST_F(AutomationDenoiseCommandsTest, TurnOnWithModelRendersDenoisedPhoto) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

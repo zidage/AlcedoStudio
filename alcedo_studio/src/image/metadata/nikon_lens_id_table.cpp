@@ -30,7 +30,7 @@
 #include <mach-o/dyld.h>
 #endif
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 namespace {
 // ---------------------------------------------------------------------------
 //  Nikon lens ID lookup (moved from raw_processor.cpp)
@@ -279,4 +279,4 @@ auto ResolveNikonLensModel(const libraw_lensinfo_t& lens) -> std::string {
   return model;
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

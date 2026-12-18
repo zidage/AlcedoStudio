@@ -16,7 +16,7 @@
 #include "edit/mask/linear_gradient_mask_geometry.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[nodiscard]] auto QuantizeToR8(float coverage) -> std::uint8_t {
@@ -130,4 +130,4 @@ auto RenderMaskThumbnail(const MaskThumbnailSpec& spec) -> QImage {
   return image_out;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

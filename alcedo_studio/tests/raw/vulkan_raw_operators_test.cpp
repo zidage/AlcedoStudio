@@ -29,7 +29,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan_raw_operators_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace vulkan_raw_test;
@@ -375,4 +375,4 @@ TEST_F(VulkanRawOperatorsTest, InvalidRequestIsRejectedBeforeACommand) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

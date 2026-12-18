@@ -7,7 +7,7 @@
 
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/store/sleeve/element_store.hpp"
-namespace alcedo::album_query_rows {
+namespace altraw::album_query_rows {
 // Shared typed SQL output of photo and stack pages. It is decoded once into the existing
 // SearchResultRow result; it is never retained or written back into live project state.
 inline constexpr const char* kMatchSetResultColumns =
@@ -52,4 +52,4 @@ inline auto ToSearchResultRow(const SearchResultDbRow& row) -> SearchResultRow {
                          .added_time_   = row.added_time};
 }
 
-}  // namespace alcedo::album_query_rows
+}  // namespace altraw::album_query_rows

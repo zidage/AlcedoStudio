@@ -21,7 +21,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Opaque non-null capture pointer used when tests do not need a real Mini-Git
 /// capture payload. The deleter is a no-op; the static token is process-lifetime.
@@ -475,4 +475,4 @@ class FakeSaveCheckpointCoordinator final {
   }
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

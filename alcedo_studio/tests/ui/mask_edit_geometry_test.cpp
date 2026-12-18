@@ -17,7 +17,7 @@
 #include "ui/edit_viewer/viewport_mapper.hpp"
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct MappingFixture {
@@ -406,4 +406,4 @@ TEST(MaskEditGeometryTest, SamePhotographInteractiveExtentKeepsItemToReference) 
   EXPECT_FALSE(MaskEditGeometry::MappingChanged(before, MaskEditGeometry::Identity(interactive)));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

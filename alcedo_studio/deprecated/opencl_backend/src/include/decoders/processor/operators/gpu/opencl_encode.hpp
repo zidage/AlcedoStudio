@@ -18,7 +18,7 @@
 #include "decoders/processor/raw_rgb_linearization_params.hpp"
 #include "edit/geometry/types.hpp"
 
-namespace alcedo::opencl {
+namespace altraw::opencl {
 
 /**
  * @brief Product-queue encode target for RAW OpenCL kernels.
@@ -43,9 +43,9 @@ struct OpenClBufferView {
   std::uint32_t offset_bytes = 0;
 };
 
-}  // namespace alcedo::opencl
+}  // namespace altraw::opencl
 
-namespace alcedo::OpenCL {
+namespace altraw::OpenCL {
 
 /// Linearize uploaded RGBA in place before the normal RAW HLR/pack stages.
 void EncodeLinearizeRgb(opencl::OpenClEncodeQueue& stream, opencl::OpenClBufferView rgba,
@@ -102,6 +102,6 @@ void EncodeCopyRgbCropInverseOrient(opencl::OpenClEncodeQueue& stream,
                                     opencl::OpenClBufferView src_rgb, cl_mem dst_rgba, RectI crop,
                                     std::uint32_t src_width, const float* cam_mul, int flip);
 
-}  // namespace alcedo::OpenCL
+}  // namespace altraw::OpenCL
 
 #endif

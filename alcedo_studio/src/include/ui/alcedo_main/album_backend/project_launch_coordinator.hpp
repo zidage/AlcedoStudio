@@ -13,7 +13,7 @@
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Owns the project launch sequence: one queued open or create request, the launch state that
 /// the loading overlay and the welcome surface read, and the rollback when a launch does not
@@ -106,4 +106,4 @@ class ProjectLaunchCoordinator final : public QObject {
   bool                         restore_welcome_on_launch_failure_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

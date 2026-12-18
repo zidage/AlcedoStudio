@@ -17,7 +17,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "storage_test_access.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 auto MakeExposureBatch(float before, float after) -> PipelineEditBatch {
@@ -291,4 +291,4 @@ void EditorMiniGitProjectFixture::RebuildWorkingRuntimes() {
   rebuild(image_b_);
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

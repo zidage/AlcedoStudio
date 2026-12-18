@@ -27,7 +27,7 @@
 #include "ui/alcedo_main/album_backend/editor_color_temp_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_hls_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using Tool                   = EditorEyedropperController::Tool;
@@ -367,4 +367,4 @@ TEST_F(EditorHslEyedropperTest, AchromaticHslSampleKeepsSelection) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

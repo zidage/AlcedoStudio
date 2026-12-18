@@ -16,7 +16,7 @@
 #include "edit/history/commit_types.hpp"
 #include "edit/operators/models/operator_type_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Product section that groups one transferable item row.
@@ -204,4 +204,4 @@ struct AdjustmentTransferPackageNodeSummary {
 [[nodiscard]] auto SummarizeTransferPackage(const AdjustmentTransferPackage& package)
     -> std::vector<AdjustmentTransferPackageNodeSummary>;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -50,7 +50,7 @@
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace std::chrono_literals;
@@ -112,7 +112,7 @@ class EditorComparisonPairFrameTest : public ::testing::Test {
     RawRuntimeColorContext imported;
     MetadataExtractor::PopulateRuntimeContextFromOpenLibRaw(*raw, imported);
     ASSERT_TRUE(imported.color_matrices_valid_);
-    auto root = alcedo::test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
+    auto root = altraw::test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     BindImportedCameraProfile(root, imported);
     input_      = std::make_shared<ImageBuffer>(std::move(bytes));
 
@@ -342,4 +342,4 @@ TEST_F(EditorComparisonPairFrameTest,
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

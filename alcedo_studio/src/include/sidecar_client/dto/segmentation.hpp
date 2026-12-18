@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
-/// Outcome of one segmentation call. `status` and `error_code` are the `alcedo.ai`
+/// Outcome of one segmentation call. `status` and `error_code` are the `altraw.ai`
 /// AiResponseStatus and AiErrorCode values; a transport failure sets `ok = false` with the gRPC
 /// message and leaves `status` at AI_STATUS_UNSPECIFIED.
 struct SegmentationCallStatus {
@@ -175,4 +175,4 @@ struct SegmentationStatus {
   uint32_t                                cached_image_count = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

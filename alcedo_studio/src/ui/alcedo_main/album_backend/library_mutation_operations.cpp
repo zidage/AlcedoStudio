@@ -3,7 +3,7 @@
 
 #include "ui/alcedo_main/album_backend/library_mutation_operations.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 LibraryMutationOperations::LibraryMutationOperations(
     ImageController* images, LibrarySelection* selection, FolderController* folders,
@@ -199,4 +199,4 @@ auto LibraryMutationOperations::RateTargets(const QVariantList& targets, int rat
   return result;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

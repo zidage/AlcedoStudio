@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto TicksFromList(const QVariantList& list) -> std::vector<PlotTick> {
@@ -150,4 +150,4 @@ void PlotGridLayer::AppendGeometry(const PlotViewTransform& view,
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -20,7 +20,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                                                                      \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, QT_TRANSLATE_NOOP(ALCEDO_I18N_CONTEXT, text) \
@@ -187,7 +187,7 @@ bool ProjectHandler::StartProjectLoad(
       }
       result->pipeline_             = std::make_shared<PipelineMgmtService>(
           result->project_->GetStorage(), accelerator_preference, lut_resources);
-      qCInfo(alcedo::diag::appLog, "pipeline.accelerator backend=%s source=active-editor-backend",
+      qCInfo(altraw::diag::appLog, "pipeline.accelerator backend=%s source=active-editor-backend",
              AcceleratorBackendPreferenceToString(accelerator_preference).data());
       result->thumbnail_ = std::make_shared<ThumbnailService>(
           result->project_->GetSleeveService(), result->project_->GetImagePoolService(),
@@ -285,7 +285,7 @@ bool ProjectHandler::StartProjectLoad(
           ph.package_writer_        = std::move(result->package_writer_);
           retired->workspace_lock_   = std::move(ph.project_workspace_lock_);
           ph.project_workspace_lock_ = std::move(result->workspace_lock_);
-          ph.mask_thumbnail_service_ = std::make_shared<alcedo::MaskThumbnailService>();
+          ph.mask_thumbnail_service_ = std::make_shared<altraw::MaskThumbnailService>();
           ph.recent_project_path_    = result->recent_project_path_.empty()
                                            ? (!ph.project_package_path_.empty()
                                                   ? ph.project_package_path_
@@ -572,6 +572,6 @@ void ProjectHandler::ClearProjectData() {
   project_module_.ClearProjectUiState();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

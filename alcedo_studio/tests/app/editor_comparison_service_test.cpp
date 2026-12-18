@@ -49,7 +49,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr sl_element_id_t kElementId      = 42;
@@ -1088,7 +1088,7 @@ TEST_F(EditorComparisonServiceTest, PresetPreviewRendersThePresetOnTheRootWithTh
   EditorPresetPreviewRequest request;
   request.image_id = kImageId;
   request.package  = std::make_shared<const AdjustmentTransferPackage>(
-      alcedo::test::MakeExposureTransferPackage(0.5));
+      altraw::test::MakeExposureTransferPackage(0.5));
   ASSERT_NE(service_->RenderPresetPreview(request, record).kind, EditorSessionResultKind::Rejected);
   Drain();
 
@@ -1134,7 +1134,7 @@ TEST_F(EditorComparisonServiceTest, PresetPreviewIsRefusedForAnotherImageOrWitho
   EditorPresetPreviewRequest request;
   request.image_id = kOtherImageId;
   request.package  = std::make_shared<const AdjustmentTransferPackage>(
-      alcedo::test::MakeExposureTransferPackage(0.5));
+      altraw::test::MakeExposureTransferPackage(0.5));
   (void)service_->RenderPresetPreview(request, record);
   Drain();
   ASSERT_TRUE(outcome->has_value());
@@ -1167,4 +1167,4 @@ TEST(BrowserPreviewRenderTest, HdrDocumentRendersTheSdrOutputAndSdrDocumentItsOw
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

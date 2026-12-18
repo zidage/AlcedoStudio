@@ -16,7 +16,7 @@
 #include "image/color_label.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Album grid item shown to the user.
 struct AlbumItem {
@@ -84,4 +84,4 @@ struct ExportQueueBuildResult {
   std::vector<ExportTarget> queued_targets_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

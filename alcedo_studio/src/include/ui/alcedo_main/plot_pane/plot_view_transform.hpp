@@ -13,7 +13,7 @@
  * Value types only (Qt Core geometry, no Qt Quick), so tests and layers call them directly.
  * Data coordinates have the y axis up; item coordinates have the y axis down.
  */
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Closed interval [minimum, maximum] on one data axis.
 struct PlotDataRange {
@@ -92,4 +92,4 @@ class PlotViewTransform {
   double       maximum_zoom_ = kDefaultMaximumZoom;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

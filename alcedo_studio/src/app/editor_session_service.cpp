@@ -33,7 +33,7 @@
 #include "edit/runtime/mask_coverage_probe.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -3840,7 +3840,7 @@ auto IEditorSessionBackend::SolveDevelopWhiteBalanceForCameraNeutral(
   if (payload.input.has_value()) {
     return fail(kRasterRawWhiteBalanceError);
   }
-  auto white = alcedo::SolveDevelopWhiteBalanceForCameraNeutral(payload, camera_rgb);
+  auto white = altraw::SolveDevelopWhiteBalanceForCameraNeutral(payload, camera_rgb);
   if (!white.has_value()) {
     return fail("No white balance makes the sample neutral");
   }
@@ -4243,4 +4243,4 @@ void EditorSessionService::ClearPendingPresentationTarget() {
   pending_presentation_target_.reset();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

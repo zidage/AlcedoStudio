@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ToQString(const std::string& text) -> QString { return QString::fromStdString(text); }
@@ -277,4 +277,4 @@ auto LutKeysPassFilter(const LutSearchKeys& keys, bool favorite, const LutFacetF
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

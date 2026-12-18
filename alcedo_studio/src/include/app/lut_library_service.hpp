@@ -27,7 +27,7 @@
 #include "edit/runtime/lut_resource_resolver.hpp"
 #include "utils/lut/lut_library_scan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Persistent preferences the LUT library reads outside its root.
 class LutLibraryPreferences {
@@ -345,10 +345,10 @@ class LutLibraryService final : public QObject {
   void RememberedEncodingsChanged(const QStringList& entry_ids);
   void OperationStateChanged();
   /// An operation completed; details are in LastResult().
-  void OperationFinished(alcedo::LutLibraryService::Operation operation,
-                         alcedo::LutLibraryService::Status    status);
+  void OperationFinished(altraw::LutLibraryService::Operation operation,
+                         altraw::LutLibraryService::Status    status);
   /// A running installation of @p package_id entered @p stage.
-  void PackageInstallStageChanged(const QString& package_id, alcedo::LutPackageInstallStage stage);
+  void PackageInstallStageChanged(const QString& package_id, altraw::LutPackageInstallStage stage);
 
  private:
   using Completion = std::function<void()>;
@@ -403,4 +403,4 @@ class LutLibraryService final : public QObject {
   ThreadPool                             worker_{1};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

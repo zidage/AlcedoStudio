@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 auto VersionRefMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
     -> VersionRefMapperParams {
@@ -29,4 +29,4 @@ auto VersionRefMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
           std::move(*head_commit_hash), *created_at_unix, *updated_at_unix};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

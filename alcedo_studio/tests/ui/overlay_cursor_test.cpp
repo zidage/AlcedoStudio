@@ -14,7 +14,7 @@
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int   kImageWidth  = 400;
@@ -133,4 +133,4 @@ TEST(OverlayCursorTest, RotatedCropCornerHoverFollowsScreenAxis) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

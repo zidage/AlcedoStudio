@@ -16,7 +16,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/source_file_fingerprint.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One mounted file of the mount: its element, its relative path, and its source record.
 struct MountScanFileRecord {
@@ -184,4 +184,4 @@ using MountScanFingerprintFunction =
                                             const std::atomic<bool>* stop_requested = nullptr)
     -> MountScanChangeList;
 
-}  // namespace alcedo
+}  // namespace altraw

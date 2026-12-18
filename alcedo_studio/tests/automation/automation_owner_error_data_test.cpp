@@ -11,7 +11,7 @@
 
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 TEST(AutomationOwnerErrorDataTest, BackendErrorMessageGivesItsCategoryAndScope) {
@@ -48,4 +48,4 @@ TEST(AutomationOwnerErrorDataTest, OtherOwnerMessageIsUnclassified) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -7,7 +7,7 @@
 
 #include <gtest/gtest.h>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(AnalyticMaskEditTest, CenterOutRadiiStayPositiveAndUnswapped) {
@@ -179,4 +179,4 @@ TEST(AnalyticMaskEditTest, LinearGradientWidthIsRigidOnANonSquareReference) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

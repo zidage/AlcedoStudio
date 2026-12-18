@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 // Bound imported allocations and keep packed GPU offsets exactly representable as floats.
 inline constexpr std::size_t kMaxDngTableFloats = 4 * 1024 * 1024;
@@ -252,4 +252,4 @@ inline auto DngColorProfileRefFromJson(const nlohmann::json& value) -> DngColorP
   if (!value.is_string()) throw std::runtime_error("DNG profile: fingerprint must be a string");
   return DngColorProfileRef::Unbound(DngColorProfileFingerprintFromText(value.get<std::string>()));
 }
-}  // namespace alcedo
+}  // namespace altraw

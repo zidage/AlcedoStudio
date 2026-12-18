@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 void ValidateRange(const PlotDataRange& range, const char* axis) {
@@ -139,4 +139,4 @@ auto PlotViewTransform::ItemPixelsPerDataUnit() const -> QPointF {
 
 auto PlotViewTransform::zoom() const -> double { return limits_.x.span() / view_.x.span(); }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -10,7 +10,7 @@
 #include "sidecar_client/dto/runtime.hpp"
 #include "sidecar_client/dto/semantic_embedding.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 class SemanticEmbeddingClient {
  public:
@@ -35,4 +35,4 @@ class SemanticEmbeddingClient {
       -> std::vector<SemanticEmbeddingResult> = 0;
 };
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

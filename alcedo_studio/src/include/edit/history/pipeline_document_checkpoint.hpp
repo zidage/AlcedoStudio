@@ -12,7 +12,7 @@
 #include "json.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Immutable image-root serialized pipeline state stored in `PipelineRoot`.
@@ -113,4 +113,4 @@ struct PipelineDocumentCheckpoint {
  */
 [[nodiscard]] auto IsPipelineDocumentCheckpointJson(const nlohmann::json& json) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

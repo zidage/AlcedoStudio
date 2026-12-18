@@ -19,7 +19,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto Table(unsigned h, unsigned s, unsigned v) -> std::vector<float> {
   std::vector<float> data(32 + h * s * v * 3, 0);
@@ -407,4 +407,4 @@ TEST(DngColorProfile, CanonR6iiiImportsFullAdobeTablesAndChangesColorBeyondAMatr
   EXPECT_EQ(from_source->look_table, dng.look_table);
 }
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -14,7 +14,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Initial dab radius: 2% diameter of the shorter full-reference edge.
@@ -169,4 +169,4 @@ namespace alcedo {
   return false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

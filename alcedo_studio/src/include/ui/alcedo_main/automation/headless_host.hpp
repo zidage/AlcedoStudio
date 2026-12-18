@@ -10,7 +10,7 @@
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Exit codes of `alcedo_main --headless`.
 enum class HeadlessHostExitCode : int {
@@ -69,4 +69,4 @@ void ApplyHeadlessSettingsDirectory(const QString& settings_dir);
 /// Returns when `session.shutdown` ends the session. Call before any application object exists.
 auto RunHeadlessHost(int argc, char** argv) -> int;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -12,7 +12,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Layout of the Inspect cards of the editor's left panel (#1379) and of the top of its
@@ -32,7 +32,7 @@ namespace alcedo::ui {
  *
  * Save: every accepted change writes the whole layout.
  *
- * `scopeMask` is the union of the `alcedo::ScopeType` bits of the expanded cards of the shown
+ * `scopeMask` is the union of the `altraw::ScopeType` bits of the expanded cards of the shown
  * areas (the Navigator computes the Overview). A collapsed card computes nothing.
  *
  * Source (#1379 step 5): in a comparison, a scope card shows side A (photo slot 0) or side B
@@ -126,7 +126,7 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   [[nodiscard]] auto        open_types() const -> QStringList;
   [[nodiscard]] auto        available_types() const -> QStringList { return available_types_; }
   [[nodiscard]] auto        scope_mask() const -> uint { return scope_mask_; }
-  /// The union of the `alcedo::ScopeType` bits of the expanded cards that show photo slot
+  /// The union of the `altraw::ScopeType` bits of the expanded cards that show photo slot
   /// @p slot now; 0 for an invalid slot.
   [[nodiscard]] auto        TargetScopeMask(int slot) const -> uint;
   [[nodiscard]] auto        comparison_active() const -> bool { return comparison_active_; }
@@ -165,7 +165,7 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   /// for the Navigator, which always shows A, and for another value.
   Q_INVOKABLE bool          setCardSource(int index, const QString& source);
 
-  /// The `alcedo::ScopeType` bits a card of @p type computes (Navigator: the Overview); 0 for a
+  /// The `altraw::ScopeType` bits a card of @p type computes (Navigator: the Overview); 0 for a
   /// type that computes nothing.
   [[nodiscard]] static auto ScopeMaskOfType(const QString& type) -> std::uint32_t;
   /// The card types, in type-menu order, whose `ScopeMaskOfType` bits are all in
@@ -211,4 +211,4 @@ class EditorInspectCardsModel final : public QAbstractListModel {
   std::array<uint, kSlotCount> target_scope_masks_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

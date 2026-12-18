@@ -12,7 +12,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class GpuBackend : uint32_t {
   None   = 0,
@@ -395,4 +395,4 @@ auto BuildScopeVectorscopeRenderData(const std::vector<uint32_t>& counts, int si
 inline constexpr float kHistogramPeakReferencePercentile = 0.9f;
 inline constexpr float kHistogramPeakReferenceLimit      = 4.0f;
 
-}  // namespace alcedo
+}  // namespace altraw

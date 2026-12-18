@@ -22,7 +22,7 @@
 #include "storage/mapper/utc_timestamp_text.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace expr = duckorm::expr;
 
@@ -248,4 +248,4 @@ auto MountStore::ReadFileLocations(const duckorm::SqlFragment& condition) const
   return locations;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

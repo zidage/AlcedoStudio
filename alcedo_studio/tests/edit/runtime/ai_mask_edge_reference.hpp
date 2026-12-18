@@ -19,7 +19,7 @@
 #include "edit/mask/ai_mask_recipe.hpp"
 #include "edit/runtime/ai_mask_coverage_work.hpp"
 
-namespace alcedo::ai_mask_test {
+namespace altraw::ai_mask_test {
 
 /// One 3 x 3 dilate or erode step (cross or square kernel) with replicated borders.
 inline auto MorphologyStep(std::span<const std::uint8_t> input, int width, int height, bool dilate,
@@ -203,4 +203,4 @@ inline auto MaxR8Difference(std::span<const std::uint8_t> a, std::span<const std
   return largest;
 }
 
-}  // namespace alcedo::ai_mask_test
+}  // namespace altraw::ai_mask_test

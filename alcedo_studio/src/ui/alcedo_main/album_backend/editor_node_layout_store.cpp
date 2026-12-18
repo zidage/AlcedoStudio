@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr qreal kMinZoom = 0.1;
@@ -343,4 +343,4 @@ auto EditorNodeLayoutStore::Value(const EditorNodeLayoutKey& key) const -> Edito
   return it->second;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

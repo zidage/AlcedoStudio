@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Phase 6D white-balance model. Owns As Shot / Custom mode, CCT, and tint.
 /// Submits operator-shaped params through `IEditorAdjustmentSubmitter`:
@@ -102,7 +102,7 @@ class EditorColorTempModel : public EditorAdjustmentModelBase {
   void promoteToCustomForEditing();
   void submitInteractive();
   void submitSettled();
-  [[nodiscard]] auto currentColorTempWrite() const -> alcedo::DevelopColorTemperatureUpdate;
+  [[nodiscard]] auto currentColorTempWrite() const -> altraw::DevelopColorTemperatureUpdate;
   [[nodiscard]] auto buildParamsJson() const -> QString;
   void setDragActive(bool active, DragTarget target);
 
@@ -120,4 +120,4 @@ class EditorColorTempModel : public EditorAdjustmentModelBase {
   bool tintDragMoved_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

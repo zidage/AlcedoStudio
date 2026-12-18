@@ -15,7 +15,7 @@
 #include "edit/runtime/parameter_binding.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace opencl_workspace_test {
 
 inline auto HasOpenClDevice() -> bool { return TryInitializeOpenClRuntime(); }
@@ -71,4 +71,4 @@ auto UploadPackedModel(OpenClRenderDevice& device, ParameterSlotKey key, Model& 
 }
 
 }  // namespace opencl_workspace_test
-}  // namespace alcedo
+}  // namespace altraw

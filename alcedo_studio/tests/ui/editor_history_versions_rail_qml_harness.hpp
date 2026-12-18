@@ -46,7 +46,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace rail_harness {
 
 inline auto StableId(std::uint64_t value) -> Hash128 { return Hash128(value, 0); }
@@ -118,29 +118,29 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
   [[nodiscard]] auto has_image() const -> bool override { return has_image_; }
   [[nodiscard]] auto has_pending_recovery() const -> bool override { return recovery_pending_; }
   [[nodiscard]] auto last_error() const -> std::string override { return last_error_; }
-  [[nodiscard]] auto action_availability() const -> alcedo::EditorActionAvailability override {
-    alcedo::EditorActionAvailability availability;
-    auto                             allow = [&](alcedo::EditorAction action, bool enabled) {
+  [[nodiscard]] auto action_availability() const -> altraw::EditorActionAvailability override {
+    altraw::EditorActionAvailability availability;
+    auto                             allow = [&](altraw::EditorAction action, bool enabled) {
       availability.decisions[static_cast<std::size_t>(action)].allowed = enabled;
     };
-    allow(alcedo::EditorAction::Undo, snapshot_.can_undo);
-    allow(alcedo::EditorAction::Redo, snapshot_.can_redo);
-    allow(alcedo::EditorAction::PreviewAdjustment,
+    allow(altraw::EditorAction::Undo, snapshot_.can_undo);
+    allow(altraw::EditorAction::Redo, snapshot_.can_redo);
+    allow(altraw::EditorAction::PreviewAdjustment,
           state_ == EditorSessionState::Interactive && has_image_);
-    allow(alcedo::EditorAction::CommitAdjustment,
+    allow(altraw::EditorAction::CommitAdjustment,
           state_ == EditorSessionState::Interactive && has_image_);
-    allow(alcedo::EditorAction::MoveHead, true);
-    allow(alcedo::EditorAction::ApplyPaste, true);
+    allow(altraw::EditorAction::MoveHead, true);
+    allow(altraw::EditorAction::ApplyPaste, true);
     // Version actions need an interactive image, as in EditorActionPolicy (issue #1125).
     for (const auto action :
-         {alcedo::EditorAction::CheckoutVersion, alcedo::EditorAction::CreateRootVersion,
-          alcedo::EditorAction::BranchVersion, alcedo::EditorAction::RenameVersion,
-          alcedo::EditorAction::RemoveVersion}) {
+         {altraw::EditorAction::CheckoutVersion, altraw::EditorAction::CreateRootVersion,
+          altraw::EditorAction::BranchVersion, altraw::EditorAction::RenameVersion,
+          altraw::EditorAction::RemoveVersion}) {
       allow(action, state_ == EditorSessionState::Interactive && has_image_);
     }
-    allow(alcedo::EditorAction::RetrySave, recovery_pending_);
-    allow(alcedo::EditorAction::DiscardAndContinue, recovery_pending_);
-    allow(alcedo::EditorAction::CancelPendingNavigation, recovery_pending_);
+    allow(altraw::EditorAction::RetrySave, recovery_pending_);
+    allow(altraw::EditorAction::DiscardAndContinue, recovery_pending_);
+    allow(altraw::EditorAction::CancelPendingNavigation, recovery_pending_);
     return availability;
   }
 
@@ -356,7 +356,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
   auto RenameColorGrade(const NodeId& node_id, std::string display_name)
       -> EditorSessionResult override {
     if (fail_node_commands_) return Rejected("mini-Git journal append failed");
-    const auto errors = alcedo::RenameColorGrade(*document_, node_id, std::move(display_name));
+    const auto errors = altraw::RenameColorGrade(*document_, node_id, std::move(display_name));
     if (!errors.empty()) return Rejected(errors.front().message.c_str());
     last_renamed_node_id_ = node_id;
     ++rename_grade_count_;
@@ -384,7 +384,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
     if (backbone.size() < 2 || backbone[backbone.size() - 2] != expected_predecessor_id) {
       return Rejected("Mask Group anchor no longer matches the backbone");
     }
-    const auto errors = alcedo::AddCleanColorGrade(*document_, backbone.back(), new_id);
+    const auto errors = altraw::AddCleanColorGrade(*document_, backbone.back(), new_id);
     if (!errors.empty()) return Rejected(errors.front().message.c_str());
     last_inserted_node_id_ = new_id;
     ++insert_grade_count_;
@@ -398,7 +398,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
     if (fail_node_commands_) return Rejected("mini-Git journal append failed");
     const auto errors = document_->ValidateUserDeletion(node_id);
     if (!errors.empty()) return Rejected(errors.front().message.c_str());
-    const auto remove_errors = alcedo::RemoveColorGradeAndBridge(*document_, node_id);
+    const auto remove_errors = altraw::RemoveColorGradeAndBridge(*document_, node_id);
     if (!remove_errors.empty()) return Rejected(remove_errors.front().message.c_str());
     last_removed_group_node_id_ = node_id;
     ++remove_grade_count_;
@@ -424,7 +424,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
 
   auto SetColorGradeEnabled(const NodeId& node_id, bool enabled) -> EditorSessionResult override {
     if (fail_node_commands_) return Rejected("mini-Git journal append failed");
-    const auto errors = alcedo::SetColorGradeEnabled(*document_, node_id, enabled);
+    const auto errors = altraw::SetColorGradeEnabled(*document_, node_id, enabled);
     if (!errors.empty()) return Rejected(errors.front().message.c_str());
     last_visibility_node_id_ = node_id;
     last_visibility_value_   = enabled;
@@ -600,7 +600,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
   /// Insert one clean Color Grade immediately before @p before_node_id on the
   /// backbone; mirrors the committed InsertColorGradeAtTop history effect.
   void AddColorGradeBefore(const NodeId& before_node_id, const NodeId& new_id) {
-    const auto errors = alcedo::AddCleanColorGrade(*document_, before_node_id, new_id);
+    const auto errors = altraw::AddCleanColorGrade(*document_, before_node_id, new_id);
     if (!errors.empty()) {
       return;
     }
@@ -1049,4 +1049,4 @@ class RailQmlFixture : public ::testing::Test {
 };
 
 }  // namespace rail_harness
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

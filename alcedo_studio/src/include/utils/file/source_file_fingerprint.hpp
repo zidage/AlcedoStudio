@@ -9,7 +9,7 @@
 
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Version of the fingerprint definition that ComputeSourceFileFingerprint implements.
 inline constexpr std::uint32_t kSourceFileFingerprintVersion   = 1;
@@ -67,4 +67,4 @@ struct SourceFileFingerprintResult {
 [[nodiscard]] auto ComputeSourceFileFingerprint(const std::filesystem::path& path)
     -> SourceFileFingerprintResult;
 
-}  // namespace alcedo
+}  // namespace altraw

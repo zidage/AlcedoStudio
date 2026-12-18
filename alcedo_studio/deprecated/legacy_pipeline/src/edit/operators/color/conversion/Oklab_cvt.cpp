@@ -183,12 +183,12 @@ cv::Vec3f Oklab2ACESRGB(const Oklab& lab) {
   return LinearAP1_to_ACEScc_vec(result_linear);
 }
 
-Oklab ACESRGB2Oklab(const alcedo::Pixel& pixel) {
+Oklab ACESRGB2Oklab(const altraw::Pixel& pixel) {
   cv::Vec3f acescc_rgb{pixel.r_, pixel.g_, pixel.b_};
   return ACESRGB2Oklab(acescc_rgb);
 }
 
-void Oklab2ACESRGB(const Oklab& lab, alcedo::Pixel& pixel) {
+void Oklab2ACESRGB(const Oklab& lab, altraw::Pixel& pixel) {
   cv::Vec3f acescc_rgb = Oklab2ACESRGB(lab);
   pixel.r_              = acescc_rgb[0];
   pixel.g_              = acescc_rgb[1];

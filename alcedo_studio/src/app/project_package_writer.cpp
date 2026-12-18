@@ -12,7 +12,7 @@
 #include "app/project_package_service.hpp"
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 ProjectPackageWriter::ProjectPackageWriter(std::shared_ptr<ProjectService> project,
                                            std::filesystem::path           meta_path,
@@ -135,4 +135,4 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

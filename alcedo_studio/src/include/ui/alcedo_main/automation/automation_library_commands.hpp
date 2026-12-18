@@ -15,7 +15,7 @@
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 #include "ui/alcedo_main/automation/automation_task_tracker.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `library.import`, `library.folders`, `library.list`, `library.info`,
 /// `library.thumbnail`, `library.thumbnails`, `library.selection.get`, `library.selection.set`,
@@ -79,4 +79,4 @@ struct AutomationFolderLocation {
 /// The `data.error` of a folder id that names no live folder (-32002).
 inline constexpr const char* kAutomationUnknownFolderError = "unknown_folder";
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

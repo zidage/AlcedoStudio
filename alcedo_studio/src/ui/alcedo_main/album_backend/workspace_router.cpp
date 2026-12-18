@@ -8,7 +8,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 WorkspaceRouter::WorkspaceRouter(EditorSessionController* editor_session, QObject* parent)
     : QObject(parent), editor_session_(editor_session) {}
@@ -23,7 +23,7 @@ bool WorkspaceRouter::openEditor(uint elementId, uint imageId) {
                             editor_session_->element_id() == elementId &&
                             editor_session_->image_id() == imageId;
     if (!open_image) {
-      qCInfo(alcedo::diag::editorLog).noquote() << "workspace.openEditor refused:" << refusal;
+      qCInfo(altraw::diag::editorLog).noquote() << "workspace.openEditor refused:" << refusal;
       return false;
     }
   }
@@ -64,4 +64,4 @@ void WorkspaceRouter::OpenEditor(uint elementId, uint imageId) {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -13,13 +13,13 @@
 
 #include "ui/alcedo_main/album_backend/editor_scope_probe_markers.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorColorProbeModel;
 class EditorScopeController;
 
 /// The image of the Navigator card (#1379): the scope's Overview of the whole frame
-/// (`alcedo::ScopeType::Overview`), drawn at its aspect and centered in the item. The Overview
+/// (`altraw::ScopeType::Overview`), drawn at its aspect and centered in the item. The Overview
 /// is that of photo slot 0 (EditorScopeController::kPrimarySlot): the editor, or side A of a
 /// comparison.
 ///
@@ -102,4 +102,4 @@ class EditorNavigatorItem : public QQuickPaintedItem {
   scope_probe::ProbeOverlayItem*  probe_overlay_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

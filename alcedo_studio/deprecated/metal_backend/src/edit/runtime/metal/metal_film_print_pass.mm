@@ -32,7 +32,7 @@
 #include "edit/runtime/texture_pool.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // film_print.metal has the same values, and a different size stops the build of its library.
@@ -817,4 +817,4 @@ void RecordMetalFilmPrint(MetalRenderDevice& device, const ExecutionPlan& plan,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

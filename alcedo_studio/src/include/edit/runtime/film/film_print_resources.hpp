@@ -7,7 +7,7 @@
 
 #include "edit/runtime/film/film_print_tables.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The directory of the installed resources: `config/film_print` next to the executable.
 [[nodiscard]] auto FilmPrintResourceDirectory() -> std::filesystem::path;
@@ -23,4 +23,4 @@ namespace alcedo {
  */
 [[nodiscard]] auto SharedFilmPrintTables() -> FilmPrintTables&;
 
-}  // namespace alcedo
+}  // namespace altraw

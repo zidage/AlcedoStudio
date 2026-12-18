@@ -10,7 +10,7 @@
 #include "color/color_encoding_catalog.hpp"
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 static_assert(kDefaultLutEncodingId == color::kDefaultColorEncodingId,
               "The LMT default encoding is the catalog default (ACEScc)");
@@ -239,4 +239,4 @@ auto LmtModel::ToJson() const -> nlohmann::json {
 
 void LmtModel::LoadJson(const nlohmann::json& json) { ApplyUpdate(LmtUpdateFromModelJson(json)); }
 
-}  // namespace alcedo
+}  // namespace altraw

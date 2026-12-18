@@ -12,7 +12,7 @@
 
 class QVulkanInstance;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 struct EditorStartupDiagnostics {
   std::string backend_name;
@@ -92,4 +92,4 @@ struct EditorVulkanMetalDisplay {
 [[nodiscard]] auto EditorVulkanMetalDisplayObjects() -> EditorVulkanMetalDisplay;
 #endif
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

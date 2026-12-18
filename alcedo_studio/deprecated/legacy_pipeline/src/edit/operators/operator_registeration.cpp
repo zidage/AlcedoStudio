@@ -29,7 +29,7 @@
 #include "edit/operators/wheel/color_wheel_op.hpp"
 #include "edit/operators/geometry/lens_calib_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 void RegisterAllOperators() {
   OperatorFactory::Instance().Register(OperatorType::RAW_DECODE, [](const nlohmann::json& params) {
     return std::make_shared<RawDecodeOp>(params);
@@ -137,4 +137,4 @@ void RegisterAllOperators() {
       OperatorType::LENS_CALIBRATION,
       [](const nlohmann::json& params) { return std::make_shared<LensCalibOp>(params); });
 }
-};  // namespace alcedo
+};  // namespace altraw

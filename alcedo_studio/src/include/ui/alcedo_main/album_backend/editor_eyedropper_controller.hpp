@@ -15,7 +15,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/runtime/pipeline_point_sample.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief QML-facing owner of the eyedropper tools of the editor (issue #1323, phase EY2 #1458).
@@ -68,9 +68,9 @@ class EditorEyedropperController final : public QObject {
 
   /// Starts the render of one sample. False (with @p error) when the session refuses it.
   using SampleFunction =
-      std::function<bool(const alcedo::PipelinePointSampleRequest& request, std::string* error)>;
+      std::function<bool(const altraw::PipelinePointSampleRequest& request, std::string* error)>;
   /// The RAW white balance that makes the camera RGB neutral; none with @p error.
-  using DevelopSolveFunction = std::function<std::optional<alcedo::WhiteBalanceTemperatureTint>(
+  using DevelopSolveFunction = std::function<std::optional<altraw::WhiteBalanceTemperatureTint>(
       const std::array<double, 3>& camera_rgb, std::string* error)>;
 
   explicit EditorEyedropperController(QObject* parent = nullptr);
@@ -119,14 +119,14 @@ class EditorEyedropperController final : public QObject {
   /// Color Grade that holds the HSL adjustment of the panel (the node of the projected `hls`
   /// field); empty when the document has none. A change disarms the GradeHsl tool and drops its
   /// pending sample: the band belongs to another node.
-  void               SetGradeHslNodeId(const alcedo::NodeId& node_id);
-  [[nodiscard]] auto grade_hsl_node_id() const -> const alcedo::NodeId& {
+  void               SetGradeHslNodeId(const altraw::NodeId& node_id);
+  [[nodiscard]] auto grade_hsl_node_id() const -> const altraw::NodeId& {
     return grade_hsl_node_id_;
   }
 
   /// Receiver of the render results. Thread-safe; it stays valid after this object is destroyed
   /// and then drops what it receives.
-  [[nodiscard]] auto sink() const -> std::shared_ptr<alcedo::IPipelinePointSampleSink>;
+  [[nodiscard]] auto sink() const -> std::shared_ptr<altraw::IPipelinePointSampleSink>;
 
  signals:
   void ActiveToolChanged();
@@ -144,8 +144,8 @@ class EditorEyedropperController final : public QObject {
 
   struct PendingSample {
     int                         tool  = None;
-    alcedo::PipelineSampleStage stage = alcedo::PipelineSampleStage::DevelopCameraRgb;
-    alcedo::NodeId              grade_id;
+    altraw::PipelineSampleStage stage = altraw::PipelineSampleStage::DevelopCameraRgb;
+    altraw::NodeId              grade_id;
     float                       u = 0.0F;
     float                       v = 0.0F;
   };
@@ -154,23 +154,23 @@ class EditorEyedropperController final : public QObject {
   [[nodiscard]] static auto IsImplementedTool(int tool) -> bool;
   /// The tool has what it needs to request a sample (GradeHsl: a node).
   [[nodiscard]] auto        CanSample(int tool) const -> bool;
-  [[nodiscard]] auto        Matches(alcedo::PipelineSampleStage stage, const alcedo::NodeId& grade_id,
+  [[nodiscard]] auto        Matches(altraw::PipelineSampleStage stage, const altraw::NodeId& grade_id,
                                     float u, float v) const -> bool;
-  void               Accept(const alcedo::PipelinePointSample& sample);
-  void               AcceptFailure(const alcedo::PipelinePointSampleFailure& failure);
-  void               ApplyDevelopWhiteBalance(const alcedo::PipelinePointSample& sample);
-  void               ApplyGradeHsl(const alcedo::PipelinePointSample& sample);
+  void               Accept(const altraw::PipelinePointSample& sample);
+  void               AcceptFailure(const altraw::PipelinePointSampleFailure& failure);
+  void               ApplyDevelopWhiteBalance(const altraw::PipelinePointSample& sample);
+  void               ApplyGradeHsl(const altraw::PipelinePointSample& sample);
   void               Reject(int tool, float u, float v, const std::string& reason);
 
   std::shared_ptr<Mailbox>     mailbox_;
   SampleFunction               sample_;
   DevelopSolveFunction         develop_solve_;
   std::optional<PendingSample> pending_;
-  alcedo::NodeId               grade_hsl_node_id_;
+  altraw::NodeId               grade_hsl_node_id_;
   int                          active_tool_     = None;
   int                          available_tools_ = 0;
   std::uint64_t                image_identity_  = 0;
   std::uint64_t                session_epoch_   = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

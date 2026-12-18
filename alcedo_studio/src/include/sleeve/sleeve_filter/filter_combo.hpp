@@ -16,7 +16,7 @@
 #include "sleeve/sleeve_filter/library_search_request.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 enum class FilterOp { AND, OR, NOT };
 
 /**
@@ -164,4 +164,4 @@ class FilterCombo {
 
   void SetRoot(const FilterNode& root) { root_ = root; }
 };
-};  // namespace alcedo
+};  // namespace altraw

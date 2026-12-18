@@ -8,7 +8,7 @@
 
 #include "app/editor_action_policy.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// QML projection of EditorActionPolicy decisions. Bind only these properties
 /// for editor enablement; do not combine with history-model or package flags.
@@ -39,7 +39,7 @@ class EditorActionAvailabilityModel final : public QObject {
  public:
   explicit EditorActionAvailabilityModel(QObject* parent = nullptr) : QObject(parent) {}
 
-  void Apply(const alcedo::EditorActionAvailability& availability) {
+  void Apply(const altraw::EditorActionAvailability& availability) {
     if (availability_ == availability) {
       return;
     }
@@ -47,67 +47,67 @@ class EditorActionAvailabilityModel final : public QObject {
     emit AvailabilityChanged();
   }
 
-  [[nodiscard]] auto availability() const -> const alcedo::EditorActionAvailability& {
+  [[nodiscard]] auto availability() const -> const altraw::EditorActionAvailability& {
     return availability_;
   }
 
   [[nodiscard]] bool can_select_image() const {
-    return Allowed(alcedo::EditorAction::SelectImage);
+    return Allowed(altraw::EditorAction::SelectImage);
   }
   [[nodiscard]] bool can_edit() const {
-    return Allowed(alcedo::EditorAction::PreviewAdjustment) &&
-           Allowed(alcedo::EditorAction::CommitAdjustment);
+    return Allowed(altraw::EditorAction::PreviewAdjustment) &&
+           Allowed(altraw::EditorAction::CommitAdjustment);
   }
-  [[nodiscard]] bool can_undo() const { return Allowed(alcedo::EditorAction::Undo); }
-  [[nodiscard]] bool can_redo() const { return Allowed(alcedo::EditorAction::Redo); }
-  [[nodiscard]] bool can_move_head() const { return Allowed(alcedo::EditorAction::MoveHead); }
+  [[nodiscard]] bool can_undo() const { return Allowed(altraw::EditorAction::Undo); }
+  [[nodiscard]] bool can_redo() const { return Allowed(altraw::EditorAction::Redo); }
+  [[nodiscard]] bool can_move_head() const { return Allowed(altraw::EditorAction::MoveHead); }
   [[nodiscard]] bool can_discard_changes() const {
-    return Allowed(alcedo::EditorAction::DiscardChanges);
+    return Allowed(altraw::EditorAction::DiscardChanges);
   }
   [[nodiscard]] bool can_checkout_version() const {
-    return Allowed(alcedo::EditorAction::CheckoutVersion);
+    return Allowed(altraw::EditorAction::CheckoutVersion);
   }
   [[nodiscard]] bool can_create_root_version() const {
-    return Allowed(alcedo::EditorAction::CreateRootVersion);
+    return Allowed(altraw::EditorAction::CreateRootVersion);
   }
   [[nodiscard]] bool can_branch_version() const {
-    return Allowed(alcedo::EditorAction::BranchVersion);
+    return Allowed(altraw::EditorAction::BranchVersion);
   }
   [[nodiscard]] bool can_rename_version() const {
-    return Allowed(alcedo::EditorAction::RenameVersion);
+    return Allowed(altraw::EditorAction::RenameVersion);
   }
   [[nodiscard]] bool can_remove_version() const {
-    return Allowed(alcedo::EditorAction::RemoveVersion);
+    return Allowed(altraw::EditorAction::RemoveVersion);
   }
-  [[nodiscard]] bool can_paste() const { return Allowed(alcedo::EditorAction::ApplyPaste); }
-  [[nodiscard]] bool can_retry_save() const { return Allowed(alcedo::EditorAction::RetrySave); }
+  [[nodiscard]] bool can_paste() const { return Allowed(altraw::EditorAction::ApplyPaste); }
+  [[nodiscard]] bool can_retry_save() const { return Allowed(altraw::EditorAction::RetrySave); }
   [[nodiscard]] bool can_discard_and_continue() const {
-    return Allowed(alcedo::EditorAction::DiscardAndContinue);
+    return Allowed(altraw::EditorAction::DiscardAndContinue);
   }
   [[nodiscard]] bool can_cancel_pending_navigation() const {
-    return Allowed(alcedo::EditorAction::CancelPendingNavigation);
+    return Allowed(altraw::EditorAction::CancelPendingNavigation);
   }
   [[nodiscard]] bool can_close_editor() const {
-    return Allowed(alcedo::EditorAction::CloseEditor);
+    return Allowed(altraw::EditorAction::CloseEditor);
   }
   /// Workspace leave uses CloseEditor admission (same decision as closing).
   [[nodiscard]] bool can_switch_workspace() const { return can_close_editor(); }
   [[nodiscard]] bool can_open_comparison() const {
-    return Allowed(alcedo::EditorAction::OpenComparison);
+    return Allowed(altraw::EditorAction::OpenComparison);
   }
   [[nodiscard]] QString open_comparison_reason() const {
-    return QString::fromStdString(availability_.For(alcedo::EditorAction::OpenComparison).reason);
+    return QString::fromStdString(availability_.For(altraw::EditorAction::OpenComparison).reason);
   }
 
  signals:
   void AvailabilityChanged();
 
  private:
-  [[nodiscard]] bool Allowed(alcedo::EditorAction action) const {
+  [[nodiscard]] bool Allowed(altraw::EditorAction action) const {
     return availability_.For(action).allowed;
   }
 
-  alcedo::EditorActionAvailability availability_{};
+  altraw::EditorActionAvailability availability_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

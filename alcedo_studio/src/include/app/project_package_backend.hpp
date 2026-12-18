@@ -17,11 +17,11 @@
 #include "edit/history/pipeline_history_format.hpp"
 
 class QString;
-namespace alcedo {
+namespace altraw {
 class ProjectService;
 }
 
-namespace alcedo::project_pack {
+namespace altraw::project_pack {
 
 constexpr std::wstring_view kPackedProjectExtension = L".alcd";
 constexpr std::array<char, 8> kPackedProjectMagic{
@@ -40,11 +40,11 @@ constexpr uint64_t kMaxPackedMetadataBytes = 256ULL * 1024ULL * 1024ULL;
 // metadata is rejected at the versioned read boundary with no migration. 0.11.0 adds the
 // library mark columns and 0.12.0 adds mounted folder records. 0.16.0 combines the photo stack
 // tables and duplicate file names. See pipeline_history_format.hpp for earlier versions.
-constexpr std::string_view kProjectFileVersion = ::alcedo::kProjectFileVersion;
+constexpr std::string_view kProjectFileVersion = ::altraw::kProjectFileVersion;
 constexpr std::string_view kMinSupportedProjectFileVersion =
-    ::alcedo::kMinSupportedProjectFileVersion;
+    ::altraw::kMinSupportedProjectFileVersion;
 constexpr std::string_view kMaxSupportedProjectFileVersion =
-    ::alcedo::kMaxSupportedProjectFileVersion;
+    ::altraw::kMaxSupportedProjectFileVersion;
 
 auto IsMetadataJsonPath(const std::filesystem::path& path) -> bool;
 auto IsPackedProjectPath(const std::filesystem::path& path) -> bool;
@@ -165,4 +165,4 @@ auto UnpackProjectToWorkspace(const std::filesystem::path& packedPath,
                               std::filesystem::path* dbPathOut, std::filesystem::path* metaPathOut,
                               QString* errorOut, uint64_t* openedChecksum = nullptr) -> bool;
 
-}  // namespace alcedo::project_pack
+}  // namespace altraw::project_pack

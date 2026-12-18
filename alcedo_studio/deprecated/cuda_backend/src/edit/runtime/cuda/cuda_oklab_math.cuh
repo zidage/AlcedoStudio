@@ -7,7 +7,7 @@
 
 #include "color/color_encoding_math.h"
 
-namespace alcedo {
+namespace altraw {
 
 // OkLab of scene-linear AP1 for the CUDA Color Grade and Mask kernels. Contrast
 // (cuda_primary_grade_pass.cu) and the Mask Luminance Range and Hue Range (cuda_mask_pass.cu)
@@ -53,4 +53,4 @@ __device__ inline auto OkLabToLinearAp1(const float3& lab) -> float3 {
                      -0.0615064732f * l - 0.4311325686f * m + 1.4926390418f * s);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

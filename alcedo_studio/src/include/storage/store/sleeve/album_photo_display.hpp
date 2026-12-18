@@ -8,7 +8,7 @@
 #include "storage/mapper/duckorm/duckdb_types.hpp"
 #include "storage/store/sleeve/element_store.hpp"
 
-namespace alcedo::album_photo_display {
+namespace altraw::album_photo_display {
 
 /**
  * @brief Fill AlbumQueryRow::display_ of each row of @p rows.
@@ -27,4 +27,4 @@ namespace alcedo::album_photo_display {
 void ReadDisplayValues(duckorm::Connection connection, const std::string& model_key,
                        std::span<AlbumQueryRow* const> rows);
 
-}  // namespace alcedo::album_photo_display
+}  // namespace altraw::album_photo_display

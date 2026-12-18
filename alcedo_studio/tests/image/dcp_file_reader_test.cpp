@@ -21,7 +21,7 @@
 #include "image/dcp_camera_profile.hpp"
 #include "image/dng_tone_curve.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using test::DcpTestFileWriter;
@@ -471,4 +471,4 @@ TEST(DcpFileReaderFolderTest, EveryFileOfTheUserFolderLoadsWithoutRejection) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

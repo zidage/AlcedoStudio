@@ -24,15 +24,15 @@
 #include "ai_common.pb.h"
 #include "segmentation.grpc.pb.h"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 namespace {
 
 constexpr int  kMaxMessageBytes = 64 * 1024 * 1024;
 constexpr auto kTimeout         = std::chrono::milliseconds(10000);
 
-void           SetOkHeader(alcedo::ai::AiResponseHeader* header) {
-  header->set_status(alcedo::ai::AI_STATUS_OK);
-  header->set_error_code(alcedo::ai::AI_ERROR_NONE);
+void           SetOkHeader(altraw::ai::AiResponseHeader* header) {
+  header->set_status(altraw::ai::AI_STATUS_OK);
+  header->set_error_code(altraw::ai::AI_ERROR_NONE);
 }
 
 /// Records what the client sends; answers with fixed values.
@@ -43,23 +43,23 @@ enum class FakeSkyResponse { kNotFound, kSkyHeadAlpha };
 /// Size of the sky head alpha grid: the encoder input, 1024 x 1024.
 constexpr uint32_t                 kSkyGridSide = 1024;
 
-class RecordingSegmentationService final : public alcedo::ai::SegmentationService::Service {
+class RecordingSegmentationService final : public altraw::ai::SegmentationService::Service {
  public:
   auto LoadSegmentationModels(grpc::ServerContext*                             context,
-                              const alcedo::ai::LoadSegmentationModelsRequest* request,
-                              alcedo::ai::LoadSegmentationModelsResponse*      response)
+                              const altraw::ai::LoadSegmentationModelsRequest* request,
+                              altraw::ai::LoadSegmentationModelsResponse*      response)
       -> grpc::Status override {
     Record(context);
     auto* header = response->mutable_header();
-    header->set_status(alcedo::ai::AI_STATUS_INVALID_ARGUMENT);
-    header->set_error_code(alcedo::ai::AI_ERROR_INVALID_INPUT);
+    header->set_status(altraw::ai::AI_STATUS_INVALID_ARGUMENT);
+    header->set_error_code(altraw::ai::AI_ERROR_INVALID_INPUT);
     header->set_error_message("segmentation device \"" + request->device() + "\" is not supported");
     return grpc::Status::OK;
   }
 
   auto GetSegmentationStatus(grpc::ServerContext* context,
-                             const alcedo::ai::GetSegmentationStatusRequest* /*request*/,
-                             alcedo::ai::GetSegmentationStatusResponse* response)
+                             const altraw::ai::GetSegmentationStatusRequest* /*request*/,
+                             altraw::ai::GetSegmentationStatusResponse* response)
       -> grpc::Status override {
     Record(context);
     SetOkHeader(response->mutable_header());
@@ -76,8 +76,8 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
   }
 
   auto StartSegmentationSession(grpc::ServerContext*                               context,
-                                const alcedo::ai::StartSegmentationSessionRequest* request,
-                                alcedo::ai::StartSegmentationSessionResponse*      response)
+                                const altraw::ai::StartSegmentationSessionRequest* request,
+                                altraw::ai::StartSegmentationSessionResponse*      response)
       -> grpc::Status override {
     Record(context);
     {
@@ -90,8 +90,8 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
     // A key-only start: "cached" is a cached image, any other key is not cached.
     if (request->rgb8_pixels().empty() && request->image_key() != "cached") {
       auto* header = response->mutable_header();
-      header->set_status(alcedo::ai::AI_STATUS_INVALID_ARGUMENT);
-      header->set_error_code(alcedo::ai::AI_ERROR_IMAGE_NOT_CACHED);
+      header->set_status(altraw::ai::AI_STATUS_INVALID_ARGUMENT);
+      header->set_error_code(altraw::ai::AI_ERROR_IMAGE_NOT_CACHED);
       header->set_error_message("the segmentation image is not cached; send its pixels");
       return grpc::Status::OK;
     }
@@ -106,8 +106,8 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
   }
 
   auto DecodeSegmentationPrompt(grpc::ServerContext*                               context,
-                                const alcedo::ai::DecodeSegmentationPromptRequest* request,
-                                alcedo::ai::DecodeSegmentationPromptResponse*      response)
+                                const altraw::ai::DecodeSegmentationPromptRequest* request,
+                                altraw::ai::DecodeSegmentationPromptResponse*      response)
       -> grpc::Status override {
     Record(context);
     {
@@ -129,8 +129,8 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
   }
 
   auto RunSegmentationTask(grpc::ServerContext*                          context,
-                           const alcedo::ai::RunSegmentationTaskRequest* request,
-                           alcedo::ai::RunSegmentationTaskResponse*      response)
+                           const altraw::ai::RunSegmentationTaskRequest* request,
+                           altraw::ai::RunSegmentationTaskResponse*      response)
       -> grpc::Status override {
     Record(context);
     {
@@ -140,13 +140,13 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
     SetOkHeader(response->mutable_header());
     // Sky: see FakeSkyResponse. People and Person: an alpha grid of 8 x 4 values and a list of
     // two people; Person: the grid covers the crop rectangle (0.25, 0.1)-(0.75, 0.9).
-    if (request->task() == alcedo::ai::SEGMENTATION_TASK_SKY) {
+    if (request->task() == altraw::ai::SEGMENTATION_TASK_SKY) {
       FillSkyResponse(response);
       return grpc::Status::OK;
     }
-    const bool person_task = request->task() == alcedo::ai::SEGMENTATION_TASK_PERSON;
+    const bool person_task = request->task() == altraw::ai::SEGMENTATION_TASK_PERSON;
     response->set_found(true);
-    response->set_mask_kind(alcedo::ai::SEGMENTATION_TASK_MASK_KIND_ALPHA);
+    response->set_mask_kind(altraw::ai::SEGMENTATION_TASK_MASK_KIND_ALPHA);
     response->set_mask_width(8);
     response->set_mask_height(4);
     response->mutable_alpha_values()->Resize(8 * 4, 0.25F);
@@ -195,17 +195,17 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
     std::lock_guard lock(mutex_);
     return {received_width_, received_height_};
   }
-  [[nodiscard]] auto DecodeRequest() -> alcedo::ai::DecodeSegmentationPromptRequest {
+  [[nodiscard]] auto DecodeRequest() -> altraw::ai::DecodeSegmentationPromptRequest {
     std::lock_guard lock(mutex_);
     return decode_request_;
   }
-  [[nodiscard]] auto TaskRequest() -> alcedo::ai::RunSegmentationTaskRequest {
+  [[nodiscard]] auto TaskRequest() -> altraw::ai::RunSegmentationTaskRequest {
     std::lock_guard lock(mutex_);
     return task_request_;
   }
 
  private:
-  void FillSkyResponse(alcedo::ai::RunSegmentationTaskResponse* response) {
+  void FillSkyResponse(altraw::ai::RunSegmentationTaskResponse* response) {
     FakeSkyResponse sky_response = FakeSkyResponse::kNotFound;
     {
       std::lock_guard lock(mutex_);
@@ -222,7 +222,7 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
         // The alpha of the stretched image: 0.25 everywhere, 1 in the top row, 0.5 at the last
         // value.
         response->set_found(true);
-        response->set_mask_kind(alcedo::ai::SEGMENTATION_TASK_MASK_KIND_ALPHA);
+        response->set_mask_kind(altraw::ai::SEGMENTATION_TASK_MASK_KIND_ALPHA);
         response->set_mask_width(kSkyGridSide);
         response->set_mask_height(kSkyGridSide);
         auto* values = response->mutable_alpha_values();
@@ -256,8 +256,8 @@ class RecordingSegmentationService final : public alcedo::ai::SegmentationServic
   uint32_t                                    received_height_      = 0;
   size_t                                      received_pixel_bytes_ = 0;
   std::string                                 received_image_key_;
-  alcedo::ai::DecodeSegmentationPromptRequest decode_request_;
-  alcedo::ai::RunSegmentationTaskRequest      task_request_;
+  altraw::ai::DecodeSegmentationPromptRequest decode_request_;
+  altraw::ai::RunSegmentationTaskRequest      task_request_;
   FakeSkyResponse                             sky_response_ = FakeSkyResponse::kNotFound;
 };
 
@@ -359,7 +359,7 @@ TEST_F(SegmentationClientTest, ImageNotCachedHeaderSetsImageNotCached) {
   EXPECT_TRUE(result.image_not_cached);
   EXPECT_FALSE(result.from_cache);
   EXPECT_TRUE(result.session_id.empty());
-  EXPECT_EQ(result.status.error_code, static_cast<int>(alcedo::ai::AI_ERROR_IMAGE_NOT_CACHED));
+  EXPECT_EQ(result.status.error_code, static_cast<int>(altraw::ai::AI_ERROR_IMAGE_NOT_CACHED));
   EXPECT_EQ(result.status.error, "the segmentation image is not cached; send its pixels");
 }
 
@@ -367,8 +367,8 @@ TEST_F(SegmentationClientTest, FailureHeaderMapsToFailedStatus) {
   const auto status = client_->LoadModels("D:/models/alcedo-ai-mask-v1", "cuda", kTimeout);
 
   EXPECT_FALSE(status.ok);
-  EXPECT_EQ(status.status, static_cast<int>(alcedo::ai::AI_STATUS_INVALID_ARGUMENT));
-  EXPECT_EQ(status.error_code, static_cast<int>(alcedo::ai::AI_ERROR_INVALID_INPUT));
+  EXPECT_EQ(status.status, static_cast<int>(altraw::ai::AI_STATUS_INVALID_ARGUMENT));
+  EXPECT_EQ(status.error_code, static_cast<int>(altraw::ai::AI_ERROR_INVALID_INPUT));
   EXPECT_EQ(status.error, "segmentation device \"cuda\" is not supported");
 }
 
@@ -378,7 +378,7 @@ TEST_F(SegmentationClientTest, UnreachableEndpointReportsTransportError) {
   const auto status      = unreachable->UnloadModels(std::chrono::milliseconds(500));
 
   EXPECT_FALSE(status.ok);
-  EXPECT_EQ(status.status, static_cast<int>(alcedo::ai::AI_STATUS_UNSPECIFIED));
+  EXPECT_EQ(status.status, static_cast<int>(altraw::ai::AI_STATUS_UNSPECIFIED));
   EXPECT_FALSE(status.error.empty());
 }
 
@@ -397,8 +397,8 @@ TEST_F(SegmentationClientTest, DecodeRequestCarriesPromptAndMaskInput) {
   EXPECT_EQ(request.session_id(), "session-1");
   ASSERT_EQ(request.points_size(), 2);
   EXPECT_FLOAT_EQ(request.points(0).x(), 0.25F);
-  EXPECT_EQ(request.points(0).label(), alcedo::ai::SEGMENTATION_POINT_LABEL_ADD);
-  EXPECT_EQ(request.points(1).label(), alcedo::ai::SEGMENTATION_POINT_LABEL_SUBTRACT);
+  EXPECT_EQ(request.points(0).label(), altraw::ai::SEGMENTATION_POINT_LABEL_ADD);
+  EXPECT_EQ(request.points(1).label(), altraw::ai::SEGMENTATION_POINT_LABEL_SUBTRACT);
   ASSERT_TRUE(request.has_box());
   EXPECT_FLOAT_EQ(request.box().x1(), 0.9F);
   ASSERT_EQ(request.mask_input_size(), 256 * 256);
@@ -420,7 +420,7 @@ TEST_F(SegmentationClientTest, RunTaskCarriesTaskAndPersonIndex) {
   ASSERT_TRUE(person.status.ok) << person.status.error;
   auto request = service_.TaskRequest();
   EXPECT_EQ(request.session_id(), "session-1");
-  EXPECT_EQ(request.task(), alcedo::ai::SEGMENTATION_TASK_PERSON);
+  EXPECT_EQ(request.task(), altraw::ai::SEGMENTATION_TASK_PERSON);
   ASSERT_TRUE(request.has_person_index());
   EXPECT_EQ(request.person_index(), 1U);
 
@@ -429,7 +429,7 @@ TEST_F(SegmentationClientTest, RunTaskCarriesTaskAndPersonIndex) {
 
   ASSERT_TRUE(people.status.ok) << people.status.error;
   request = service_.TaskRequest();
-  EXPECT_EQ(request.task(), alcedo::ai::SEGMENTATION_TASK_PEOPLE);
+  EXPECT_EQ(request.task(), altraw::ai::SEGMENTATION_TASK_PEOPLE);
   EXPECT_FALSE(request.has_person_index());
 }
 
@@ -473,7 +473,7 @@ TEST_F(SegmentationClientTest, RunTaskNotFoundIsSuccessWithMessage) {
   const auto result = client_->RunTask("session-1", SegmentationTask::kSky, std::nullopt, kTimeout);
 
   ASSERT_TRUE(result.status.ok) << result.status.error;
-  EXPECT_EQ(service_.TaskRequest().task(), alcedo::ai::SEGMENTATION_TASK_SKY);
+  EXPECT_EQ(service_.TaskRequest().task(), altraw::ai::SEGMENTATION_TASK_SKY);
   EXPECT_FALSE(service_.TaskRequest().has_person_index());
   EXPECT_FALSE(result.found);
   EXPECT_EQ(result.message,
@@ -509,4 +509,4 @@ TEST_F(SegmentationClientTest, RunTaskMapsSkyHeadAlphaWithWholeImageBox) {
 }
 
 }  // namespace
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

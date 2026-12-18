@@ -21,7 +21,7 @@
 #include "renderer/pipeline_scheduler.hpp"
 #include "support/render_snapshot_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 
@@ -80,7 +80,7 @@ auto CiRawFixturePath() -> std::filesystem::path {
 
 auto MakeDefaultDocument() -> std::shared_ptr<PipelineDocument> {
   return std::make_shared<PipelineDocument>(
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20));
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20));
 }
 
 auto RenderBlocking(RenderType render_type, std::vector<uint8_t> raw_bytes)
@@ -205,4 +205,4 @@ TEST(MetalFullPipelinePreview, ThumbnailSchedulerStillProducesImage) {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

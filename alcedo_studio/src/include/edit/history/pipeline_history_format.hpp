@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Published format identities for pipeline-document history.
@@ -98,4 +98,4 @@ inline constexpr std::uint32_t    kMiniGitJournalRecordMinFormatVersion = 6;
 /// conversion.
 inline constexpr std::string_view kAdjustmentTransferSchema = "alcedo.adjustment_transfer.v7";
 
-}  // namespace alcedo
+}  // namespace altraw

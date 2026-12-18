@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <memory>
 
-namespace alcedo {
+namespace altraw {
 
 HalationOp::HalationOp() { ComputeScale(); }
 
@@ -57,4 +57,4 @@ void HalationOp::ComputeScale() {
   strength_scale_ = (strength_ / 100.0f) * hidden_defaults_.additive_scale_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

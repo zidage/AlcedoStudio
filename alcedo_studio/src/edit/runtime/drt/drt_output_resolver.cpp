@@ -11,7 +11,7 @@
 #include "edit/runtime/drt/aces_odt_runtime.hpp"
 #include "edit/runtime/drt/aldrt_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void SetError(std::string* error, std::string message) {
@@ -273,4 +273,4 @@ auto DrtOutputResolver::ResolveNodeEotf(
   return resolved;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

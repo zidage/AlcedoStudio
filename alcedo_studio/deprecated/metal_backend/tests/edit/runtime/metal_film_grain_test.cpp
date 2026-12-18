@@ -23,7 +23,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "film_grain_post_checks.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -176,4 +176,4 @@ TEST_F(MetalFilmGrainPostTest, DisabledPlanIsRejectedBeforeAnyKernel) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -64,7 +64,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using AlbumSectionQmlTests   = ApplicationModuleHostTestFixture;
@@ -3256,4 +3256,4 @@ TEST_F(AlbumSectionQmlTests, FourteenColumnScrollMakesNoDelegateAndPinsOnlyTheRo
   EXPECT_TRUE(AlbumWarnings(view.warnings()).empty()) << Joined(AlbumWarnings(view.warnings()));
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

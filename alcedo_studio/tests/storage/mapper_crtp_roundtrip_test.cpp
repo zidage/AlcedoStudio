@@ -27,7 +27,7 @@
 #include "type/type.hpp"
 #include "support/test_temp_directory.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 namespace {
 

@@ -15,7 +15,7 @@
 #include "edit/input/raw_sensor_layout.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The AI Denoise switch of the editor (integration plan, DN7).
@@ -131,4 +131,4 @@ class EditorAiDenoiseControl final : public QObject {
   QString                     sensor_layout_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

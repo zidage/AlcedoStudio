@@ -16,7 +16,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto PrimaryLmt(PipelineDocument& document) -> LmtModel& {
@@ -247,4 +247,4 @@ TEST(LutReferenceModel, UnknownEncodingIdThrowsAndLeavesModelUnchanged) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

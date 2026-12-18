@@ -1311,13 +1311,13 @@ impl ImageAnalysisProvider for OpenAiChatCompatibleProvider {
         self.config.limits.max_image_bytes as usize
     }
 
-    fn capability(&self) -> crate::proto::alcedo::ai::AiCapability {
+    fn capability(&self) -> crate::proto::altraw::ai::AiCapability {
         // Real providers advertise their capabilities via the provider registry
         // (Phase 5a `build_provider_capability_descriptors`), which emits one
         // descriptor per advertised model. This trait method is a compliance
         // fallback returning the default model's understanding descriptor; it is
         // not used to advertise a compatible provider to the C++ host.
-        use crate::proto::alcedo::ai::{AiCapability, AiInputKind, AiOutputKind};
+        use crate::proto::altraw::ai::{AiCapability, AiInputKind, AiOutputKind};
         AiCapability {
             task_id: "image_understanding.describe".to_string(),
             provider_id: self.config.provider_id.clone(),

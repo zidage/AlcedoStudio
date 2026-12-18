@@ -22,7 +22,7 @@
 #include "type/type.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct PreparedRawInput;
 
 enum class RenderType {
@@ -113,4 +113,4 @@ struct PipelineTask {
 
   [[nodiscard]] auto MakeApplyRequest() const -> PipelineApplyRequest;
 };
-};  // namespace alcedo
+};  // namespace altraw

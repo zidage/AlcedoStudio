@@ -18,7 +18,7 @@
 #include "edit/runtime/mask_coverage_texture_cache.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureOutput(CudaRenderWorkspace& workspace, const GraphValueId& id, Extent2D extent)
@@ -509,4 +509,4 @@ void RecordMaskValueDisplay(CudaRenderDevice& device, const CudaBackend::Texture
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

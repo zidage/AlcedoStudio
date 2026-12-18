@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -20,10 +20,10 @@ auto SetError(std::string* error, std::string message) -> bool {
 }  // namespace
 
 EditorSessionMaskAssetPort::EditorSessionMaskAssetPort(
-    std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service)
+    std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service)
     : pipeline_service_(std::move(pipeline_service)) {}
 
-auto EditorSessionMaskAssetPort::PutMaskAsset(const alcedo::MaskAsset& asset, std::string* error)
+auto EditorSessionMaskAssetPort::PutMaskAsset(const altraw::MaskAsset& asset, std::string* error)
     -> bool {
   const auto service = pipeline_service_ ? pipeline_service_() : nullptr;
   if (!service) {
@@ -37,8 +37,8 @@ auto EditorSessionMaskAssetPort::PutMaskAsset(const alcedo::MaskAsset& asset, st
   }
 }
 
-auto EditorSessionMaskAssetPort::ReadMaskAsset(const alcedo::MaskAssetKey& key,
-                                               alcedo::MaskAsset* asset, std::string* error)
+auto EditorSessionMaskAssetPort::ReadMaskAsset(const altraw::MaskAssetKey& key,
+                                               altraw::MaskAsset* asset, std::string* error)
     -> bool {
   if (asset == nullptr) {
     return SetError(error, "The AI Mask asset read has no output");
@@ -56,11 +56,11 @@ auto EditorSessionMaskAssetPort::ReadMaskAsset(const alcedo::MaskAssetKey& key,
 }
 
 CurrentProjectMaskAssetReader::CurrentProjectMaskAssetReader(
-    std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service)
+    std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service)
     : pipeline_service_(std::move(pipeline_service)) {}
 
-auto CurrentProjectMaskAssetReader::Read(const alcedo::MaskAssetKey& key) const
-    -> alcedo::MaskAsset {
+auto CurrentProjectMaskAssetReader::Read(const altraw::MaskAssetKey& key) const
+    -> altraw::MaskAsset {
   const auto service = pipeline_service_ ? pipeline_service_() : nullptr;
   if (!service) {
     throw std::runtime_error("No project is open to read Mask asset " + std::string{key.Value()});
@@ -68,4 +68,4 @@ auto CurrentProjectMaskAssetReader::Read(const alcedo::MaskAssetKey& key) const
   return service->ReadMaskAsset(key);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

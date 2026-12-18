@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The file that the install writes into a packaged kernel folder (the GPU asset checksum list
 /// that `alcedo-gpu-check` reads). Its presence makes the folder a packaged kernel folder.
@@ -90,4 +90,4 @@ class VulkanKernelInventory {
   std::map<std::string, VulkanKernelInventoryEntry, std::less<>> entries_;
 };
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

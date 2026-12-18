@@ -35,7 +35,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui::album_util {
+namespace altraw::ui::album_util {
 
 auto WStringToQString(const std::wstring& value) -> QString {
   return QString::fromStdWString(value);
@@ -475,7 +475,7 @@ void ReportUnremovableWorkspaceFiles(const std::filesystem::path& root) {
 #ifdef _WIN32
     detail += QStringLiteral("; ") + DescribeFileHolders(it->path());
 #endif
-    qCWarning(alcedo::diag::projectLog).noquote()
+    qCWarning(altraw::diag::projectLog).noquote()
         << "Runtime workspace file is locked:" << PathToQString(it->path()) << detail;
   }
 }
@@ -491,7 +491,7 @@ auto CleanupWorkspaceDirectory(const std::filesystem::path& dir) -> bool {
   if (!ec) {
     return true;
   }
-  qCWarning(alcedo::diag::projectLog).noquote()
+  qCWarning(altraw::diag::projectLog).noquote()
       << "Runtime workspace removal failed:" << PathToQString(dir)
       << QString::fromStdString(ec.message());
   ReportUnremovableWorkspaceFiles(dir);
@@ -516,4 +516,4 @@ auto EnsureDirectoryExists(const std::filesystem::path& dir) -> bool {
   return std::filesystem::is_directory(dir, ec) && !ec;
 }
 
-}  // namespace alcedo::ui::album_util
+}  // namespace altraw::ui::album_util

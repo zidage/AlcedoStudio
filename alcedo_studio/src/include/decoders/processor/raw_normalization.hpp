@@ -6,7 +6,7 @@
 #include <array>
 #include <libraw/libraw.h>
 
-namespace alcedo {
+namespace altraw {
 namespace raw_norm {
 
 #define ALCEDO_RAW_NORM_HD
@@ -75,4 +75,4 @@ inline auto PatternBlackAt(const libraw_rawdata_t& raw_data, const int y, const 
 #undef ALCEDO_RAW_NORM_HD
 
 }  // namespace raw_norm
-}  // namespace alcedo
+}  // namespace altraw

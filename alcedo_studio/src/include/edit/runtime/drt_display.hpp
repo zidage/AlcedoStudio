@@ -7,7 +7,7 @@
 #include "io/image/export_color_profile_config.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Map DRT payload encoding fields to the viewer display configuration.
@@ -70,4 +70,4 @@ namespace alcedo {
   return {display.encoding_space, display.encoding_eotf, display.peak_luminance};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

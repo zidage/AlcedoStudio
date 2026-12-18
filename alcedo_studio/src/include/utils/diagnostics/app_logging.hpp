@@ -10,7 +10,7 @@
 
 #include "utils/logging/log_categories.hpp"
 
-namespace alcedo::diag {
+namespace altraw::diag {
 
 /// One QLoggingCategory function for each entry of ALCEDO_LOG_CATEGORY_LIST
 /// (utils/logging/log_categories.hpp), for example `appLog` (alcedo.app) and `gpuLog` (alcedo.gpu).
@@ -88,4 +88,4 @@ class TraceScope final {
   bool                                            enabled_ = false;
 };
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

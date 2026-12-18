@@ -15,7 +15,7 @@
 #include "app/detached_signature.hpp"
 #include "app/package_archive.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr quint64 kMaximumArtifactSize     = 8ULL * 1024ULL * 1024ULL * 1024ULL;
@@ -256,4 +256,4 @@ auto ListsAiModelPackageAbove(const AiModelPackageManifest& manifest, const QStr
   return false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

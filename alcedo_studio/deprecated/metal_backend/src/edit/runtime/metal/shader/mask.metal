@@ -55,7 +55,7 @@ static inline float QuantizeR8(float value) {
   return float(uint(min(max(value * 255.0f + 0.5f, 0.0f), 255.0f))) / 255.0f;
 }
 
-/// Layout of alcedo::MaskRangeParams (mask_model.hpp), which documents the equations.
+/// Layout of altraw::MaskRangeParams (mask_model.hpp), which documents the equations.
 struct MaskRangeParams {
   uint  luminance_restricted;
   float luminance_low;

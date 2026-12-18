@@ -15,7 +15,7 @@
 #include "utils/string/convert.hpp"
 #include "utils/string/search_text.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Join the non-empty folded parts with one space. See FillImageSearchColumns.
@@ -110,4 +110,4 @@ void FillImageSearchColumns(const std::wstring& file_name, const std::filesystem
                                                    metadata.lens_make_, metadata.date_time_str_});
 }
 
-}  // namespace alcedo
+}  // namespace altraw

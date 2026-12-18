@@ -11,7 +11,7 @@
 #include "image/metal_image.hpp"
 #include "metal/metal_utils/metal_convert_utils.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 namespace {
 
 auto MetalAvailable() -> bool {
@@ -120,6 +120,6 @@ TEST(MetalUtilsTest, UtilityLayerPerformsConversion) {
   EXPECT_NEAR(roundtrip.at<float>(1, 4), static_cast<float>(9.0 * 1024.0 / 65535.0), 1e-5f);
 }
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif

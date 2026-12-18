@@ -40,7 +40,7 @@
 #include "film_print_reference.hpp"
 #include "film_print_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -1821,4 +1821,4 @@ TEST_F(CudaFilmPrintFixture, DISABLED_DrtCostRecordAtEditorSizes) {
 #endif  // ALCEDO_FILM_PRINT_EXPECTED_DIR
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

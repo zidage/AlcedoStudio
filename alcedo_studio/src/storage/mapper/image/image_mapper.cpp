@@ -19,7 +19,7 @@
 #include "storage/mapper/image/image_search_columns.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 // Positions of the library mark columns in field_descs_ (the end of the `Image` table).
 constexpr size_t kColorLabelsColumn = 20;
@@ -110,4 +110,4 @@ auto ImageMapper::GetImageByType(const ImageType type) -> std::vector<std::share
   return GetByPredicate(
       duckorm::expr::column_eq("type", static_cast<std::int64_t>(static_cast<uint32_t>(type))));
 }
-}  // namespace alcedo
+}  // namespace altraw

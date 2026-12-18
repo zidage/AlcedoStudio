@@ -6,7 +6,7 @@
 #include <opencv2/core/cuda.hpp>
 #include <opencv2/core/mat.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 void Downsample2xBox(const cv::cuda::GpuMat& src, cv::cuda::GpuMat& dst);
@@ -19,4 +19,4 @@ void WarpAffineLinear(const cv::cuda::GpuMat& src, cv::cuda::GpuMat& dst, const 
                       cv::Size out_size, const cv::Scalar& border_value);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

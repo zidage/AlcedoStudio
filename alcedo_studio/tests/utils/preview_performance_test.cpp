@@ -16,7 +16,7 @@
 #include <system_error>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class ManualPreviewClock final : public IPreviewMonotonicClock {
@@ -710,4 +710,4 @@ TEST_F(PreviewPerformanceTest, ExtraScheduleWaitIsSubmitMinusStartable) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

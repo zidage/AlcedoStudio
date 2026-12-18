@@ -14,7 +14,7 @@
 
 #include "ui/editor_rhi/native_resource_counters.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 auto MakeLeaseTargetAdapter() -> std::unique_ptr<ILeaseTargetAdapter> {
   return std::make_unique<VulkanLeaseAdapter>();
@@ -45,4 +45,4 @@ auto ProducerWaitWritableComplete(const WritableTargetLease& lease) -> bool {
   return true;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

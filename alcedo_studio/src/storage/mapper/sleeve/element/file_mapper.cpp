@@ -10,7 +10,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 
-namespace alcedo {
+namespace altraw {
 auto FileMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> FileMapperParams {
   if (data.size() != FileMapper::FieldCount()) {
     throw std::runtime_error("Invalid DuckFieldDesc for SleeveFile");
@@ -57,4 +57,4 @@ void FileMapper::WriteBinding(sl_element_id_t file_id, image_id_t image_id) {
     InsertParams({file_id, image_id});
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

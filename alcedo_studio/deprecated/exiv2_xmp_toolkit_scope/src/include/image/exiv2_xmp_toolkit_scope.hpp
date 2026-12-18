@@ -6,7 +6,7 @@
 #include <exiv2/xmp_exiv2.hpp>
 #include <mutex>
 
-namespace alcedo {
+namespace altraw {
 
 /// Initializes the Exiv2 XMP toolkit for the process lifetime and terminates it on destruction.
 ///
@@ -46,4 +46,4 @@ class Exiv2XmpToolkitScope {
   bool       initialized_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

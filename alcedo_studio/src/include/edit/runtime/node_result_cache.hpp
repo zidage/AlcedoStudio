@@ -15,7 +15,7 @@
 #include "edit/runtime/result_representation.hpp"
 #include "edit/runtime/runtime_revision.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief KV cache of non-image node buffers keyed by producer node and output port.
@@ -103,4 +103,4 @@ class NodeResultCache {
   std::map<GraphValueId, Metadata>                 metadata_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -3,7 +3,7 @@
 
 #include "app/editor_save_checkpoint_coordinator.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // ── SaveCheckpointLock ──────────────────────────────────────────────────────
 
@@ -110,4 +110,4 @@ auto AcquireGlobalSaveLock(EditorSaveCheckpointCoordinator& coordinator, sl_elem
   return coordinator.AcquireBlocking(element_id);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

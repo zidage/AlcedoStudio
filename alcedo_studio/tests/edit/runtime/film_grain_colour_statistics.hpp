@@ -11,7 +11,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace alcedo::film_grain_test {
+namespace altraw::film_grain_test {
 
 struct GrainResidualColour {
   std::array<double, 3> std_dev{};  ///< r, g, b
@@ -86,4 +86,4 @@ auto MeasureGrainResidualColour(const std::vector<Pixel>& input, const std::vect
   return result;
 }
 
-}  // namespace alcedo::film_grain_test
+}  // namespace altraw::film_grain_test

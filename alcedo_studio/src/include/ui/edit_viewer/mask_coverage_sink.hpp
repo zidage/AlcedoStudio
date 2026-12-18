@@ -9,7 +9,7 @@
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Image and request identity of one coverage presentation (SM8.5).
@@ -92,4 +92,4 @@ class IMaskCoverageSink {
   virtual void ClearCoverage()                              = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

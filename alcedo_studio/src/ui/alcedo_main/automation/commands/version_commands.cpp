@@ -18,7 +18,7 @@
 #include "ui/alcedo_main/automation/automation_editor_commands.hpp"
 #include "ui/alcedo_main/automation/automation_editor_operation.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 void RegisterOrFail(AutomationCommandRegistry& registry, AutomationCommandSpec spec, bool* ok,
@@ -382,4 +382,4 @@ auto RegisterAutomationVersionCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

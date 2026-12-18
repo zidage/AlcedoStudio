@@ -38,7 +38,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr const char* kLongUserStem = "a_really_long_user_lut_file_name_without_spaces_final_v2";
@@ -821,6 +821,6 @@ TEST(EditorLutBrowserPanelQmlTest, EncodingSearchFiltersTheListAndPicksTheHighli
   EXPECT_TRUE(h.warnings.isEmpty()) << h.Warnings();
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_lut_browser_panel_qml_test.moc"

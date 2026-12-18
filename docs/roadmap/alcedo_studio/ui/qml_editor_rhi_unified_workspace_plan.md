@@ -1458,7 +1458,7 @@ Implementation notes:
   JSON (and ordered patches). QWidget panel states, legacy parameter converters, and the legacy LUT
   browser remain under `editor_dialog/` until their Phase 6 panel is moved; session/render intents
   use the app-layer types only.
-- Legacy QWidget `alcedo::ui::EditorRenderCoordinator` is unchanged until Phase 5E cutover. Phase 5A
+- Legacy QWidget `altraw::ui::EditorRenderCoordinator` is unchanged until Phase 5E cutover. Phase 5A
   acceptance for scheduler ownership is scoped to the QML editor path; the legacy QWidget callers
   are documented temporary exceptions in `EditorSessionControllerPhase5ATest`.
 - `EditorSessionRuntime::Create()` wires coordinator results into `NotifyRenderResult`; the

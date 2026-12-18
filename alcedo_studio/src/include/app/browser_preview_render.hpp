@@ -15,7 +15,7 @@
  * @brief Render size and output encoding of a browser tile preview: the LUT previews (issue #598)
  * and the preset previews (edit presets plan, PS3).
  */
-namespace alcedo {
+namespace altraw {
 
 /// Long edge of a browser tile preview, in pixels. A tile is at least 128 logical pixels wide.
 inline constexpr std::uint32_t kBrowserPreviewLongEdge = 256;
@@ -34,4 +34,4 @@ inline constexpr std::uint32_t kBrowserPreviewLongEdge = 256;
 [[nodiscard]] auto             BrowserPreviewOutputColor(const PipelineDocument& document)
     -> std::optional<ExportColorProfileConfig>;
 
-}  // namespace alcedo
+}  // namespace altraw

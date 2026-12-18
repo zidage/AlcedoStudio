@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class LibraryMarksTests : public ApplicationModuleHostTestFixture {
@@ -380,4 +380,4 @@ TEST_F(LibraryMarksTests, MarkBatchesRefuseUnknownCodesEmptyTargetsAndLockedImag
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

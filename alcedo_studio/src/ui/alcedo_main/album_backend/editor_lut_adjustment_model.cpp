@@ -5,7 +5,7 @@
 
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr double kPercent = 100.0;
@@ -64,10 +64,10 @@ auto EditorLutAdjustmentModel::statusText() const -> QString {
   return associationName();
 }
 
-auto EditorLutAdjustmentModel::valueWrite(double v) const -> alcedo::EditorParameterWrite {
-  alcedo::EditorLutWrite write;
+auto EditorLutAdjustmentModel::valueWrite(double v) const -> altraw::EditorParameterWrite {
+  altraw::EditorLutWrite write;
   write.strength = static_cast<float>(v / kPercent);
   return write;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -13,7 +13,7 @@
 #include "edit/operators/basic/shadows_highlights_shared_curve.hpp"
 #include "edit/operators/basic/shadow_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct TestRgb {
@@ -184,4 +184,4 @@ TEST(SharedToneCurveTest, GpuUploadCopiesSharedCurvePayload) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -32,7 +32,7 @@
 #include <psapi.h>
 #endif
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 /// Independent facts of each fixture entry, written out by hand for expected results.
@@ -607,4 +607,4 @@ TEST(LutLibraryModelTest, TenThousandEntriesKeepVisibleRowsBounded) {
   EXPECT_EQ(created[1], created[0]);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

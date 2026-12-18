@@ -9,7 +9,7 @@
 
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ClampPercent(float value) -> float { return std::clamp(value, 0.0f, 100.0f); }
@@ -205,4 +205,4 @@ auto ReadClarityPayload(const IOperatorModel& model) -> std::optional<ClarityPay
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

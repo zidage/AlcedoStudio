@@ -12,7 +12,7 @@
 #include "app/editor_mini_git_materializer.hpp"
 #include "edit/history/commit_graph.hpp"
 #include "support/editor_mini_git_project_fixture.hpp"
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // ── Failure-injection hooks for parameterized tests ─────────────────────────
@@ -248,4 +248,4 @@ TEST_P(EditorMiniGitCommitWriterFailureTest,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

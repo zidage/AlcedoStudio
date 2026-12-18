@@ -15,7 +15,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto ReadVolumeIdentity(const std::filesystem::path& directory) -> std::string {
   std::error_code ec;
@@ -171,4 +171,4 @@ auto ListMountPointPaths() -> std::vector<std::filesystem::path> {
   return mount_points;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

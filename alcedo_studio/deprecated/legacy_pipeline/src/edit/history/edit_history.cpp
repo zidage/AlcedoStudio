@@ -19,7 +19,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto DefaultPipelineParams() -> nlohmann::json {
   CPUPipelineExecutor exec;
@@ -368,4 +368,4 @@ void EditHistory::FromJSON(const nlohmann::json& j) {
 
   EnsureDefaultVersion();
 }
-};  // namespace alcedo
+};  // namespace altraw

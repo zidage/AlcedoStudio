@@ -6,8 +6,8 @@
 
 GPU_HD_FUNC float hs_lerp(float a, float b, float t) { return a + (b - a) * t; }
 
-constexpr float kHsAcesccMiddleGray = ::alcedo::local_tone_mapping::kAcesccMiddleGray;
-constexpr float kHsAcesccCodePerEv  = ::alcedo::local_tone_mapping::kAcesccCodePerEv;
+constexpr float kHsAcesccMiddleGray = ::altraw::local_tone_mapping::kAcesccMiddleGray;
+constexpr float kHsAcesccCodePerEv  = ::altraw::local_tone_mapping::kAcesccCodePerEv;
 
 GPU_FUNC float hs_ap1_intensity(float3 ap1) {
   return 0.27222872f * ap1.x + 0.67408177f * ap1.y + 0.05368952f * ap1.z;
@@ -53,8 +53,8 @@ GPU_HD_FUNC float hs_highlight_profile_ev(float relative_ev) {
   return hs_piecewise_linear(kXs, kYs, relative_ev);
 }
 
-constexpr float kHsHighlightStrengthScale = ::alcedo::local_tone_mapping::kHighlightStrengthScale;
-constexpr float kHsBackendAmountLimit = ::alcedo::local_tone_mapping::kBackendAmountLimit;
+constexpr float kHsHighlightStrengthScale = ::altraw::local_tone_mapping::kHighlightStrengthScale;
+constexpr float kHsBackendAmountLimit = ::altraw::local_tone_mapping::kBackendAmountLimit;
 
 GPU_FUNC float hs_read_l_clamped(const float* __restrict src, int x, int y, int width,
                                  int height, size_t pitch_elems) {
@@ -180,12 +180,12 @@ GPU_HD_FUNC float hs_llf_detail_alpha(float reference_l, float shadow_amount,
 
 GPU_HD_FUNC float hs_llf_tone_beta(float reference_l, float shadow_amount,
                                     float highlight_amount) {
-  constexpr float kEps = ::alcedo::local_tone_mapping::kToneBetaEps;
+  constexpr float kEps = ::altraw::local_tone_mapping::kToneBetaEps;
   const float lo = hs_apply_reference_curve(reference_l - kEps, shadow_amount, highlight_amount);
   const float hi = hs_apply_reference_curve(reference_l + kEps, shadow_amount, highlight_amount);
   return fminf(fmaxf((hi - lo) / (2.0f * kEps),
-                     ::alcedo::local_tone_mapping::kToneBetaMin),
-               ::alcedo::local_tone_mapping::kToneBetaMax);
+                     ::altraw::local_tone_mapping::kToneBetaMin),
+               ::altraw::local_tone_mapping::kToneBetaMax);
 }
 
 GPU_FUNC float hs_llf_gamma_interp_t(float gamma_lo, float gamma_hi, float g) {
@@ -567,14 +567,14 @@ __global__ void HsApplyAdjustedDeltaLFromReferenceKernel(
 }
 
 struct GPU_HighlightShadowLocalToneStage {
-  static constexpr int   kMaxLevels   = ::alcedo::local_tone_mapping::kMaxLevels;
-  static constexpr float kGammaMinL   = ::alcedo::local_tone_mapping::kGammaMinL;
-  static constexpr float kGammaMaxL   = ::alcedo::local_tone_mapping::kGammaMaxL;
-  static constexpr float kBaseSigmaR  = ::alcedo::local_tone_mapping::kBaseSigmaR;
-  static constexpr float kGammaStepScale = ::alcedo::local_tone_mapping::kGammaStepScale;
-  static constexpr float kMinSampleStep = ::alcedo::local_tone_mapping::kMinSampleStep;
+  static constexpr int   kMaxLevels   = ::altraw::local_tone_mapping::kMaxLevels;
+  static constexpr float kGammaMinL   = ::altraw::local_tone_mapping::kGammaMinL;
+  static constexpr float kGammaMaxL   = ::altraw::local_tone_mapping::kGammaMaxL;
+  static constexpr float kBaseSigmaR  = ::altraw::local_tone_mapping::kBaseSigmaR;
+  static constexpr float kGammaStepScale = ::altraw::local_tone_mapping::kGammaStepScale;
+  static constexpr float kMinSampleStep = ::altraw::local_tone_mapping::kMinSampleStep;
   static constexpr int   kReferenceMaskMaxLongEdge =
-      ::alcedo::local_tone_mapping::kReferenceMaskMaxLongEdge;
+      ::altraw::local_tone_mapping::kReferenceMaskMaxLongEdge;
 
   struct HsLlfSample {
     float gamma  = 0.0f;
@@ -681,27 +681,27 @@ struct GPU_HighlightShadowLocalToneStage {
   ~GPU_HighlightShadowLocalToneStage() { ReleaseResources(); }
 
   static auto FloatBits(float value) -> std::uint32_t {
-    return ::alcedo::local_tone_mapping::FloatBits(value);
+    return ::altraw::local_tone_mapping::FloatBits(value);
   }
 
   static void HashCombine(std::uint64_t& seed, std::uint64_t value) {
-    ::alcedo::local_tone_mapping::HashCombine(seed, value);
+    ::altraw::local_tone_mapping::HashCombine(seed, value);
   }
 
   static auto BuildAdjustedResultCacheKey(const GPUOperatorParams& params, float shadow_amount,
                                           float highlight_amount) -> std::uint64_t {
-    return ::alcedo::local_tone_mapping::BuildAdjustedResultCacheKey(params, shadow_amount,
+    return ::altraw::local_tone_mapping::BuildAdjustedResultCacheKey(params, shadow_amount,
                                                                      highlight_amount);
   }
 
   static auto BuildRoiAdjustedResultCacheKey(const GPUOperatorParams& params,
                                              std::uint64_t base_key) -> std::uint64_t {
-    return ::alcedo::local_tone_mapping::BuildRoiAdjustedResultCacheKey(params, base_key);
+    return ::altraw::local_tone_mapping::BuildRoiAdjustedResultCacheKey(params, base_key);
   }
 
   static auto CanReuseReferenceForRoi(const GPUOperatorParams& params,
                                       bool reference_source_cache_valid) -> bool {
-    return ::alcedo::local_tone_mapping::CanReuseReferenceForRoi(
+    return ::altraw::local_tone_mapping::CanReuseReferenceForRoi(
         params.render_roi_enabled_ && params.render_roi_reference_width_ > 0 &&
             params.render_roi_reference_height_ > 0,
         reference_source_cache_valid, params.render_roi_reference_width_,
@@ -716,7 +716,7 @@ struct GPU_HighlightShadowLocalToneStage {
   static auto ComputeMaskDimensions(int width, int height, int max_long_edge)
       -> MaskDimensions {
     const auto dims =
-        ::alcedo::local_tone_mapping::ComputeMaskDimensions(width, height, max_long_edge);
+        ::altraw::local_tone_mapping::ComputeMaskDimensions(width, height, max_long_edge);
     return {dims.width, dims.height};
   }
 
@@ -726,11 +726,11 @@ struct GPU_HighlightShadowLocalToneStage {
   }
 
   static auto ComputeLevelCount(int width, int height, float radius) -> int {
-    return ::alcedo::local_tone_mapping::ComputeLevelCount(width, height, radius);
+    return ::altraw::local_tone_mapping::ComputeLevelCount(width, height, radius);
   }
 
   static auto SigmaR(float shadow_amount, float highlight_amount) -> float {
-    return ::alcedo::local_tone_mapping::SigmaR(shadow_amount, highlight_amount);
+    return ::altraw::local_tone_mapping::SigmaR(shadow_amount, highlight_amount);
   }
 
   static auto BuildSamples(float shadow_amount, float highlight_amount, float sigma_r)
@@ -746,10 +746,10 @@ struct GPU_HighlightShadowLocalToneStage {
       const float gamma = hs_lerp(kGammaMinL, kGammaMaxL, t);
       samples.push_back(
           {gamma,
-           ::alcedo::local_tone_mapping::ApplyReferenceCurve(gamma, shadow_amount,
+           ::altraw::local_tone_mapping::ApplyReferenceCurve(gamma, shadow_amount,
                                                              highlight_amount),
-           ::alcedo::local_tone_mapping::ToneBeta(gamma, shadow_amount, highlight_amount),
-           ::alcedo::local_tone_mapping::DetailAlpha(gamma, shadow_amount, highlight_amount)});
+           ::altraw::local_tone_mapping::ToneBeta(gamma, shadow_amount, highlight_amount),
+           ::altraw::local_tone_mapping::DetailAlpha(gamma, shadow_amount, highlight_amount)});
     }
     return samples;
   }

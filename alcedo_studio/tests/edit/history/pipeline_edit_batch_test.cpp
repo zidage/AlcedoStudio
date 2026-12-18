@@ -34,7 +34,7 @@
 #include "grade_owned_mask_support.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr char kOldRootChainHash[]      = "b086b9015c867f88aeca8730b1b8d55c";
@@ -916,4 +916,4 @@ TEST(PipelineEditBatch, CollectAiMaskAssetKeysFindsKeysInEveryBatchType) {
                   .empty());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

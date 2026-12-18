@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <memory>
 
-namespace alcedo {
+namespace altraw {
 
 FilmGrainOp::FilmGrainOp() { ComputeScale(); }
 
@@ -52,4 +52,4 @@ void FilmGrainOp::ComputeScale() {
   strength_scale_ = (strength_ / 100.0f) / 3.0f;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

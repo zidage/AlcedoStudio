@@ -15,7 +15,7 @@
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace edit_history_test {
 struct CommitClockAccess;
@@ -155,4 +155,4 @@ auto FoldFirstParentChain(const root_id_t&                  root_id,
                           const std::vector<commit_hash_t>& first_parent_commits)
     -> transaction_chain_hash_t;
 
-}  // namespace alcedo
+}  // namespace altraw

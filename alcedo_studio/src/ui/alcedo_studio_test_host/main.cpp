@@ -123,7 +123,7 @@ auto CollectImportPaths(const std::filesystem::path& root) -> std::vector<image_
       continue;
     }
     const auto& entry = *iterator;
-    if (entry.is_regular_file(error) && !error && alcedo::is_supported_file(entry.path())) {
+    if (entry.is_regular_file(error) && !error && altraw::is_supported_file(entry.path())) {
       paths.push_back(entry.path());
     }
     error.clear();
@@ -137,18 +137,18 @@ auto CollectImportPaths(const std::filesystem::path& root) -> std::vector<image_
 }
 
 auto ResolveProjectPath(const QString& input) -> std::optional<std::filesystem::path> {
-  const auto path = alcedo::ui::album_util::InputToPath(input);
+  const auto path = altraw::ui::album_util::InputToPath(input);
   if (!path.has_value() || path->empty()) {
     return std::nullopt;
   }
   return path;
 }
 
-auto StartProject(alcedo::ui::ApplicationModuleHost& modules,
+auto StartProject(altraw::ui::ApplicationModuleHost& modules,
                   const std::filesystem::path&       project_path) -> bool {
   std::error_code error;
   if (std::filesystem::is_regular_file(project_path, error) && !error) {
-    return modules.project()->LoadProject(alcedo::ui::album_util::PathToQString(project_path));
+    return modules.project()->LoadProject(altraw::ui::album_util::PathToQString(project_path));
   }
   if (std::filesystem::exists(project_path, error) && !error &&
       !std::filesystem::is_directory(project_path, error)) {
@@ -161,7 +161,7 @@ auto StartProject(alcedo::ui::ApplicationModuleHost& modules,
     return false;
   }
   return modules.project()->CreateProjectInFolderNamed(
-      alcedo::ui::album_util::PathToQString(project_path), QStringLiteral("automation_project"));
+      altraw::ui::album_util::PathToQString(project_path), QStringLiteral("automation_project"));
 }
 
 }  // namespace
@@ -176,13 +176,13 @@ int main(int argc, char* argv[]) {
     return 1;
   }
 
-  if (!alcedo::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+  if (!altraw::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
     qCritical("No editor backend is available for this build.");
     return 1;
   }
-  QQuickWindow::setGraphicsApi(alcedo::editor_rhi::EditorQtGraphicsApi());
+  QQuickWindow::setGraphicsApi(altraw::editor_rhi::EditorQtGraphicsApi());
 
-  alcedo::TimeProvider::Refresh();
+  altraw::TimeProvider::Refresh();
 
   QApplication app(argc, argv);
   // QApplication applies the user's locale on macOS and Linux (setlocale(LC_ALL, "")). Keep
@@ -193,27 +193,27 @@ int main(int argc, char* argv[]) {
   QQuickStyle::setStyle("Basic");
   if (!qEnvironmentVariableIsEmpty("ALCEDO_PREVIEW_PERF_LOG") ||
       !qEnvironmentVariableIsEmpty("ALCEDO_TEST_FRAME_TRACE")) {
-    alcedo::diag::PreviewPerformance::Initialize();
+    altraw::diag::PreviewPerformance::Initialize();
     QObject::connect(&app, &QCoreApplication::aboutToQuit,
-                     [] { alcedo::diag::PreviewPerformance::Shutdown(); });
+                     [] { altraw::diag::PreviewPerformance::Shutdown(); });
   }
 
-  const auto startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
+  const auto startup = altraw::editor_rhi::ApplyEditorBackendBeforeWindow();
   if (!startup.ok) {
     qCritical("Editor backend startup failed (vulkan): %s", startup.error.c_str());
     return 1;
   }
 
-  alcedo::ui::AppTheme::RegisterFonts();
-  alcedo::ui::LanguageManager language_manager(&app);
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
-  alcedo::ui::AppTheme::ApplyApplicationFont(app);
+  altraw::ui::AppTheme::RegisterFonts();
+  altraw::ui::LanguageManager language_manager(&app);
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::AppTheme::ApplyApplicationFont(app);
 
-  alcedo::ui::ApplicationModuleHost app_modules;
+  altraw::ui::ApplicationModuleHost app_modules;
   app_modules.project()->SetRuntimeAcceleratorPreference(
-      alcedo::AcceleratorBackendPreference::Vulkan);
-  alcedo::ui::RegisterApplicationModuleTypes();
-  alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
+      altraw::AcceleratorBackendPreference::Vulkan);
+  altraw::ui::RegisterApplicationModuleTypes();
+  altraw::editor_rhi::RegisterEditorViewportQmlTypes();
 
   QQmlApplicationEngine engine;
   engine.addImportPath(QStringLiteral("qrc:/"));
@@ -221,7 +221,7 @@ int main(int argc, char* argv[]) {
   language_manager.AttachEngine(&engine);
   app_modules.AttachQmlEngine(&engine);
   engine.rootContext()->setContextProperty("appModules", &app_modules);
-  engine.rootContext()->setContextProperty("appTheme", &alcedo::ui::AppTheme::Instance());
+  engine.rootContext()->setContextProperty("appTheme", &altraw::ui::AppTheme::Instance());
   engine.rootContext()->setContextProperty("languageManager", &language_manager);
   engine.rootContext()->setContextProperty("automationMode", true);
 
@@ -244,21 +244,21 @@ int main(int argc, char* argv[]) {
     qCritical("The Alcedo.Main root object is not a QQuickWindow.");
     return 1;
   }
-  alcedo::editor_rhi::BindEditorGraphicsToWindow(window, startup);
+  altraw::editor_rhi::BindEditorGraphicsToWindow(window, startup);
   app_modules.AttachDisplayWindow(window);
   // Optional diagnostic capture for the complete UI. Signal timestamps are
   // confined to the render thread; completed request records use the existing
   // background diagnostic writer and never write files from the input handler.
   if (!qEnvironmentVariableIsEmpty("ALCEDO_TEST_FRAME_TRACE")) {
     auto output = std::make_shared<std::ofstream>(
-        alcedo::ui::album_util::InputToPath(qEnvironmentVariable("ALCEDO_TEST_FRAME_TRACE"))
+        altraw::ui::album_util::InputToPath(qEnvironmentVariable("ALCEDO_TEST_FRAME_TRACE"))
             .value());
     if (!output->is_open()) {
       qCritical("Could not open ALCEDO_TEST_FRAME_TRACE for writing.");
       return 1;
     }
     *output << "id,input,submit,ready,wake,gui,consume,import,swap\n";
-    alcedo::diag::PreviewPerformance::InstallRecordSink([output](const auto& record) {
+    altraw::diag::PreviewPerformance::InstallRecordSink([output](const auto& record) {
       *output << record.request_id << ',' << record.latest_accepted_ns << ',' << record.submit_ns
               << ',' << record.producer_ready_ns << ',' << record.present_wake_ns << ','
               << record.gui_update_ns << ',' << record.consume_begin_ns << ',' << record.imported_ns
@@ -277,24 +277,24 @@ int main(int argc, char* argv[]) {
         window, &QQuickWindow::beforeFrameBegin, window,
         [times] {
           *times       = {};
-          times->begin = alcedo::diag::PreviewPerformance::NowNs();
+          times->begin = altraw::diag::PreviewPerformance::NowNs();
         },
         Qt::DirectConnection);
     QObject::connect(
         window, &QQuickWindow::beforeSynchronizing, window,
-        [times] { times->sync_begin = alcedo::diag::PreviewPerformance::NowNs(); },
+        [times] { times->sync_begin = altraw::diag::PreviewPerformance::NowNs(); },
         Qt::DirectConnection);
     QObject::connect(
         window, &QQuickWindow::afterSynchronizing, window,
-        [times] { times->sync_end = alcedo::diag::PreviewPerformance::NowNs(); },
+        [times] { times->sync_end = altraw::diag::PreviewPerformance::NowNs(); },
         Qt::DirectConnection);
     QObject::connect(
         window, &QQuickWindow::beforeRendering, window,
-        [times] { times->render_begin = alcedo::diag::PreviewPerformance::NowNs(); },
+        [times] { times->render_begin = altraw::diag::PreviewPerformance::NowNs(); },
         Qt::DirectConnection);
     QObject::connect(
         window, &QQuickWindow::afterRendering, window,
-        [times] { times->render_end = alcedo::diag::PreviewPerformance::NowNs(); },
+        [times] { times->render_end = altraw::diag::PreviewPerformance::NowNs(); },
         Qt::DirectConnection);
     QObject::connect(
         window, &QQuickWindow::afterFrameEnd, window,
@@ -304,7 +304,7 @@ int main(int argc, char* argv[]) {
                             << " sync_end=" << times->sync_end
                             << " render_begin=" << times->render_begin
                             << " render_end=" << times->render_end
-                            << " end=" << alcedo::diag::PreviewPerformance::NowNs();
+                            << " end=" << altraw::diag::PreviewPerformance::NowNs();
         },
         Qt::DirectConnection);
   }
@@ -316,7 +316,7 @@ int main(int argc, char* argv[]) {
       options->probe_socket.isEmpty()
           ? QStringLiteral("alcedo_studio_test_host_%1").arg(QCoreApplication::applicationPid())
           : options->probe_socket;
-  alcedo::ui::TestProbe probe(&engine, window, &app);
+  altraw::ui::TestProbe probe(&engine, window, &app);
   if (!probe.Start(probe_socket, &probe_error)) {
     qCritical().noquote() << "Failed to start the probe:" << probe_error;
     return 1;
@@ -364,7 +364,7 @@ int main(int argc, char* argv[]) {
   };
 
   QObject::connect(app_modules.import_export(),
-                   &alcedo::ui::ImportExportHandler::ImportStateChanged, &app, [&]() {
+                   &altraw::ui::ImportExportHandler::ImportStateChanged, &app, [&]() {
                      if (import_started && !app_modules.import_export()->ImportRunning()) {
                        mark_ready_or_fail();
                      }
@@ -394,7 +394,7 @@ int main(int argc, char* argv[]) {
     app_modules.import_export()->StartImportPaths(import_paths);
   };
 
-  QObject::connect(app_modules.project(), &alcedo::ui::ProjectModule::ProjectChanged, &app,
+  QObject::connect(app_modules.project(), &altraw::ui::ProjectModule::ProjectChanged, &app,
                    [&]() { QTimer::singleShot(0, &app, begin_after_project_ready); });
 
   project_started = true;

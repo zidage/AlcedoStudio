@@ -10,7 +10,7 @@
 #include "app/editor_session_types.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_operation_publisher.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto MakeResult(EditorSessionResultKind kind, std::uint64_t task_id = 0,
@@ -132,4 +132,4 @@ TEST(EditorHistoryOperationPublisherTest, SynchronousAcceptedIsImmediatelyTermin
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

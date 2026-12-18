@@ -24,7 +24,7 @@
 
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo::cached_result_pixel {
+namespace altraw::cached_result_pixel {
 
 struct RgbaF32 {
   float r = 0.0f;
@@ -105,4 +105,4 @@ inline auto CompareRgba(const std::vector<RgbaF32>& left, const std::vector<Rgba
   return result;
 }
 
-}  // namespace alcedo::cached_result_pixel
+}  // namespace altraw::cached_result_pixel

@@ -28,7 +28,7 @@
 #include "gpu/transient_last_use.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto WrapStream(cudaStream_t native) -> cv::cuda::Stream {
@@ -266,4 +266,4 @@ void ExecuteCudaGeometryResample(CudaRenderDevice& device, const ExecutionPlan& 
   pass.Encode(plan.geometry, sensor->Texture(), dest.Texture(), device.CommandContext());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

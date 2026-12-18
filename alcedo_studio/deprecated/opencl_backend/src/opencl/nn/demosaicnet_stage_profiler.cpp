@@ -12,7 +12,7 @@
 #include "opencl/opencl_api_counters.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 namespace {
 
 thread_local DemosaicNetStageProfiler* g_active_profiler = nullptr;
@@ -334,6 +334,6 @@ ScopedStageEvent::~ScopedStageEvent() {
 
 auto ScopedStageEvent::out() noexcept -> cl_event* { return active_ ? &event_ : nullptr; }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

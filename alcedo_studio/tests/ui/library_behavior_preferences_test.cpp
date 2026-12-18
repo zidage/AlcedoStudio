@@ -12,7 +12,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class LibraryBehaviorPreferencesTest : public ::testing::Test {
@@ -93,4 +93,4 @@ TEST_F(LibraryBehaviorPreferencesTest, DuplicateSkippingDefaultsOnAndPersistsOpt
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

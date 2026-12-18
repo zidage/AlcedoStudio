@@ -12,7 +12,7 @@
 #include "concurrency/thread_pool.hpp"
 #include "image/dcp_profile_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CameraProfileLibraryServiceOptions {
   /// Library that the scans fill. Null selects DcpProfileLibrary::Shared().
@@ -98,4 +98,4 @@ class CameraProfileLibraryService final : public QObject {
   ThreadPool                         worker_{1};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

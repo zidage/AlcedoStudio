@@ -15,7 +15,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // CREATE TABLE PipelineParam (file_id BIGINT PRIMARY KEY, param_json JSON);
 struct PipelineMapperParams {
   sl_element_id_t              file_id;
@@ -47,4 +47,4 @@ class PipelineMapper : public Mapper<PipelineMapper, PipelineMapperParams, Pipel
   friend struct FieldReflectable<PipelineMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

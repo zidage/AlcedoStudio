@@ -5,7 +5,7 @@
 #include <atomic>
 #include <chrono>
 
-namespace alcedo {
+namespace altraw {
 class TimeProvider {
  public:
   static void                                  Refresh();
@@ -16,4 +16,4 @@ class TimeProvider {
   static std::atomic<std::chrono::system_clock::time_point> cached_sys_time_;
   static std::atomic<std::chrono::steady_clock::time_point> cached_steady_time_;
 };
-};  // namespace alcedo
+};  // namespace altraw

@@ -23,7 +23,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto FilledImage(int width, int height, QColor color) -> QImage {
@@ -219,4 +219,4 @@ TEST(EditorViewportPlaceholderTest, CameraPreviewAfterTheFirstFrameIsDropped) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -12,7 +12,7 @@
 
 #include "utils/lut/lut_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// File name of the persisted local inventory in the library root.
 inline constexpr std::string_view kLutLibraryInventoryFileName = "lut-inventory.json";
@@ -123,4 +123,4 @@ struct LutLibraryInventoryParseResult {
 [[nodiscard]] auto ReadLutLibraryInventoryFile(const std::filesystem::path& root)
     -> LutLibraryInventoryParseResult;
 
-}  // namespace alcedo
+}  // namespace altraw

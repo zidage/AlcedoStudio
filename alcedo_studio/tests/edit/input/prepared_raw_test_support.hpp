@@ -13,7 +13,7 @@
 #include "decoders/processor/raw_processor_pattern.hpp"
 #include "edit/input/prepared_raw_input.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace gpu_dag_test {
 
 inline auto MakeRggbPattern() -> RawCfaPattern {
@@ -213,4 +213,4 @@ inline auto FullSensor(std::uint32_t width, std::uint32_t height) -> RawSensorGe
 }
 
 }  // namespace gpu_dag_test
-}  // namespace alcedo
+}  // namespace altraw

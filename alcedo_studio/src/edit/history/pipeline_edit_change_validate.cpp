@@ -13,7 +13,7 @@
 #include "edit/history/pipeline_edit_change.hpp"
 #include "edit/history/pipeline_edit_json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using pipeline_edit_json::CanonicalColorGradeNodeJson;
@@ -312,4 +312,4 @@ void ValidateChange(const PipelineEditChange& change) {
 
 void ValidatePipelineEditChange(const PipelineEditChange& change) { ValidateChange(change); }
 
-}  // namespace alcedo
+}  // namespace altraw

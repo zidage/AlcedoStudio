@@ -11,7 +11,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Thin antialiased line through data points, solid or dashed, clipped to the plot.
@@ -82,4 +82,4 @@ class PlotPolylineLayer : public PlotLayer {
   QPointF        press_offset_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

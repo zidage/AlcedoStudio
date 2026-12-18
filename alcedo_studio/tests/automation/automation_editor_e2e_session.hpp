@@ -15,7 +15,7 @@
 
 #include "automation_e2e_session.hpp"
 
-namespace alcedo::automation::test {
+namespace altraw::automation::test {
 
 class AutomationEditorE2ETestBase : public AutomationE2ETestBase {
  protected:
@@ -73,4 +73,4 @@ class AutomationEditorE2ETestBase : public AutomationE2ETestBase {
   QJsonValue element_;
 };
 
-}  // namespace alcedo::automation::test
+}  // namespace altraw::automation::test

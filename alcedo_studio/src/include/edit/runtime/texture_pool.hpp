@@ -15,7 +15,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "gpu/gpu_device_memory.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 template <class Backend>
 class TexturePool;
@@ -414,4 +414,4 @@ auto ResourceLease<Backend>::Texture() const -> const typename Backend::Texture2
   return pool_->TextureAt(handle_);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

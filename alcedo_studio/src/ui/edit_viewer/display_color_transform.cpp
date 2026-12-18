@@ -14,7 +14,7 @@
 #include "color/color_encoding_catalog.hpp"
 #include "color/color_encoding_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Entries of the tabulated source curve. Linear interpolation of a gamma 2.2 curve between 4096
@@ -231,4 +231,4 @@ void DisplayImageTransform::Apply(QImage& image) const {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

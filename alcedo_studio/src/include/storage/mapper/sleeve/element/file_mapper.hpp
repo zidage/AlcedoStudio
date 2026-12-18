@@ -11,7 +11,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // CREATE TABLE FileImage (file_id BIGINT, image_id BIGINT);
 struct FileMapperParams {
   sl_element_id_t file_id;
@@ -52,4 +52,4 @@ class FileMapper
   friend struct FieldReflectable<FileMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

@@ -14,7 +14,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Directories of all mounts that the per-directory watcher holds (Mounted Folder Plan, section
 /// 14, watcher directory limit).
@@ -184,4 +184,4 @@ class MountTableComparison {
   bool                               started_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

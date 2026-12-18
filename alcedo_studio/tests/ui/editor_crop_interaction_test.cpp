@@ -29,7 +29,7 @@
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 auto ExtentOf(int width, int height) -> Extent2D {
@@ -526,4 +526,4 @@ TEST(EditorCropInteractionTest, TrueZoomFollowsThePresentedFrameExtent) {
   EXPECT_NEAR(controller.trueZoom(), 1.0f, 1.0e-4f);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -16,7 +16,7 @@
 #include "edit/runtime/film/film_grain_tile.h"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // film_grain_post.metal has the same sizes; a difference stops the build of the DRT library.
@@ -171,4 +171,4 @@ void RecordMetalFilmGrainNegative(MetalRenderDevice& device, const FilmGrainPlan
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -22,7 +22,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class RecordingAdjustmentTransfer final : public QObject {
@@ -312,6 +312,6 @@ TEST(EditorAdjustmentTransferActionsQmlTest, UnknownStrategyIsNotDispatched) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_adjustment_transfer_actions_qml_test.moc"

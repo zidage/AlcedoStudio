@@ -11,7 +11,7 @@
 
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class ApplicationModuleHostTest : public ApplicationModuleHostTestFixture {};
@@ -58,4 +58,4 @@ TEST_F(ApplicationModuleHostTest, IsIdleIsFalseWhileImportRuns) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

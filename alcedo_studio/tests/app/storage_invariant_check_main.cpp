@@ -45,8 +45,8 @@ auto RunCheck(const std::filesystem::path& db_path) -> int {
     return kUsageError;
   }
   try {
-    alcedo::Storage storage(db_path);
-    const auto      violations = alcedo::test::FindStorageInvariantViolations(storage);
+    altraw::Storage storage(db_path);
+    const auto      violations = altraw::test::FindStorageInvariantViolations(storage);
     for (const auto& violation : violations) {
       WriteLine(stdout, std::format("{}: {}", violation.rule, violation.row));
     }

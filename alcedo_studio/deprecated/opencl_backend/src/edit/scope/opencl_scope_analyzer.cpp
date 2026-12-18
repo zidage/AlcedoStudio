@@ -18,7 +18,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int    kScopeSlotCount    = 3;
@@ -701,6 +701,6 @@ auto CreateOpenClScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   return std::make_shared<OpenClScopeAnalyzerImpl>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

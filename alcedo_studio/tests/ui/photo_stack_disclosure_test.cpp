@@ -17,7 +17,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 TEST(PhotoStackDisclosureTest, CountAndDisclosureRemainAccessibleAtEveryClassicZoomLevel) {
   QQuickStyle::setStyle("Basic");
@@ -237,4 +237,4 @@ ImageContextMenu {
   EXPECT_EQ(menu->property("count").toInt(), 5);  // No Stack entry outside the Library.
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

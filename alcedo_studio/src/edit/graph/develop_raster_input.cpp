@@ -8,7 +8,7 @@
 
 #include "color/color_encoding_catalog.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeSdr(const std::array<float, 8>& primaries, RasterTransferKind kind, float gamma,
@@ -92,4 +92,4 @@ auto DevelopRasterInputFromJson(const nlohmann::json& value) -> DevelopRasterInp
   return input;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

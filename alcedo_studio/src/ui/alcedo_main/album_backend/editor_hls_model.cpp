@@ -13,10 +13,10 @@
 
 #include "edit/operators/models/hls_band_display.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-static_assert(hls::kBandCount == alcedo::kHlsHueBinCount, "the panel shows every HLS hue bin");
+static_assert(hls::kBandCount == altraw::kHlsHueBinCount, "the panel shows every HLS hue bin");
 
 auto ClampHueShift(float v) -> float {
   return std::clamp(v, -hls::kMaxHueShiftDegrees, hls::kMaxHueShiftDegrees);
@@ -34,8 +34,8 @@ auto SamplePosition(int index) -> float {
 /// The values of each hue map sample that do not depend on the bands: its display color, its
 /// ACEScc AP1 color, and its kernel hue. Computed once.
 struct HueMapSample {
-  alcedo::HlsRgb display{};
-  alcedo::HlsRgb acescc{};
+  altraw::HlsRgb display{};
+  altraw::HlsRgb acescc{};
   float          kernel_hue = 0.0f;
 };
 
@@ -45,16 +45,16 @@ auto HueMapSamples() -> const std::array<HueMapSample, EditorHlsModel::kHueMapSa
     for (int i = 0; i < EditorHlsModel::kHueMapSampleCount; ++i) {
       const float display = hls::HueMapDisplayHue(SamplePosition(i));
       auto&       sample  = out[static_cast<std::size_t>(i)];
-      sample.display      = alcedo::HlsDisplayColor(display);
-      sample.acescc       = alcedo::HlsDisplayHueToAcescc(display);
-      sample.kernel_hue   = alcedo::HlsKernelHueOfDisplayHue(display);
+      sample.display      = altraw::HlsDisplayColor(display);
+      sample.acescc       = altraw::HlsDisplayHueToAcescc(display);
+      sample.kernel_hue   = altraw::HlsKernelHueOfDisplayHue(display);
     }
     return out;
   }();
   return samples;
 }
 
-auto Stop(float position, const alcedo::HlsRgb& srgb) -> QVariantMap {
+auto Stop(float position, const altraw::HlsRgb& srgb) -> QVariantMap {
   QVariantMap stop;
   stop.insert(QStringLiteral("position"), position);
   stop.insert(QStringLiteral("color"), hls::DisplayQColor(srgb));
@@ -63,7 +63,7 @@ auto Stop(float position, const alcedo::HlsRgb& srgb) -> QVariantMap {
 
 /// Kernel hue at the map position @p position.
 auto KernelHueAtMapPosition(double position) -> float {
-  return alcedo::HlsKernelHueOfDisplayHue(
+  return altraw::HlsKernelHueOfDisplayHue(
       hls::HueMapDisplayHue(static_cast<float>(std::clamp(position, 0.0, 1.0))));
 }
 
@@ -93,8 +93,8 @@ auto EditorHlsModel::targetHue() const -> double {
 }
 
 auto EditorHlsModel::defaultHueSmoothness() const -> double {
-  return namedLayout_ ? alcedo::kHlsNamedBandWidths[static_cast<size_t>(activeHueIndex_)]
-                      : alcedo::kHlsUniformBandWidth;
+  return namedLayout_ ? altraw::kHlsNamedBandWidths[static_cast<size_t>(activeHueIndex_)]
+                      : altraw::kHlsUniformBandWidth;
 }
 
 void EditorHlsModel::setHueShift(double value) { applyHueShift(value); }
@@ -111,14 +111,14 @@ auto EditorHlsModel::hueSwatches() const -> QVariantList {
   list.reserve(hls::kBandCount);
   for (int i = 0; i < hls::kBandCount; ++i) {
     const float center  = bandCenters_[static_cast<size_t>(i)];
-    const float display = alcedo::HlsDisplayHueOfKernelHue(center);
+    const float display = altraw::HlsDisplayHueOfKernelHue(center);
     QVariantMap entry;
     entry.insert(QStringLiteral("index"), i);
     entry.insert(QStringLiteral("hue"), center);
-    entry.insert(QStringLiteral("color"), hls::DisplayQColor(alcedo::HlsDisplayColor(display)));
+    entry.insert(QStringLiteral("color"), hls::DisplayQColor(altraw::HlsDisplayColor(display)));
     entry.insert(QStringLiteral("outputColor"),
-                 hls::DisplayQColor(alcedo::HlsAcesccToDisplay(
-                     alcedo::ApplyHlsToAcescc(alcedo::HlsDisplayHueToAcescc(display), payload))));
+                 hls::DisplayQColor(altraw::HlsAcesccToDisplay(
+                     altraw::ApplyHlsToAcescc(altraw::HlsDisplayHueToAcescc(display), payload))));
     list.push_back(entry);
   }
   return list;
@@ -129,7 +129,7 @@ auto EditorHlsModel::hueMap() const -> QVariantMap {
   const auto                                        payload = currentPayload();
   QVariantList                                      input_stops;
   QVariantList                                      output_stops;
-  std::array<QVariantList, alcedo::kHlsHueBinCount> shares;
+  std::array<QVariantList, altraw::kHlsHueBinCount> shares;
   input_stops.reserve(kHueMapSampleCount);
   output_stops.reserve(kHueMapSampleCount);
   for (int i = 0; i < kHueMapSampleCount; ++i) {
@@ -137,12 +137,12 @@ auto EditorHlsModel::hueMap() const -> QVariantMap {
     const float position = SamplePosition(i);
     input_stops.push_back(Stop(position, sample.display));
     output_stops.push_back(Stop(
-        position, alcedo::HlsAcesccToDisplay(alcedo::ApplyHlsToAcescc(sample.acescc, payload))));
-    std::array<float, alcedo::kHlsHueBinCount> weights{};
+        position, altraw::HlsAcesccToDisplay(altraw::ApplyHlsToAcescc(sample.acescc, payload))));
+    std::array<float, altraw::kHlsHueBinCount> weights{};
     float                                      sum = 0.0f;
     for (std::size_t band = 0; band < weights.size(); ++band) {
       weights[band] =
-          alcedo::HlsBandWeight(sample.kernel_hue, bandCenters_[band], hueRangeTable_[band]);
+          altraw::HlsBandWeight(sample.kernel_hue, bandCenters_[band], hueRangeTable_[band]);
       sum += weights[band];
     }
     for (std::size_t band = 0; band < weights.size(); ++band) {
@@ -161,8 +161,8 @@ auto EditorHlsModel::hueMap() const -> QVariantMap {
   map.insert(QStringLiteral("outputStops"), output_stops);
   map.insert(QStringLiteral("shares"), share_lists);
   map.insert(QStringLiteral("activeEdges"),
-             QVariantList{hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(center - width)),
-                          hls::HueMapPosition(alcedo::HlsDisplayHueOfKernelHue(center + width))});
+             QVariantList{hls::HueMapPosition(altraw::HlsDisplayHueOfKernelHue(center - width)),
+                          hls::HueMapPosition(altraw::HlsDisplayHueOfKernelHue(center + width))});
   return map;
 }
 
@@ -179,7 +179,7 @@ auto EditorHlsModel::chromaRail() const -> QVariantList {
 }
 
 auto EditorHlsModel::bandIndexAtMapPosition(double position) const -> int {
-  return alcedo::HlsDominantBandIndex(KernelHueAtMapPosition(position), bandCenters_,
+  return altraw::HlsDominantBandIndex(KernelHueAtMapPosition(position), bandCenters_,
                                       hueRangeTable_);
 }
 
@@ -191,11 +191,11 @@ auto EditorHlsModel::hueSmoothnessAtMapPosition(double position) const -> double
 
 auto EditorHlsModel::hueMapReadout(double position) const -> QVariantMap {
   const float display = hls::HueMapDisplayHue(static_cast<float>(std::clamp(position, 0.0, 1.0)));
-  const auto  output  = alcedo::HlsAcesccToDisplay(
-      alcedo::ApplyHlsToAcescc(alcedo::HlsDisplayHueToAcescc(display), currentPayload()));
+  const auto  output  = altraw::HlsAcesccToDisplay(
+      altraw::ApplyHlsToAcescc(altraw::HlsDisplayHueToAcescc(display), currentPayload()));
   QVariantMap readout;
   readout.insert(QStringLiteral("inputHue"), display);
-  readout.insert(QStringLiteral("outputHue"), alcedo::HlsHueOfDisplayColor(output));
+  readout.insert(QStringLiteral("outputHue"), altraw::HlsHueOfDisplayColor(output));
   return readout;
 }
 
@@ -206,7 +206,7 @@ void EditorHlsModel::selectBandAtKernelHue(double hue) {
     return;
   }
   setActiveHueIndex(
-      alcedo::HlsDominantBandIndex(static_cast<float>(hue), bandCenters_, hueRangeTable_));
+      altraw::HlsDominantBandIndex(static_cast<float>(hue), bandCenters_, hueRangeTable_));
 }
 
 void EditorHlsModel::beginHueShiftDrag() { beginDrag(DragTarget::HueShift); }
@@ -326,12 +326,12 @@ void EditorHlsModel::resetActiveField(const QString& field) {
 }
 
 void EditorHlsModel::resetAllProfiles() {
-  bandCenters_    = alcedo::kHlsNamedBandHues;
+  bandCenters_    = altraw::kHlsNamedBandHues;
   namedLayout_    = true;
   hueShiftTable_  = {};
   lightnessTable_ = {};
   chromaTable_    = {};
-  hueRangeTable_  = alcedo::kHlsNamedBandWidths;
+  hueRangeTable_  = altraw::kHlsNamedBandWidths;
   loadActiveProfile();
   emit activeHueIndexChanged();
   emit activeProfileChanged();
@@ -350,7 +350,7 @@ void EditorHlsModel::loadFromTables(const QVariantList& bandCenters,
       bandCenters_[static_cast<size_t>(i)] = bandCenters[i].toFloat();
     }
   }
-  namedLayout_ = bandCenters_ == alcedo::kHlsNamedBandHues;
+  namedLayout_ = bandCenters_ == altraw::kHlsNamedBandHues;
   for (int i = 0; i < hls::kBandCount; ++i) {
     if (i < hueAdjTable.size()) {
       const QVariant entry = hueAdjTable[i];
@@ -469,8 +469,8 @@ void EditorHlsModel::submitInteractive() { submitNow(currentHlsWrite(), false); 
 
 void EditorHlsModel::submitSettled() { submitNow(currentHlsWrite(), true); }
 
-auto EditorHlsModel::currentPayload() const -> alcedo::HlsPayload {
-  alcedo::HlsPayload payload;
+auto EditorHlsModel::currentPayload() const -> altraw::HlsPayload {
+  altraw::HlsPayload payload;
   payload.hue_bins = bandCenters_;
   for (size_t i = 0; i < payload.hls_adj_table.size(); ++i) {
     payload.hls_adj_table[i] = {ClampHueShift(hueShiftTable_[i]),
@@ -481,10 +481,10 @@ auto EditorHlsModel::currentPayload() const -> alcedo::HlsPayload {
   return payload;
 }
 
-auto EditorHlsModel::currentHlsWrite() const -> alcedo::HlsUpdate {
+auto EditorHlsModel::currentHlsWrite() const -> altraw::HlsUpdate {
   const auto        payload = currentPayload();
   const size_t      active  = static_cast<size_t>(activeHueIndex_);
-  alcedo::HlsUpdate update;
+  altraw::HlsUpdate update;
   update.hue_bins      = payload.hue_bins;
   update.hls_adj_table = payload.hls_adj_table;
   update.h_range_table = payload.h_range_table;
@@ -530,9 +530,9 @@ auto EditorHlsModel::buildParamsJson() const -> QString {
   return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
 }
 
-auto EditorHlsModel::activeBandColorAcescc() const -> alcedo::HlsRgb {
-  return alcedo::HlsDisplayHueToAcescc(
-      alcedo::HlsDisplayHueOfKernelHue(bandCenters_[static_cast<size_t>(activeHueIndex_)]));
+auto EditorHlsModel::activeBandColorAcescc() const -> altraw::HlsRgb {
+  return altraw::HlsDisplayHueToAcescc(
+      altraw::HlsDisplayHueOfKernelHue(bandCenters_[static_cast<size_t>(activeHueIndex_)]));
 }
 
 auto EditorHlsModel::railStops(int field, float minimum, float maximum) const -> QVariantList {
@@ -552,9 +552,9 @@ auto EditorHlsModel::railStops(int field, float minimum, float maximum) const ->
       row.s = value / hls::kAdjUiToParamScale;
     }
     stops.push_back(
-        Stop(position, alcedo::HlsAcesccToDisplay(alcedo::ApplyHlsToAcescc(color, payload))));
+        Stop(position, altraw::HlsAcesccToDisplay(altraw::ApplyHlsToAcescc(color, payload))));
   }
   return stops;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

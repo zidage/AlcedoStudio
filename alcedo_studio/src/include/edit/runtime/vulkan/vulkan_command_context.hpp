@@ -21,7 +21,7 @@
 #include "edit/runtime/vulkan/vulkan_submission_split.hpp"
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // vulkan_backend.hpp includes this header (VulkanBackend::CommandContext); the context keeps a
 // pointer to the backend of its open recording only. vulkan_command_context.cpp includes the
@@ -261,6 +261,6 @@ class VulkanCommandContext {
   PreviewGpuTimes                                  preview_gpu_times_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

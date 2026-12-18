@@ -29,7 +29,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "film_grain_post_checks.hpp"
 
-namespace alcedo::film_print_grain_test {
+namespace altraw::film_print_grain_test {
 
 struct Rgba {
   float r;
@@ -247,4 +247,4 @@ inline void ExpectGrainMovesTheMeanOfAGreyRampOnlyInThePrintShadows(const Render
   }
 }
 
-}  // namespace alcedo::film_print_grain_test
+}  // namespace altraw::film_print_grain_test

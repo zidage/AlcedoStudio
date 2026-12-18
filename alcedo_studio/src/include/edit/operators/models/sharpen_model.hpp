@@ -10,7 +10,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Upper limit of @ref SharpenPayload::amount for both owners.
 inline constexpr float kSharpenMaxAmount          = 100.0f;
@@ -124,4 +124,4 @@ using GradeSharpenModel = BasicSharpenModel<GradeSharpenTraits>;
  */
 [[nodiscard]] auto ReadSharpenPayload(const IOperatorModel& model) -> std::optional<SharpenPayload>;
 
-}  // namespace alcedo
+}  // namespace altraw

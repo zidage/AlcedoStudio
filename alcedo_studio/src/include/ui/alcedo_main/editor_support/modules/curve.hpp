@@ -11,7 +11,7 @@
 
 #include "edit/operators/models/tone_curve_spline.hpp"
 
-namespace alcedo::ui::curve {
+namespace altraw::ui::curve {
 
 constexpr float  kCurveEpsilon          = 1e-6f;
 constexpr float  kCurveMinPointSpacing  = 1e-3f;
@@ -52,4 +52,4 @@ auto CurveControlPointsToParams(const std::vector<QPointF>& points) -> nlohmann:
 auto ParseCurveControlPointsFromParams(const nlohmann::json& params)
     -> std::optional<std::vector<QPointF>>;
 
-}  // namespace alcedo::ui::curve
+}  // namespace altraw::ui::curve

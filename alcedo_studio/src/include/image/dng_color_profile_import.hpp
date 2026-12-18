@@ -8,7 +8,7 @@
 #include "image/dng_color_profile.hpp"
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 /// Read the embedded IFD0 profile. Present but malformed tables are errors, not ignored tags.
 auto ReadDngColorProfile(const ExifData& exif) -> DngColorProfilePtr;
 
@@ -29,4 +29,4 @@ auto ReadDngColorProfile(const ExifData& exif) -> DngColorProfilePtr;
  */
 auto MakeDngHueSatMap(const std::array<std::uint32_t, 3>& divisions, std::uint32_t encoding,
                       std::span<const float> data) -> DngHueSatMap;
-}  // namespace alcedo
+}  // namespace altraw

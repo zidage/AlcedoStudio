@@ -11,7 +11,7 @@
 #include "pipeline_stage.hpp"
 
 
-namespace alcedo {
+namespace altraw {
 enum class PipelineBackend { CPU, GPU };
 
 class PipelineExecutor {
@@ -37,4 +37,4 @@ class PipelineExecutor {
   virtual void SetForceCPUOutput(bool /*force*/) {}
 };
 
-}  // namespace alcedo
+}  // namespace altraw

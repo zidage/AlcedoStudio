@@ -14,7 +14,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -155,4 +155,4 @@ auto MakeAiMaskCoverageTexture(const AiMaskCoverageWork&     work,
   return texture;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

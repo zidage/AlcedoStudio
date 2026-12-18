@@ -12,7 +12,7 @@
 #include "sleeve/sleeve_filter/filter_factory.hpp"
 #include "storage/query/filter_compiler.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 namespace {
 

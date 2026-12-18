@@ -25,7 +25,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_preset_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 void RegisterOrFail(AutomationCommandRegistry& registry, AutomationCommandSpec spec, bool* ok,
@@ -424,4 +424,4 @@ auto RegisterAutomationPresetCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

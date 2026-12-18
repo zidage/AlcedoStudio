@@ -13,7 +13,7 @@
 #include <alcedo/metal/Metal.hpp>
 #endif
 
-namespace alcedo {
+namespace altraw {
 ThreadPool::ThreadPool(size_t thread_count) : stop_(false) {
   for (size_t i = 0; i < thread_count; ++i) {
     workers_.emplace_back(&ThreadPool::WorkerThread, this);
@@ -82,4 +82,4 @@ void ThreadPool::WorkerThread() {
   }
 }
 
-};  // namespace alcedo
+};  // namespace altraw

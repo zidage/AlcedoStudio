@@ -29,7 +29,7 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -613,4 +613,4 @@ TEST_F(CudaDevelopFixture, CudaDevelopUploadFailureLeavesDocumentUnchangedAndDoe
   EXPECT_EQ(document.Develop()->Params().Revision(), revision);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

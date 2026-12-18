@@ -9,7 +9,7 @@
 #include <cmath>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// The 0 to 255 code of a display-encoded value.
@@ -325,7 +325,7 @@ void EditorColorProbeModel::SetComparisonActive(bool active) {
   emit ComparisonActiveChanged();
 }
 
-void EditorColorProbeModel::SetCurveInputMap(std::shared_ptr<const alcedo::CurveInputMap> map) {
+void EditorColorProbeModel::SetCurveInputMap(std::shared_ptr<const altraw::CurveInputMap> map) {
   if (map == curve_map_) {
     return;
   }
@@ -399,7 +399,7 @@ auto EditorColorProbeModel::CurveInputAt(const ColorProbePoint& point) const
   if (curve_map_ == nullptr) {
     return std::nullopt;
   }
-  return alcedo::SampleCurveInputMap(*curve_map_, point.u, point.v);
+  return altraw::SampleCurveInputMap(*curve_map_, point.u, point.v);
 }
 
 auto EditorColorProbeModel::FindSample(int number) -> Sample* {
@@ -426,4 +426,4 @@ auto EditorColorProbeModel::LowestFreePinNumber() const -> int {
   return 0;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

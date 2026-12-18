@@ -7,7 +7,7 @@
 
 #include <QDir>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 DisplayProfileReadout::DisplayProfileReadout(QObject* parent) : QObject(parent) {}
 
@@ -72,4 +72,4 @@ void RegisterDisplayProfileReadoutQmlType() {
   qmlRegisterType<DisplayProfileReadout>("Alcedo.Main", 1, 0, "DisplayProfileReadout");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

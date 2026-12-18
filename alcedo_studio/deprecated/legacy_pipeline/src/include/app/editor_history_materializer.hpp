@@ -17,7 +17,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct EditorMaterializeRequest {
   EditorJournalIdentity identity{};
@@ -68,4 +68,4 @@ class EditorHistoryMaterializer final {
   std::shared_ptr<Storage> storage_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 enum class TextureFormat : std::uint8_t {
   R8      = 0,
@@ -48,4 +48,4 @@ enum class TextureFormat : std::uint8_t {
   return 1;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

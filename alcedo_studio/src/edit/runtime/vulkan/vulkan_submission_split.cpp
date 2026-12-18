@@ -13,7 +13,7 @@
 #include "utils/logging/log.hpp"
 #include "vulkan/vulkan_result.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using vulkan::ThrowIfVulkanError;
 
@@ -228,6 +228,6 @@ auto VulkanSubmissionSplit::UnitNs(const VulkanBandKey& key) const -> std::optio
   return found->second;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

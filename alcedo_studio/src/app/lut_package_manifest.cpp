@@ -13,7 +13,7 @@
 
 #include "app/detached_signature.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr quint64 kMaximumArtifactSize  = 4ULL * 1024ULL * 1024ULL * 1024ULL;
@@ -163,4 +163,4 @@ auto VerifyLutPackageManifest(const QByteArray& manifest_bytes, const QByteArray
   return LutPackageManifestResult{std::move(manifest), {}};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

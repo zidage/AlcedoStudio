@@ -34,7 +34,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -244,4 +244,4 @@ TEST_F(OpenClFilmGrainPostTest, DisabledPlanIsRejectedBeforeAnyKernel) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -19,7 +19,7 @@
 #include "cuda/nn/device_buffer.hpp"
 #include "cuda/nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -453,4 +453,4 @@ TEST_F(MlOpsSafetensorsFixtureTest, ZeroLengthTensorAllowed) {
   EXPECT_EQ(t.numel(), 0u);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

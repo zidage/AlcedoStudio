@@ -9,7 +9,7 @@
 
 #include "opencl/opencl_backend_program_registry.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClScopePrograms() {
   static std::once_flag once;
@@ -29,6 +29,6 @@ void RegisterOpenClScopePrograms() {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

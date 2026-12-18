@@ -8,7 +8,7 @@
 #include <QVariantMap>
 #include <string>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief User-level editor defaults.
@@ -82,4 +82,4 @@ class EditorBehaviorPreferences final : public QObject {
   QVariantMap film_print_ui_value_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

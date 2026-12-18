@@ -6,8 +6,8 @@
 
 #include "edit/input/ai_denoise_platform.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto CreateProductAiDenoisePlatform() -> std::unique_ptr<AiDenoisePlatform> { return nullptr; }
 
-}  // namespace alcedo
+}  // namespace altraw

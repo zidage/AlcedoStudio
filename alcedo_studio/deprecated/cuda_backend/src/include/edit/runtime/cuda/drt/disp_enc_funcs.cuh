@@ -14,7 +14,7 @@
 #include "edit/runtime/cuda/cuda_drt_gpu_params.cuh"
 #include "util_funcs.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 GPU_FUNC float3 DisplayEncoding(float3& rgb, float* MAT_limit_to_display, CudaDrtEotf eotf_num,
@@ -29,4 +29,4 @@ GPU_FUNC float3 DisplayEncoding(float3& rgb, float* MAT_limit_to_display, CudaDr
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

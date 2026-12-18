@@ -20,7 +20,7 @@
 #include "image/dng_color_profile.hpp"
 #include "io/image/image_loader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /** @brief Exercise import graph creation, persisted camera data and the first background render. */
@@ -195,4 +195,4 @@ TEST(ImportPipelineDocumentTest, ImportBindsCameraProfileOnDocumentOnly) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

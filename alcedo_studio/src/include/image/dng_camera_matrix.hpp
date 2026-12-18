@@ -9,7 +9,7 @@
 #include <limits>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 inline void SetIdentity3x3(double* out) {
   out[0] = 1.0;
@@ -142,4 +142,4 @@ inline auto CameraCalibrationSignaturesMatch(std::string_view camera_signature,
   return camera_signature == profile_signature;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -42,20 +42,20 @@
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 #include "ui/alcedo_main/album_backend/preset_list_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs = std::filesystem;
-using alcedo::test::HistorySessionBackend;
+using altraw::test::HistorySessionBackend;
 
 constexpr sl_element_id_t kElementId = 7;
 
 void WriteBytes(const fs::path& path, const std::string& bytes) {
-  alcedo::test::WritePresetBytes(path, bytes);
+  altraw::test::WritePresetBytes(path, bytes);
 }
 
 auto PresetText(double exposure_ev) -> std::string {
-  return alcedo::test::ExposurePresetText(exposure_ev);
+  return altraw::test::ExposurePresetText(exposure_ev);
 }
 
 /// File names below @p folder, recursive, in sorted order.
@@ -91,7 +91,7 @@ class PresetControllerTest : public ::testing::Test {
   /// Starts the service on root_ and the controller over it.
   void StartLibrary() {
     library_ =
-        std::make_unique<PresetLibraryService>(alcedo::test::PresetLibraryOptionsOn(root_));
+        std::make_unique<PresetLibraryService>(altraw::test::PresetLibraryOptionsOn(root_));
     library_->Start();
     ASSERT_TRUE(WaitUntilIdle());
     controller_ = std::make_unique<PresetController>(
@@ -123,7 +123,7 @@ class PresetControllerTest : public ::testing::Test {
     return read.package;
   }
 
-  alcedo::test::TestTempDirectory       directory_;
+  altraw::test::TestTempDirectory       directory_;
   fs::path                              root_ = directory_ / "presets";
   HistorySessionBackend                 backend_{kElementId};
   EditorSessionController               session_{&backend_};
@@ -138,7 +138,7 @@ class PresetControllerTest : public ::testing::Test {
 /// A package with exposure, a rotation, and Lens Correction: a Version made from it has all
 /// three in its document.
 auto PackageWithGeometryAndLens(double exposure_ev) -> AdjustmentTransferPackage {
-  auto source = alcedo::test::DocumentWithExposureEv(exposure_ev);
+  auto source = altraw::test::DocumentWithExposureEv(exposure_ev);
   source.Geometry().SetRotationDegrees(12.0f);
   return AdjustmentTransferPackageBuilder::Build(source, SelectAllTransferableItems(source));
 }
@@ -185,8 +185,8 @@ TEST_F(PresetControllerTest, SaveVersionAsPresetWritesAllItemsExceptGeometryAndL
 
 TEST_F(PresetControllerTest, SaveVersionAsPresetReadsVersionThatIsNotActive) {
   StartLibrary();
-  const auto look_a = AddVersion(alcedo::test::MakeExposureTransferPackage(1.5), "Look A");
-  const auto look_b = AddVersion(alcedo::test::MakeExposureTransferPackage(-0.5), "Look B");
+  const auto look_a = AddVersion(altraw::test::MakeExposureTransferPackage(1.5), "Look A");
+  const auto look_b = AddVersion(altraw::test::MakeExposureTransferPackage(-0.5), "Look B");
   ASSERT_EQ(backend_.graph().GetActiveVersionId(), look_b);
   const auto  commit_count = backend_.graph().CommitCount();
 
@@ -295,7 +295,7 @@ TEST_F(PresetControllerTest, ApplyFileToEditorLeavesLibraryUnchanged) {
 TEST_F(PresetControllerTest, ApplyOfUnavailablePresetChangesNoHistory) {
   WriteBytes(root_ / "Broken.alcpreset", "{\"schema\":1}");
   const fs::path hostile = directory_ / "Hostile.alcpreset";
-  auto           json = ExportDocumentTransfer(alcedo::test::MakeLutTransferPackage("C:/x.cube"));
+  auto           json = ExportDocumentTransfer(altraw::test::MakeLutTransferPackage("C:/x.cube"));
   WriteBytes(hostile, json.dump());
   StartLibrary();
   const auto version_count = backend_.graph().GetAllVersionRefs().size();
@@ -374,7 +374,7 @@ TEST_F(PresetControllerTest, ExportVersionWritesPresetFileAtChosenPathAndReplace
 
 TEST_F(PresetControllerTest, ExportVersionCanceledInDialogWritesNothing) {
   StartLibrary();
-  const auto version = AddVersion(alcedo::test::MakeExposureTransferPackage(0.5), "Look A");
+  const auto version = AddVersion(altraw::test::MakeExposureTransferPackage(0.5), "Look A");
   chosen_path_.clear();
 
   const auto result = controller_->ExportVersion(QString::fromStdString(version.ToString()));
@@ -423,4 +423,4 @@ TEST(PresetNameFromLabelTest, LabelBecomesValidPresetName) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

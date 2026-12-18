@@ -26,7 +26,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::LibraryRootFolderId;
@@ -152,4 +152,4 @@ TEST_F(LibrarySearchPredicatesTest, RequestWithFieldsAndNoTermIsRejected) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

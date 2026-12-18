@@ -23,7 +23,7 @@
 
 #include "edit/runtime/curve_input_histogram.hpp"
 
-namespace alcedo::curve_histogram_test {
+namespace altraw::curve_histogram_test {
 
 /// Distance from a bin edge, on the ACEScc axis, inside which a shifted value has no exact bin.
 inline constexpr float kBinEdgeMargin = 1.0e-5f;
@@ -101,4 +101,4 @@ void ExpectCountsOfShiftedPixels(const std::vector<std::uint32_t>& counts,
   }
 }
 
-}  // namespace alcedo::curve_histogram_test
+}  // namespace altraw::curve_histogram_test

@@ -17,7 +17,7 @@
 #include "utils/logging/log.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 /// The entry of @p folder at @p path: copies of its fields (#1178).
 auto MakeFolderTreeEntry(std::filesystem::path path, const SleeveFolder& folder)
@@ -325,4 +325,4 @@ auto NodeStorageHandler::FolderTree(const SleeveFolder& root) const
   return entries;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

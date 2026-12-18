@@ -7,7 +7,7 @@ extern "C" {
 #include <ed25519.h>
 }
 
-namespace alcedo {
+namespace altraw {
 
 auto VerifyDetachedSignature(const QByteArray& signed_bytes, const QByteArray& signature_text,
                              const QByteArray& public_key) -> DetachedSignatureCheck {
@@ -28,4 +28,4 @@ auto VerifyDetachedSignature(const QByteArray& signed_bytes, const QByteArray& s
   return DetachedSignatureCheck::kValid;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

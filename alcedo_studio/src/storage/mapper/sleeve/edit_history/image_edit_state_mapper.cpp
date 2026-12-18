@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 auto ImageEditStateMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
     -> ImageEditStateMapperParams {
@@ -42,4 +42,4 @@ auto ImageEditStateMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
           *project_schema_version};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

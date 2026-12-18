@@ -21,7 +21,7 @@
  * output converts to one component coverage; the components fold in recipe order. All functions
  * are pure and thread-safe; they change only their output arguments.
  */
-namespace alcedo {
+namespace altraw {
 
 /// Decoder logits of one selected mask level: @p size x @p size values, row-major.
 struct AiMaskSamLogits {
@@ -140,4 +140,4 @@ void               FoldAiMaskCoverage(std::vector<std::uint8_t>&    coverage,
 [[nodiscard]] auto PlaceAiMaskAssetInCoverage(const MaskAsset& asset, Extent2D extent)
     -> std::vector<std::uint8_t>;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -50,7 +50,7 @@
 
 namespace {
 
-namespace vk = alcedo::vulkan;
+namespace vk = altraw::vulkan;
 
 struct ProbeOptions {
   std::string           device_filter;

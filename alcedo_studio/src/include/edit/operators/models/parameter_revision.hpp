@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Stamp of one parameter write.
@@ -30,4 +30,4 @@ inline constexpr ParameterRevision kNoParameterRevision = 0;
  */
 [[nodiscard]] auto                 NextParameterRevision() noexcept -> ParameterRevision;
 
-}  // namespace alcedo
+}  // namespace altraw

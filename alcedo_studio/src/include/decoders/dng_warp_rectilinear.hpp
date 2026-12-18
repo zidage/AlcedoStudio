@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace alcedo::dng {
+namespace altraw::dng {
 
 /**
  * @brief DNG OpcodeList3 WarpRectilinear opcode (DNG 1.3 opcode 1).
@@ -91,4 +91,4 @@ inline auto CorrectionsOf(const std::optional<WarpRectilinear>& warp) -> WarpCor
   return warp.has_value() ? CorrectionsOf(*warp) : WarpCorrections{};
 }
 
-}  // namespace alcedo::dng
+}  // namespace altraw::dng

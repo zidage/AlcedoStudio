@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void FailSampler(std::string_view message) {
@@ -140,4 +140,4 @@ auto BrushCanonicalSampler::DraftSamples() const -> std::span<const BrushCanonic
   return samples_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

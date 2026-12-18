@@ -19,7 +19,7 @@
 #include "edit/runtime/aces2_reference_math.h"
 #include "edit/runtime/display_to_ap1_math.h"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Immutable ACES 2.0 reference parameters for one display gamut and peak luminance.
@@ -80,4 +80,4 @@ auto DisplayPrimariesInsideAp1(const std::array<float, 8>& display_primaries_xy)
 auto PackSceneLinearToAp1(const std::array<float, 8>& source_primaries_xy)
     -> std::array<float, ALCEDO_D2A_SCENE_PACKED_SIZE>;
 
-}  // namespace alcedo
+}  // namespace altraw

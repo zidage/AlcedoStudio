@@ -39,7 +39,7 @@ extern "C" {
 #define ALCEDO_FAKE_ARIA2_PATH ""
 #endif
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 namespace fs                         = std::filesystem;
@@ -1314,4 +1314,4 @@ TEST_F(AiModelPackageServiceTest, AiDenoiseEntryKeepsTheAiMaskStateOfReleasedBui
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

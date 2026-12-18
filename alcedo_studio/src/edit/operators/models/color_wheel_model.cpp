@@ -8,7 +8,7 @@
 #include "edit/operators/models/color_wheel_tone.hpp"
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -188,4 +188,4 @@ void ColorWheelModel::LoadJson(const nlohmann::json& json) {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

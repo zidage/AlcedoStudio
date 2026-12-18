@@ -54,7 +54,7 @@
 #include "ui/alcedo_main/language_manager.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs                    = std::filesystem;
@@ -119,7 +119,7 @@ struct FeedServer {
 };
 
 /// Records every transfer and holds it until Cancel().
-class HeldArchiveDownloader final : public alcedo::PackageArchiveDownloader {
+class HeldArchiveDownloader final : public altraw::PackageArchiveDownloader {
  public:
   struct State {
     std::vector<QString> started_urls;
@@ -127,7 +127,7 @@ class HeldArchiveDownloader final : public alcedo::PackageArchiveDownloader {
   };
   explicit HeldArchiveDownloader(std::shared_ptr<State> state) : state_(std::move(state)) {}
 
-  auto Start(const alcedo::DownloadRequest& request, ProgressCallback, FinishedCallback on_finished)
+  auto Start(const altraw::DownloadRequest& request, ProgressCallback, FinishedCallback on_finished)
       -> bool override {
     if (state_->pending) return false;
     state_->started_urls.push_back(request.items.front().url.toString());
@@ -144,7 +144,7 @@ class HeldArchiveDownloader final : public alcedo::PackageArchiveDownloader {
   std::shared_ptr<State> state_;
 };
 
-class MemoryAiModelPreferences final : public alcedo::AiModelPackagePreferences {
+class MemoryAiModelPreferences final : public altraw::AiModelPackagePreferences {
  public:
   explicit MemoryAiModelPreferences(std::shared_ptr<quint64> statement_version)
       : statement_version_(std::move(statement_version)) {}
@@ -159,7 +159,7 @@ class MemoryAiModelPreferences final : public alcedo::AiModelPackagePreferences 
   std::shared_ptr<quint64> statement_version_;
 };
 
-class MemoryLibraryPreferences final : public alcedo::LutLibraryPreferences {
+class MemoryLibraryPreferences final : public altraw::LutLibraryPreferences {
  public:
   explicit MemoryLibraryPreferences(fs::path root) : root_(std::move(root)) {}
   [[nodiscard]] auto LoadRoot() const -> std::optional<fs::path> override { return root_; }
@@ -203,23 +203,23 @@ class AiModelsDialogHarness {
     base_ = fs::weakly_canonical(fs::path(base_dir_.path().toStdWString()));
     fs::create_directories(base_ / "models");
     fs::create_directories(base_ / "luts");
-    QSettings{}.setValue(QLatin1String(alcedo::kSemanticModelDirectoryKey),
+    QSettings{}.setValue(QLatin1String(altraw::kSemanticModelDirectoryKey),
                          QString::fromStdWString((base_ / "models").wstring()));
     feed_->json      = ReadFixture("manifest.json");
     feed_->signature = ReadFixture("manifest.json.sig");
 
     ApplicationModuleHost::PackageServiceFactories factories;
     factories.library_options = [this] {
-      alcedo::LutLibraryServiceOptions options;
+      altraw::LutLibraryServiceOptions options;
       options.preferences       = std::make_unique<MemoryLibraryPreferences>(base_ / "luts");
       options.default_root      = base_ / "luts";
       options.scan_worker_count = 1;
       return options;
     };
     // No LUT feed: the LUT check makes no request.
-    factories.package_options          = [] { return alcedo::LutPackageServiceOptions{}; };
+    factories.package_options          = [] { return altraw::LutPackageServiceOptions{}; };
     factories.ai_model_package_options = [this] {
-      alcedo::AiModelPackageServiceOptions options;
+      altraw::AiModelPackageServiceOptions options;
       options.feed_url   = kFeedUrl;
       options.public_key = QByteArray::fromBase64(ReadFixture("test_public_key.txt").trimmed());
       options.platform   = QString::fromLatin1(kPlatform);
@@ -284,7 +284,7 @@ class AiModelsDialogHarness {
     QMetaObject::invokeMethod(dialog(), "close");
     ProcessEvents(150);
   }
-  auto packages() -> alcedo::AiModelPackageService* { return host_->ai_model_packages(); }
+  auto packages() -> altraw::AiModelPackageService* { return host_->ai_model_packages(); }
   auto WaitForCheck() -> bool {
     return WaitUntil([this] { return packages()->checked() && !packages()->checking(); });
   }
@@ -575,7 +575,7 @@ TEST(AiModelsSettingsQmlTest, AcceptStartsOnlyTheChosenDownloadAndTheStatementSt
   ProcessEvents(100);
 
   // The acceptance is recorded with the statement version, and only the AI Mask set starts.
-  EXPECT_EQ(*harness.statement_version_, alcedo::kAiModelDownloadStatementVersion);
+  EXPECT_EQ(*harness.statement_version_, altraw::kAiModelDownloadStatementVersion);
   ASSERT_EQ(harness.downloads_->started_urls.size(), 1u);
   EXPECT_TRUE(harness.downloads_->started_urls.front().contains(
       QStringLiteral("alcedo-ai-mask-v1-r1-%1.7z").arg(QString::fromLatin1(kPlatform))));
@@ -711,4 +711,4 @@ TEST(AiModelsSettingsQmlTest, RemoveAsksBeforeTheModelIsRemoved) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

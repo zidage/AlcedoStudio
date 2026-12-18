@@ -38,7 +38,7 @@
 #include "ui/alcedo_main/editor_support/modules/color_temp.hpp"
 #include "support/recording_adjustment_submitter.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto SrcQmlDir() -> QString {
@@ -986,7 +986,7 @@ TEST(EditorLookPanelInteractionTest, ColorTempMonoSliderDragSurvivesSnapshotEcho
   class SnapshotEchoSubmitter : public RecordingSubmitter {
    public:
     EditorColorTempModel* model = nullptr;
-    auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+    auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
         -> bool override {
       const bool ok = RecordingSubmitter::submitWrite(std::move(fieldKey), std::move(write), settled);
       if (ok && model != nullptr) {
@@ -1095,7 +1095,7 @@ class ReentrantSnapshotSubmitter : public RecordingSubmitter {
   std::function<void(const RecordedAdjustmentCall&)> on_call;
   int                              nestedProcessEventsMs = 5;
 
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     const bool ok =
         RecordingSubmitter::submitWrite(std::move(fieldKey), std::move(write), settled);
@@ -1351,7 +1351,7 @@ TEST(EditorLookPanelInteractionTest,
     int                              nestedPumpMs = 2;
     std::function<void(const Call&)> on_each;
 
-    auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+    auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
         -> bool override {
       static_cast<void>(write);
       if (inSubmit) {
@@ -1379,7 +1379,7 @@ TEST(EditorLookPanelInteractionTest,
     }
     auto submitPatch(QString fieldKey, QString paramsJson, bool settled) -> bool override {
       static_cast<void>(paramsJson);
-      return submitWrite(std::move(fieldKey), alcedo::EditorScalarWrite{}, settled);
+      return submitWrite(std::move(fieldKey), altraw::EditorScalarWrite{}, settled);
     }
     auto canEdit() const -> bool override { return canEditState; }
   };
@@ -1568,7 +1568,7 @@ TEST(EditorLookPanelInteractionTest,
    public:
     std::mutex*        lock       = nullptr;
     std::atomic<bool>* contention = nullptr;
-    auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+    auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
         -> bool override {
       if (lock == nullptr) {
         return RecordingSubmitter::submitWrite(std::move(fieldKey), std::move(write), settled);
@@ -1632,4 +1632,4 @@ TEST(EditorLookPanelInteractionTest,
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

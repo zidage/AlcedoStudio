@@ -40,7 +40,7 @@
 #include "ui/alcedo_main/editor_support/modules/color_temp.hpp"
 #include "ui/alcedo_main/editor_support/modules/hls.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto ParseObject(const QString& params) -> QJsonObject {
@@ -88,7 +88,7 @@ TEST(EditorLookModelTest, ColorTempCctDragPromotesToCustomAndSettlesOnce) {
 
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
   const auto* update =
-      std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+      std::get_if<altraw::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->wb_mode.has_value());
   EXPECT_EQ(*update->wb_mode, "custom");
@@ -168,7 +168,7 @@ TEST(EditorLookModelTest, ApplyTemperatureAndTintSwitchesToCustomAndSettlesOnce)
   EXPECT_NEAR(model.tint(), -24.0, 1e-3);
   EXPECT_EQ(sub.interactiveCount(), 1);
   EXPECT_EQ(sub.settledCount(), 1);
-  const auto* update = std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   EXPECT_EQ(update->wb_mode, std::optional<std::string>("custom"));
   EXPECT_EQ(update->custom_cct, std::optional<float>(3200.0F));
@@ -179,7 +179,7 @@ TEST(EditorLookModelTest, ApplyTemperatureAndTintSwitchesToCustomAndSettlesOnce)
   // A result outside the ranges is limited by the write (2000 to 15000 K, Tint -150 to 150).
   sub.calls.clear();
   model.applyTemperatureAndTint(40000.0, -400.0);
-  update = std::get_if<alcedo::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
+  update = std::get_if<altraw::DevelopColorTemperatureUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   EXPECT_EQ(update->custom_cct, std::optional<float>(15000.0F));
   EXPECT_EQ(update->custom_tint, std::optional<float>(-150.0F));
@@ -221,8 +221,8 @@ TEST(EditorLookModelTest, GradeWhiteBalanceDefaultsToAp1WhiteWithoutSubmitting) 
   EditorGradeWhiteBalanceModel model;
   model.setSubmitter(&sub);
   EXPECT_EQ(model.fieldKey(), QStringLiteral("grade_white_balance"));
-  EXPECT_NEAR(model.temperature(), alcedo::kCat02DefaultTemperature, 1e-3);
-  EXPECT_NEAR(model.tint(), alcedo::kCat02DefaultTint, 1e-3);
+  EXPECT_NEAR(model.temperature(), altraw::kCat02DefaultTemperature, 1e-3);
+  EXPECT_NEAR(model.tint(), altraw::kCat02DefaultTint, 1e-3);
   EXPECT_EQ(model.temperatureSliderPos(), color_temp::kSliderUiMid);
   EXPECT_TRUE(sub.calls.empty());
 }
@@ -241,13 +241,13 @@ TEST(EditorLookModelTest, GradeWhiteBalanceTemperatureDragSubmitsCat02UpdateAndS
   EXPECT_EQ(sub.settledCount(), 1);
   ASSERT_NE(sub.lastSettled(), nullptr);
   EXPECT_EQ(sub.lastSettled()->fieldKey, QStringLiteral("grade_white_balance"));
-  const auto* update = std::get_if<alcedo::Cat02WhiteBalanceUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::Cat02WhiteBalanceUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->temperature.has_value());
   EXPECT_NEAR(*update->temperature, model.temperature(), 1e-3);
   EXPECT_NEAR(*update->temperature, 4500.0, 25.0);
   ASSERT_TRUE(update->tint.has_value());
-  EXPECT_NEAR(*update->tint, alcedo::kCat02DefaultTint, 1e-3);
+  EXPECT_NEAR(*update->tint, altraw::kCat02DefaultTint, 1e-3);
   EXPECT_FALSE(update->enabled.has_value());
 }
 
@@ -268,12 +268,12 @@ TEST(EditorLookModelTest, GradeWhiteBalanceResetRestoresAp1WhitePerSlider) {
   model.setTint(40.0);
 
   model.resetTemperature();
-  EXPECT_NEAR(model.temperature(), alcedo::kCat02DefaultTemperature, 1e-3);
+  EXPECT_NEAR(model.temperature(), altraw::kCat02DefaultTemperature, 1e-3);
   EXPECT_NEAR(model.tint(), 40.0, 1e-3);
   EXPECT_EQ(sub.settledCount(), 1);
 
   model.resetTint();
-  EXPECT_NEAR(model.tint(), alcedo::kCat02DefaultTint, 1e-3);
+  EXPECT_NEAR(model.tint(), altraw::kCat02DefaultTint, 1e-3);
   EXPECT_EQ(sub.settledCount(), 2);
 
   // Already at default: no extra history commit.
@@ -298,15 +298,15 @@ TEST(EditorLookModelTest, GradeWhiteBalanceLoadsProjectionWithoutSubmitting) {
 }
 
 TEST(EditorLookModelTest, GradeWhiteBalanceLoadsStoredValuesFromPanelSnapshotOnSourceSwitch) {
-  auto  document = alcedo::CreateDefaultPipelineDocument();
-  auto* cat02    = dynamic_cast<alcedo::Cat02WhiteBalanceModel*>(
-      document.PrimaryGrade()->FindAdjustmentByType(alcedo::type_ids::Cat02WhiteBalance()));
+  auto  document = altraw::CreateDefaultPipelineDocument();
+  auto* cat02    = dynamic_cast<altraw::Cat02WhiteBalanceModel*>(
+      document.PrimaryGrade()->FindAdjustmentByType(altraw::type_ids::Cat02WhiteBalance()));
   ASSERT_NE(cat02, nullptr);
-  cat02->ApplyUpdate(alcedo::Cat02WhiteBalanceUpdate{std::nullopt, 4100.0f, -22.0f});
+  cat02->ApplyUpdate(altraw::Cat02WhiteBalanceUpdate{std::nullopt, 4100.0f, -22.0f});
 
-  alcedo::EditorPanelProjection projection;
+  altraw::EditorPanelProjection projection;
   std::string                   error;
-  ASSERT_TRUE(alcedo::ProjectCurrentPanelFields(document, 1, &projection, &error)) << error;
+  ASSERT_TRUE(altraw::ProjectCurrentPanelFields(document, 1, &projection, &error)) << error;
   const auto snapshot = PanelProjectionToVariantMap(projection);
 
   RecordingSubmitter           sub;
@@ -382,7 +382,7 @@ TEST(EditorLookModelTest, HlsDragSubmitsInteractiveThenOneSettled) {
   EXPECT_EQ(sub.calls.back().fieldKey, QStringLiteral("hls"));
 
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
-  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::HlsUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->hls_adj.has_value());
   EXPECT_NEAR(update->hls_adj->l, 30.0f / hls::kAdjUiToParamScale, 1e-6);
@@ -425,7 +425,7 @@ TEST(EditorLookModelTest, CdlDiscDragInteractiveThenOneSettled) {
   EXPECT_NEAR(model.liftY(), 0.2, 1e-3);
 
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
-  const auto* update = std::get_if<alcedo::ColorWheelUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::ColorWheelUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->lift.has_value());
   ASSERT_TRUE(update->lift->disc.has_value());
@@ -447,7 +447,7 @@ TEST(EditorLookModelTest, CdlMasterDragStoresStopsWithoutSignChange) {
 
   EXPECT_DOUBLE_EQ(model.gammaMaster(), 0.5);
   EXPECT_EQ(sub.settledCount(), 1);
-  const auto* update = std::get_if<alcedo::ColorWheelUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::ColorWheelUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->gamma.has_value());
   ASSERT_TRUE(update->gamma->luminance_offset.has_value());
@@ -650,7 +650,7 @@ TEST(EditorLookModelTest, HlsSnapshotRebuildPreservesUiValues) {
 /// UI value (loadHlsFromSnapshot), then loadFromTables.
 void LoadThroughCatalog(EditorHlsModel& model, const nlohmann::json& model_json) {
   std::string error;
-  const auto  ui = alcedo::EditorParameterCatalog::ToUiValue("hls", model_json, &error);
+  const auto  ui = altraw::EditorParameterCatalog::ToUiValue("hls", model_json, &error);
   ASSERT_TRUE(ui.has_value()) << error;
   QVariantList centers;
   QVariantList table;
@@ -671,11 +671,11 @@ auto ColorDistance(const QColor& a, const QColor& b) -> double {
 }
 
 auto StoredUniformHlsJson() -> nlohmann::json {
-  alcedo::HlsModel  stored;
-  alcedo::HlsUpdate update;
-  update.hue_bins      = alcedo::kHlsUniformBandHues;
-  update.h_range_table = alcedo::kHlsUniformBandWidths;
-  update.target_hls    = alcedo::HlsVec3{0.0f, 0.5f, 0.5f};
+  altraw::HlsModel  stored;
+  altraw::HlsUpdate update;
+  update.hue_bins      = altraw::kHlsUniformBandHues;
+  update.h_range_table = altraw::kHlsUniformBandWidths;
+  update.target_hls    = altraw::HlsVec3{0.0f, 0.5f, 0.5f};
   update.h_range       = 45.0f;
   stored.ApplyUpdate(update);
   return stored.ToJson();
@@ -691,14 +691,14 @@ TEST(EditorLookModelTest, FirstEditOfUnchangedUniformHlsWritesNamedLayout) {
 
   model.selectHueIndex(1);
   model.editChroma(-30.0);
-  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::HlsUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->hue_bins.has_value());
-  EXPECT_EQ(*update->hue_bins, alcedo::kHlsNamedBandHues);
+  EXPECT_EQ(*update->hue_bins, altraw::kHlsNamedBandHues);
   ASSERT_TRUE(update->h_range_table.has_value());
-  EXPECT_EQ(*update->h_range_table, alcedo::kHlsNamedBandWidths);
+  EXPECT_EQ(*update->h_range_table, altraw::kHlsNamedBandWidths);
   ASSERT_TRUE(update->target_hls.has_value());
-  EXPECT_FLOAT_EQ(update->target_hls->h, alcedo::kHlsNamedBandHues[1]);
+  EXPECT_FLOAT_EQ(update->target_hls->h, altraw::kHlsNamedBandHues[1]);
 }
 
 TEST(EditorLookModelTest, EditOfAdjustedUniformHlsKeepsUniformCenters) {
@@ -714,11 +714,11 @@ TEST(EditorLookModelTest, EditOfAdjustedUniformHlsKeepsUniformCenters) {
   EXPECT_NEAR(model.chroma(), -25.0, 1e-4);
 
   model.editLightness(15.0);
-  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::HlsUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
   ASSERT_TRUE(update->hue_bins.has_value());
-  EXPECT_EQ(*update->hue_bins, alcedo::kHlsUniformBandHues);
-  EXPECT_EQ(*update->h_range_table, alcedo::kHlsUniformBandWidths);
+  EXPECT_EQ(*update->hue_bins, altraw::kHlsUniformBandHues);
+  EXPECT_EQ(*update->h_range_table, altraw::kHlsUniformBandWidths);
   EXPECT_FLOAT_EQ(update->target_hls->h, 45.0f);
   // Hue Smoothness resets to the width of the older layout.
   EXPECT_DOUBLE_EQ(model.defaultHueSmoothness(), 45.0);
@@ -735,12 +735,12 @@ TEST(EditorLookModelTest, ResetAllWritesNamedLayout) {
 
   model.resetAllProfiles();
   EXPECT_TRUE(model.namedLayout());
-  const auto* update = std::get_if<alcedo::HlsUpdate>(sub.lastSettledWrite());
+  const auto* update = std::get_if<altraw::HlsUpdate>(sub.lastSettledWrite());
   ASSERT_NE(update, nullptr);
-  EXPECT_EQ(*update->hue_bins, alcedo::kHlsNamedBandHues);
-  EXPECT_EQ(*update->h_range_table, alcedo::kHlsNamedBandWidths);
+  EXPECT_EQ(*update->hue_bins, altraw::kHlsNamedBandHues);
+  EXPECT_EQ(*update->h_range_table, altraw::kHlsNamedBandWidths);
   for (const auto& row : *update->hls_adj_table) {
-    EXPECT_EQ(row, alcedo::HlsVec3{});
+    EXPECT_EQ(row, altraw::HlsVec3{});
   }
 }
 
@@ -751,7 +751,7 @@ TEST(EditorLookModelTest, ResetOfHueSmoothnessGivesTheNamedWidthOfTheBand) {
   model.selectHueIndex(4);
   model.editHueSmoothness(80.0);
   model.resetActiveField(QStringLiteral("hueSmoothness"));
-  EXPECT_DOUBLE_EQ(model.hueSmoothness(), alcedo::kHlsNamedBandWidths[4]);
+  EXPECT_DOUBLE_EQ(model.hueSmoothness(), altraw::kHlsNamedBandWidths[4]);
 }
 
 TEST(EditorLookModelTest, HueMapPositionSelectsTheDominantBandAndSetsTheWidth) {
@@ -761,7 +761,7 @@ TEST(EditorLookModelTest, HueMapPositionSelectsTheDominantBandAndSetsTheWidth) {
   EXPECT_EQ(model.bandIndexAtMapPosition(hls::HueMapPosition(240.0f)), 5);
   // The width that puts the edge of the active band (Red, kernel hue 10) at a map position is the
   // kernel hue distance of that position.
-  const float display = alcedo::HlsDisplayHueOfKernelHue(10.0f + 25.0f);
+  const float display = altraw::HlsDisplayHueOfKernelHue(10.0f + 25.0f);
   EXPECT_NEAR(model.hueSmoothnessAtMapPosition(hls::HueMapPosition(display)), 25.0, 1.0);
 }
 
@@ -787,4 +787,4 @@ TEST(EditorLookModelTest, SwatchOutputColorFollowsTheAdjustmentOfItsBand) {
             2.0e-3);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

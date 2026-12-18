@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 inline void CheckOpenCl(cl_int status, const char* what) {
   if (status != CL_SUCCESS) {
@@ -29,6 +29,6 @@ inline void CheckOpenCl(cl_int status, const char* what) {
   return (logical_channels + 3) / 4;
 }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

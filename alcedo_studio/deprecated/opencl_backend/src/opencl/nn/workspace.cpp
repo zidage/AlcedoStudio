@@ -10,7 +10,7 @@
 
 #include "opencl/opencl_api_counters.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 namespace {
 
 auto CheckedContext() -> OpenClContext& {
@@ -155,6 +155,6 @@ void WorkspacePool::FreeDevice() noexcept {
   offset_   = 0;
 }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

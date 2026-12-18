@@ -11,7 +11,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/pass_kind.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Backend encode entry for one compiled pass kind.
@@ -36,4 +36,4 @@ struct PassEncoder {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

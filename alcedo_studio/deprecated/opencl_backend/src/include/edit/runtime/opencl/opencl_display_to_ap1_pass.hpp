@@ -14,7 +14,7 @@
 #include "edit/input/prepared_raw_input.hpp"
 #include "edit/runtime/display_to_ap1_output.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Device buffer of a packed DisplayToAp1 parameter block (display_to_ap1_math.h layout).
@@ -62,6 +62,6 @@ void EnqueueOpenClLinearizeRaster(cl_command_queue queue, cl_mem src,
                                   std::uint32_t params_offset_floats, cl_mem dst,
                                   std::uint32_t dst_offset_floats, cl_event* event);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

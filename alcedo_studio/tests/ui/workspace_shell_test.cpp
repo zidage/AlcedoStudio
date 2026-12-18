@@ -44,7 +44,7 @@
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class ScopedIniSettings {
@@ -114,26 +114,26 @@ auto WaitForInteractiveImage(ApplicationModuleHost&, EditorSessionController* se
 }
 
 auto InstallTestFrameProducer(ApplicationModuleHost&             host,
-                              alcedo::test::HarnessFrameProducer producer = {}) -> bool {
+                              altraw::test::HarnessFrameProducer producer = {}) -> bool {
   auto* coordinator = host.editor_render_coordinator();
   if (coordinator == nullptr) {
     return false;
   }
   if (!producer) {
-    producer = [](alcedo::IFrameSink* sink, const alcedo::EditorRenderRequest&) {
+    producer = [](altraw::IFrameSink* sink, const altraw::EditorRenderRequest&) {
       if (sink == nullptr) {
         return false;
       }
-      const auto mapping = sink->MapResourceForWrite(alcedo::FrameMemoryDomain::HostVisible);
+      const auto mapping = sink->MapResourceForWrite(altraw::FrameMemoryDomain::HostVisible);
       if (mapping) {
         sink->UnmapResource();
       }
-      sink->NotifyFrameReady(alcedo::FrameCompletionSubmission{});
+      sink->NotifyFrameReady(altraw::FrameCompletionSubmission{});
       return true;
     };
   }
-  auto harness = std::make_shared<alcedo::test::HarnessCompletingPipelineSchedulerPort>();
-  harness->SetSinkResolver([&host]() -> alcedo::IFrameSink* {
+  auto harness = std::make_shared<altraw::test::HarnessCompletingPipelineSchedulerPort>();
+  harness->SetSinkResolver([&host]() -> altraw::IFrameSink* {
     return host.editor_session() ? host.editor_session()->presentation_frame_sink() : nullptr;
   });
   harness->SetFrameProducer(std::move(producer));
@@ -364,7 +364,7 @@ TEST_F(WorkspaceShellTests, FilmstripCollapseViaKeyboardPersistsInIsolatedSettin
 
   loaded.reset();
   {
-    alcedo::ui::EditorSessionController restored;
+    altraw::ui::EditorSessionController restored;
     EXPECT_TRUE(restored.filmstrip_collapsed());
     EXPECT_DOUBLE_EQ(restored.filmstrip_expanded_height(), 140.0);
   }
@@ -904,7 +904,7 @@ TEST_F(WorkspaceShellTests, PresentationViewportBindingSurvivesImageSwitchAToBTo
   EXPECT_TRUE(session->presentation_viewport_bound());
   EXPECT_NE(session->presentation_frame_sink(), nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(
-      session->session_state() != alcedo::EditorSessionState::Saving, 10000);
+      session->session_state() != altraw::EditorSessionState::Saving, 10000);
 
   // This test intentionally retains the session across the route change. End
   // it explicitly so fixture teardown does not have to join a quality render.
@@ -970,8 +970,8 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
   std::atomic<int> written_frame_count{0};
   const bool       producer_installed = InstallTestFrameProducer(
       loaded->host,
-      [&written_frame_count](alcedo::IFrameSink*                sink,
-                             const alcedo::EditorRenderRequest& request) -> bool {
+      [&written_frame_count](altraw::IFrameSink*                sink,
+                             const altraw::EditorRenderRequest& request) -> bool {
         if (!sink) {
           return false;
         }
@@ -997,15 +997,15 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
         if (!copied) {
           return false;
         }
-        alcedo::FramePreviewMetadata metadata{};
+        altraw::FramePreviewMetadata metadata{};
         metadata.frame_role              = request.intent.frame_role;
         metadata.image_identity          = static_cast<std::uint64_t>(request.intent.image_id);
         metadata.session_epoch           = request.intent.image_load_request_id.value;
         metadata.presentation_request_id = request.request_id;
-        metadata.scope_update_allowed = alcedo::ScopeUpdateAllowedForReason(request.intent.reason);
-        const auto presentation_mode = request.intent.frame_role == alcedo::FrameRole::DetailPatch
-                                           ? alcedo::FramePresentationMode::ViewportTransformed
-                                           : alcedo::FramePresentationMode::FullFrame;
+        metadata.scope_update_allowed = altraw::ScopeUpdateAllowedForReason(request.intent.reason);
+        const auto presentation_mode = request.intent.frame_role == altraw::FrameRole::DetailPatch
+                                           ? altraw::FramePresentationMode::ViewportTransformed
+                                           : altraw::FramePresentationMode::FullFrame;
         sink->NotifyFrameReady({metadata, presentation_mode});
         written_frame_count.fetch_add(1, std::memory_order_release);
         return true;
@@ -1015,7 +1015,7 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
   loaded->host.workspace_router()->OpenEditor(7, 70);
   const auto first_deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
   while (loaded->host.editor_session_service()->state() !=
-             alcedo::EditorSessionState::Interactive &&
+             altraw::EditorSessionState::Interactive &&
          std::chrono::steady_clock::now() < first_deadline) {
     ProcessEvents(20);
   }
@@ -1027,7 +1027,7 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
   ASSERT_NE(viewport, nullptr);
   EXPECT_EQ(viewport->imageIdentity(), 70ull);
   EXPECT_GT(viewport->sessionEpoch(), 0ull);
-  ASSERT_EQ(loaded->host.editor_session_service()->state(), alcedo::EditorSessionState::Interactive)
+  ASSERT_EQ(loaded->host.editor_session_service()->state(), altraw::EditorSessionState::Interactive)
       << loaded->host.editor_session_service()->last_error()
       << " backend=" << viewport->backendName().toStdString()
       << " status=" << viewport->statusText().toStdString()
@@ -1065,9 +1065,9 @@ TEST_F(WorkspaceShellTests, ProductionFirstFramePathWritesAndSubmitsRealFrameDat
   EXPECT_TRUE(viewport->interactivePresentLoopActive())
       << "unsettled adjustment must arm vsync-sampled consume";
   const auto pending = loaded->host.editor_session_service()->PeekPendingInput();
-  const auto* exposure = alcedo::FindPendingField(pending, "exposure");
+  const auto* exposure = altraw::FindPendingField(pending, "exposure");
   ASSERT_NE(exposure, nullptr);
-  EXPECT_EQ(alcedo::PendingScalarValue(*exposure), 0.30f);
+  EXPECT_EQ(altraw::PendingScalarValue(*exposure), 0.30f);
   EXPECT_EQ(composed_before_drag, viewport->presentedFrameCount())
       << "queued input must not apply or render until the owner consumes it";
 
@@ -1121,7 +1121,7 @@ TEST_F(WorkspaceShellTests, EditorViewportReceivesRealPointerAndWheelEvents) {
 
   // Set non-zero image geometry so pan/zoom math is defined.
   interaction->setDisplayedMaskGeometry(
-      alcedo::MaskEditGeometry::MakeIdentityPhotographGeometry(alcedo::Extent2D{4000, 3000}));
+      altraw::MaskEditGeometry::MakeIdentityPhotographGeometry(altraw::Extent2D{4000, 3000}));
   interaction->setRenderReferenceSize(4000, 3000);
   interaction->setViewportMetrics(viewport_item->width(), viewport_item->height(), 1.0);
   interaction->applyViewTransformForTest(2.0f, 0.0f, 0.0f);
@@ -1169,8 +1169,8 @@ TEST_F(WorkspaceShellTests, EditorViewportReceivesRealPointerAndWheelEvents) {
 
   // Interaction must remain enabled and keep a finite zoom after real events.
   EXPECT_TRUE(interaction->interactionEnabled());
-  EXPECT_GE(interaction->zoom(), alcedo::ViewTransformController::kMinInteractiveZoom);
-  EXPECT_LE(interaction->zoom(), alcedo::ViewTransformController::kMaxInteractiveZoom);
+  EXPECT_GE(interaction->zoom(), altraw::ViewTransformController::kMinInteractiveZoom);
+  EXPECT_LE(interaction->zoom(), altraw::ViewTransformController::kMaxInteractiveZoom);
   // At least one of pan/zoom should have moved for a meaningful input sequence.
   const bool zoomed = std::abs(interaction->zoom() - zoom_before) > 1.0e-3f;
   const bool panned =
@@ -1544,7 +1544,7 @@ TEST_F(WorkspaceShellTests, MainNavigationButtonsShowHoverPressAndFocusStates) {
   EXPECT_NEAR(workspace_switch->height(), 40.0, 0.5);
   EXPECT_NEAR(track->height(), 32.0, 0.5);
   EXPECT_EQ(workspace_switch->property("opticalIconSize").toInt(),
-            alcedo::ui::AppTheme::Instance().iconOpticalSizeCompact());
+            altraw::ui::AppTheme::Instance().iconOpticalSizeCompact());
 
   // Removed Phase 4A-Fix selection chrome must not reappear as QObject properties.
   EXPECT_FALSE(library_nav->property("highlightLevel").isValid());
@@ -2069,7 +2069,7 @@ TEST_F(WorkspaceShellTests, AdjustmentPanelsSwitchAndSurviveWorkspaceRoundTrip) 
 
   loaded.reset();
   {
-    alcedo::ui::EditorSessionController restored;
+    altraw::ui::EditorSessionController restored;
     EXPECT_EQ(restored.active_adjustment_panel(), QStringLiteral("geometry"));
   }
 }
@@ -2122,7 +2122,7 @@ TEST_F(WorkspaceShellTests, NarrowWindowKeepsSidePanelOrderAndMinViewport) {
 // ── Phase 4C — visual tokens, fold driver, product copy ─────────────────────
 
 TEST_F(WorkspaceShellTests, AppThemeExposesPhase4CGeometryAndMotionTokens) {
-  auto& theme = alcedo::ui::AppTheme::Instance();
+  auto& theme = altraw::ui::AppTheme::Instance();
   EXPECT_EQ(theme.iconOpticalSize(), 22);
   EXPECT_EQ(theme.iconOpticalSizeCompact(), 18);
   EXPECT_EQ(theme.iconSourceSize(), 24);
@@ -2165,8 +2165,8 @@ TEST_F(WorkspaceShellTests, EditorCardSurfacesResolveThroughSharedCardFamily) {
   const QColor expected_surface = theme_obj->property("colCardSurface").value<QColor>();
   const QColor expected_border  = theme_obj->property("colCardBorder").value<QColor>();
   EXPECT_TRUE(expected_surface.isValid());
-  EXPECT_EQ(expected_surface, alcedo::ui::AppTheme::Instance().cardSurfaceColor());
-  EXPECT_EQ(expected_border, alcedo::ui::AppTheme::Instance().cardBorderColor());
+  EXPECT_EQ(expected_surface, altraw::ui::AppTheme::Instance().cardSurfaceColor());
+  EXPECT_EQ(expected_border, altraw::ui::AppTheme::Instance().cardBorderColor());
 
   auto* rail      = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorToolRail"));
   auto* stack     = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorAdjustmentStack"));
@@ -2251,13 +2251,13 @@ TEST_F(WorkspaceShellTests, StructuralIconActionsExposeHitOpticalAndAccessibleNa
 
   // Rails and dense adjustment navigation share compact icon geometry.
   EXPECT_EQ(history_btn->property("opticalSize").toInt(),
-            alcedo::ui::AppTheme::Instance().iconOpticalSizeCompact());
+            altraw::ui::AppTheme::Instance().iconOpticalSizeCompact());
   EXPECT_EQ(history_btn->property("chromeSize").toInt(), 32);
   EXPECT_EQ(tone_nav->property("opticalSize").toInt(),
-            alcedo::ui::AppTheme::Instance().iconOpticalSizeCompact());
+            altraw::ui::AppTheme::Instance().iconOpticalSizeCompact());
   EXPECT_EQ(tone_nav->property("chromeSize").toInt(), 32);
   EXPECT_EQ(tone_nav->property("sourceSize").toInt(),
-            alcedo::ui::AppTheme::Instance().iconSourceSizeCompact());
+            altraw::ui::AppTheme::Instance().iconSourceSizeCompact());
   EXPECT_GE(tone_nav->property("sourceSize").toInt(), tone_nav->property("opticalSize").toInt());
 
   // Accessible names / tooltips present on structural actions.
@@ -2587,7 +2587,7 @@ TEST_F(WorkspaceShellTests, AdjustmentNavButtonsAreSquareWithSharedTokens) {
   loaded->host.workspace_router()->OpenEditor(1, 1);
   ProcessEvents(80);
 
-  const auto&       theme  = alcedo::ui::AppTheme::Instance();
+  const auto&       theme  = altraw::ui::AppTheme::Instance();
   const QStringList panels = {QStringLiteral("tone"), QStringLiteral("look"),
                               QStringLiteral("display"), QStringLiteral("geometry"),
                               QStringLiteral("raw")};
@@ -2641,12 +2641,12 @@ TEST_F(WorkspaceShellTests, AdjustmentNavContainerUsesCompactRadiusToken) {
 
   // The dense navigation track and its 32 px wells use the compact radius.
   const int container_radius = nav_container->property("radius").toInt();
-  EXPECT_EQ(container_radius, alcedo::ui::AppTheme::Instance().controlRadiusSmall());
+  EXPECT_EQ(container_radius, altraw::ui::AppTheme::Instance().controlRadiusSmall());
 
   auto* tone_nav =
       loaded->window->findChild<QQuickItem*>(QStringLiteral("editorAdjustmentNav_tone"));
   ASSERT_NE(tone_nav, nullptr);
-  EXPECT_EQ(container_radius, alcedo::ui::AppTheme::Instance().controlRadiusSmall());
+  EXPECT_EQ(container_radius, altraw::ui::AppTheme::Instance().controlRadiusSmall());
 }
 
 TEST_F(WorkspaceShellTests, ScopeModeNavUsesSharedIconNavigationAssets) {
@@ -2695,7 +2695,7 @@ TEST_F(WorkspaceShellTests, VersionsRailButtonUsesTablerVersionsIcon) {
 
   // Still uses shared optical/source size tokens.
   EXPECT_EQ(versions_btn->property("opticalSize").toInt(),
-            alcedo::ui::AppTheme::Instance().iconOpticalSizeCompact());
+            altraw::ui::AppTheme::Instance().iconOpticalSizeCompact());
   EXPECT_FALSE(versions_btn->property("actionName").toString().isEmpty());
 
   EXPECT_TRUE(loaded->qml_warnings.empty())
@@ -2703,7 +2703,7 @@ TEST_F(WorkspaceShellTests, VersionsRailButtonUsesTablerVersionsIcon) {
 }
 
 TEST_F(WorkspaceShellTests, NewOpaqueThemeTokensExistAndHaveAlpha255) {
-  auto&        theme            = alcedo::ui::AppTheme::Instance();
+  auto&        theme            = altraw::ui::AppTheme::Instance();
 
   // Phase 4D button-state fills.
   const QColor idle             = theme.buttonIdleFillColor();
@@ -2758,7 +2758,7 @@ TEST_F(WorkspaceShellTests, DisabledAdjustmentStackUsesOpaqueSurfaceNotParentOpa
 
   const QColor shell_color = panel_shell->property("color").value<QColor>();
   EXPECT_EQ(shell_color.alpha(), 255) << "Disabled panel shell must be fully opaque";
-  EXPECT_EQ(shell_color, alcedo::ui::AppTheme::Instance().cardSurfaceColor())
+  EXPECT_EQ(shell_color, altraw::ui::AppTheme::Instance().cardSurfaceColor())
       << "Right panel shell must stay on the shared card surface when disabled";
 
   auto* rail = loaded->window->findChild<QQuickItem*>(QStringLiteral("editorToolRail"));
@@ -2797,10 +2797,10 @@ TEST_F(WorkspaceShellTests, HistoryRailButtonsAreSquareWithSquareVisibleChrome) 
         << name << " visible well should stay smaller than its hit target";
     // Item-based IconActionButton: optical/source tokens still resolve.
     EXPECT_EQ(btn->property("opticalSize").toInt(),
-              alcedo::ui::AppTheme::Instance().iconOpticalSizeCompact())
+              altraw::ui::AppTheme::Instance().iconOpticalSizeCompact())
         << name;
     EXPECT_EQ(btn->property("sourceSize").toInt(),
-              alcedo::ui::AppTheme::Instance().iconSourceSizeCompact())
+              altraw::ui::AppTheme::Instance().iconSourceSizeCompact())
         << name;
   }
 
@@ -2851,4 +2851,4 @@ TEST_F(WorkspaceShellTests, NodesPageEmptyChromeExposesAccessibleNamesAndTabStop
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

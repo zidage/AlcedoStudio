@@ -22,7 +22,7 @@
 // with `v(x)` the scene value of `x`, `E_a` the exposure anchor, `H` the highlight shoulder, `R_C`
 // the profile curve, and `N_m^-1` the inverse neutral response of the DRT method `m`.
 
-namespace alcedo {
+namespace altraw {
 
 /// Fit error at which the fit stops adding points: CIE L* of display light relative to the peak.
 /// 0.2 is about 0.5 of an 8-bit code (gamma 2.2) at 18% grey; one L* is about a just noticeable
@@ -78,4 +78,4 @@ struct ProfileToneCurveFit {
 [[nodiscard]] auto ProfileToneCurvePoints(const DngToneCurvePtr& curve, DrtMethod method)
     -> std::shared_ptr<const ProfileToneCurveFit>;
 
-}  // namespace alcedo
+}  // namespace altraw

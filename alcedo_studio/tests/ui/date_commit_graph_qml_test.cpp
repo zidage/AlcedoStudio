@@ -25,7 +25,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /// Stand-in for the ShortcutRegistry singleton of Alcedo.Main: no command has keys.
 class ShortcutRegistryStub final : public QObject {
@@ -525,6 +525,6 @@ TEST(DateCalendarQmlTest, PeriodClicksSelectAndTheBreadcrumbClears) {
   EXPECT_TRUE(h.warnings.isEmpty()) << h.warnings.join(QLatin1Char('\n')).toStdString();
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "date_commit_graph_qml_test.moc"

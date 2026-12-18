@@ -12,7 +12,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 inline constexpr const char* kMaskThumbnailImageProviderId = "alcedo-mask-thumb";
 
@@ -20,7 +20,7 @@ inline constexpr const char* kMaskThumbnailImageProviderId = "alcedo-mask-thumb"
  * @brief Short-lived display table of accepted Mask thumbnail QImages.
  *
  * Keys are UI request ids, not content keys. The project LRU is
- * @ref alcedo::MaskThumbnailService. QImage implicit sharing keeps pixels alive
+ * @ref altraw::MaskThumbnailService. QImage implicit sharing keeps pixels alive
  * after LRU eviction.
  */
 class MaskThumbnailImageStore {
@@ -48,4 +48,4 @@ class MaskThumbnailImageProvider final : public QQuickImageProvider {
 
 [[nodiscard]] auto SharedMaskThumbnailImageStore() -> std::shared_ptr<MaskThumbnailImageStore>;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

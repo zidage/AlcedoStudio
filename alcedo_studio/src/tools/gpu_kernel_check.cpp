@@ -91,7 +91,7 @@ void RunStartCheckTestFault() {
 // @p pipeline_cache_folder: the folder of the pipeline cache file of the application (#1289);
 // empty for none. VulkanContext::Destroy writes the file.
 void VerifyVulkan(const QString& bin, const QString& pipeline_cache_folder) {
-  namespace vk        = alcedo::vulkan;
+  namespace vk        = altraw::vulkan;
   QElapsedTimer timer;
   timer.start();
   const auto packaged = bin + "/vulkan";
@@ -133,7 +133,7 @@ void VerifyVulkan(const QString& bin, const QString& pipeline_cache_folder) {
     std::cout << "Vulkan kernel=" << descriptor.kernel << std::endl;
   }
   std::cout << "gpu.kernels.ok=vulkan kernels=" << catalog.size() << std::endl;
-  const std::string develop = alcedo::gpu_check::RunVulkanDevelopCheck();
+  const std::string develop = altraw::gpu_check::RunVulkanDevelopCheck();
   std::cout << "Vulkan develop=lmmse+highlights " << develop << std::endl;
   vk::VulkanContext::Destroy();
   Require(vk::VulkanContext::ValidationErrorCount() == validation_errors_before,

@@ -13,7 +13,7 @@
 #include "editor_history_versions_rail_qml_harness.hpp"
 #include "ui/alcedo_main/album_backend/album_catalog.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using rail_harness::Click;
@@ -888,4 +888,4 @@ TEST_F(EditorVersionsPanelQmlTest, PasteAsVersionButtonUsesClipboardIconAndPaste
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

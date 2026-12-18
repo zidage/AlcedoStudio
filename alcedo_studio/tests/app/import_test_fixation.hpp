@@ -12,7 +12,7 @@
 #include "support/storage_invariants.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ImportServiceTests : public ::testing::Test {
  protected:
   /// The test closed its project after production writes; TearDown checks the stored rows
@@ -43,4 +43,4 @@ class ImportServiceTests : public ::testing::Test {
 #endif
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

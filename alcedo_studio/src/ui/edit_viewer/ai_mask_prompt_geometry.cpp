@@ -8,7 +8,7 @@
 #include <array>
 #include <cmath>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[nodiscard]] auto InsideUnitSquare(Vector2 point) -> bool {
@@ -118,4 +118,4 @@ auto AiMaskAnalysisToItemTransform(const MaskEditViewMapping& mapping)
                     y_axis->y() - origin->y(), origin->x(), origin->y());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

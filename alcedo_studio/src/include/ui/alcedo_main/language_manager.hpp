@@ -14,7 +14,7 @@
 class QQmlEngine;
 class QLocale;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class LanguageManager final : public QObject {
   Q_OBJECT
@@ -58,4 +58,4 @@ class LanguageManager final : public QObject {
   QString                    effective_language_code_ = QStringLiteral("en");
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -8,7 +8,7 @@
 #include <json.hpp>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Json                                          = nlohmann::json;
@@ -410,4 +410,4 @@ auto CanonicalLutFileStem(const LutMetadata& metadata) -> std::string {
   return stem;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

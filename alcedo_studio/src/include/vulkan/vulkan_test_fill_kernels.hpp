@@ -17,7 +17,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::test_fill_kernels {
+namespace altraw::vulkan::test_fill_kernels {
 
 /// output[i] = value + addend for i < count. Workgroup 64 x 1 x 1.
 inline constexpr std::string_view kFillBuffer          = "test_fill";
@@ -62,4 +62,4 @@ static_assert(sizeof(FillImagePushConstants) == 24);
           {}};
 }
 
-}  // namespace alcedo::vulkan::test_fill_kernels
+}  // namespace altraw::vulkan::test_fill_kernels

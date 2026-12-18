@@ -19,7 +19,7 @@
 #include "ui/alcedo_main/album_backend/lut_library_query.hpp"
 #include "utils/lut/lut_metadata.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Why the grade stage cannot apply a LUT with @p header: a 1D shaper with a 3D table, or a
 /// 1D table only. Empty when LutHeader::SupportsGradeApplication() is true.
@@ -48,7 +48,7 @@ namespace alcedo::ui {
  */
 class LutLibraryModel : public QAbstractListModel {
   Q_OBJECT
-  Q_PROPERTY(alcedo::LutLibraryService* library READ library WRITE setLibrary NOTIFY libraryChanged)
+  Q_PROPERTY(altraw::LutLibraryService* library READ library WRITE setLibrary NOTIFY libraryChanged)
   /// Search text as typed; the rows follow it 100 ms after the last change (applyQueryNow).
   Q_PROPERTY(QString queryText READ queryText WRITE setQueryText NOTIFY queryTextChanged)
   /// `all`, `general` (labelled User), or `film_simulation`. Choosing `general` clears brand
@@ -118,9 +118,9 @@ class LutLibraryModel : public QAbstractListModel {
       -> QVariant override;
   [[nodiscard]] auto roleNames() const -> QHash<int, QByteArray> override;
 
-  [[nodiscard]] auto library() const -> alcedo::LutLibraryService* { return library_; }
+  [[nodiscard]] auto library() const -> altraw::LutLibraryService* { return library_; }
   /// Bind the library; rebuilds the search keys and follows inventory, root, and favorites.
-  void               setLibrary(alcedo::LutLibraryService* library);
+  void               setLibrary(altraw::LutLibraryService* library);
 
   [[nodiscard]] auto queryText() const -> QString { return query_text_; }
   /// Record the typed text and apply it after the 100 ms typing delay.
@@ -200,7 +200,7 @@ class LutLibraryModel : public QAbstractListModel {
   [[nodiscard]] auto keysFavorite(const LutSearchKeys& keys) const -> bool;
   void               emitRoleChanged(int row, int role);
 
-  QPointer<alcedo::LutLibraryService> library_;
+  QPointer<altraw::LutLibraryService> library_;
   /// Search keys in library path order.
   std::vector<LutSearchKeys>          keys_;
   /// Search rank of each keys_ entry for the applied query; std::nullopt when it does not match.
@@ -225,4 +225,4 @@ class LutLibraryModel : public QAbstractListModel {
   QString                              applied_entry_id_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

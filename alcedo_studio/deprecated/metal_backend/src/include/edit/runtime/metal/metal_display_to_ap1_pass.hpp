@@ -11,7 +11,7 @@
 #include "edit/runtime/display_to_ap1_output.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Device buffer of a packed DisplayToAp1 parameter block (display_to_ap1_math.h layout).
@@ -52,4 +52,4 @@ void EncodeMetalLinearizeRaster(MetalBackend& backend, MetalCommandContext& comm
                                 const MetalBackend::Buffer& source, HostPixelFormat format,
                                 const MetalBackend::Buffer& params, MetalBackend::Texture2D& dst);
 
-}  // namespace alcedo
+}  // namespace altraw

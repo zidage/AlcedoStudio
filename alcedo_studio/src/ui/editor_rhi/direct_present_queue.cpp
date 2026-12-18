@@ -10,8 +10,8 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/render_e2e_timing.hpp"
 
-namespace alcedo::editor_rhi {
-using alcedo::diag::editorPresentLog;
+namespace altraw::editor_rhi {
+using altraw::diag::editorPresentLog;
 
 namespace {
 
@@ -844,4 +844,4 @@ auto DirectPresentQueue::HasReadyFrame() const -> bool {
   return !pending_requests_.empty();
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -20,7 +20,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// `{"type": "object", "properties": ..., "required": ...}`. Omits `required` when empty.
 auto AutomationObjectSchema(QJsonObject properties = {}, QJsonArray required = {}) -> QJsonObject;
@@ -136,4 +136,4 @@ class AutomationCommandWait final : public QObject {
   bool            finished_ = false;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

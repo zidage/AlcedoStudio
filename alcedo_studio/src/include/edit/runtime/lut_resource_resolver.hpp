@@ -11,7 +11,7 @@
 
 #include "edit/operators/models/lut_reference.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Outcome of resolving a LUT reference for one render.
 enum class LutResourceStatus : std::uint8_t {
@@ -93,4 +93,4 @@ class FileLutResourceResolver final : public LutResourceResolver {
 /// or Missing when no regular file exists there.
 [[nodiscard]] auto ResolveLutFile(const std::filesystem::path& path) -> LutResourceResolution;
 
-}  // namespace alcedo
+}  // namespace altraw

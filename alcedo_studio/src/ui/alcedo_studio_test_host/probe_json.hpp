@@ -10,7 +10,7 @@
 #include <QStringList>
 #include <QVariant>
 
-namespace alcedo::ui::probe_json {
+namespace altraw::ui::probe_json {
 
 /// Copies the request `id` into a fresh response object when present.
 [[nodiscard]] auto BaseResponse(const QJsonObject& request) -> QJsonObject;
@@ -25,4 +25,4 @@ namespace alcedo::ui::probe_json {
 
 [[nodiscard]] auto JsonPath(const QStringList& path) -> QJsonArray;
 
-}  // namespace alcedo::ui::probe_json
+}  // namespace altraw::ui::probe_json

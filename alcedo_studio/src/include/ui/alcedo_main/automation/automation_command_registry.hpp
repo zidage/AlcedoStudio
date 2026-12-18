@@ -15,7 +15,7 @@
 
 #include "automation/automation_protocol.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Default value of the `timeout_ms` parameter that every command accepts.
 inline constexpr int kDefaultAutomationTimeoutMs = 120000;
@@ -137,4 +137,4 @@ class AutomationCommandRegistry {
   std::function<QString()>                 project_write_refusal_;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

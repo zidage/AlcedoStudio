@@ -11,7 +11,7 @@
 #include "edit/runtime/mask_coverage_selection.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Coverage-only presentation (SM8 C4, C5): write the processed coverage of @p selection on
@@ -63,4 +63,4 @@ auto PresentMaskCoverage(Device& device, const MaskCoverageSelection& selection,
       device, *target, MaskCoveragePresentation{identity, request.geometry}, sink);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

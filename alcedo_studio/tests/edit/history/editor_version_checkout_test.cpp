@@ -40,7 +40,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 #include "../../support/storage_test_access.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto NodeHistoryPath(std::string_view name, std::string_view ext) -> std::filesystem::path {
@@ -51,73 +51,73 @@ auto NodeHistoryPath(std::string_view name, std::string_view ext) -> std::filesy
   return dir / (std::string{name} + "_" + stamp + std::string{ext});
 }
 
-using alcedo::test::EditorHistoryGraph;
-using alcedo::test::EditorWorkingChain;
-using alcedo::test::EditorWorkingHead;
-using alcedo::test::EditorWorkingPreview;
+using altraw::test::EditorHistoryGraph;
+using altraw::test::EditorWorkingChain;
+using altraw::test::EditorWorkingHead;
+using altraw::test::EditorWorkingPreview;
 
-auto ColorGradeTarget(const std::string& field) -> alcedo::EditorParameterTarget {
-  return alcedo::test::ColorGradeFieldTarget(field);
+auto ColorGradeTarget(const std::string& field) -> altraw::EditorParameterTarget {
+  return altraw::test::ColorGradeFieldTarget(field);
 }
 
-auto CommitSettled(EditorSessionHistoryPort& port, const alcedo::EditorHistoryGuardHandle& handle,
+auto CommitSettled(EditorSessionHistoryPort& port, const altraw::EditorHistoryGuardHandle& handle,
                    const std::string& field, const std::string& after_json, std::string* error)
     -> bool {
-  alcedo::EditorAdjustmentPatch preview =
-      alcedo::test::PatchFromJson(field, after_json, false);
-  alcedo::EditorAdjustmentPatch settled =
-      alcedo::test::PatchFromJson(field, after_json, true);
-  preview = alcedo::test::WithColorGradeTarget(std::move(preview));
-  settled = alcedo::test::WithColorGradeTarget(std::move(settled));
+  altraw::EditorAdjustmentPatch preview =
+      altraw::test::PatchFromJson(field, after_json, false);
+  altraw::EditorAdjustmentPatch settled =
+      altraw::test::PatchFromJson(field, after_json, true);
+  preview = altraw::test::WithColorGradeTarget(std::move(preview));
+  settled = altraw::test::WithColorGradeTarget(std::move(settled));
   if (!port.CaptureAdjustmentBeforePreview(handle, preview, error)) return false;
   return port.CommitAdjustment(handle, settled, error);
 }
 
-auto CommitPanelField(EditorSessionHistoryPort& port, const alcedo::EditorHistoryGuardHandle& handle,
+auto CommitPanelField(EditorSessionHistoryPort& port, const altraw::EditorHistoryGuardHandle& handle,
                       const std::string& field, const std::string& after_json, std::string* error)
     -> bool {
-  alcedo::EditorAdjustmentPatch preview =
-      alcedo::test::PatchFromJson(field, after_json, false);
-  alcedo::EditorAdjustmentPatch settled =
-      alcedo::test::PatchFromJson(field, after_json, true);
+  altraw::EditorAdjustmentPatch preview =
+      altraw::test::PatchFromJson(field, after_json, false);
+  altraw::EditorAdjustmentPatch settled =
+      altraw::test::PatchFromJson(field, after_json, true);
   if (!port.CaptureAdjustmentBeforePreview(handle, preview, error)) return false;
   return port.CommitAdjustment(handle, settled, error);
 }
 
-auto DocumentHash(const alcedo::PipelineDocument& document) -> std::string {
-  return alcedo::CanonicalPipelineDocumentJson(document);
+auto DocumentHash(const altraw::PipelineDocument& document) -> std::string {
+  return altraw::CanonicalPipelineDocumentJson(document);
 }
 
 /// Stored checkpoint of @p element_id, or nullopt when storage holds none.
-auto StoredCheckpoint(alcedo::ProjectService& project, sl_element_id_t element_id)
-    -> std::optional<alcedo::PipelineDocumentCheckpoint> {
+auto StoredCheckpoint(altraw::ProjectService& project, sl_element_id_t element_id)
+    -> std::optional<altraw::PipelineDocumentCheckpoint> {
   auto db_guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
   auto                     db_lock  = db_guard.Lock();
-  alcedo::CommitGraphStore graph_service(db_guard.conn_);
+  altraw::CommitGraphStore graph_service(db_guard.conn_);
   const auto               graph = graph_service.LoadGraph(element_id);
   if (!graph.has_value() || !graph->GetImageEditState().serialized_pipeline_state.has_value()) {
     return std::nullopt;
   }
-  return alcedo::DecodePipelineDocumentCheckpoint(
+  return altraw::DecodePipelineDocumentCheckpoint(
       *graph->GetImageEditState().serialized_pipeline_state);
 }
 
-auto DocumentExposureEv(const alcedo::PipelineDocument& document) -> float {
+auto DocumentExposureEv(const altraw::PipelineDocument& document) -> float {
   nlohmann::json json;
   std::string    error;
-  EXPECT_TRUE(alcedo::ReadEditorParameterJson(document, ColorGradeTarget("exposure"), &json, &error))
+  EXPECT_TRUE(altraw::ReadEditorParameterJson(document, ColorGradeTarget("exposure"), &json, &error))
       << error;
   return json.at("exposure_ev").get<float>();
 }
 
 auto CommitCapturedAddColorGrade(EditorSessionHistoryPort&               history,
-                                 const alcedo::EditorHistoryGuardHandle& handle,
-                                 const alcedo::PipelineDocument&         document,
-                                 const alcedo::NodeId& before_node_id, const alcedo::NodeId& new_id,
+                                 const altraw::EditorHistoryGuardHandle& handle,
+                                 const altraw::PipelineDocument&         document,
+                                 const altraw::NodeId& before_node_id, const altraw::NodeId& new_id,
                                  std::string* error) -> bool {
   try {
-    auto change = alcedo::CaptureAddColorGradeChange(document, before_node_id, new_id);
-    return history.CommitPipelineEditBatch(handle, alcedo::MakeAddColorGradeBatch(std::move(change)),
+    auto change = altraw::CaptureAddColorGradeChange(document, before_node_id, new_id);
+    return history.CommitPipelineEditBatch(handle, altraw::MakeAddColorGradeBatch(std::move(change)),
                                            error);
   } catch (const std::exception& ex) {
     if (error != nullptr) {
@@ -134,11 +134,11 @@ class EditorVersionCheckoutTest : public ::testing::Test {
     // The root carries the working-space camera profile, as every stored root does, so a
     // checkout of a root Version reproduces the opened document.
     lease_ =
-        alcedo::test::MakeInMemoryEditorLease(42, alcedo::test::WorkingSpaceBoundDefaultDocument());
+        altraw::test::MakeInMemoryEditorLease(42, altraw::test::WorkingSpaceBoundDefaultDocument());
     pipeline_     = std::make_shared<EditorSessionPipelinePort>();
     pipeline_->SetServices(EditorSessionPipelineMappers{{}, [this](sl_element_id_t) {
                                                           ++lease_acquire_count_;
-                                                          return alcedo::test::CopyEditorLease(
+                                                          return altraw::test::CopyEditorLease(
                                                               lease_);
                                                         }});
     history_.SetServices(
@@ -155,27 +155,27 @@ class EditorVersionCheckoutTest : public ::testing::Test {
   /// Release image 42 and store its history and working document in lease_, so a test can
   /// change the history the next Acquire takes. The journal is removed: lease_ already holds
   /// its commits.
-  void ReleaseIntoLease(const alcedo::EditorHistoryGuardHandle& handle) {
+  void ReleaseIntoLease(const altraw::EditorHistoryGuardHandle& handle) {
     lease_.graph_    = *Graph();
-    lease_.document_ = std::make_shared<alcedo::PipelineDocument>(
-        alcedo::ClonePipelineDocument(Working()->Document()));
+    lease_.document_ = std::make_shared<altraw::PipelineDocument>(
+        altraw::ClonePipelineDocument(Working()->Document()));
     history_.Release(handle);
     std::error_code ec;
     std::filesystem::remove(journal_path_, ec);
   }
 
-  auto Graph() -> std::shared_ptr<const alcedo::CommitGraph> {
+  auto Graph() -> std::shared_ptr<const altraw::CommitGraph> {
     return EditorHistoryGraph(history_, 42);
   }
-  auto Head() -> alcedo::head_commit_hash_t { return EditorWorkingHead(history_, 42); }
-  auto Working() -> std::shared_ptr<const alcedo::PipelineGraphSnapshot> {
+  auto Head() -> altraw::head_commit_hash_t { return EditorWorkingHead(history_, 42); }
+  auto Working() -> std::shared_ptr<const altraw::PipelineGraphSnapshot> {
     return EditorWorkingPreview(*pipeline_, 42);
   }
   auto WorkingHash() -> std::string { return DocumentHash(Working()->Document()); }
 
   std::filesystem::path                      journal_path_;
   /// History and documents that the next Acquire of image 42 takes (as a copy).
-  alcedo::EditorHistoryLease                 lease_;
+  altraw::EditorHistoryLease                 lease_;
   int                                        lease_acquire_count_ = 0;
   std::shared_ptr<EditorSessionPipelinePort> pipeline_;
   EditorSessionHistoryPort                   history_;
@@ -185,7 +185,7 @@ TEST_F(EditorVersionCheckoutTest, RootVersionAlwaysRebuildsExactImmutableDocumen
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto root_hash = alcedo::CanonicalPipelineDocumentJson(lease_.root_->document);
+  const auto root_hash = altraw::CanonicalPipelineDocumentJson(lease_.root_->document);
   ASSERT_TRUE(CommitPanelField(history_, handle, "crop_rotate", R"({"rotation_degrees":12.0})",
                                &error))
       << error;
@@ -196,27 +196,27 @@ TEST_F(EditorVersionCheckoutTest, RootVersionAlwaysRebuildsExactImmutableDocumen
   ASSERT_TRUE(CommitPanelField(history_, handle, "clarity", R"({"clarity":18.0})", &error))
       << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.look"},
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.look"},
                                           &error))
       << error;
-  ASSERT_TRUE(history_.AddMask(handle, alcedo::NodeId{"grade.look"},
-                               alcedo::grade_mask_test::MakeRadialMask(alcedo::MaskId{"mask.radial"}),
+  ASSERT_TRUE(history_.AddMask(handle, altraw::NodeId{"grade.look"},
+                               altraw::grade_mask_test::MakeRadialMask(altraw::MaskId{"mask.radial"}),
                                0, &error))
       << error;
   EXPECT_NE(WorkingHash(), root_hash);
-  EXPECT_NE(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.look"}), nullptr);
+  EXPECT_NE(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.look"}), nullptr);
 
-  alcedo::version_ref_id_t root_version{};
+  altraw::version_ref_id_t root_version{};
   ASSERT_TRUE(history_.CreateRootVersionAndCheckout(handle, "Root", &root_version, &error))
       << error;
   EXPECT_EQ(Graph()->GetActiveVersionId(), root_version);
   EXPECT_FALSE(Head().has_value());
   EXPECT_EQ(WorkingHash(), root_hash);
-  EXPECT_EQ(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.look"}), nullptr);
+  EXPECT_EQ(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.look"}), nullptr);
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document()),
                   DocumentExposureEv(lease_.root_->document));
   ASSERT_TRUE(history_.LastPublishedRenderReason().has_value());
-  EXPECT_EQ(*history_.LastPublishedRenderReason(), alcedo::EditorRenderReason::VersionDocumentChanged);
+  EXPECT_EQ(*history_.LastPublishedRenderReason(), altraw::EditorRenderReason::VersionDocumentChanged);
 }
 
 TEST_F(EditorVersionCheckoutTest, BranchVersionSharesCommitsAndKeepsIndependentHead) {
@@ -229,7 +229,7 @@ TEST_F(EditorVersionCheckoutTest, BranchVersionSharesCommitsAndKeepsIndependentH
   ASSERT_TRUE(shared_head.has_value());
   EXPECT_EQ(Graph()->CommitCount(), 1u);
 
-  alcedo::version_ref_id_t branch_id{};
+  altraw::version_ref_id_t branch_id{};
   ASSERT_TRUE(history_.BranchFromCommitAndCheckout(handle, *shared_head, "Look B", &branch_id,
                                                    &error))
       << error;
@@ -238,47 +238,47 @@ TEST_F(EditorVersionCheckoutTest, BranchVersionSharesCommitsAndKeepsIndependentH
   EXPECT_EQ(Head(), shared_head);
 
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.look"},
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.look"},
                                           &error))
       << error;
-  ASSERT_TRUE(history_.AddMask(handle, alcedo::NodeId{"grade.look"},
-                               alcedo::grade_mask_test::MakeRadialMask(alcedo::MaskId{"mask.radial"}),
+  ASSERT_TRUE(history_.AddMask(handle, altraw::NodeId{"grade.look"},
+                               altraw::grade_mask_test::MakeRadialMask(altraw::MaskId{"mask.radial"}),
                                0, &error))
       << error;
   const auto branch_head = Head();
   ASSERT_TRUE(branch_head.has_value());
   EXPECT_NE(*branch_head, *shared_head);
   EXPECT_EQ(Graph()->CommitCount(), 3u);
-  EXPECT_NE(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.look"}), nullptr);
-  const auto* branch_grade = dynamic_cast<const alcedo::ColorGradeNodeModel*>(
-      Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.look"}));
+  EXPECT_NE(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.look"}), nullptr);
+  const auto* branch_grade = dynamic_cast<const altraw::ColorGradeNodeModel*>(
+      Working()->Document().Graph().FindNode(altraw::NodeId{"grade.look"}));
   ASSERT_NE(branch_grade, nullptr);
   EXPECT_EQ(branch_grade->DisplayName(), "Color Grade 2");
   EXPECT_EQ(Working()->Document().NextColorGradeNameNumber(), 3u);
 
   ASSERT_TRUE(history_.CheckoutVersion(handle, default_id, &error)) << error;
   EXPECT_EQ(Head(), shared_head);
-  EXPECT_EQ(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.look"}), nullptr);
+  EXPECT_EQ(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.look"}), nullptr);
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document()), 0.75f);
   ASSERT_NE(Working()->Document().PrimaryGrade(), nullptr);
   EXPECT_EQ(Working()->Document().PrimaryGrade()->DisplayName(), "Color Grade 1");
   EXPECT_EQ(Working()->Document().NextColorGradeNameNumber(), 2u);
   const auto default_projection =
-      alcedo::EditorNodeGraphProjection::Build(Working()->Document(), 8);
+      altraw::EditorNodeGraphProjection::Build(Working()->Document(), 8);
   ASSERT_EQ(default_projection.nodes.size(), 3u);
-  EXPECT_EQ(default_projection.nodes[1].node_id, alcedo::NodeId{"grade.primary"});
+  EXPECT_EQ(default_projection.nodes[1].node_id, altraw::NodeId{"grade.primary"});
   EXPECT_EQ(default_projection.nodes[1].display_name, "Color Grade 1");
 
   ASSERT_TRUE(history_.CheckoutVersion(handle, branch_id, &error)) << error;
   EXPECT_EQ(Head(), branch_head);
-  const auto* checked_out_grade = dynamic_cast<const alcedo::ColorGradeNodeModel*>(
-      Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.look"}));
+  const auto* checked_out_grade = dynamic_cast<const altraw::ColorGradeNodeModel*>(
+      Working()->Document().Graph().FindNode(altraw::NodeId{"grade.look"}));
   ASSERT_NE(checked_out_grade, nullptr);
   EXPECT_EQ(checked_out_grade->DisplayName(), "Color Grade 2");
   EXPECT_EQ(Working()->Document().NextColorGradeNameNumber(), 3u);
-  const auto branch_projection = alcedo::EditorNodeGraphProjection::Build(Working()->Document(), 8);
+  const auto branch_projection = altraw::EditorNodeGraphProjection::Build(Working()->Document(), 8);
   ASSERT_EQ(branch_projection.nodes.size(), 4u);
-  EXPECT_EQ(branch_projection.nodes[2].node_id, alcedo::NodeId{"grade.look"});
+  EXPECT_EQ(branch_projection.nodes[2].node_id, altraw::NodeId{"grade.look"});
   EXPECT_EQ(branch_projection.nodes[2].display_name, "Color Grade 2");
 }
 
@@ -293,7 +293,7 @@ TEST_F(EditorVersionCheckoutTest, VersionCheckoutReplacesTheDocumentWithoutRetak
   const auto               edited_hash    = WorkingHash();
   const auto               edited_lineage = Working()->Lineage();
 
-  alcedo::version_ref_id_t root_version{};
+  altraw::version_ref_id_t root_version{};
   ASSERT_TRUE(history_.CreateRootVersionAndCheckout(handle, "Clean", &root_version, &error))
       << error;
   const auto root_hash    = WorkingHash();
@@ -325,15 +325,15 @@ TEST_F(EditorVersionCheckoutTest, FailedCheckoutRestoresPriorVersionAndDocument)
   // CreateVersionRefAtHead refuses a missing hash. Point a real Version at a
   // missing first-parent so checkout fails closed without throwing.
   const auto missing_id = lease_.graph_.CreateVersionRefAtHead("MissingHead", prior_head);
-  lease_.graph_.GetVersionRef(missing_id).head_commit_hash = alcedo::Hash128{0x11, 0x22};
+  lease_.graph_.GetVersionRef(missing_id).head_commit_hash = altraw::Hash128{0x11, 0x22};
 
-  auto missing_target = alcedo::test::ColorGradeFieldTarget("exposure");
-  missing_target.node_id = alcedo::NodeId{"grade.does_not_exist"};
-  const auto bad_batch   = alcedo::MakeSetParameterBatch(
+  auto missing_target = altraw::test::ColorGradeFieldTarget("exposure");
+  missing_target.node_id = altraw::NodeId{"grade.does_not_exist"};
+  const auto bad_batch   = altraw::MakeSetParameterBatch(
       missing_target, nlohmann::json{{"exposure_ev", 0.0}}, nlohmann::json{{"exposure_ev", 3.0}},
       true, true, "missing");
   auto bad_commit =
-      alcedo::EditCommit::MakePipelineEdit(lease_.graph_.GetRootId(), std::nullopt, bad_batch);
+      altraw::EditCommit::MakePipelineEdit(lease_.graph_.GetRootId(), std::nullopt, bad_batch);
   const auto bad_hash = bad_commit.GetCommitHash();
   ASSERT_TRUE(lease_.graph_.InsertCommit(std::move(bad_commit)));
   const auto bad_id   = lease_.graph_.CreateVersionRefAtHead("InvalidBatch", bad_hash);
@@ -372,11 +372,11 @@ TEST_F(EditorVersionCheckoutTest, VersionRefRestoreFailureKeepsPriorDocument) {
   ASSERT_TRUE(CommitSettled(history_, handle, "exposure", R"({"exposure":0.5})", &error)) << error;
   ReleaseIntoLease(handle);
 
-  auto       missing_target = alcedo::test::ColorGradeFieldTarget("exposure");
-  missing_target.node_id    = alcedo::NodeId{"grade.does_not_exist"};
-  auto bad_commit           = alcedo::EditCommit::MakePipelineEdit(
+  auto       missing_target = altraw::test::ColorGradeFieldTarget("exposure");
+  missing_target.node_id    = altraw::NodeId{"grade.does_not_exist"};
+  auto bad_commit           = altraw::EditCommit::MakePipelineEdit(
       lease_.graph_.GetRootId(), std::nullopt,
-      alcedo::MakeSetParameterBatch(missing_target, nlohmann::json{{"exposure_ev", 0.0}},
+      altraw::MakeSetParameterBatch(missing_target, nlohmann::json{{"exposure_ev", 0.0}},
                                               nlohmann::json{{"exposure_ev", 3.0}}, true, true, "missing"));
   const auto bad_hash = bad_commit.GetCommitHash();
   ASSERT_TRUE(lease_.graph_.InsertCommit(std::move(bad_commit)));
@@ -391,7 +391,7 @@ TEST_F(EditorVersionCheckoutTest, VersionRefRestoreFailureKeepsPriorDocument) {
   const auto               prior_lineage = Working()->Lineage();
 
   // A branch from the unreplayable commit selects the new Version, then replay fails.
-  alcedo::version_ref_id_t branch_id{};
+  altraw::version_ref_id_t branch_id{};
   EXPECT_FALSE(history_.BranchFromCommitAndCheckout(reopened, bad_hash, "Broken branch", &branch_id,
                                                     &error));
   EXPECT_NE(error.find("grade.does_not_exist"), std::string::npos) << error;
@@ -412,10 +412,10 @@ TEST(EditorSessionHistoryPortProjectTest, RecoveryAppliesCommittedTypedSuffixExa
   constexpr sl_element_id_t element_id = 831;
 
   {
-    alcedo::ProjectService project(db_path, meta_path, alcedo::ProjectOpenMode::kCreateNew);
+    altraw::ProjectService project(db_path, meta_path, altraw::ProjectOpenMode::kCreateNew);
     auto pipeline_service =
-        std::make_shared<alcedo::PipelineMgmtService>(project.GetStorage());
-    pipeline_service->InitializeImageRoot(element_id, alcedo::CreateDefaultPipelineDocument(),
+        std::make_shared<altraw::PipelineMgmtService>(project.GetStorage());
+    pipeline_service->InitializeImageRoot(element_id, altraw::CreateDefaultPipelineDocument(),
                                           nullptr);
     auto pipeline = std::make_shared<EditorSessionPipelinePort>();
     pipeline->SetServices(
@@ -430,12 +430,12 @@ TEST(EditorSessionHistoryPortProjectTest, RecoveryAppliesCommittedTypedSuffixExa
     ASSERT_TRUE(CommitSettled(history, handle, "exposure", R"({"exposure":1.25})", &error)) << error;
     ASSERT_TRUE(CommitCapturedAddColorGrade(
         history, handle, EditorWorkingPreview(*pipeline, element_id)->Document(),
-        alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.recovered"}, &error))
+        altraw::NodeId{"drt"}, altraw::NodeId{"grade.recovered"}, &error))
         << error;
     EXPECT_EQ(EditorHistoryGraph(history, element_id)->CommitCount(), 2u);
     const auto  working   = EditorWorkingPreview(*pipeline, element_id);
-    const auto* recovered = dynamic_cast<const alcedo::ColorGradeNodeModel*>(
-        working->Document().Graph().FindNode(alcedo::NodeId{"grade.recovered"}));
+    const auto* recovered = dynamic_cast<const altraw::ColorGradeNodeModel*>(
+        working->Document().Graph().FindNode(altraw::NodeId{"grade.recovered"}));
     ASSERT_NE(recovered, nullptr);
     EXPECT_EQ(recovered->DisplayName(), "Color Grade 2");
     EXPECT_EQ(working->Document().NextColorGradeNameNumber(), 3u);
@@ -444,8 +444,8 @@ TEST(EditorSessionHistoryPortProjectTest, RecoveryAppliesCommittedTypedSuffixExa
   }
 
   auto reopen = [&](std::size_t expected_commits) {
-    alcedo::ProjectService project(db_path, meta_path, alcedo::ProjectOpenMode::kLoadExisting);
-    auto pipeline_service = std::make_shared<alcedo::PipelineMgmtService>(project.GetStorage());
+    altraw::ProjectService project(db_path, meta_path, altraw::ProjectOpenMode::kLoadExisting);
+    auto pipeline_service = std::make_shared<altraw::PipelineMgmtService>(project.GetStorage());
     auto pipeline = std::make_shared<EditorSessionPipelinePort>();
     pipeline->SetServices(
         EditorSessionPipelineMappers{[pipeline_service]() { return pipeline_service; }, {}});
@@ -460,8 +460,8 @@ TEST(EditorSessionHistoryPortProjectTest, RecoveryAppliesCommittedTypedSuffixExa
     EXPECT_TRUE(EditorWorkingHead(history, element_id).has_value());
     const auto working = EditorWorkingPreview(*pipeline, element_id);
     EXPECT_FLOAT_EQ(DocumentExposureEv(working->Document()), 1.25f);
-    const auto* recovered = dynamic_cast<const alcedo::ColorGradeNodeModel*>(
-        working->Document().Graph().FindNode(alcedo::NodeId{"grade.recovered"}));
+    const auto* recovered = dynamic_cast<const altraw::ColorGradeNodeModel*>(
+        working->Document().Graph().FindNode(altraw::NodeId{"grade.recovered"}));
     ASSERT_NE(recovered, nullptr);
     EXPECT_EQ(recovered->DisplayName(), "Color Grade 2");
     EXPECT_EQ(working->Document().NextColorGradeNameNumber(), 3u);
@@ -470,7 +470,7 @@ TEST(EditorSessionHistoryPortProjectTest, RecoveryAppliesCommittedTypedSuffixExa
 
   reopen(2u);
   {
-    alcedo::MiniGitJournal journal(journal_path);
+    altraw::MiniGitJournal journal(journal_path);
     std::string            error;
     ASSERT_TRUE(journal.Load(&error)) << error;
     EXPECT_TRUE(journal.records().empty());
@@ -489,16 +489,16 @@ TEST(EditorSessionHistoryPortProjectTest, ProjectReopenPreservesDagVersionsHisto
   std::error_code ec;
   constexpr sl_element_id_t element_id = 832;
   std::string               saved_hash;
-  alcedo::version_ref_id_t  default_id{};
-  alcedo::head_commit_hash_t saved_head;
-  alcedo::transaction_chain_hash_t saved_chain{};
+  altraw::version_ref_id_t  default_id{};
+  altraw::head_commit_hash_t saved_head;
+  altraw::transaction_chain_hash_t saved_chain{};
   std::size_t               saved_refs = 0;
 
   {
-    alcedo::ProjectService project(db_path, meta_path, alcedo::ProjectOpenMode::kCreateNew);
+    altraw::ProjectService project(db_path, meta_path, altraw::ProjectOpenMode::kCreateNew);
     auto pipeline_service =
-        std::make_shared<alcedo::PipelineMgmtService>(project.GetStorage());
-    pipeline_service->InitializeImageRoot(element_id, alcedo::CreateDefaultPipelineDocument(),
+        std::make_shared<altraw::PipelineMgmtService>(project.GetStorage());
+    pipeline_service->InitializeImageRoot(element_id, altraw::CreateDefaultPipelineDocument(),
                                           nullptr);
     auto pipeline = std::make_shared<EditorSessionPipelinePort>();
     pipeline->SetServices(
@@ -512,18 +512,18 @@ TEST(EditorSessionHistoryPortProjectTest, ProjectReopenPreservesDagVersionsHisto
     ASSERT_TRUE(handle.valid) << error;
     ASSERT_TRUE(history.ReadActiveVersionId(handle, &default_id, &error)) << error;
     ASSERT_TRUE(CommitSettled(history, handle, "exposure", R"({"exposure":0.9})", &error)) << error;
-    alcedo::RadialMaskSource radial;
+    altraw::RadialMaskSource radial;
     radial.center_x     = 0.3f;
     radial.major_radius = 0.45f;
     ASSERT_TRUE(history.AddMask(
-        handle, alcedo::NodeId{"grade.primary"},
-        alcedo::grade_mask_test::MakeRadialMask(alcedo::MaskId{"mask.radial"}, radial), 0, &error))
+        handle, altraw::NodeId{"grade.primary"},
+        altraw::grade_mask_test::MakeRadialMask(altraw::MaskId{"mask.radial"}, radial), 0, &error))
         << error;
-    alcedo::version_ref_id_t root_version{};
+    altraw::version_ref_id_t root_version{};
     ASSERT_TRUE(history.CreateRootVersionAndCheckout(handle, "Clean", &root_version, &error))
         << error;
     ASSERT_TRUE(history.CheckoutVersion(handle, default_id, &error)) << error;
-    saved_hash = alcedo::CanonicalPipelineDocumentJson(
+    saved_hash = altraw::CanonicalPipelineDocumentJson(
         EditorWorkingPreview(*pipeline, element_id)->Document());
     saved_head  = EditorWorkingHead(history, element_id);
     saved_chain = EditorWorkingChain(history, element_id);
@@ -532,13 +532,13 @@ TEST(EditorSessionHistoryPortProjectTest, ProjectReopenPreservesDagVersionsHisto
     const auto checkout_checkpoint = StoredCheckpoint(project, element_id);
     ASSERT_TRUE(checkout_checkpoint.has_value());
     EXPECT_EQ(checkout_checkpoint->head_commit_hash, saved_head);
-    EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(checkout_checkpoint->document), saved_hash);
+    EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(checkout_checkpoint->document), saved_hash);
     auto capture = history.CaptureSaveCheckpoint(handle, &error);
     ASSERT_TRUE(static_cast<bool>(capture)) << error;
     {
       auto db_guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
       auto db_lock  = db_guard.Lock();
-      alcedo::CommitGraphStore graph_service(db_guard.conn_);
+      altraw::CommitGraphStore graph_service(db_guard.conn_);
       graph_service.Materialize(capture->materialization);
     }
     ASSERT_TRUE(history.DiscardMaterializedJournalThrough(handle, *capture->last_journal_sequence,
@@ -550,8 +550,8 @@ TEST(EditorSessionHistoryPortProjectTest, ProjectReopenPreservesDagVersionsHisto
   }
 
   {
-    alcedo::ProjectService project(db_path, meta_path, alcedo::ProjectOpenMode::kLoadExisting);
-    auto pipeline_service = std::make_shared<alcedo::PipelineMgmtService>(project.GetStorage());
+    altraw::ProjectService project(db_path, meta_path, altraw::ProjectOpenMode::kLoadExisting);
+    auto pipeline_service = std::make_shared<altraw::PipelineMgmtService>(project.GetStorage());
     auto pipeline = std::make_shared<EditorSessionPipelinePort>();
     pipeline->SetServices(
         EditorSessionPipelineMappers{[pipeline_service]() { return pipeline_service; }, {}});
@@ -573,10 +573,10 @@ TEST(EditorSessionHistoryPortProjectTest, ProjectReopenPreservesDagVersionsHisto
     EXPECT_EQ(EditorWorkingHead(history, element_id), saved_head);
     EXPECT_EQ(EditorWorkingChain(history, element_id), saved_chain);
     EXPECT_EQ(graph->GetAllVersionRefs().size(), saved_refs);
-    EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(working->Document()), saved_hash);
-    const auto* mask = working->Document().PrimaryGrade()->FindMask(alcedo::MaskId{"mask.radial"});
+    EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(working->Document()), saved_hash);
+    const auto* mask = working->Document().PrimaryGrade()->FindMask(altraw::MaskId{"mask.radial"});
     ASSERT_NE(mask, nullptr);
-    const auto* radial_source = std::get_if<alcedo::RadialMaskSource>(&mask->source);
+    const auto* radial_source = std::get_if<altraw::RadialMaskSource>(&mask->source);
     ASSERT_NE(radial_source, nullptr);
     EXPECT_EQ(radial_source->center_x, 0.3f);
     EXPECT_EQ(radial_source->major_radius, 0.45f);
@@ -593,22 +593,22 @@ TEST(EditorSessionHistoryPortProjectTest, MissingReachableTypedCommitFailsClosed
   const auto meta_path = NodeHistoryPath("missing_typed_commit", ".json");
   std::error_code ec;
   constexpr sl_element_id_t element_id = 833;
-  alcedo::ProjectService project(db_path, meta_path, alcedo::ProjectOpenMode::kCreateNew);
-  alcedo::PipelineMgmtService first(project.GetStorage());
-  first.InitializeImageRoot(element_id, alcedo::CreateDefaultPipelineDocument(), nullptr);
+  altraw::ProjectService project(db_path, meta_path, altraw::ProjectOpenMode::kCreateNew);
+  altraw::PipelineMgmtService first(project.GetStorage());
+  first.InitializeImageRoot(element_id, altraw::CreateDefaultPipelineDocument(), nullptr);
 
-  alcedo::commit_hash_t missing_hash{};
+  altraw::commit_hash_t missing_hash{};
   {
     auto db_guard = StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
     auto             db_lock  = db_guard.Lock();
-    alcedo::CommitGraphStore graph_service(db_guard.conn_);
+    altraw::CommitGraphStore graph_service(db_guard.conn_);
     auto             graph = graph_service.LoadGraph(element_id);
     ASSERT_TRUE(graph.has_value());
-    auto target = alcedo::test::ColorGradeFieldTarget("exposure");
-    const auto batch = alcedo::MakeSetParameterBatch(
+    auto target = altraw::test::ColorGradeFieldTarget("exposure");
+    const auto batch = altraw::MakeSetParameterBatch(
         target, nlohmann::json{{"exposure_ev", 0.0}}, nlohmann::json{{"exposure_ev", 1.5}}, true,
         true, "grade.primary");
-    auto commit = alcedo::EditCommit::MakePipelineEdit(graph->GetRootId(), std::nullopt, batch);
+    auto commit = altraw::EditCommit::MakePipelineEdit(graph->GetRootId(), std::nullopt, batch);
     missing_hash = commit.GetCommitHash();
     ASSERT_TRUE(graph->InsertCommit(std::move(commit)));
     graph->MoveWorkingHead(graph->GetActiveVersionId(), missing_hash);
@@ -624,7 +624,7 @@ TEST(EditorSessionHistoryPortProjectTest, MissingReachableTypedCommitFailsClosed
     duckdb_destroy_result(&result);
   }
 
-  alcedo::PipelineMgmtService reopened(project.GetStorage());
+  altraw::PipelineMgmtService reopened(project.GetStorage());
   try {
     (void)reopened.AcquireEditorLease(element_id);
     FAIL() << "expected missing typed first-parent commit to reject editor open";
@@ -637,4 +637,4 @@ TEST(EditorSessionHistoryPortProjectTest, MissingReachableTypedCommitFailsClosed
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

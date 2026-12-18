@@ -17,7 +17,7 @@
 #include "edit/operators/models/lmt_model.hpp"
 #include "edit/runtime/lut_bake.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /**
@@ -214,4 +214,4 @@ auto GradeLutResourceIdentity(const ColorGradeNodeModel& grade,
   return resources.Resolve(reference).ContentIdentity();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

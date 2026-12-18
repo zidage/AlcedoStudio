@@ -24,7 +24,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Mirrors `DiffusionReduceParams` in drt.cl.
@@ -289,6 +289,6 @@ auto ExecuteOpenClDiffusionFilter(OpenClRenderDevice& device, const ExecutionPla
   return output;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

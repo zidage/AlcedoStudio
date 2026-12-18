@@ -51,7 +51,7 @@
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -501,4 +501,4 @@ TEST_F(LibraryFolderSectionQmlTest, GroupedPhotosShowTheSectionAboveTheFirstGrou
   EXPECT_TRUE(FeatureWarnings().empty()) << FeatureWarnings();
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -9,7 +9,7 @@
 
 #include "edit/scope/scope_analyzer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int   kBins         = 256;
@@ -117,4 +117,4 @@ TEST(ScopeHistogramRenderDataTest, ShortCountBufferIsInvalid) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

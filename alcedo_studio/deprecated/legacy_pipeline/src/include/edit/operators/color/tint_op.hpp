@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class TintOp : public OperatorBase<TintOp> {
  private:
@@ -44,4 +44,4 @@ class TintOp : public OperatorBase<TintOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

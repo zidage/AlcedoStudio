@@ -8,7 +8,7 @@
 #include <QJsonDocument>
 #include <variant>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 TEST(AutomationProtocolTest, ParsesValidRequestLine) {
@@ -99,4 +99,4 @@ TEST(AutomationProtocolTest, UnknownIntegerIsNotAKnownErrorCode) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

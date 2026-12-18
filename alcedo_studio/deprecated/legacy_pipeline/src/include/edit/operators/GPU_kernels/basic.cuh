@@ -9,7 +9,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "param.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 // Basic point operation kernel
 struct GPU_ExposureOpKernel : GPUPointOpTag {
@@ -218,4 +218,4 @@ struct GPU_CurveOpKernel : GPUPointOpTag {
   }
 };
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

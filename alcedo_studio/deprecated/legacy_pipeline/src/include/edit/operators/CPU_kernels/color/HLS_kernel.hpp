@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace hls_kernel {
 
 inline auto WrapHue(float hue) -> float {
@@ -212,4 +212,4 @@ struct HLSOpKernel : PointOpTag {
     p.b_ = hls_kernel::AcesccEncode(fitted_ap1.b_);
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

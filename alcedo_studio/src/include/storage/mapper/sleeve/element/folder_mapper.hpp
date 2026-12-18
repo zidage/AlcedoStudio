@@ -12,7 +12,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // CREATE TABLE FolderContent (folder_id BIGINT, element_id BIGINT);
 struct FolderMapperParams {
   sl_element_id_t folder_id;
@@ -58,4 +58,4 @@ class FolderMapper
   friend struct FieldReflectable<FolderMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

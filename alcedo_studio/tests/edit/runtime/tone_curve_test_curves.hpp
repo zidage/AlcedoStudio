@@ -18,7 +18,7 @@
 #include "edit/operators/models/tone_curve_spline.hpp"
 #include "edit/runtime/adjustment_runtime.hpp"
 
-namespace alcedo::tone_curve_test {
+namespace altraw::tone_curve_test {
 
 /// Largest absolute difference between a GPU curve value and EvaluateToneCurveSpline. The kernels
 /// use the same float operations; the difference is GPU division and fused multiply-add rounding.
@@ -148,4 +148,4 @@ inline auto AppendGradeSlotRecords(std::vector<GradeAdjustmentParams>& records,
   return start;
 }
 
-}  // namespace alcedo::tone_curve_test
+}  // namespace altraw::tone_curve_test

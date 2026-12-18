@@ -14,7 +14,7 @@
 // owns the values; this module holds the value object, the single table of keys, defaults, and
 // ranges, and the JSON codec.
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The 7 values of ALDRT.
@@ -117,4 +117,4 @@ auto SetAldrtFieldValue(AldrtParams& params, AldrtField field, float value) -> b
 /// stored default.
 [[nodiscard]] auto AldrtParamsToJson(const AldrtParams& params) -> nlohmann::json;
 
-}  // namespace alcedo
+}  // namespace altraw

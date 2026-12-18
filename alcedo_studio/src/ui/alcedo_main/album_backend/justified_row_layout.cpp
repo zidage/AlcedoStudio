@@ -8,7 +8,7 @@
 #include <iterator>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 auto JustifiedRowLayout::ClampAspect(double aspect_ratio) -> double {
   if (!(aspect_ratio > 0.0) || !std::isfinite(aspect_ratio)) {
@@ -354,4 +354,4 @@ auto JustifiedRowLayout::EstimatedIndexAtY(double y) const -> int {
   return ItemCount() + step * EstimatedPhotosPerRow();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

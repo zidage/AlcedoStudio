@@ -11,7 +11,7 @@
 #include "edit/graph/copy_on_write.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto OwnerName(AdjustmentParameterOwner owner) -> const char* {
@@ -189,4 +189,4 @@ void RequireCompleteDrtPostTypes(std::span<const OperatorTypeId> present,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,7 +10,7 @@
 
 #include "opencl/opencl_api_counters.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 namespace {
 
 auto CheckedContext() -> OpenClContext& {
@@ -113,6 +113,6 @@ void DeviceBuffer::EnsureBytes(const std::size_t bytes) {
   *this = std::move(grown);
 }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

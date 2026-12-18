@@ -42,7 +42,7 @@
 #include "highlight_censored_gaussian_host.hpp"
 #include "vulkan/vulkan_api_counters.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace hcg                                   = highlight_censored_gaussian;
@@ -709,4 +709,4 @@ TEST_F(VulkanHighlightCensoredGaussianTest, InvalidRequestIsRejectedBeforeAComma
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

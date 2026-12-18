@@ -20,7 +20,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // film_grain_post.cl reads these structs from the upload with the layout of OpenCL C, where every
@@ -193,6 +193,6 @@ void RecordOpenClFilmGrainPost(OpenClRenderDevice& device, const FilmGrainPlan& 
   backend.TrackKernelEvent(device.CommandContext(), event);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

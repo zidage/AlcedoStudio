@@ -11,7 +11,7 @@
 
 #include "decoders/processor/operators/gpu/cuda_raw_proc_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -99,5 +99,5 @@ void RGBToRGBA(cv::cuda::GpuMat& img, cv::cuda::Stream* stream) {
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw
 

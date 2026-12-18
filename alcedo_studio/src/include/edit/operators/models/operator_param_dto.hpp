@@ -13,7 +13,7 @@
 #include "edit/operators/models/dirty_field_mask.hpp"
 #include "edit/operators/models/operator_type_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Type-erased immutable parameter payload. Contains no GPU or JSON types.
@@ -68,4 +68,4 @@ template <class T>
   return typed == nullptr ? nullptr : &typed->Value();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

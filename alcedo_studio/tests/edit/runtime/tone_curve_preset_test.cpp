@@ -24,7 +24,7 @@
 #include "edit/runtime/profile_tone_reference.hpp"
 #include "tone_curve_preset_study_data.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// 18% grey on the curve axis, the fixed point of each preset.
@@ -233,4 +233,4 @@ TEST(ToneCurvePresetTest, RenderedNeutralAxisAgreesWithTheStudySourceToneWithinT
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

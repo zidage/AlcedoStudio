@@ -31,7 +31,7 @@
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr float    kPi = 3.14159265358979323846f;
@@ -1997,4 +1997,4 @@ void EditorMaskCreationAdapter::OnRangeCoverageReplaced() {
   emit maskRangeChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

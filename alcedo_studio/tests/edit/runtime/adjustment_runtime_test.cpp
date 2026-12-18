@@ -36,7 +36,7 @@
 #include "edit/runtime/parameter_arena.hpp"
 #include "edit/runtime/parameter_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeGeometry(std::uint32_t extent, const ResolutionRequest& resolution = {},
@@ -704,4 +704,4 @@ TEST(GpuDagAdjustmentRuntime, CameraColorPackedSlotWriteDoesNotCopyFullDto) {
   EXPECT_EQ(OperatorModelFullDtoCopyCount::Peek(), 0);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -37,7 +37,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo::grade_order_measurement {
+namespace altraw::grade_order_measurement {
 
 /// True when the environment asks for the measurement.
 inline auto Enabled() -> bool {
@@ -204,4 +204,4 @@ void MeasureGradeStageOrder(std::string_view backend, SetInput set_input, Compil
   }
 }
 
-}  // namespace alcedo::grade_order_measurement
+}  // namespace altraw::grade_order_measurement

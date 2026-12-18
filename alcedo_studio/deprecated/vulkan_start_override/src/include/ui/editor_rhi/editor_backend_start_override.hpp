@@ -10,7 +10,7 @@
 
 class QSettings;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // The storage of the Vulkan start override (#1300) in the application settings, under
 // gpu/vulkanStartOverride/. The GUI start, the headless host, and alcedo-cli sessions read it with
@@ -57,4 +57,4 @@ struct VulkanStartOverrideResolution {
 [[nodiscard]] auto VulkanStartOverrideLogLine(const VulkanStartOverrideResolution& resolution)
     -> std::string;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

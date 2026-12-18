@@ -8,7 +8,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 DCacheManager::DCacheManager() : capacity_(512) {}
 DCacheManager::DCacheManager(uint32_t capacity) : capacity_(capacity) {}
 
@@ -91,4 +91,4 @@ void DCacheManager::Flush() {
   cache_map_.clear();
   cache_list_.clear();
 }
-};  // namespace alcedo
+};  // namespace altraw

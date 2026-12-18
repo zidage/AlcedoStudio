@@ -11,7 +11,7 @@
 #include "decoders/processor/operators/gpu/cuda_white_balance.hpp"
 
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -222,4 +222,4 @@ void ToLinearRef(const cv::cuda::GpuMat& src_u16, cv::cuda::GpuMat& dst_f32,
   MaybeWait(stream);
 }
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

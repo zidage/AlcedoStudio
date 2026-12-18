@@ -14,7 +14,7 @@
 
 #include "utils/logging/log.hpp"
 
-namespace alcedo::log {
+namespace altraw::log {
 namespace {
 
 struct CapturedRecord {
@@ -158,4 +158,4 @@ TEST_F(AlcedoLogTest, DefaultHandlerWritesCompleteLinesFromEightThreads) {
 }
 
 }  // namespace
-}  // namespace alcedo::log
+}  // namespace altraw::log

@@ -21,7 +21,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/library_display_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Section projection of a grouped library result: one logical row for each group
@@ -252,4 +252,4 @@ class AlbumSectionModel final : public QAbstractListModel {
   AlbumReadMode                        mode_    = AlbumReadMode::kPhotos;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

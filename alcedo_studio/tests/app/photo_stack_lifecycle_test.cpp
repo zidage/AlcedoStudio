@@ -14,7 +14,7 @@
 #include "sleeve/sleeve_element/sleeve_folder.hpp"
 #include "support/photo_stack_test_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 class PhotoStackLifecycleTest : public test::PhotoStackProjectTest {
  protected:
@@ -298,4 +298,4 @@ TEST_F(PhotoStackLifecycleTest, FailedFolderMoveRestoresBothParentsPathsAndOwner
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

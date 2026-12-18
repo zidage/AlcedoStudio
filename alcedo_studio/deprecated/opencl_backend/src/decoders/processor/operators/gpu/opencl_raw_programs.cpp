@@ -6,7 +6,7 @@
 #include "decoders/processor/operators/gpu/opencl_raw_programs.hpp"
 #include "opencl/opencl_backend_program_registry.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClRawProcessorPrograms() {
   static std::once_flag once;
@@ -50,6 +50,6 @@ void RegisterOpenClRawProcessorPrograms() {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

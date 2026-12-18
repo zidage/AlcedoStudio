@@ -3,6 +3,6 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 void RegisterAllOperators();
 }

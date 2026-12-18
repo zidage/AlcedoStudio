@@ -27,7 +27,7 @@
 #endif
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto IsFinitePositive(float value) -> bool { return std::isfinite(value) && value > 0.0f; }
@@ -441,4 +441,4 @@ void LensCalibOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   has_resolved_params_             = false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

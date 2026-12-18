@@ -24,7 +24,7 @@
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 class EditorViewportItem;
 
@@ -142,4 +142,4 @@ class EditorViewportRenderer final : public QQuickRhiItemRenderer {
   std::string                          target_error_;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

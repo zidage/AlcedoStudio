@@ -17,7 +17,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::nn_conv_kernels {
+namespace altraw::vulkan::nn_conv_kernels {
 
 inline constexpr std::string_view kConv3x3O6              = "nn_conv3x3_nhwc4_o6";
 inline constexpr std::string_view kConv3x3O8              = "nn_conv3x3_nhwc4_o8";
@@ -179,4 +179,4 @@ static_assert(sizeof(Conv1x1PushConstants) == 64);
           Descriptor(kConv1x1ResidualI8, sizeof(Conv1x1PushConstants))};
 }
 
-}  // namespace alcedo::vulkan::nn_conv_kernels
+}  // namespace altraw::vulkan::nn_conv_kernels

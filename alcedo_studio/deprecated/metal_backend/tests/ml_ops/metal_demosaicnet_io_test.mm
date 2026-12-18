@@ -31,7 +31,7 @@
 #include "image/metal_image.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kAbsTol = 1e-4f;
@@ -578,6 +578,6 @@ TEST_F(MetalDemosaicNetIoTest, NoFullFrameStagingInDispatchContract) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

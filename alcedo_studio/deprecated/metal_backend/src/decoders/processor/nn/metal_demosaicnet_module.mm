@@ -25,7 +25,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // ---------------------------------------------------------------------------
@@ -1257,6 +1257,6 @@ void MetalXTransDemosaicNet::ForwardNchwReference(const float* input_nchw,
   ForwardNchw(impl_->module, input_nchw, output_nchw, "MetalXTransDemosaicNet");
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

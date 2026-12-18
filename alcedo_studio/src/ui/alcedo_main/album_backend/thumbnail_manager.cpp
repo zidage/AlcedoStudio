@@ -26,7 +26,7 @@
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 
@@ -929,4 +929,4 @@ void ThumbnailManager::ReleaseVisibleThumbnailPins() {
   image_store_->SetMemoryBudget(nullptr);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

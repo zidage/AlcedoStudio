@@ -35,7 +35,7 @@
 #include "ui/alcedo_main/album_backend/thumbnail_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/thumbnail_manager.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // State bits of a tile (library_tile.frag).
@@ -2091,4 +2091,4 @@ void RegisterLibraryTileLayerQmlType() {
   qmlRegisterType<LibraryTileLayer>("Alcedo.Main", 1, 0, "LibraryTileLayer");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

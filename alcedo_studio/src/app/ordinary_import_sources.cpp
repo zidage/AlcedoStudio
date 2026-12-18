@@ -11,7 +11,7 @@
 #include "utils/file/source_file_fingerprint.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto IsSameSource(const SourceFileRecord& existing, const SourceFileRecord& incoming) -> bool {
@@ -157,4 +157,4 @@ auto OrdinaryImportSources::TakeSourceRecords() -> std::vector<SourceFileRecord>
   return records;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

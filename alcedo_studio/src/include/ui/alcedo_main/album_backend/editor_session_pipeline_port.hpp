@@ -17,26 +17,26 @@
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/history/commit_graph.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Dependencies for the editor lease port. The port owns the table of held leases; these
 /// callbacks only resolve application services.
 struct EditorSessionPipelineMappers {
   /// Resolve the service that owns the image histories and the editor lease table.
-  std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service;
+  std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service;
   /// Take the editor lease of one Sleeve element. When empty, the lease is taken from
   /// pipeline_service. Harnesses without storage install an in-memory history here.
-  std::function<alcedo::EditorHistoryLease(sl_element_id_t)>    acquire_editor_lease;
+  std::function<altraw::EditorHistoryLease(sl_element_id_t)>    acquire_editor_lease;
 };
 
 /// History, root, and working document of one image while the editor holds its lease.
 struct EditorImageLease {
   /// The only CommitGraph of the image; the Mini-Git working history appends to it.
-  std::shared_ptr<alcedo::CommitGraph>           graph_;
+  std::shared_ptr<altraw::CommitGraph>           graph_;
   /// Decoded immutable root; the start of every replay.
-  std::shared_ptr<const alcedo::LoadedRootState> root_;
+  std::shared_ptr<const altraw::LoadedRootState> root_;
   /// Working document and its preview publication.
-  std::shared_ptr<alcedo::EditorWorkingDocument> document_;
+  std::shared_ptr<altraw::EditorWorkingDocument> document_;
 };
 
 /**
@@ -48,7 +48,7 @@ struct EditorImageLease {
  * @ref CurrentPreview and never load: an image without a held lease has no preview, so a stale
  * request fails instead of loading the image from storage.
  */
-class EditorSessionPipelinePort final : public alcedo::IEditorPipelinePort {
+class EditorSessionPipelinePort final : public altraw::IEditorPipelinePort {
  public:
   /// Replace the service callbacks used by later lease acquisitions.
   void SetServices(EditorSessionPipelineMappers services);
@@ -65,19 +65,19 @@ class EditorSessionPipelinePort final : public alcedo::IEditorPipelinePort {
   void               ReleaseLease(sl_element_id_t element_id);
 
   [[nodiscard]] auto CurrentPreview(sl_element_id_t element_id) const
-      -> std::shared_ptr<const alcedo::PipelineGraphSnapshot> override;
+      -> std::shared_ptr<const altraw::PipelineGraphSnapshot> override;
 
   /// Resolve the application pipeline service for history persistence and publication.
-  [[nodiscard]] auto PipelineMapper() const -> std::shared_ptr<alcedo::PipelineMgmtService>;
+  [[nodiscard]] auto PipelineMapper() const -> std::shared_ptr<altraw::PipelineMgmtService>;
 
  private:
   /// Return the service lease of @p element_id; reports a failed element JSON write.
-  static void                  ReturnLeaseToService(alcedo::PipelineMgmtService& service,
+  static void                  ReturnLeaseToService(altraw::PipelineMgmtService& service,
                                                     sl_element_id_t              element_id);
 
   EditorSessionPipelineMappers services_{};
   mutable std::mutex           mutex_;
-  std::unordered_map<sl_element_id_t, std::shared_ptr<alcedo::EditorWorkingDocument>> leases_;
+  std::unordered_map<sl_element_id_t, std::shared_ptr<altraw::EditorWorkingDocument>> leases_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

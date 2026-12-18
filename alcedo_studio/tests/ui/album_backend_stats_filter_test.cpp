@@ -3,7 +3,7 @@
 
 #include "ui/album_backend_populated_project_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using StatsFilterTests = ApplicationModuleHostTestFixture;
@@ -118,4 +118,4 @@ TEST_F(StatsFilterTests, CombinedSearchAndStatsBarFilterRestrictGridAndStatsToge
   EXPECT_EQ(backend.stats()->TotalPhotoCount(), 1);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

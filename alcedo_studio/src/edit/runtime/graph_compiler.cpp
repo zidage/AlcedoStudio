@@ -27,7 +27,7 @@
 #include "edit/runtime/develop_demosaic.hpp"
 #include "edit/runtime/local_tone_mapping.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kAlign = 256;
@@ -650,4 +650,4 @@ auto GraphCompiler::NeedsRecompile(const ExecutionPlan& previous, const Pipeline
          MakeStaticPlanKey(document, source, previous.static_key.backend_capability_version);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,7 +15,7 @@
 #include "opencl/nn/device_buffer.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Hard-coded OpenCL Bayer student DemosaicNet (`bayer_s24_d8`).
 // Topology matches CUDA BayerDemosaicNet and bundled bayer.safetensors.
@@ -215,6 +215,6 @@ class OpenClXTransDemosaicNet {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

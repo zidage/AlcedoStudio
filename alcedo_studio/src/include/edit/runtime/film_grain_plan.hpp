@@ -16,7 +16,7 @@
 #include "edit/runtime/film/film_grain_post.h"
 #include "edit/runtime/film/film_stock_bundle.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Largest blur radius of rule 'grain_kernel', in taps on each side of the centre.
 inline constexpr std::uint32_t         kFilmGrainMaxBlurRadius = FILM_GRAIN_MAX_BLUR_RADIUS;
@@ -205,4 +205,4 @@ struct FilmGrainPlan {
                                                std::span<const double> reversal_dye_max)
     -> FilmGrainNegativeParams;
 
-}  // namespace alcedo
+}  // namespace altraw

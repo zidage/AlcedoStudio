@@ -10,7 +10,7 @@
 #include "edit/runtime/render_backend.hpp"
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 static_assert(RenderBackend<VulkanBackend>);
 
@@ -18,6 +18,6 @@ static_assert(RenderBackend<VulkanBackend>);
 using VulkanRenderDevice    = BasicRenderDevice<VulkanBackend>;
 using VulkanRenderWorkspace = BasicRenderWorkspace<VulkanBackend>;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

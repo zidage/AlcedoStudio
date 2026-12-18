@@ -13,7 +13,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/pass_encoder.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief CUDA sensor develop (raw or RGB upload plus the compiled develop sequence).
@@ -103,4 +103,4 @@ struct PassEncoder<CudaBackend, GpuPassKind::Drt> {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

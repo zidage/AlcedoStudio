@@ -8,10 +8,10 @@
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 #include "image/opencl_image.hpp"
 
-namespace alcedo::OpenCL::Geometry {
+namespace altraw::OpenCL::Geometry {
 
 void ApplyLensCalibration(opencl::OpenClImage& image, const LensCalibGpuParams& params);
 
-}  // namespace alcedo::OpenCL::Geometry
+}  // namespace altraw::OpenCL::Geometry
 
 #endif

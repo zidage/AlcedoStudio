@@ -11,7 +11,7 @@
 
 #include <cstdio>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 inline auto PathExists(const QByteArray& path) -> bool {
   return !path.isEmpty() && QFileInfo::exists(QString::fromUtf8(path));
@@ -64,4 +64,4 @@ inline void ConfigureQtPluginPaths(const char* argv0, bool force_offscreen = tru
 #endif
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

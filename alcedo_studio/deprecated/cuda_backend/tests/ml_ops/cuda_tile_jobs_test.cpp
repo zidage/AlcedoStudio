@@ -13,7 +13,7 @@
 #include "decoders/processor/nn/demosaicnet_bayer.hpp"
 #include "decoders/processor/nn/demosaicnet_xtrans.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using detail::BuildTileJobs;
@@ -208,4 +208,4 @@ TEST(CudaTileJobsTest, StudentPeriodSafeStepFloorsToCfaPeriod) {
   EXPECT_THROW(StudentPeriodSafeStep(5, 6), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

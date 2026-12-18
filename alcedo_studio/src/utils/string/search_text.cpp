@@ -9,7 +9,7 @@
 
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto IsSearchSeparator(wchar_t ch) -> bool {
   switch (ch) {
@@ -103,4 +103,4 @@ auto FoldSearchTextUtf8(std::string_view text) -> std::string {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

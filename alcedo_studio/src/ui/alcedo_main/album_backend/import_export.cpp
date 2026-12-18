@@ -32,7 +32,7 @@
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace album_util;
 
@@ -85,7 +85,7 @@ auto ExportItemStatusOf(bool succeeded, bool source_missing, std::string_view me
   if (source_missing) {
     return QStringLiteral("missing");
   }
-  return alcedo::ParseAiDenoiseRenderError(message).has_value() ? QStringLiteral("ai_denoise")
+  return altraw::ParseAiDenoiseRenderError(message).has_value() ? QStringLiteral("ai_denoise")
                                                                 : QStringLiteral("failed");
 }
 
@@ -1453,6 +1453,6 @@ bool ImportExportHandler::CanUseHdrExportForTargets(const QVariantList& targetEn
   return false;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

@@ -9,7 +9,7 @@
 #include <mutex>
 #include <unordered_map>
 
-namespace alcedo::odt_cpu {
+namespace altraw::odt_cpu {
 namespace {
 
 struct ACESODTCacheKey {
@@ -198,4 +198,4 @@ auto ResolveACESODTRuntime(ColorUtils::ColorSpace limiting_space,
   return runtime;
 }
 
-}  // namespace alcedo::odt_cpu
+}  // namespace altraw::odt_cpu

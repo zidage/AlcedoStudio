@@ -34,7 +34,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // film_print.cl has the same values, and a different size stops the build of its program.
@@ -837,6 +837,6 @@ void RecordOpenClFilmPrint(OpenClRenderDevice& device, const ExecutionPlan& plan
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

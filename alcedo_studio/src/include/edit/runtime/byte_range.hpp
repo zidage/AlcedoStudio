@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// Half-open byte interval in a ParameterArena device buffer.
 struct ByteRange {
@@ -42,4 +42,4 @@ inline auto MergeAdjacentRanges(std::vector<ByteRange> ranges) -> std::vector<By
   return merged;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

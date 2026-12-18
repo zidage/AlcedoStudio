@@ -5,7 +5,7 @@
 
 #include <cuda_runtime.h>
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // One-time host prepack from PyTorch OIHW to CUTLASS KRSC.
 void TransformConv2d3x3WeightsCutlassKrsc(const float* src_oihw, int channels, float* dst_krsc);
@@ -17,4 +17,4 @@ void Conv2d3x3NhwcCutlassBiasRelu(const float* input_nhwc, float* output_nhwc,
                                   int height, int width, int channels,
                                   cudaStream_t stream = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

@@ -8,7 +8,7 @@
 
 #include "type/type.hpp"  // sl_element_id_t = uint32_t
 
-namespace alcedo {
+namespace altraw {
 
 // The image's own AI-generated *understanding* — the caption, tags, and scene/category
 // hints a remote LLM produces from a rendered rendition of the image (Phase 5d/5e
@@ -51,4 +51,4 @@ struct AiDescription {
   [[nodiscard]] auto IsValid() const -> bool;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

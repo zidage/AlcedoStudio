@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 EditorSessionLifecycle::EditorSessionLifecycle(Dependencies dependencies)
     : deps_(std::move(dependencies)), owner_thread_(std::this_thread::get_id()) {}
@@ -226,4 +226,4 @@ auto EditorSessionLifecycle::MatchesImageLoadRequest(ImageLoadRequestId request)
   return request.valid() && request == active_load_request_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

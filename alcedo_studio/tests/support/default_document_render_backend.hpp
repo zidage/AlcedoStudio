@@ -8,7 +8,7 @@
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "edit/pipeline/pipeline_executor.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// The backend of a test that renders a default document, or a document of before ALDRT that reads
 /// as ALDRT: ALDRT renders on Vulkan only (aldrt_display_transform_plan.md, phase AL4).
@@ -23,4 +23,4 @@ inline constexpr AcceleratorBackendPreference kDefaultDocumentRenderBackend =
   return executor;
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

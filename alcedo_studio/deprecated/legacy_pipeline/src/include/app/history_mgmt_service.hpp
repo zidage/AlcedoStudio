@@ -14,7 +14,7 @@
 #include "type/type.hpp"
 #include "utils/cache/lru_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct EditHistoryGuard {
   sl_element_id_t              file_id_;
   std::shared_ptr<EditHistory> history_;
@@ -63,4 +63,4 @@ class EditHistoryMgmtService final {
 
   void Sync();
 };
-};  // namespace alcedo
+};  // namespace altraw

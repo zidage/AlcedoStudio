@@ -21,7 +21,7 @@
  * @brief The Paste of a package onto photos by the agent: the shared part of `adjustments.paste`
  * and `presets.apply` (edit presets plan, PS4B).
  */
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /**
  * @brief The photos of a paste command: `element_ids` of @p params, or without it the photos
@@ -69,4 +69,4 @@ void StartAgentPaste(AutomationCommandRegistry* registry, ui::ApplicationModuleH
                      std::vector<sl_element_id_t> ids, const QString& version_name,
                      const EditCommitAttribution& attribution);
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

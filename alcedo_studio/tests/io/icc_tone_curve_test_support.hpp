@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::icc_tone_curve_test {
+namespace altraw::icc_tone_curve_test {
 
 /// One `curv` or `para` tone curve tag (ICC.1:2022 sections 10.6 and 10.18).
 struct IccToneCurve {
@@ -131,4 +131,4 @@ inline auto ReadIccToneCurve(const std::vector<uint8_t>& profile, std::string_vi
   return std::nullopt;
 }
 
-}  // namespace alcedo::icc_tone_curve_test
+}  // namespace altraw::icc_tone_curve_test

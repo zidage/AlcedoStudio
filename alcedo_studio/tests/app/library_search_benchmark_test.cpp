@@ -52,7 +52,7 @@
 #include "../support/storage_test_access.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::LibraryRootFolderId;
@@ -492,4 +492,4 @@ TEST_F(LibrarySearchBenchmarkTest, DISABLED_ReportsSearchLatencyForPackedProject
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 
 #include <limits>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 // A 6000 x 4000 edit frame, the crop of a 24 MP photo.
@@ -167,4 +167,4 @@ TEST(DetailInspectRegionTest, PanAtTwoHundredPercentMovesHalfThePhotoPixels) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -11,7 +11,7 @@
 #include "edit/pipeline/pipeline_gpu_wrapper.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 using namespace CUDA;
 
 class CUDA_GPUPipeline final : public GPUPipelineImpl {
@@ -70,4 +70,4 @@ class CUDA_GPUPipeline final : public GPUPipelineImpl {
 auto CreateCUDAGPUPipeline() -> std::unique_ptr<GPUPipelineImpl> {
   return std::make_unique<CUDA_GPUPipeline>();
 }
-}  // namespace alcedo
+}  // namespace altraw

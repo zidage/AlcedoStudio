@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 EditorSessionManualCommandExecutor::EditorSessionManualCommandExecutor()
     : owner_thread_(std::this_thread::get_id()) {}
@@ -316,4 +316,4 @@ void EditorSessionCommandQueue::EnqueueAndDrain(const std::shared_ptr<SharedStat
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

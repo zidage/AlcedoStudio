@@ -20,7 +20,7 @@
 #include "storage/store/database.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// 1024 x 768 R8 coverage with two filled rectangles on zero, like a two-region subject mask.
@@ -227,4 +227,4 @@ TEST_F(MaskAssetStoreTest, DeleteKeysNotInRemovesOnlyUnlistedRows) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

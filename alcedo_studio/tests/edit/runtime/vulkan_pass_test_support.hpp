@@ -23,7 +23,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo::vulkan_pass_test {
+namespace altraw::vulkan_pass_test {
 
 /// The RGBA32F values of the image @p id of @p device after the render.
 inline auto DownloadImage(VulkanRenderDevice& device, const GraphValueId& id)
@@ -200,4 +200,4 @@ inline void ExpectEqualToReference(const std::string& label, std::span<const flo
   }
 }
 
-}  // namespace alcedo::vulkan_pass_test
+}  // namespace altraw::vulkan_pass_test

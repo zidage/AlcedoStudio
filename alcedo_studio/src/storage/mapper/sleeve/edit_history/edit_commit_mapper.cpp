@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 auto EditCommitMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
     -> EditCommitMapperParams {
@@ -36,4 +36,4 @@ auto EditCommitMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
           std::move(*edit_payload)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include "edit/pipeline/kernel_stream_gpu.cuh"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using OutputOnlyStream = CUDA::GPU_StaticKernelStream<CUDA::GPU_PointChain<CUDA::GPU_OUTPUT_Kernel>>;
@@ -120,4 +120,4 @@ TEST(ODTCudaSmokeTest, OutputKernelProducesFinitePixelsForBothMethods) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

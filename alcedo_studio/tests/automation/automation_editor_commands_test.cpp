@@ -32,7 +32,7 @@
 #include "ui/alcedo_main/automation/automation_curve_commands.hpp"
 #include "ui/alcedo_main/automation/automation_film_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 /// Dispatches one request and returns the responses that it sent.
@@ -331,4 +331,4 @@ TEST(AutomationEditorCommandsTest, FilmListGivesEachNegativeTheBalanceLightOfThe
 #endif
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -22,7 +22,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 class EditHistoryMgmtServiceTests : public ::testing::Test {
  protected:
   std::filesystem::path db_path_;
@@ -558,4 +558,4 @@ TEST_F(EditHistoryMgmtServiceTests, SaveHistoryNullGuardNoThrow) {
   std::shared_ptr<EditHistoryGuard> null_guard;
   EXPECT_NO_THROW(history_service.SaveHistory(null_guard));
 }
-}  // namespace alcedo
+}  // namespace altraw

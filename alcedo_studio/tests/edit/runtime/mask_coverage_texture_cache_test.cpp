@@ -29,7 +29,7 @@
 #include "edit/runtime/mask_asset_reader.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Host textures and submissions. A submission is busy until @ref Complete reaches it.
@@ -552,4 +552,4 @@ TEST_F(MaskCoverageTextureCacheTest, FailedEdgeWorkKeepsCurrentResultAndEarlierR
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

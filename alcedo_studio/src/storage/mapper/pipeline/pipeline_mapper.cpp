@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 auto PipelineMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> PipelineMapperParams {
   if (data.size() != FieldCount()) {
     throw std::runtime_error("[ERROR] PipelineMapper: Invalid DuckFieldDesc for PipelineParam");
@@ -39,4 +39,4 @@ void PipelineMapper::UpdatePipelineJsonByFileId(sl_element_id_t       file_id,
   UpdateParams(file_id, params);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

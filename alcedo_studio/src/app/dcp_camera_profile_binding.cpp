@@ -13,7 +13,7 @@
 #include "image/dng_color_profile.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto FolderText() -> std::string {
@@ -106,4 +106,4 @@ void BindDcpCameraProfile(PipelineDocument& document) {
   develop->Params().ApplyCameraProfileFileUpdate(std::move(update));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

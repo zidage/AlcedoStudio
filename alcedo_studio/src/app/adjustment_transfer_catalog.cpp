@@ -23,7 +23,7 @@
 #include "edit/operators/models/lmt_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::string_view kDrtPostRowDisplayName = "DRT and Post Processing";
@@ -536,4 +536,4 @@ auto SummarizeTransferPackage(const AdjustmentTransferPackage& package)
   return nodes;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -31,7 +31,7 @@
 #include "utils/string/convert.hpp"
 #include "uuid.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace std::chrono_literals;
@@ -713,4 +713,4 @@ void ProjectService::SetAiSidecarIdleStopSeconds(int seconds) {
       std::chrono::seconds(NormalizedAiSidecarIdleStopSeconds(seconds)));
 }
 
-};  // namespace alcedo
+};  // namespace altraw

@@ -10,7 +10,7 @@
 #include "edit/runtime/drt/aces_odt_runtime.hpp"
 #include "edit/operators/utils/color_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto AllTableEntriesFinite(const ColorUtils::ODTParams& runtime) -> bool {
@@ -86,4 +86,4 @@ TEST(AcesOdtNumericStability, HueIntervalWeightStaysInsideUnitRangeAtWrap) {
   EXPECT_EQ(weight(-0.5f, 0.0f, 1.0f), 0.0f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

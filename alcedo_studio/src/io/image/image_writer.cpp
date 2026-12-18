@@ -28,7 +28,7 @@
 #include "io/image/ultra_hdr_writer.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 OIIO_NAMESPACE_USING
 
@@ -747,4 +747,4 @@ void ImageWriter::WriteImageToPath(const image_path_t&                     src_p
   throw std::runtime_error("ImageWriter: export failed. OIIO: " + oiio_err +
                            " | OpenCV: " + cv_err);
 }
-};  // namespace alcedo
+};  // namespace altraw

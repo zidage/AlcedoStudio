@@ -27,7 +27,7 @@
 #include "ui/edit_viewer/display_color_transform.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kProfileDescription = "Test P3 calibration";
@@ -255,4 +255,4 @@ TEST_F(WindowDisplayDestinationTest, ConverterFollowsTheDestinationOfEachEncodin
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

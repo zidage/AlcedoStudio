@@ -19,7 +19,7 @@
 #include "app/editor_session_render_controller.hpp"
 #include "editor_mask_coverage_preview_test_support.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace coverage_preview_test;
@@ -184,4 +184,4 @@ TEST_F(EditorPipelinePointSampleTest, InvalidRequestsAndRequestsWithoutAPhotoAre
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

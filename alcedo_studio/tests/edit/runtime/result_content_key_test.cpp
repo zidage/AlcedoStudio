@@ -23,7 +23,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakePrepared() -> PreparedRawInput {
@@ -723,4 +723,4 @@ TEST(GpuDagResultContentKey, OneMaskEditReusesSiblingAndUpstreamResults) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,7 +10,7 @@
 #include "app/editor_parameter_write.hpp"
 #include "json.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Brace-init helper for tests that still describe a field JSON object.
 struct EditorPatchJsonInit {
@@ -79,4 +79,4 @@ inline auto SnapshotPatch(EditorPatchJsonInit init) -> EditorAdjustmentPatch {
 }
 
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

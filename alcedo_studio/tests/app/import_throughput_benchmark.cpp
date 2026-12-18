@@ -57,7 +57,7 @@
 #include "utils/string/convert.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using BenchClock = std::chrono::steady_clock;
@@ -703,4 +703,4 @@ TEST(ImportThroughputBenchmark, ReportsThumbnailRawDecodeCost) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

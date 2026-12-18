@@ -5,7 +5,7 @@
 
 #include "opencl/nn/activation_slots.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 void ActivationSlots::EnsureSlotBytes(const std::size_t slot_bytes) {
   if (slot_bytes == 0) {
@@ -20,6 +20,6 @@ void ActivationSlots::EnsureSlotBytes(const std::size_t slot_bytes) {
   ++allocation_generation_;
 }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

@@ -37,7 +37,7 @@
 #include "renderer/pipeline_scheduler.hpp"
 #include "renderer/pipeline_task.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Map ThumbnailResolution to the max_edge value for SetRenderRes.
@@ -1845,4 +1845,4 @@ auto ThumbnailService::GetWaitingMasterRenders() const -> std::size_t {
   return st->master_queue_.size() + (st->master_running_job_.has_value() ? 1 : 0);
 }
 
-};  // namespace alcedo
+};  // namespace altraw

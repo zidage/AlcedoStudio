@@ -3,7 +3,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 
 /// Editor adjustment that a stable QML field key names. Aliases resolve to the same value.
 enum class EditorAdjustmentField {
@@ -66,4 +66,4 @@ enum class EditorAdjustmentField {
   GradeSharpenEdgeMasking,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 
 #include "image/metal_image.hpp"
 
-namespace alcedo::highlight_shadow_local_tone {
+namespace altraw::highlight_shadow_local_tone {
 namespace {
 
 constexpr const char* kHsExtractLogIntensityKernelName = "metal_hs_extract_log_intensity_rgba32f";
@@ -690,6 +690,6 @@ void MetalStage::Execute(const FusedOperatorParams& params, MTL::Buffer* fused_p
   }
 }
 
-}  // namespace alcedo::highlight_shadow_local_tone
+}  // namespace altraw::highlight_shadow_local_tone
 
 #endif  // HAVE_METAL

@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 TEST(EditorSessionTaskPortTest, RegistersEditorSaveLocksAndFinishesTask) {
@@ -63,4 +63,4 @@ TEST(EditorSessionTaskPortTest, EditorSaveTaskUsesUserFacingTitleAndShowsTermina
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

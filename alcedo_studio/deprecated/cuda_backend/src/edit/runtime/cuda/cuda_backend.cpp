@@ -11,7 +11,7 @@
 #include "cuda/cuda_check.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// `cuda:<ordinal> <name>` of the current device, for the first-allocation log line.
@@ -517,4 +517,4 @@ auto CudaBackend::MaxTransientBytes() const -> std::size_t {
   return three_quarters > kFloorBytes ? three_quarters : kFloorBytes;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 #include <iterator>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The link of one object in one IntrusiveList.
@@ -136,4 +136,4 @@ class IntrusiveList {
   std::size_t          size_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

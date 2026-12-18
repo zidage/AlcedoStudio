@@ -13,7 +13,7 @@
 #include "opencl/nn/common.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 // Move-only owning cl_mem buffer with explicit byte capacity.
 //
@@ -114,6 +114,6 @@ class DeviceBuffer {
   std::size_t byte_capacity_ = 0;
 };
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

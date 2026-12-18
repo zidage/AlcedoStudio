@@ -9,7 +9,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief QML view over EditorParameterCatalog (QML type `EditorParameterCatalog`).
@@ -108,4 +108,4 @@ class EditorParameterCatalogAdapter : public QObject {
                                                  int sourceHeight) const;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

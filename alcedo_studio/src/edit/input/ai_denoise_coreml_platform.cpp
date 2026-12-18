@@ -9,7 +9,7 @@
 #include "decoders/processor/nn/utnet2_coreml_session.hpp"
 #include "edit/input/ai_denoise_platform.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class CoreMlAiDenoisePlatform final : public AiDenoisePlatform {
@@ -32,4 +32,4 @@ auto CreateProductAiDenoisePlatform() -> std::unique_ptr<AiDenoisePlatform> {
   return std::make_unique<CoreMlAiDenoisePlatform>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

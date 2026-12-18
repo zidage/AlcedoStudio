@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo::metal::utils {
+namespace altraw::metal::utils {
 namespace {
 
 struct ConvertParams {
@@ -575,6 +575,6 @@ void Rotate90CCW(MetalImage& image) {
   image = std::move(output);
 }
 
-}  // namespace alcedo::metal::utils
+}  // namespace altraw::metal::utils
 
 #endif

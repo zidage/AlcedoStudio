@@ -18,7 +18,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Layout of `AiMaskEdgeGrid` in ai_mask_coverage.cl.
@@ -152,6 +152,6 @@ void OpenClBackend::RecordAiMaskEdge(const AiMaskEdgeDispatch&            dispat
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

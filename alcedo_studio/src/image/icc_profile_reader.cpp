@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Mat3                               = std::array<double, 9>;  // Row major.
@@ -342,4 +342,4 @@ auto ReadIccProfile(std::span<const std::byte> profile_bytes) -> IccProfileReado
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

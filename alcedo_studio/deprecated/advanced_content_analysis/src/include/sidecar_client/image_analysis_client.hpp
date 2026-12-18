@@ -9,7 +9,7 @@
 
 #include "sidecar_client/dto/image_analysis.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 class ImageAnalysisClient {
  public:
@@ -29,4 +29,4 @@ class ImageAnalysisClient {
                           std::chrono::milliseconds timeout) -> ImageAnalysisListModelsResult = 0;
 };
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

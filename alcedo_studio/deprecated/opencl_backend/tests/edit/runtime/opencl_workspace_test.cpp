@@ -43,7 +43,7 @@
 #include <windows.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using opencl_workspace_test::BindSharpen;
@@ -1029,4 +1029,4 @@ TEST_F(OpenClWorkspaceFixture, RepeatedNodeRemovalReclaimsUnusedResources) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

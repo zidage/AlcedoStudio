@@ -14,7 +14,7 @@
 
 #include "ui/alcedo_main/album_backend/album_section_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 auto Item(sl_element_id_t file, const std::string& stack = {}) -> AlbumDisplayItem {
   AlbumDisplayItem item;
@@ -224,4 +224,4 @@ TEST(LibraryDisplayModelTest,
   EXPECT_FALSE(display.data(display.index(5), Qt::CheckStateRole).isValid());
 }
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

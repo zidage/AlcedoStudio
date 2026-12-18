@@ -13,7 +13,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 void EditHistoryMgmtService::HandleEviction(sl_element_id_t evicted_id) {
   // If the would-be evicted history is pinned, keep it and evict another entry instead.
   // This service is typically single-session/single-history, so pinned guards are expected.
@@ -252,4 +252,4 @@ void EditHistoryMgmtService::Sync() {
     history_guard->dirty_ = false;
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

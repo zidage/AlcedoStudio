@@ -8,7 +8,7 @@
 #include "sleeve/node_cache.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 SleeveElement::SleeveElement(sl_element_id_t id, file_name_t element_name)
     : element_id_(id), element_name_(element_name), ref_count_(0), pinned_(false) {
@@ -60,4 +60,4 @@ void SleeveElement::MarkModified() {
     SetSyncFlag(SyncFlag::MODIFIED);
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

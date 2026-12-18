@@ -6,7 +6,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// Author of a commit that has no attribution: the person who uses the editor.
 inline constexpr std::string_view kEditCommitAuthorUser  = "user";
@@ -36,4 +36,4 @@ struct EditCommitAttribution {
   return attribution.author_ == kEditCommitAuthorAgent;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

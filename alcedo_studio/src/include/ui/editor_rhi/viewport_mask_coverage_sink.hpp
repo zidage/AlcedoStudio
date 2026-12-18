@@ -13,7 +13,7 @@
 #include "ui/editor_rhi/direct_present_queue.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 class EditorViewportItem;
 
@@ -99,4 +99,4 @@ class ViewportMaskCoverageSink final : public IMaskCoverageSink {
   bool          display_lost_    = false;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

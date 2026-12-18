@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kModelKey = "model-a";
@@ -108,4 +108,4 @@ TEST(SemanticQueryEmbeddingCacheTest, FailedEncodeStoresNoEntry) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

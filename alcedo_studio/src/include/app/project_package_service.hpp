@@ -16,7 +16,7 @@
 
 class QString;
 
-namespace alcedo {
+namespace altraw {
 class ProjectService;
 
 class ProjectPackageService {
@@ -105,4 +105,4 @@ class ProjectPackageService {
   std::optional<uint64_t> saved_package_checksum_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

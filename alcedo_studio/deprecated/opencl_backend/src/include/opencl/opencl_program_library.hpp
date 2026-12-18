@@ -17,7 +17,7 @@
 
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace detail {
 auto FormatPathForOpenClDiagnostics(const std::filesystem::path& path) -> std::string;
@@ -94,6 +94,6 @@ class OpenClProgramLibrary {
   auto RegisteredBuildOptions(std::string_view name) const -> std::string;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

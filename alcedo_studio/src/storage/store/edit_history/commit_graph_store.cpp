@@ -21,7 +21,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace expr = duckorm::expr;
@@ -796,4 +796,4 @@ void CommitGraphStore::InsertRootPipelines(std::span<const EncodedRootPipeline> 
   transaction.commit();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

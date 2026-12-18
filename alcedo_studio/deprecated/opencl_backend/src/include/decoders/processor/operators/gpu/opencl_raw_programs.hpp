@@ -5,7 +5,7 @@
 
 #ifdef HAVE_OPENCL
 
-namespace alcedo::OpenCL::RawProcessor {
+namespace altraw::OpenCL::RawProcessor {
 
 inline constexpr const char* kManifestName            = "raw_processor";
 inline constexpr const char* kCoreProgramName         = "raw_processor_core";
@@ -43,6 +43,6 @@ inline constexpr const char* kPackPlanesCropInverseOrientKernelName  = "pack_pla
 inline constexpr const char* kCopyRgbaCropInverseOrientKernelName    = "copy_rgba_crop_inverse_orient";
 inline constexpr const char* kCopyRgbCropInverseOrientKernelName     = "copy_rgb_crop_inverse_orient";
 
-}  // namespace alcedo::OpenCL::RawProcessor
+}  // namespace altraw::OpenCL::RawProcessor
 
 #endif

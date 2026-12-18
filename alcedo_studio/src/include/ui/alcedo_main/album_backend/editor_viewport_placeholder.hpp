@@ -18,7 +18,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 inline constexpr const char* kEditorPlaceholderImageProviderId = "alcedo-editor-placeholder";
 
@@ -157,4 +157,4 @@ class EditorViewportPlaceholder final : public QObject {
   QString                                 kind_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

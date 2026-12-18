@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/editor_support/modules/lens_calib.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Read-only QML view over the shared lens catalog used by the legacy editor.
 class EditorLensCatalogModel : public QObject {
@@ -33,4 +33,4 @@ class EditorLensCatalogModel : public QObject {
   QString                 default_params_json_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

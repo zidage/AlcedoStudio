@@ -25,7 +25,7 @@
 
 #include <alcedo/metal/Metal.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -210,7 +210,7 @@ void WriteJson(const fs::path& path, const std::string& device_name,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 int main(int argc, char** argv) {
 #ifndef ALCEDO_METAL_DEMOSAICNET_RELEASE_BUILD
@@ -238,7 +238,7 @@ int main(int argc, char** argv) {
       throw std::runtime_error("--variant must be bayer, xtrans, or both");
     }
 
-    auto* device = alcedo::MetalContext::Instance().Device();
+    auto* device = altraw::MetalContext::Instance().Device();
     if (device == nullptr) {
       throw std::runtime_error("Metal device unavailable");
     }
@@ -247,20 +247,20 @@ int main(int argc, char** argv) {
     const std::filesystem::path local       = std::filesystem::path(TEST_IMG_PATH) / "local";
 
     std::cout << std::fixed << std::setprecision(3) << "Metal device: " << device_name << "\n";
-    std::vector<alcedo::FixtureResult> results;
+    std::vector<altraw::FixtureResult> results;
     if (variant == "bayer" || variant == "both") {
-      results.push_back(alcedo::RunFixture("metal_neural_bayer_s5m2.RW2", "bayer_s24_d8",
+      results.push_back(altraw::RunFixture("metal_neural_bayer_s5m2.RW2", "bayer_s24_d8",
                                            local / "metal_neural_bayer_s5m2.RW2",
-                                           alcedo::MetalDemosaicNetVariant::Bayer, iterations));
-      alcedo::PrintResult(results.back());
+                                           altraw::MetalDemosaicNetVariant::Bayer, iterations));
+      altraw::PrintResult(results.back());
     }
     if (variant == "xtrans" || variant == "both") {
-      results.push_back(alcedo::RunFixture("metal_neural_xtrans_xt5.RAF", "xtrans_p2_s32_d4",
+      results.push_back(altraw::RunFixture("metal_neural_xtrans_xt5.RAF", "xtrans_p2_s32_d4",
                                            local / "metal_neural_xtrans_xt5.RAF",
-                                           alcedo::MetalDemosaicNetVariant::XTrans, iterations));
-      alcedo::PrintResult(results.back());
+                                           altraw::MetalDemosaicNetVariant::XTrans, iterations));
+      altraw::PrintResult(results.back());
     }
-    alcedo::WriteJson(json_path, device_name, results);
+    altraw::WriteJson(json_path, device_name, results);
     std::cout << "\nJSON: " << json_path << "\n";
     return 0;
   } catch (const std::exception& e) {

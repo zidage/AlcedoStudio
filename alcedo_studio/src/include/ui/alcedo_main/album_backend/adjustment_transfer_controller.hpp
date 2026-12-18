@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class ImportExportHandler;
 class LibraryModule;
@@ -42,7 +42,7 @@ class AdjustmentTransferController final : public QObject {
   Q_PROPERTY(QVariantList packageSummary READ package_summary NOTIFY PackageChanged)
   Q_PROPERTY(QString packageSourceTitle READ package_source_title NOTIFY PackageChanged)
   Q_PROPERTY(QString packageSourceVersion READ package_source_version NOTIFY PackageChanged)
-  Q_PROPERTY(alcedo::ui::AdjustmentTransferDialogModel* dialogModel READ dialog_model CONSTANT)
+  Q_PROPERTY(altraw::ui::AdjustmentTransferDialogModel* dialogModel READ dialog_model CONSTANT)
   Q_PROPERTY(bool pasteInProgress READ paste_in_progress NOTIFY PasteInProgressChanged)
 
  public:
@@ -78,8 +78,8 @@ class AdjustmentTransferController final : public QObject {
    * @return false with @p error when the pipeline service is unavailable or the read fails.
    */
   auto ReadSourceHistory(sl_element_id_t                                  element_id,
-                         std::shared_ptr<const alcedo::CommitGraph>*      graph,
-                         std::shared_ptr<const alcedo::PipelineDocument>* root_document,
+                         std::shared_ptr<const altraw::CommitGraph>*      graph,
+                         std::shared_ptr<const altraw::PipelineDocument>* root_document,
                          QString*                                         error) -> bool;
 
   /// Load the source image catalog into the dialog model. Returns
@@ -110,7 +110,7 @@ class AdjustmentTransferController final : public QObject {
    * @return `{success, message?, pending, editorMessage?}` at once: pending is true when the
    *         background task started.
    */
-  auto PastePackageToTargets(const alcedo::AdjustmentTransferPackage& package,
+  auto PastePackageToTargets(const altraw::AdjustmentTransferPackage& package,
                              const QVariantList& targetEntries, const QString& version_name)
       -> QVariantMap;
   Q_INVOKABLE QVariantMap PasteIntoEditor(QObject* editorSession);
@@ -135,7 +135,7 @@ class AdjustmentTransferController final : public QObject {
   AdjustmentTransferDialogModel*                      dialog_model_  = nullptr;  // owned child
   std::unique_ptr<AdjustmentTransferApplyCoordinator> apply_coordinator_;
 
-  std::optional<alcedo::AdjustmentTransferPackage>    copied_package_{};
+  std::optional<altraw::AdjustmentTransferPackage>    copied_package_{};
   QVariantList                                        copied_summary_{};
   QString                                             copied_source_title_{};
   QString                                             copied_source_version_{};
@@ -143,4 +143,4 @@ class AdjustmentTransferController final : public QObject {
   QString                                             prepared_source_title_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

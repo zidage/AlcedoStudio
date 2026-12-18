@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto NativeHandle(void* handle) -> HWND { return static_cast<HWND>(handle); }
@@ -108,4 +108,4 @@ auto WindowsFramelessWindow::nativeEventFilter(const QByteArray& event_type, voi
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

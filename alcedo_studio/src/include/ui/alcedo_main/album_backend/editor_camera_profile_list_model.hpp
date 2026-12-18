@@ -14,7 +14,7 @@
 #include "image/dcp_file_reader.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Rows of the Camera Profile combo of the RAW panel (dcp_camera_profile_plan.md, C5).
@@ -149,4 +149,4 @@ class EditorCameraProfileListModel : public EditorAdjustmentEnumModel {
   bool                                  film_print_method_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

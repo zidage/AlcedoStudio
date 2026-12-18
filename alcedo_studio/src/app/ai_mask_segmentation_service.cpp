@@ -6,7 +6,7 @@
 #include <optional>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kClosedMessage = "the AI Mask segmentation service is closed";
@@ -146,4 +146,4 @@ auto AiMaskSegmentationService::Close() -> SegmentationCallStatus {
   return unloaded;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

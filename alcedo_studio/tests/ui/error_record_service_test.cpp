@@ -12,7 +12,7 @@
 #include <QStringList>
 #include <string>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// Records the service messages that the service sets.
@@ -184,4 +184,4 @@ TEST(ErrorRecordServiceTest, VariantHasTheTitleOfTheCategoryOrTheDetail) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

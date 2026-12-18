@@ -11,7 +11,7 @@
 #include "vulkan/vulkan_context.hpp"
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 TEST(HeadlessFrameSinkTest, HostVisibleMappingMatchesRequestedSize) {
@@ -98,4 +98,4 @@ TEST(HeadlessFrameSinkTest, NotifyFrameReadyCountsFrames) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

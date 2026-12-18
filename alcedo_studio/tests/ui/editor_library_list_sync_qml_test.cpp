@@ -39,7 +39,7 @@
 #include <memory>
 #include <utility>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 // EditorActionAvailabilityModel: canSelectImage notifies through AvailabilityChanged.
@@ -696,6 +696,6 @@ TEST(EditorLibraryListSyncQmlTest, ToolbarReturnOpensClosedLastImageOnlyWhenList
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_library_list_sync_qml_test.moc"

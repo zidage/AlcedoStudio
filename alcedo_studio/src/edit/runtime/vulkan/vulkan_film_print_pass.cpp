@@ -34,7 +34,7 @@
 #include "vulkan/vulkan_film_print_kernels.hpp"
 #include "vulkan/vulkan_film_print_scan_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels                  = vulkan::film_print_kernels;
@@ -821,6 +821,6 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

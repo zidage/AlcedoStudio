@@ -33,7 +33,7 @@
 #include "edit/runtime/film/film_print_resources.hpp"
 #include "edit/runtime/film_grain_plan.hpp"
 
-namespace alcedo::film_grain_post_test {
+namespace altraw::film_grain_post_test {
 
 struct Rgba {
   float r;
@@ -481,4 +481,4 @@ inline void ExpectSigmaAtGreyMatches(const Render& render, const Render& referen
   }
 }
 
-}  // namespace alcedo::film_grain_post_test
+}  // namespace altraw::film_grain_post_test

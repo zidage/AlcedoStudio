@@ -8,7 +8,7 @@
 #include <fstream>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto FindLastValidBatchCommit(const EditorJournalDecodeRecordChainResult& decoded)
@@ -189,4 +189,4 @@ auto RecoverEditorJournal(const EditorTransactionJournal& journal,
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -20,7 +20,7 @@
 
 #include "decoders/processor/operators/highlight_censored_gaussian.hpp"
 
-namespace alcedo::highlight_censored_gaussian_host {
+namespace altraw::highlight_censored_gaussian_host {
 
 namespace hcg = highlight_censored_gaussian;
 
@@ -453,4 +453,4 @@ inline auto Reconstruct(const HostImage& image, const Rgb& clip) -> std::vector<
   return result;
 }
 
-}  // namespace alcedo::highlight_censored_gaussian_host
+}  // namespace altraw::highlight_censored_gaussian_host

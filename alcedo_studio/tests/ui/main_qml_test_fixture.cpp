@@ -16,7 +16,7 @@
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 auto MainQmlUrl() -> QUrl {
   const auto path =
@@ -29,12 +29,12 @@ auto MainQmlUrl() -> QUrl {
 }
 
 void MainQmlTestFixture::ForceReducedMotionForWorkflowTests() {
-  alcedo::ui::AppTheme::Instance().setReduceMotion(true);
+  altraw::ui::AppTheme::Instance().setReduceMotion(true);
 }
 
 auto MainQmlTestFixture::FinishLoad(std::unique_ptr<LoadedMainWindow> loaded)
     -> std::unique_ptr<LoadedMainWindow> {
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(loaded->language_manager.EffectiveLanguageCode());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(loaded->language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   loaded->engine.addImportPath(QStringLiteral("qrc:/"));
@@ -43,7 +43,7 @@ auto MainQmlTestFixture::FinishLoad(std::unique_ptr<LoadedMainWindow> loaded)
   loaded->host.AttachQmlEngine(&loaded->engine);
   loaded->engine.rootContext()->setContextProperty(QStringLiteral("appModules"), &loaded->host);
   loaded->engine.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                                   &alcedo::ui::AppTheme::Instance());
+                                                   &altraw::ui::AppTheme::Instance());
   loaded->engine.rootContext()->setContextProperty(QStringLiteral("languageManager"),
                                                    &loaded->language_manager);
 
@@ -73,7 +73,7 @@ auto MainQmlTestFixture::FinishLoad(std::unique_ptr<LoadedMainWindow> loaded)
 auto MainQmlTestFixture::LoadMainWindow(bool create_project)
     -> std::unique_ptr<LoadedMainWindow> {
   auto loaded = std::make_unique<LoadedMainWindow>();
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
   ForceReducedMotionForWorkflowTests();
   if (create_project) {
     EXPECT_TRUE(CreateTestProject(loaded->host));
@@ -84,7 +84,7 @@ auto MainQmlTestFixture::LoadMainWindow(bool create_project)
 auto MainQmlTestFixture::LoadMainWindowWithPackedProject(const std::filesystem::path& packed_path)
     -> std::unique_ptr<LoadedMainWindow> {
   auto loaded = std::make_unique<LoadedMainWindow>();
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
   ForceReducedMotionForWorkflowTests();
   EXPECT_TRUE(LoadPackedProject(loaded->host, packed_path));
   return FinishLoad(std::move(loaded));
@@ -122,4 +122,4 @@ auto MainQmlTestFixture::interaction_policy(LoadedMainWindow& loaded)
   return loaded.host.interaction_policy();
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

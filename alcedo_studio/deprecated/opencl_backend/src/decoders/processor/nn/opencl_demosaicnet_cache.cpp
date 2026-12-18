@@ -23,7 +23,7 @@
 #include "nn/safetensors.hpp"
 #include "opencl/opencl_backend_program_registry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -310,6 +310,6 @@ auto OpenClDemosaicNetModelCache::LoadVariantLocked(OpenClDemosaicNetVariant var
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

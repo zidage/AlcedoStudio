@@ -35,7 +35,7 @@ class ScopedTempPath {
 }  // namespace
 
 TEST(ImagePathEncodingTest, RestoredUtf8ImagePathRemainsReadable) {
-  using namespace alcedo;
+  using namespace altraw;
 
   const auto temp_root =
       std::filesystem::temp_directory_path() / std::filesystem::path(L"alcedo_中文路径_roundtrip");

@@ -8,7 +8,7 @@
 #include "sleeve/sleeve_filter/filter_combo.hpp"
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Compiles a FilterNode tree into a duckorm WHERE fragment.
@@ -58,4 +58,4 @@ class FilterSQLCompiler {
 [[nodiscard]] auto CompileFilterPredicate(const std::optional<FilterNode>& node)
     -> std::optional<duckorm::SqlFragment>;
 
-}  // namespace alcedo
+}  // namespace altraw

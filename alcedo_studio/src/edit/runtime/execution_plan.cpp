@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DescribeValue(const GraphValueId& id) -> std::string {
@@ -166,4 +166,4 @@ auto RemainingValueConsumers::Exhausted(const GraphValueId& id) const -> bool {
   return it != remaining_.end() && it->second == 0;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

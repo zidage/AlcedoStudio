@@ -7,7 +7,7 @@
 #include <array>
 #include <cmath>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -314,4 +314,4 @@ void CropInteractionController::Cancel() {
   drag_rotation_delta_    = 0.0f;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

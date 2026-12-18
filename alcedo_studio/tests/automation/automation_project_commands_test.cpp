@@ -21,7 +21,7 @@
 #include "automation_in_process_session.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::InProcessAutomationSession;
@@ -246,4 +246,4 @@ TEST_F(AutomationProjectCommandsTest, CreateInMissingFolderIsRejected) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -11,7 +11,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 
-namespace alcedo::ui::scope_probe {
+namespace altraw::ui::scope_probe {
 namespace {
 
 // Histogram: the lowest bracket row sits this far above the baseline; each next row is one
@@ -77,7 +77,7 @@ auto HistogramX(const QRectF& plot, float value, int bins) -> qreal {
   if (bins <= 1) {
     return plot.left();
   }
-  const int bin = alcedo::ScopeBinOf(value, bins);
+  const int bin = altraw::ScopeBinOf(value, bins);
   return plot.left() + static_cast<qreal>(bin) / static_cast<qreal>(bins - 1) * plot.width();
 }
 
@@ -90,8 +90,8 @@ auto WaveformPoint(const QRectF& plot, float column, float value, int columns, i
   if (columns <= 0 || rows <= 0) {
     return plot.bottomLeft();
   }
-  const int cell_column = alcedo::ScopeBinOf(column, columns);
-  const int cell_row    = rows - 1 - alcedo::ScopeBinOf(value, rows);
+  const int cell_column = altraw::ScopeBinOf(column, columns);
+  const int cell_row    = rows - 1 - altraw::ScopeBinOf(value, rows);
   return {CellCenter(plot.left(), plot.width(), cell_column, columns),
           CellCenter(plot.top(), plot.height(), cell_row, rows)};
 }
@@ -103,8 +103,8 @@ auto ParadePoint(const QRectF& plot, int channel, float column, float value, int
   }
   const int columns = 3 * channel_columns;
   const int cell_column =
-      std::clamp(channel, 0, 2) * channel_columns + alcedo::ScopeBinOf(column, channel_columns);
-  const int cell_row = rows - 1 - alcedo::ScopeBinOf(value, rows);
+      std::clamp(channel, 0, 2) * channel_columns + altraw::ScopeBinOf(column, channel_columns);
+  const int cell_row = rows - 1 - altraw::ScopeBinOf(value, rows);
   return {CellCenter(plot.left(), plot.width(), cell_column, columns),
           CellCenter(plot.top(), plot.height(), cell_row, rows)};
 }
@@ -113,7 +113,7 @@ auto VectorscopePoint(const QRectF& square, float cb, float cr, int size, int ga
   if (size <= 0) {
     return square.center();
   }
-  const auto  cell   = alcedo::ScopeVectorscopeCell(cb, cr, size);
+  const auto  cell   = altraw::ScopeVectorscopeCell(cb, cr, size);
   // The plot draws the middle size / gain cells over the square.
   const qreal cells  = static_cast<qreal>(size);
   const qreal shown  = cells / static_cast<qreal>(gain >= 2 ? 2 : 1);
@@ -166,7 +166,7 @@ void PaintDot(QPainter* painter, const QPointF& center, const QColor& fill, bool
   painter->restore();
 }
 
-auto SampleColor(const alcedo::ScopeProbeValue& value) -> QColor {
+auto SampleColor(const altraw::ScopeProbeValue& value) -> QColor {
   const auto code = [](float component) {
     return static_cast<int>(std::lround(std::clamp(component, 0.0f, 1.0f) * 255.0f));
   };
@@ -305,4 +305,4 @@ void ProbeOverlayItem::SetStyle(const Style& style) {
 
 void ProbeOverlayItem::paint(QPainter* painter) { PaintShapes(painter, shapes_, style_); }
 
-}  // namespace alcedo::ui::scope_probe
+}  // namespace altraw::ui::scope_probe

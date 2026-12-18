@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 auto VulkanRequirementResult::Describe() const -> std::string {
   std::string text;
@@ -80,4 +80,4 @@ auto CheckVulkanDeviceRequirements(const VulkanDeviceCapabilities& capabilities)
   return result;
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

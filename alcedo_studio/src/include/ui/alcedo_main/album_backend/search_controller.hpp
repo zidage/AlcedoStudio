@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/search_request_worker.hpp"
 #include "ui/alcedo_main/album_backend/search_session.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class FolderController;
 class LibraryModule;
@@ -265,4 +265,4 @@ class SearchController final : public QObject {
   SearchSession*                                       session_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

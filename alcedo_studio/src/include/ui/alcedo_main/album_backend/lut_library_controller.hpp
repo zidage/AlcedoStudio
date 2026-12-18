@@ -19,7 +19,7 @@
 #include "edit/operators/models/lut_reference.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Editor state the LUT target is read from, and the owner that accepts LUT writes.
@@ -97,9 +97,9 @@ enum class LutEncodingSide : std::uint8_t { kInput, kOutput };
  */
 class LutLibraryController : public QObject {
   Q_OBJECT
-  Q_PROPERTY(alcedo::ui::EditorSessionController* editorSession READ editorSession WRITE
+  Q_PROPERTY(altraw::ui::EditorSessionController* editorSession READ editorSession WRITE
                  setEditorSession NOTIFY editorSessionChanged)
-  Q_PROPERTY(alcedo::LutLibraryService* library READ library WRITE setLibrary NOTIFY libraryChanged)
+  Q_PROPERTY(altraw::LutLibraryService* library READ library WRITE setLibrary NOTIFY libraryChanged)
   /// `ready`, `noImage`, `noNode`, `notColorGrade`, `maskSelected`, `noLutAdjustment`,
   /// or `notEditable`.
   Q_PROPERTY(QString targetState READ targetState NOTIFY targetChanged)
@@ -140,8 +140,8 @@ class LutLibraryController : public QObject {
   /// Use @p source (not owned; must outlive this object or be replaced) instead of a session.
   /// The caller requests reload() when the source changes.
   void               SetTargetSource(LutTargetSource* source);
-  [[nodiscard]] auto library() const -> alcedo::LutLibraryService* { return library_; }
-  void               setLibrary(alcedo::LutLibraryService* library);
+  [[nodiscard]] auto library() const -> altraw::LutLibraryService* { return library_; }
+  void               setLibrary(altraw::LutLibraryService* library);
 
   [[nodiscard]] auto state() const -> LutTargetState { return state_; }
   [[nodiscard]] auto targetState() const -> QString;
@@ -184,7 +184,7 @@ class LutLibraryController : public QObject {
    * @return false with @p problem set when the entry is not listed, is invalid, or cannot be
    *         applied to a Color Grade.
    */
-  [[nodiscard]] static auto ReadEntryWrite(const alcedo::LutLibraryService& library,
+  [[nodiscard]] static auto ReadEntryWrite(const altraw::LutLibraryService& library,
                                            const QString& entry_id, EditorLutWrite* write,
                                            QString* problem) -> bool;
   /// Remember the shown inputEncoding and outputEncoding for the associated entry (@p remember
@@ -231,7 +231,7 @@ class LutLibraryController : public QObject {
   QPointer<EditorSessionController>   session_;
   std::unique_ptr<LutTargetSource>    session_source_;
   LutTargetSource*                    source_ = nullptr;
-  QPointer<alcedo::LutLibraryService> library_;
+  QPointer<altraw::LutLibraryService> library_;
   LutTargetState                      state_ = LutTargetState::kNoImage;
   QString                             target_node_id_;
   QString                             target_node_name_;
@@ -248,4 +248,4 @@ class LutLibraryController : public QObject {
   QString                             last_error_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

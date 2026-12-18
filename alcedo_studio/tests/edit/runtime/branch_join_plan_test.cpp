@@ -10,7 +10,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/result_content_key.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeBranchJoinPlan() -> ExecutionPlan {
@@ -122,4 +122,4 @@ TEST(GpuDagBranchJoinPlan, BranchEditPreservesSiblingResult) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

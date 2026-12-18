@@ -68,7 +68,7 @@ clCreateContext(const cl_context_properties*, cl_uint, const cl_device_id*,
 }
 }
 
-namespace alcedo {
+namespace altraw {
 namespace {
 TEST(OpenClGpuSelectionTest, CpuOnlyIcdReportsErrorWithoutCreatingAContext) {
   platform_present = true;
@@ -101,4 +101,4 @@ TEST(OpenClGpuSelectionTest, MissingIcdReportsErrorWithoutCreatingAContext) {
   EXPECT_EQ(context_creation_count, 0);
 }
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

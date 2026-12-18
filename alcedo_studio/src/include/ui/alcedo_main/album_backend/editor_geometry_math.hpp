@@ -8,7 +8,7 @@
 
 #include <array>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// QML adapter for the shared crop geometry equations.
 ///
@@ -37,4 +37,4 @@ class EditorGeometryMath : public QObject {
   static QVariantList ToRectVariantList(const std::array<float, 4>& rect);
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -44,7 +44,7 @@
 #include <vulkan/vulkan_metal.h>
 #endif
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 constexpr const char* kValidationLayerName = "VK_LAYER_KHRONOS_validation";
@@ -1113,4 +1113,4 @@ void VulkanContext::Release() noexcept {
   }
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

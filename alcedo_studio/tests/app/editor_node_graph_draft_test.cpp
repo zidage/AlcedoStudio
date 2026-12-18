@@ -16,19 +16,19 @@
 
 namespace {
 
-using alcedo::AddCleanColorGrade;
-using alcedo::ApplyNodeGraphTopologyChange;
-using alcedo::ClonePipelineDocument;
-using alcedo::ColorGradeNodeModel;
-using alcedo::CreateDefaultPipelineDocument;
-using alcedo::EditorNodeGraphDraft;
-using alcedo::MaskId;
-using alcedo::MaskModel;
-using alcedo::NodeGraphDraftIssue;
-using alcedo::NodeId;
-using alcedo::PipelineDocument;
-using alcedo::PipelineEditApplyDirection;
-using alcedo::RadialMaskSource;
+using altraw::AddCleanColorGrade;
+using altraw::ApplyNodeGraphTopologyChange;
+using altraw::ClonePipelineDocument;
+using altraw::ColorGradeNodeModel;
+using altraw::CreateDefaultPipelineDocument;
+using altraw::EditorNodeGraphDraft;
+using altraw::MaskId;
+using altraw::MaskModel;
+using altraw::NodeGraphDraftIssue;
+using altraw::NodeId;
+using altraw::PipelineDocument;
+using altraw::PipelineEditApplyDirection;
+using altraw::RadialMaskSource;
 
 auto MakeMask(const std::string& id, float center) -> MaskModel {
   MaskModel mask;

@@ -22,7 +22,7 @@
 
 #include "ui/alcedo_main/album_backend/export_queue.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// The fake collaborators of the control.
@@ -182,4 +182,4 @@ TEST(ExportAiDenoiseControlTest, TurnOffIsRefusedWhileAnAgentHoldsControlOrAWrit
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

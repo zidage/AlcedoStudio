@@ -8,9 +8,9 @@
 #include <functional>
 #include <vector>
 
-#include "app/image_analysis_service.hpp"  // alcedo::ImageAnalysisItemResult
+#include "app/image_analysis_service.hpp"  // altraw::ImageAnalysisItemResult
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Phase 7a — the host-state mutation seam for `ImageAnalysisController`.
 ///
@@ -86,4 +86,4 @@ class IImageAnalysisSink {
   virtual void FlushPendingWrites()                     {}
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

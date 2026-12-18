@@ -27,7 +27,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using VulkanScopeProbeTest = vulkan_workspace_test::VulkanWorkspaceFixture;
@@ -253,4 +253,4 @@ TEST_F(VulkanScopeProbeTest, FrameThatTheAnalyzerDidNotStageReadsNothing) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

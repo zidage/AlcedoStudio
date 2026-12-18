@@ -24,7 +24,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto makeValueModel(RecordingSubmitter& sub) -> std::unique_ptr<EditorAdjustmentValueModel> {
@@ -88,7 +88,7 @@ TEST(EditorAdjustmentModelTest, PointerDragSubmitsInteractivePerUpdateAndOneSett
   EXPECT_FALSE(m->dragActive());
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
   EXPECT_FLOAT_EQ(RecordingSubmitter::scalarValue(*sub.lastSettledWrite()), 0.3f);
-  EXPECT_TRUE(std::holds_alternative<alcedo::EditorScalarWrite>(*sub.lastSettledWrite()));
+  EXPECT_TRUE(std::holds_alternative<altraw::EditorScalarWrite>(*sub.lastSettledWrite()));
 }
 
 // Control value is written and submitPatch is called before updateDrag returns.
@@ -125,7 +125,7 @@ TEST(EditorAdjustmentModelTest, WheelBurstSubmitsInteractivePerValueAndOneSettle
   EXPECT_FALSE(m->hasPendingSettled());
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
   EXPECT_FLOAT_EQ(RecordingSubmitter::scalarValue(*sub.lastSettledWrite()), 0.3f);
-  EXPECT_TRUE(std::holds_alternative<alcedo::EditorScalarWrite>(*sub.lastSettledWrite()));
+  EXPECT_TRUE(std::holds_alternative<altraw::EditorScalarWrite>(*sub.lastSettledWrite()));
 }
 
 // 3. Keyboard Enter (commitImmediately) forces the debounced settled commit at
@@ -212,7 +212,7 @@ TEST(EditorAdjustmentModelTest, EnumChangeSubmitsExactlyOneSettledTransaction) {
   EXPECT_EQ(sub.interactiveCount(), 0);
   EXPECT_EQ(m->currentIndex(), 1);
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
-  EXPECT_TRUE(std::holds_alternative<alcedo::EditorEnumWrite>(*sub.lastSettledWrite()));
+  EXPECT_TRUE(std::holds_alternative<altraw::EditorEnumWrite>(*sub.lastSettledWrite()));
   EXPECT_EQ(RecordingSubmitter::enumValue(*sub.lastSettledWrite()).toStdString(), "custom");
 }
 
@@ -225,7 +225,7 @@ TEST(EditorAdjustmentModelTest, ToggleChangeSubmitsExactlyOneSettledTransaction)
   EXPECT_EQ(sub.interactiveCount(), 0);
   EXPECT_TRUE(m->value());
   ASSERT_NE(sub.lastSettledWrite(), nullptr);
-  EXPECT_TRUE(std::holds_alternative<alcedo::EditorToggleWrite>(*sub.lastSettledWrite()));
+  EXPECT_TRUE(std::holds_alternative<altraw::EditorToggleWrite>(*sub.lastSettledWrite()));
   EXPECT_TRUE(RecordingSubmitter::toggleValue(*sub.lastSettledWrite()));
 }
 
@@ -333,7 +333,7 @@ TEST(EditorAdjustmentModelTest, DetailSlidersSubmitTheScalarOfTheirValue) {
     model.editValue(test_case.ui_value);
 
     ASSERT_EQ(sub.interactiveCount(), 1) << test_case.field;
-    const auto* write = std::get_if<alcedo::EditorScalarWrite>(&sub.calls.back().write);
+    const auto* write = std::get_if<altraw::EditorScalarWrite>(&sub.calls.back().write);
     ASSERT_NE(write, nullptr) << test_case.field;
     EXPECT_FLOAT_EQ(write->value, static_cast<float>(test_case.ui_value)) << test_case.field;
     model.commitImmediately();
@@ -449,4 +449,4 @@ TEST(EditorAdjustmentModelTest, LoadFromSnapshotDoesNotReplaceValueDuringDrag) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

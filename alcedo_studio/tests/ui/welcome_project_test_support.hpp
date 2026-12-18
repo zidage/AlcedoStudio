@@ -35,7 +35,7 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /// Points the default QSettings store at an INI file in @p dir, so the recent-project list of
 /// one test does not read or write the user's settings. Restores the native format on
@@ -195,4 +195,4 @@ inline bool WaitForProjectLoadIdle(ApplicationModuleHost& host, int timeoutMs = 
   return !host.project()->ProjectLoading();
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

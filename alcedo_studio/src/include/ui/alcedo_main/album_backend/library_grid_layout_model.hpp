@@ -18,7 +18,7 @@
 #include "ui/alcedo_main/album_backend/justified_row_layout.hpp"
 #include "ui/alcedo_main/album_backend/library_display_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The layout of the flat Library photo grid (the justified rows or the classic grid) of
@@ -308,4 +308,4 @@ class LibraryGridLayoutModel : public QAbstractListModel {
 /// Register LibraryGridLayoutModel as `Alcedo.Main 1.0 LibraryGridLayoutModel`.
 void RegisterLibraryGridLayoutQmlType();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -18,7 +18,7 @@
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace std::chrono_literals;
 
@@ -50,7 +50,7 @@ void              ClearSecret(std::string* secret) {
 // as semantic_generation_controller.cpp's CurrentUiSemanticLabelLanguage. The
 // sidecar only understands "" / "en" / "zh", so "follow" never crosses the
 // wire. Returns "" (English default) for any unknown value.
-bool ProfileSupportsStructuredImageAnalysis(const alcedo::AiProviderProfile& profile) {
+bool ProfileSupportsStructuredImageAnalysis(const altraw::AiProviderProfile& profile) {
   return !profile.model_id.isEmpty() && profile.structured_output_mode != QStringLiteral("none");
 }
 QString ResolveOutputLanguage(const QString& preference) {
@@ -92,11 +92,11 @@ QString NormalizeRatingSeverity(const QString& value) {
   return QStringLiteral("normal");
 }
 
-bool TaskIncludesRating(alcedo::ImageAnalysisTask task) {
-  return task == alcedo::ImageAnalysisTask::kScore || task == alcedo::ImageAnalysisTask::kAnalyze;
+bool TaskIncludesRating(altraw::ImageAnalysisTask task) {
+  return task == altraw::ImageAnalysisTask::kScore || task == altraw::ImageAnalysisTask::kAnalyze;
 }
 
-bool ShouldAttachCameraContext(alcedo::ImageAnalysisTask task, const QString& rating_severity) {
+bool ShouldAttachCameraContext(altraw::ImageAnalysisTask task, const QString& rating_severity) {
   return TaskIncludesRating(task) &&
          (rating_severity == QStringLiteral("xhigh") || rating_severity == QStringLiteral("max"));
 }
@@ -171,8 +171,8 @@ bool ImageAnalysisController::SetRatingSeverity(const QString& value) {
   return true;
 }
 auto ImageAnalysisController::CollectItems(const QVariantList& targetEntries)
-    -> std::vector<alcedo::ImageAnalysisItem> {
-  std::vector<alcedo::ImageAnalysisItem> items;
+    -> std::vector<altraw::ImageAnalysisItem> {
+  std::vector<altraw::ImageAnalysisItem> items;
   std::unordered_set<uint64_t>           seen;
   for (const QVariant& entry : targetEntries) {
     const auto map       = entry.toMap();
@@ -185,7 +185,7 @@ auto ImageAnalysisController::CollectItems(const QVariantList& targetEntries)
     if (!seen.insert(key).second) {
       continue;
     }
-    items.push_back(alcedo::ImageAnalysisItem{elementId, imageId});
+    items.push_back(altraw::ImageAnalysisItem{elementId, imageId});
   }
   return items;
 }
@@ -279,21 +279,21 @@ void ImageAnalysisController::SetError(const QString& error) {
 }
 
 void ImageAnalysisController::StartDescribeForTargets(const QVariantList& targetEntries) {
-  StartForTargets(targetEntries, alcedo::ImageAnalysisTask::kDescribe, false);
+  StartForTargets(targetEntries, altraw::ImageAnalysisTask::kDescribe, false);
 }
 
 void ImageAnalysisController::StartScoreForTargets(const QVariantList& targetEntries,
                                                    bool                includeRatingReasons) {
-  StartForTargets(targetEntries, alcedo::ImageAnalysisTask::kScore, includeRatingReasons);
+  StartForTargets(targetEntries, altraw::ImageAnalysisTask::kScore, includeRatingReasons);
 }
 
 void ImageAnalysisController::StartAnalyzeForTargets(const QVariantList& targetEntries,
                                                      bool                includeRatingReasons) {
-  StartForTargets(targetEntries, alcedo::ImageAnalysisTask::kAnalyze, includeRatingReasons);
+  StartForTargets(targetEntries, altraw::ImageAnalysisTask::kAnalyze, includeRatingReasons);
 }
 
 void ImageAnalysisController::StartForTargets(const QVariantList&       targetEntries,
-                                              alcedo::ImageAnalysisTask task,
+                                              altraw::ImageAnalysisTask task,
                                               bool                      includeRatingReasons) {
   if (running_) {
     return;
@@ -302,7 +302,7 @@ void ImageAnalysisController::StartForTargets(const QVariantList&       targetEn
   start_canceled_  = false;
   last_task_       = task;
   last_include_rating_reasons_ =
-      task == alcedo::ImageAnalysisTask::kDescribe ? false : includeRatingReasons;
+      task == altraw::ImageAnalysisTask::kDescribe ? false : includeRatingReasons;
 
   auto items = CollectItems(targetEntries);
   if (items.empty()) {
@@ -421,9 +421,9 @@ void ImageAnalysisController::StartForTargets(const QVariantList&       targetEn
     return;
   }
 
-  alcedo::ImageAnalysisOptions options;
+  altraw::ImageAnalysisOptions options;
   options.task                   = task;
-  options.thumbnail_resolution   = alcedo::ThumbnailResolution::k1024;
+  options.thumbnail_resolution   = altraw::ThumbnailResolution::k1024;
   options.jpeg_quality           = 90;
   options.timeout                = std::chrono::milliseconds(profile.timeout_ms);
   options.provider_id            = profile.provider_id.toStdString();
@@ -437,24 +437,24 @@ void ImageAnalysisController::StartForTargets(const QVariantList&       targetEn
   options.temp_dir               = std::filesystem::temp_directory_path();
   options.prefetch               = 1;
   options.max_image_bytes        = profile.max_image_bytes;
-  if (task == alcedo::ImageAnalysisTask::kScore || task == alcedo::ImageAnalysisTask::kAnalyze) {
+  if (task == altraw::ImageAnalysisTask::kScore || task == altraw::ImageAnalysisTask::kAnalyze) {
     options.rubric_id = "general";
   }
-  status_text_ = task == alcedo::ImageAnalysisTask::kDescribe
+  status_text_ = task == altraw::ImageAnalysisTask::kDescribe
                      ? PL_TEXT("Analyzing %1 image(s) for captions and tags...", total_)
-                 : task == alcedo::ImageAnalysisTask::kAnalyze
+                 : task == altraw::ImageAnalysisTask::kAnalyze
                      ? PL_TEXT("Analyzing and scoring %1 image(s)...", total_)
                      : PL_TEXT("Scoring %1 image(s)...", total_);
   emit StateChanged();
 
   // Build a fresh service per job, passing the SHARED concurrency limit so remote calls
   // serialize app-wide across every controller/service instance.
-  alcedo::ImageAnalysisService      service(thumbnail_provider, analysis_client, concurrency_limit);
+  altraw::ImageAnalysisService      service(thumbnail_provider, analysis_client, concurrency_limit);
 
   QPointer<ImageAnalysisController> self(this);
   auto                              job = service.StartAnalysis(
       std::move(items), std::move(options),
-      [self](const alcedo::ImageAnalysisProgress& progress) {
+      [self](const altraw::ImageAnalysisProgress& progress) {
         if (!self) {
           return;
         }
@@ -467,7 +467,7 @@ void ImageAnalysisController::StartForTargets(const QVariantList&       targetEn
             },
             Qt::QueuedConnection);
       },
-      [self](std::vector<alcedo::ImageAnalysisItemResult> results) {
+      [self](std::vector<altraw::ImageAnalysisItemResult> results) {
         if (!self) {
           return;
         }
@@ -601,8 +601,8 @@ void ImageAnalysisController::ValidateConnectionForProfile(const QString& profil
   std::thread([self, provider_id, profile_id, slot, timeout_ms, requires_credential,
                thumbnail_provider, analysis_client, concurrency_limit, store,
                sidecar_lease = std::move(sidecar_lease)]() {
-    alcedo::ImageAnalysisService service(thumbnail_provider, analysis_client, concurrency_limit);
-    alcedo::ImageAnalysisConnectionValidationOptions opts;
+    altraw::ImageAnalysisService service(thumbnail_provider, analysis_client, concurrency_limit);
+    altraw::ImageAnalysisConnectionValidationOptions opts;
     opts.provider_id         = provider_id;
     opts.credential_slot     = slot;
     opts.requires_credential = requires_credential;
@@ -647,16 +647,16 @@ void ImageAnalysisController::ValidateConnectionForProfile(const QString& profil
         Qt::QueuedConnection);
   }).detach();
 }
-void ImageAnalysisController::UpdateProgress(const alcedo::ImageAnalysisProgress& progress) {
+void ImageAnalysisController::UpdateProgress(const altraw::ImageAnalysisProgress& progress) {
   total_              = static_cast<int>(progress.total);
   analyzed_           = static_cast<int>(progress.analyzed);
   failed_             = static_cast<int>(progress.failed);
   canceled_           = static_cast<int>(progress.canceled);
   const int completed = analyzed_ + failed_ + canceled_;
   const int pct       = total_ > 0 ? (completed * 100) / total_ : 0;
-  status_text_        = (last_task_ == alcedo::ImageAnalysisTask::kDescribe)
+  status_text_        = (last_task_ == altraw::ImageAnalysisTask::kDescribe)
                             ? PL_TEXT("Analyzing captions/tags: %1/%2 (%3%)", completed, total_, pct)
-                        : (last_task_ == alcedo::ImageAnalysisTask::kAnalyze)
+                        : (last_task_ == altraw::ImageAnalysisTask::kAnalyze)
                             ? PL_TEXT("Analyzing/scoring: %1/%2 (%3%)", completed, total_, pct)
                             : PL_TEXT("Scoring: %1/%2 (%3%)", completed, total_, pct);
   if (registry_ && !background_task_id_.isEmpty()) {
@@ -665,7 +665,7 @@ void ImageAnalysisController::UpdateProgress(const alcedo::ImageAnalysisProgress
   emit StateChanged();
 }
 
-void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult> results) {
+void ImageAnalysisController::Finish(std::vector<altraw::ImageAnalysisItemResult> results) {
   running_ = false;
   ResetCounters();
   last_results_.clear();
@@ -678,14 +678,14 @@ void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult
   QVariantList usage_request_ids;
   int          items_with_usage    = 0;
   int          items_without_usage = 0;
-  const bool   describe            = (last_task_ == alcedo::ImageAnalysisTask::kDescribe);
-  const bool   analyze             = (last_task_ == alcedo::ImageAnalysisTask::kAnalyze);
+  const bool   describe            = (last_task_ == altraw::ImageAnalysisTask::kDescribe);
+  const bool   analyze             = (last_task_ == altraw::ImageAnalysisTask::kAnalyze);
 
   for (const auto& r : results) {
     QVariantMap m;
     m.insert("elementId", static_cast<uint>(r.item.element_id));
     m.insert("imageId", static_cast<uint>(r.item.image_id));
-    m.insert("status", QString::fromUtf8(alcedo::ToString(r.status)));
+    m.insert("status", QString::fromUtf8(altraw::ToString(r.status)));
     m.insert("error", QString::fromStdString(r.error));
     const std::string& provider =
         (describe || analyze) ? r.understanding.provider : r.rating.provider;
@@ -722,7 +722,7 @@ void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult
       ++items_without_usage;
     }
 
-    if (r.status == alcedo::ImageAnalysisItemStatus::kAnalyzed) {
+    if (r.status == altraw::ImageAnalysisItemStatus::kAnalyzed) {
       if (describe || analyze) {
         m.insert("caption", QString::fromStdString(r.understanding.caption));
         QVariantList tags;
@@ -738,7 +738,7 @@ void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult
         m.insert("reasons", QString::fromStdString(r.rating.reasons));
       }
       analyzed_++;
-    } else if (r.status == alcedo::ImageAnalysisItemStatus::kCanceled) {
+    } else if (r.status == altraw::ImageAnalysisItemStatus::kCanceled) {
       canceled_++;
     } else {
       failed_++;
@@ -762,9 +762,9 @@ void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult
   can_retry_             = any_failure && !last_items_.empty();
   if (analyzed_ == total_ && total_ > 0) {
     last_error_.clear();
-    status_text_ = (last_task_ == alcedo::ImageAnalysisTask::kDescribe)
+    status_text_ = (last_task_ == altraw::ImageAnalysisTask::kDescribe)
                        ? PL_TEXT("Analyzed %1 image(s).", analyzed_)
-                   : (last_task_ == alcedo::ImageAnalysisTask::kAnalyze)
+                   : (last_task_ == altraw::ImageAnalysisTask::kAnalyze)
                        ? PL_TEXT("Analyzed and scored %1 image(s).", analyzed_)
                        : PL_TEXT("Scored %1 image(s).", analyzed_);
   } else if (any_failure) {
@@ -779,12 +779,12 @@ void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult
   // so a fully failed/cancelled job produces ZERO sink calls. The sink is nullable so the
   // controller stays usable in contexts without host-state wiring (e.g. a dry unit test).
   if (sink_ && analyzed_ > 0) {
-    std::vector<alcedo::ImageAnalysisItemResult> understanding_results;
+    std::vector<altraw::ImageAnalysisItemResult> understanding_results;
     if (describe || analyze) {
       understanding_results.reserve(static_cast<size_t>(analyzed_));
     }
     for (const auto& r : results) {
-      if (r.status != alcedo::ImageAnalysisItemStatus::kAnalyzed) {
+      if (r.status != altraw::ImageAnalysisItemStatus::kAnalyzed) {
         continue;
       }
       if (describe || analyze) {
@@ -845,4 +845,4 @@ void ImageAnalysisController::Finish(std::vector<alcedo::ImageAnalysisItemResult
 
 #undef PL_TEXT
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -9,7 +9,7 @@
 #include <functional>
 #include <mutex>
 
-namespace alcedo {
+namespace altraw {
 
 /// Fraction of the physical memory that the thumbnail pixels of the process may use (#1549).
 inline constexpr std::uint64_t kThumbnailMemoryFractionDivisor = 32;
@@ -82,4 +82,4 @@ class ThumbnailMemoryBudget {
   std::function<void()>    trim_handler_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

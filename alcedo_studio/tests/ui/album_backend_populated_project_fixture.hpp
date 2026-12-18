@@ -8,7 +8,7 @@
 ///
 /// Extracted from album_backend_image_delete_test.cpp so workspace_shell_test.cpp
 /// and the delete tests share one implementation. Header-only inline functions in
-/// alcedo::ui::test; include from any UI test that links AlbumBackendLib.
+/// altraw::ui::test; include from any UI test that links AlbumBackendLib.
 
 #pragma once
 
@@ -45,7 +45,7 @@
 #include "ui/alcedo_main/album_backend/library_mutation_operations.hpp"
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /// A packed .alcd project containing one synthetic image, plus its ids.
 struct PopulatedProject {
@@ -305,4 +305,4 @@ inline auto DeleteAndWait(ApplicationModuleHost&                                
   return finished.count() == 1 && WaitForLibraryQuery(backend);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

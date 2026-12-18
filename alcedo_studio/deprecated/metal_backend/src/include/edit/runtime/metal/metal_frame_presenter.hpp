@@ -9,7 +9,7 @@
 #include "edit/runtime/metal/metal_backend.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Metal DRT texture present and host download. No CPU image-processing path.
@@ -38,4 +38,4 @@ struct FramePresenter<MetalBackend> {
       -> std::shared_ptr<ImageBuffer>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

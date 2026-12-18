@@ -11,7 +11,7 @@
 #include "edit/mask/brush_stroke.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Default spatial-index tile size in canonical raster texels. Pixel values do not depend on it.
 inline constexpr std::uint32_t kDefaultBrushSpatialIndexTileTexels = 64;
@@ -108,4 +108,4 @@ inline constexpr std::uint32_t kDefaultBrushSpatialIndexTileTexels = 64;
 [[nodiscard]] auto EffectiveMaskTexelSupport(const MaskModel& mask, Extent2D raster,
                                              Extent2D full_reference) -> RectI;
 
-}  // namespace alcedo
+}  // namespace altraw

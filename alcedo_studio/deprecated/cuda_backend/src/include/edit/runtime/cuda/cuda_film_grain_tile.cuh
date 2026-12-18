@@ -21,7 +21,7 @@
 #include "edit/runtime/film/film_grain_field.h"
 #include "edit/runtime/film_grain_plan.hpp"
 
-namespace alcedo::cuda_film_grain {
+namespace altraw::cuda_film_grain {
 
 /// The columns of the render tile of one block, and the threads of one block on each axis.
 inline constexpr int            kTile    = 16;
@@ -189,4 +189,4 @@ void Launch(cudaStream_t stream, const Apply& apply, const typename Apply::Param
   cuda::CheckCuda(::cudaGetLastError(), (std::string(caller) + ": kernel launch").c_str());
 }
 
-}  // namespace alcedo::cuda_film_grain
+}  // namespace altraw::cuda_film_grain

@@ -7,7 +7,7 @@
 
 #include "type/type.hpp"  // sl_element_id_t = uint32_t
 
-namespace alcedo {
+namespace altraw {
 
 // The image's own AI-generated *rating* — a single 1..5 integer star rating a remote LLM
 // produces from a rendered rendition (Phase 5d/5e image-analysis sidecar, `ScoreImage`).
@@ -65,4 +65,4 @@ struct AiRating {
   [[nodiscard]] auto IsValidReasonsOnly() const -> bool;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

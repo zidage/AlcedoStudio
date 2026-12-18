@@ -12,7 +12,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_tone_curve_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Pure, testable geometry description for the tone-curve editor. Vertices are
 /// in item/logical coordinates. Built on the GUI thread; the QQuickItem copies
@@ -138,4 +138,4 @@ class EditorToneCurveItem : public QQuickItem {
   QColor handle_outline_color_ = QColor(0x1A, 0x1B, 0x1C);
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

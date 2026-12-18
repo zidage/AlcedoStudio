@@ -29,7 +29,7 @@
 #include "utils/logging/log.hpp"
 #include "utils/queue/queue.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 OIIO_NAMESPACE_USING
@@ -1025,4 +1025,4 @@ void ThumbnailDiskCacheService::ReopenWithCacheRoot(const std::filesystem::path&
 
 void ThumbnailDiskCacheService::BumpClearGenerationLocked() { ++state_->clear_generation_; }
 
-}  // namespace alcedo
+}  // namespace altraw

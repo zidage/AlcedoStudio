@@ -11,7 +11,7 @@
 #include "edit/mask/brush_stroke.hpp"
 #include "edit/mask/mask_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Append one validated stroke to an existing Brush on a Color Grade.
@@ -67,4 +67,4 @@ struct SetBrushTranslationCommand {
   std::uint64_t expected_revision = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

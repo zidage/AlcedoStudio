@@ -45,7 +45,7 @@
 #error "The Vulkan pass tests need OpenCL or Metal as their reference backend."
 #endif
 
-namespace alcedo::vulkan_reference {
+namespace altraw::vulkan_reference {
 
 #if defined(HAVE_OPENCL)
 using ReferenceRenderDevice                    = OpenClRenderDevice;
@@ -292,4 +292,4 @@ inline void ExpectEqualToReference(const std::string& label, std::span<const flo
   }
 }
 
-}  // namespace alcedo::vulkan_reference
+}  // namespace altraw::vulkan_reference

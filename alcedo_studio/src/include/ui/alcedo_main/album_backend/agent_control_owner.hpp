@@ -12,7 +12,7 @@
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The reason why `AgentControlOwner` did not give control to an agent.
 enum class AgentControlRefusal : std::uint8_t {
@@ -144,4 +144,4 @@ class AgentControlOwner final : public QObject {
   quint64                     next_command_token_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

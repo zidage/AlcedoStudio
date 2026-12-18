@@ -39,7 +39,7 @@
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 #include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                     \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, \
@@ -2447,6 +2447,6 @@ bool ImageController::OpenDirectoryInFileManager(const QString& dirUrlOrPath) {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

@@ -40,7 +40,7 @@ extern "C" {
 #include "app/lut_library_service.hpp"
 #include "app/lut_package_service.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 namespace fs = std::filesystem;
@@ -306,4 +306,4 @@ TEST_F(LutPackageLiveFeedTest, LiveFeedRejectsForeignKeyAndOlderSequenceWithoutC
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

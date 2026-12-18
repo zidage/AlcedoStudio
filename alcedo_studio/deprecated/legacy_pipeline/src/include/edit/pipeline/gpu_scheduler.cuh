@@ -23,7 +23,7 @@
 #include "kernel_stream_gpu.cuh"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 template <typename KernelStreamT>
 class GPU_KernelLauncher {
@@ -299,4 +299,4 @@ class GPU_KernelLauncher {
   }
 };
 }  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

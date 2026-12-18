@@ -13,7 +13,7 @@
 #include "type/type.hpp"
 #include "utils/intrusive_list.hpp"
 
-namespace alcedo {
+namespace altraw {
 enum class ElementType { FILE, FOLDER };
 
 /// The state of an element against its database rows. UNSYNC: no row yet. MODIFIED: the row is
@@ -88,4 +88,4 @@ class SleeveElement {
   /// eviction list for a clean file, no list for a clean folder (NodeCache).
   IntrusiveListHook<SleeveElement> list_hook_;
 };
-};  // namespace alcedo
+};  // namespace altraw

@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 EditorSerialFrameAdmission::EditorSerialFrameAdmission()
     : clock_(std::make_shared<SteadyEditorMonotonicClock>()) {}
@@ -110,4 +110,4 @@ void EditorSerialFrameAdmission::RequestInteractiveDeadlineIfNeeded() {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

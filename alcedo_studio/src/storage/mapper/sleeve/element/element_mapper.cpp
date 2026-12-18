@@ -21,7 +21,7 @@
 #include "storage/mapper/utc_timestamp_text.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadMountId(const ElementMapperParams& row) -> std::optional<mount_id_t> {
@@ -144,4 +144,4 @@ auto ElementMapper::GetElementsByQuery(const duckorm::SqlFragment& query)
     -> std::vector<std::shared_ptr<SleeveElement>> {
   return GetByQuery(query);
 }
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto Chord(Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier) -> ShortcutInput {
@@ -191,4 +191,4 @@ void RegisterBuiltinShortcuts(ShortcutRegistry* registry) {
   RegisterNodesPanelShortcuts(registry);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

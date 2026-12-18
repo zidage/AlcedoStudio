@@ -9,7 +9,7 @@
 #include "sleeve/sleeve_element/sleeve_element.hpp"
 #include "sleeve/sleeve_element/sleeve_file.hpp"
 
-namespace alcedo {
+namespace altraw {
 std::shared_ptr<SleeveElement> SleeveElementFactory::CreateElement(const ElementType& type,
                                                                    uint32_t           id,
                                                                    std::wstring element_name) {
@@ -23,4 +23,4 @@ std::shared_ptr<SleeveElement> SleeveElementFactory::CreateElement(const Element
   }
   return new_element;
 }
-};  // namespace alcedo
+};  // namespace altraw

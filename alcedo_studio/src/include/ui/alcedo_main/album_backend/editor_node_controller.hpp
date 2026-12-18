@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/editor_node_layout_store.hpp"
 #include "ui/alcedo_main/album_backend/mask_thumbnail_coordinator.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class AlcedoQanGraph;
 class EditorSessionController;
@@ -310,7 +310,7 @@ class EditorNodeController : public QObject {
   /// removeMaskGroup.
   [[nodiscard]] auto mask_groups() const -> QVariantList;
   /// Latest committed Mask Groups snapshot for tests and same-thread readers.
-  [[nodiscard]] auto mask_group_snapshot() const -> const alcedo::EditorMaskGroupSnapshot& {
+  [[nodiscard]] auto mask_group_snapshot() const -> const altraw::EditorMaskGroupSnapshot& {
     return mask_group_snapshot_;
   }
   [[nodiscard]] auto has_mask_group_snapshot() const -> bool { return has_mask_group_snapshot_; }
@@ -418,11 +418,11 @@ class EditorNodeController : public QObject {
   [[nodiscard]] auto EnsureDraft() -> bool;
   void               DiscardDraft();
   [[nodiscard]] auto ApplyDraftMutationToAdapter(
-      const alcedo::EditorNodeGraphDraftMutation& mutation) -> bool;
+      const altraw::EditorNodeGraphDraftMutation& mutation) -> bool;
   [[nodiscard]] auto MaybeSubmitDraft() -> bool;
   /// Publish the committed Mask Groups projection beside the node snapshot.
   /// Equal content republishes nothing.
-  [[nodiscard]] auto PublishMaskGroupSnapshot(alcedo::EditorMaskGroupSnapshot snapshot) -> bool;
+  [[nodiscard]] auto PublishMaskGroupSnapshot(altraw::EditorMaskGroupSnapshot snapshot) -> bool;
   [[nodiscard]] auto TopologyChanged(const EditorNodeGraphSnapshot& snapshot) const -> bool;
   void               SelectByKind(EditorNodeKind kind);
   void               SelectAt(int index);
@@ -490,7 +490,7 @@ class EditorNodeController : public QObject {
   QMetaObject::Connection                       presented_geometry_connection_;
   EditorNodeGraphSnapshot                       snapshot_{};
   bool                                          has_snapshot_ = false;
-  alcedo::EditorMaskGroupSnapshot               mask_group_snapshot_{};
+  altraw::EditorMaskGroupSnapshot               mask_group_snapshot_{};
   bool                                          has_mask_group_snapshot_ = false;
   NodeId                                        selected_node_id_;
   /// Controller-owned selection in recency order. Invariant: empty iff
@@ -523,7 +523,7 @@ class EditorNodeController : public QObject {
   quint64                                       snapshot_image_id_   = 0;
   QString                                       snapshot_version_id_;
   QString                                       last_error_;
-  std::unique_ptr<alcedo::EditorNodeGraphDraft> draft_;
+  std::unique_ptr<altraw::EditorNodeGraphDraft> draft_;
   EditorNodeLayoutKey                           last_layout_key_{};
   quint64                                       adapter_attach_generation_            = 0;
   quint64                                       pending_apply_attach_generation_      = 0;
@@ -535,4 +535,4 @@ class EditorNodeController : public QObject {
 
 void RegisterEditorNodeQmlTypes();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

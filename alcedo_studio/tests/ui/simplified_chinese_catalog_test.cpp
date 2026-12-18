@@ -24,7 +24,7 @@
 #include <QTranslator>
 #include <QXmlStreamReader>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 struct CatalogMessage {
@@ -64,8 +64,8 @@ const QMap<QString, int>& ExpectedContextMessageCounts() {
       {QStringLiteral("EditorWorkspaceRail"), 21},
       {QStringLiteral("InspectorToggleButton"), 4},
       {QStringLiteral("TopToolbar"), 8},
-      {QStringLiteral("alcedo::ui::EditorAiMaskTool"), 22},
-      {QStringLiteral("alcedo::ui::EditorNodeController"), 27},
+      {QStringLiteral("altraw::ui::EditorAiMaskTool"), 22},
+      {QStringLiteral("altraw::ui::EditorNodeController"), 27},
   };
   return counts;
 }
@@ -314,10 +314,10 @@ TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesQmlAndCppContexts) {
   ASSERT_TRUE(QCoreApplication::installTranslator(&translator));
 
   // One QML context (EditorMaskGroupsPanel) and one C++ context
-  // (alcedo::ui::EditorNodeController) resolve through the installed catalog.
+  // (altraw::ui::EditorNodeController) resolve through the installed catalog.
   EXPECT_EQ(QCoreApplication::translate("EditorMaskGroupsPanel", "Mask Groups"),
             QStringLiteral("图层（蒙版组）"));
-  EXPECT_EQ(QCoreApplication::translate("alcedo::ui::EditorNodeController",
+  EXPECT_EQ(QCoreApplication::translate("altraw::ui::EditorNodeController",
                                         "Only a Color Grade Mask Group can be removed"),
             QStringLiteral("只能移除色彩分级图层（蒙版组）"));
 
@@ -436,7 +436,7 @@ TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesTheColorLabelNames) 
   ASSERT_TRUE(QCoreApplication::installTranslator(&translator));
 
   // Library color labels (#770): the default names of the seven codes and the Settings row.
-  const char* const context = "alcedo::ui::LibraryViewPreferences";
+  const char* const context = "altraw::ui::LibraryViewPreferences";
   EXPECT_EQ(QCoreApplication::translate(context, "Red"), QStringLiteral("红色"));
   EXPECT_EQ(QCoreApplication::translate(context, "Orange"), QStringLiteral("橙色"));
   EXPECT_EQ(QCoreApplication::translate(context, "Yellow"), QStringLiteral("黄色"));
@@ -486,4 +486,4 @@ TEST(SimplifiedChineseCatalogTest, CompiledCatalogTranslatesTheLibraryLayoutSett
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

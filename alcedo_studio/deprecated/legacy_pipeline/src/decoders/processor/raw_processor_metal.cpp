@@ -26,7 +26,7 @@
 #include "metal/metal_utils/geometry_utils.hpp"
 #include "metal/metal_utils/metal_convert_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ProfileClock = std::chrono::steady_clock;
@@ -239,6 +239,6 @@ auto RawProcessor::ProcessMetal() -> ImageBuffer {
   return {std::move(process_buffer_)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

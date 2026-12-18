@@ -16,7 +16,7 @@
 #include "app/editor_render_intent.hpp"
 #include "app/editor_session_ports.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Forward completion installed by the coordinator at Schedule time.
 /// Production adapters invoke this instead of holding a reverse coordinator pointer.
@@ -239,4 +239,4 @@ class EditorRenderCoordinator final : public IEditorRenderSubmitPort {
   bool                                          delivery_in_progress_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

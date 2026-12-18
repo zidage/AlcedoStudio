@@ -44,7 +44,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto SrcQmlDir() -> QString {
@@ -1895,6 +1895,6 @@ TEST(CollectionsPanelQmlTest, AddToMenuListsOrdinaryCollectionsOnly) {
   }
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "collections_panel_qml_test.moc"

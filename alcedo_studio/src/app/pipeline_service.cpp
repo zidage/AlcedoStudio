@@ -32,7 +32,7 @@
 #include "storage/store/storage_session.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 /// True when storage still holds the materialized state that a writer read before its change.
 auto SameMaterializedState(const MaterializedHistoryLabel& stored, const ImageEditState& expected)
@@ -574,4 +574,4 @@ void PipelineMgmtService::Sync() {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

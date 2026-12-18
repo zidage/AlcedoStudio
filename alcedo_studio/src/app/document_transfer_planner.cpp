@@ -28,7 +28,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TransferIdentitySource* g_identity_for_testing = nullptr;
@@ -549,4 +549,4 @@ auto DocumentTransferPlanner::Plan(const AdjustmentTransferPackage&    package,
   return prepared;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

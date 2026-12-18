@@ -59,7 +59,7 @@
 #include "utils/cache/lru_cache.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 using namespace std::chrono_literals;
@@ -2136,13 +2136,13 @@ TEST_F(ThumbnailServiceTests, ThumbnailOfImageMissingFromThePoolReportsError) {
   EXPECT_EQ(result.guard, nullptr);
   EXPECT_FALSE(result.message.empty());
 }
-};  // namespace alcedo
+};  // namespace altraw
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Phase 1 tests: composite cache key, CancelPending, memory limit
 // ─────────────────────────────────────────────────────────────────────────────
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST_F(ThumbnailServiceTests, CacheKeySeparatesResolutions) {
@@ -4198,4 +4198,4 @@ TEST_F(ThumbnailServiceTests, FuzzCancelRequestRace) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

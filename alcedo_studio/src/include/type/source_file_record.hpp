@@ -11,7 +11,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The stored values of `SourceFile.state`.
 enum class SourceFileState : std::uint8_t {
@@ -43,4 +43,4 @@ struct FileLocationRecord {
   auto                  operator==(const FileLocationRecord&) const -> bool = default;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

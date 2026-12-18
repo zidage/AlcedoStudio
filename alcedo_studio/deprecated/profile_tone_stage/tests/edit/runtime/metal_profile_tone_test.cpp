@@ -22,7 +22,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "profile_tone_gpu_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using profile_tone_gpu_test::Rgba;
@@ -99,4 +99,4 @@ TEST_F(MetalProfileToneFixture, DocumentsWithoutTheStageRenderUnchangedBytes) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

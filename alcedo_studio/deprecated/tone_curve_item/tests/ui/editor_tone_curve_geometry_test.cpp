@@ -15,7 +15,7 @@
 #include "ui/alcedo_main/album_backend/editor_tone_curve_item.hpp"
 #include "ui/alcedo_main/editor_support/modules/curve.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 TEST(EditorToneCurveGeometryTest, PlotRectUsesLegacyPadding) {
@@ -96,4 +96,4 @@ TEST(EditorToneCurveGeometryTest, DrawingSamplesEqualTheRenderSplineAtTheSameInp
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

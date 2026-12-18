@@ -11,7 +11,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/mask_coverage_selection.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The Mask candidate of a new AI Mask edit and the ranges set during that edit (#604).
@@ -69,4 +69,4 @@ enum class MaskCoverageProbeOutcome : std::uint8_t {
   DiscardedForImageChange,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

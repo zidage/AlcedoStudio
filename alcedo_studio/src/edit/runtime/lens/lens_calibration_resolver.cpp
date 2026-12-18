@@ -33,7 +33,7 @@
 #include <mach-o/dyld.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kFullFrameDiagonalMm = 43.2666153f;
@@ -1222,4 +1222,4 @@ auto LensCalibrationResolver::DefaultDatabasePath() -> std::filesystem::path {
   return ResolveDefaultDbPath();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

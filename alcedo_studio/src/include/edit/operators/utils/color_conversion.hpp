@@ -6,7 +6,7 @@
 #include <opencv2/core/mat.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace alcedo {
+namespace altraw {
 inline static void GPUCvtColor(cv::Mat& src, cv::Mat& dst, int code) {
   cv::UMat uSrc, uDst;
   src.copyTo(uSrc);
@@ -17,4 +17,4 @@ inline static void GPUCvtColor(cv::Mat& src, cv::Mat& dst, int code) {
 inline static void GPUCvtColor(cv::UMat& src, cv::UMat& dst, int code) {
   cv::cvtColor(src, dst, code);
 }
-};  // namespace alcedo
+};  // namespace altraw

@@ -29,12 +29,12 @@
 
 class QQuickItem;
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /// One loaded Main.qml window with a real ApplicationModuleHost.
 struct LoadedMainWindow {
   ApplicationModuleHost      host;
-  alcedo::ui::LanguageManager language_manager{QCoreApplication::instance()};
+  altraw::ui::LanguageManager language_manager{QCoreApplication::instance()};
   QQmlApplicationEngine      engine;
   std::vector<QQmlError>     qml_warnings;
   QQuickWindow*              window = nullptr;
@@ -91,4 +91,4 @@ class MainQmlTestFixture : public ApplicationModuleHostTestFixture {
   auto FinishLoad(std::unique_ptr<LoadedMainWindow> loaded) -> std::unique_ptr<LoadedMainWindow>;
 };
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

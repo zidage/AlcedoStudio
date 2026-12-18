@@ -17,7 +17,7 @@
 #include <vector>
 
 TEST(ImageLoaderTest, BatchLoad) {
-  using namespace alcedo;
+  using namespace altraw;
   // MemoryLeakDetector leakDetector;
   ImageLoader image_loader(128, 8, 0);
   image_path_t path = std::string(TEST_IMG_PATH) + std::string("/raw/batch");

@@ -7,7 +7,7 @@
 #include <utility>
 #include <variant>
 
-namespace alcedo {
+namespace altraw {
 
 EditorMaskCoveragePreview::EditorMaskCoveragePreview(std::shared_ptr<IEditorMaskCoveragePort> port,
                                                      OwnerPoster                              post)
@@ -328,4 +328,4 @@ void EditorMaskCoveragePreview::Publish() {
   published_ = std::move(state);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

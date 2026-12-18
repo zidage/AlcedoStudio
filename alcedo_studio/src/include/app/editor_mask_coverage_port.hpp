@@ -20,7 +20,7 @@
  * and presents to the coverage channel of the bound viewport. Callers never see the executor, the
  * GPU backend, or the viewport.
  */
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One coverage presentation of the image the editor holds.
@@ -90,4 +90,4 @@ class IEditorMaskCoveragePort {
   virtual void ClearMaskCoverage() = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

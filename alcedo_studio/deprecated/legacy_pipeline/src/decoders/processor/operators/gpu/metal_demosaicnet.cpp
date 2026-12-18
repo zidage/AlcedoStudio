@@ -15,7 +15,7 @@
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 #include "decoders/processor/nn/metal_demosaicnet_tiled.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 namespace {
 
 std::atomic<std::uint64_t> g_success_count{0};
@@ -196,6 +196,6 @@ auto DemosaicWithNeuralEngine(const MetalImage& linear_cfa, const RawCfaPattern&
   return result;
 }
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif  // HAVE_METAL

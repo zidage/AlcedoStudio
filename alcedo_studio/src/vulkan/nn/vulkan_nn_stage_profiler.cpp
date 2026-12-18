@@ -10,7 +10,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_result.hpp"
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 namespace {
 
 thread_local NnStageProfiler* g_active_profiler = nullptr;
@@ -190,4 +190,4 @@ void EndNnStage(VulkanBackend& backend, VulkanCommandContext& command_context) {
   }
 }
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn

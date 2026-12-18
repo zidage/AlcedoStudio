@@ -33,7 +33,7 @@
 #include "ui/alcedo_main/album_backend/thumbnail_manager.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr int   kCell        = 200;
@@ -229,12 +229,12 @@ TEST_F(LibraryTileLayerRenderTest, FrameShowsRoundedCornersTheSelectionOutlineAn
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 // The native platform plugin instead of the offscreen one: the custom material of the layer needs
 // a graphics device.
 int main(int argc, char** argv) {
-  alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
+  altraw::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
   QApplication app(argc, argv);
   testing::InitGoogleTest(&argc, argv);

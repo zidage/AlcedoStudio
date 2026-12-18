@@ -11,7 +11,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Upper bound for an inflated iCCP profile. Real profiles are below 1 MB.
@@ -506,4 +506,4 @@ auto ReadExrHeader(std::span<const std::byte> file_bytes) -> ExrHeaderInfo {
   return info;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

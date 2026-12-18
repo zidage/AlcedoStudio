@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 EditorWorkingDocument::EditorWorkingDocument(sl_element_id_t                   element_id,
                                              std::shared_ptr<PipelineDocument> document)
@@ -47,4 +47,4 @@ auto EditorWorkingDocument::CurrentPreview() const -> std::shared_ptr<const Pipe
   return published_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

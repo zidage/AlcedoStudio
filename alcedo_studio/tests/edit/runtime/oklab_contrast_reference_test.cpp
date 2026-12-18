@@ -10,7 +10,7 @@
 #include <cmath>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace ref = oklab_contrast_reference;
@@ -148,4 +148,4 @@ TEST(OkLabContrastReference, PositiveContrastKeepsAverageLuminanceOfSymmetricSto
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

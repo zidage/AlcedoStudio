@@ -9,7 +9,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief `GpuPassKind::GeometryResample` on the Vulkan backend (plan #1036, phase VK7): the form
@@ -47,6 +47,6 @@ void ExecuteVulkanGeometryResample(VulkanRenderDevice& device, const ExecutionPl
 void ExecuteVulkanCameraColor(VulkanRenderDevice& device, const ExecutionPlan& plan,
                               const PipelineDocument& document);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

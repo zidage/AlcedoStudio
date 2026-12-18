@@ -5,7 +5,7 @@
 
 #include <concepts>
 #include <cstdint>
-namespace alcedo {
+namespace altraw {
 namespace IncrID {
 template <typename IDType>
 concept Incrementable = requires(IDType t) {
@@ -23,4 +23,4 @@ class IDGenerator {
   void SetStartID(T start_id) { counter_ = start_id; }
 };
 };  // namespace IncrID
-};  // namespace alcedo
+};  // namespace altraw

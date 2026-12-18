@@ -13,7 +13,7 @@
 
 #include "app/preset_library_service.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Rows of the preset browser over the inventory of PresetLibraryService (edit presets
@@ -38,7 +38,7 @@ class PresetListModel final : public QAbstractListModel {
   };
   Q_ENUM(Role)
 
-  explicit PresetListModel(alcedo::PresetLibraryService* library, QObject* parent = nullptr);
+  explicit PresetListModel(altraw::PresetLibraryService* library, QObject* parent = nullptr);
 
   [[nodiscard]] auto   rowCount(const QModelIndex& parent = QModelIndex()) const -> int override;
   [[nodiscard]] auto   data(const QModelIndex& index, int role) const -> QVariant override;
@@ -54,11 +54,11 @@ class PresetListModel final : public QAbstractListModel {
 
  private:
   void                                   Reset();
-  [[nodiscard]] auto                     EntryAt(int row) const -> const alcedo::PresetEntry*;
+  [[nodiscard]] auto                     EntryAt(int row) const -> const altraw::PresetEntry*;
 
-  QPointer<alcedo::PresetLibraryService> library_;
+  QPointer<altraw::PresetLibraryService> library_;
   /// Indexes into PresetLibraryService::Entries() in display order; valid until InventoryChanged.
   std::vector<std::size_t>               order_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

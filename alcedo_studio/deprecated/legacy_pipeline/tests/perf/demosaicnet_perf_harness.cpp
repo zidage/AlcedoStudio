@@ -59,12 +59,12 @@
 #define ALCEDO_GIT_COMMIT "unknown"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Clock    = std::chrono::steady_clock;
 namespace fs   = std::filesystem;
-namespace perf = alcedo::perf;
+namespace perf = altraw::perf;
 
 enum class FixtureKind { Bayer, XTrans };
 enum class MethodKind { Legacy, Neural, Both };
@@ -986,10 +986,10 @@ void AppendFullJson(std::string& out, const FullFixtureResult& r, const bool tra
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 int main(int argc, char** argv) {
-  using namespace alcedo;
+  using namespace altraw;
   try {
     const HarnessConfig cfg = ParseArgs(argc, argv);
     EnsureCuda();

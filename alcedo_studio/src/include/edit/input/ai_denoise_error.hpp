@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// The kind of an AI Denoise render error (integration plan, 2.4), for the text and the controls
 /// of the editor (DN7) and the export (DN8). Each kind has the control `Turn Off AI Denoise`.
@@ -121,4 +121,4 @@ inline auto operator==(const AiDenoiseRenderError& a, const AiDenoiseRenderError
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ToQString(const std::string& text) -> QString { return QString::fromStdString(text); }
@@ -191,7 +191,7 @@ void BrowserPreviewController::SubmitRender(const QString& entry_id, const QStri
   if (!submitted) {
     // The session refused the command; a later state change refreshes the tiles again.
     in_flight_.reset();
-    qCWarning(alcedo::diag::editorLog).noquote() << LogName() << "not started:" << ToQString(error);
+    qCWarning(altraw::diag::editorLog).noquote() << LogName() << "not started:" << ToQString(error);
   }
 }
 
@@ -207,12 +207,12 @@ void BrowserPreviewController::OnRendered(const QString& entry_id, const QString
       CachePut(rendered_key, RenderedPreview{std::move(presentation.image), result.image.display});
     } catch (const std::exception& ex) {
       failed = true;
-      qCWarning(alcedo::diag::editorLog).noquote()
+      qCWarning(altraw::diag::editorLog).noquote()
           << LogName() << "of" << entry_id << "cannot be shown:" << ex.what();
     }
   } else if (result.status == EditorBrowserPreviewStatus::Failed) {
     failed = true;
-    qCWarning(alcedo::diag::editorLog).noquote()
+    qCWarning(altraw::diag::editorLog).noquote()
         << LogName() << "of" << entry_id << "failed:" << ToQString(result.message);
   }
   if (failed) failed_.insert(rendered_key);
@@ -280,4 +280,4 @@ void BrowserPreviewController::ApplyDisplayDestination() {
   BumpRevision();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

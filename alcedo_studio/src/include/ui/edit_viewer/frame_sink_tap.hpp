@@ -5,7 +5,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief An observer of the frames of one presentation target (#1326), such as the scope tap.
@@ -30,4 +30,4 @@ class IFrameSinkTap : public IFrameSink {
   virtual void ObserveFinalDisplayFrame(const FinalDisplayFrameView& frame)        = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

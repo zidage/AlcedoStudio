@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 void AnalysisResultWriteQueue::Submit(std::function<void()> op) {
   if (barrier_.IsHeld()) {
@@ -39,4 +39,4 @@ void AnalysisResultWriteQueue::SetOnDrainComplete(std::function<void()> cb) {
   drain_completes_.push_back(std::move(cb));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

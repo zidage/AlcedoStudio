@@ -17,7 +17,7 @@
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 /**
  * @brief QSG item that draws the AI Mask tool input over the photograph (SM9): the prompt
@@ -132,4 +132,4 @@ class AiMaskInputOverlayItem : public QQuickItem {
   bool                                  triangles_dirty_ = true;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -9,7 +9,7 @@
 
 #include "opencl/opencl_backend_program_registry.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClGpuDagPrograms() {
   static std::once_flag once;
@@ -108,6 +108,6 @@ void RegisterOpenClGpuDagPrograms() {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

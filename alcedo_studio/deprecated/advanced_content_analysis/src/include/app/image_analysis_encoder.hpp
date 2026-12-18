@@ -10,7 +10,7 @@
 
 #include "app/thumbnail_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Encoded image rendition produced for a remote multimodal provider (Phase 5d). The
 // host owns rendition selection and records these fields in the result metadata; the
@@ -44,4 +44,4 @@ auto EncodeThumbnailForRemoteAnalysis(const ThumbnailGuard&        guard,
                                       const std::filesystem::path& temp_dir,
                                       std::string*                error) -> EncodedRendition;
 
-}  // namespace alcedo
+}  // namespace altraw

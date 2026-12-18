@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 struct SemanticModelAssetInfo {
   std::string role;
@@ -59,4 +59,4 @@ struct SemanticModelManagerResult {
   std::optional<SemanticResolvedModelManifest> manifest;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

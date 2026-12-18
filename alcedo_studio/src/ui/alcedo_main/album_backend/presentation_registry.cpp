@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The frame sink of the leases of one target: the frame sink of the target, observed by
@@ -22,30 +22,30 @@ namespace alcedo::ui {
  * to side B while the first frame of a comparison renders). The taps are read when a call
  * arrives, under the lock of the registry, and called outside it.
  */
-class PresentationRegistry::Route final : public alcedo::IFrameSink {
+class PresentationRegistry::Route final : public altraw::IFrameSink {
  public:
-  Route(std::shared_ptr<PresentationRegistryLock> shared_state, alcedo::IFrameSink* target_sink)
+  Route(std::shared_ptr<PresentationRegistryLock> shared_state, altraw::IFrameSink* target_sink)
       : shared_(std::move(shared_state)), target_(target_sink) {}
 
   void EnsureSize(int width, int height) override { target_->EnsureSize(width, height); }
-  auto MapResourceForWrite(alcedo::FrameMemoryDomain preferred_domain)
-      -> alcedo::FrameWriteMapping override {
+  auto MapResourceForWrite(altraw::FrameMemoryDomain preferred_domain)
+      -> altraw::FrameWriteMapping override {
     return target_->MapResourceForWrite(preferred_domain);
   }
   void UnmapResource() override { target_->UnmapResource(); }
-  void NotifyFrameReady(const alcedo::FrameCompletionSubmission& submission) override {
+  void NotifyFrameReady(const altraw::FrameCompletionSubmission& submission) override {
     target_->NotifyFrameReady(submission);
   }
-  void BindFrameSubmission(const alcedo::FrameCompletionSubmission& submission) override {
+  void BindFrameSubmission(const altraw::FrameCompletionSubmission& submission) override {
     for (auto* tap : TapsNow()) {
       tap->ObserveFrameSubmission(submission);
     }
     target_->BindFrameSubmission(submission);
   }
-  void SubmitHostFrame(const alcedo::ViewerFrame& frame) override {
+  void SubmitHostFrame(const altraw::ViewerFrame& frame) override {
     target_->SubmitHostFrame(frame);
   }
-  void SubmitFinalDisplayFrame(const alcedo::FinalDisplayFrameView& frame) override {
+  void SubmitFinalDisplayFrame(const altraw::FinalDisplayFrameView& frame) override {
     target_->SubmitFinalDisplayFrame(frame);
     for (auto* tap : TapsNow()) {
       tap->ObserveFinalDisplayFrame(frame);
@@ -54,27 +54,27 @@ class PresentationRegistry::Route final : public alcedo::IFrameSink {
   [[nodiscard]] auto GetWidth() const -> int override { return target_->GetWidth(); }
   [[nodiscard]] auto GetHeight() const -> int override { return target_->GetHeight(); }
   [[nodiscard]] auto GetViewportRenderRegion() const
-      -> std::optional<alcedo::ViewportRenderRegion> override {
+      -> std::optional<altraw::ViewportRenderRegion> override {
     return target_->GetViewportRenderRegion();
   }
 
   /// The taps attached to the target, in the order they were added. Caller holds the lock.
-  std::vector<alcedo::IFrameSinkTap*> taps;
+  std::vector<altraw::IFrameSinkTap*> taps;
 
  private:
-  [[nodiscard]] auto TapsNow() const -> std::vector<alcedo::IFrameSinkTap*> {
+  [[nodiscard]] auto TapsNow() const -> std::vector<altraw::IFrameSinkTap*> {
     std::scoped_lock lock(shared_->mutex);
     return taps;
   }
 
   std::shared_ptr<PresentationRegistryLock> shared_;
-  alcedo::IFrameSink*                       target_ = nullptr;
+  altraw::IFrameSink*                       target_ = nullptr;
 };
 
 struct PresentationTargetLease::Use {
   Use(std::shared_ptr<PresentationRegistryLock> shared_state,
-      std::shared_ptr<std::size_t> in_flight_count, std::shared_ptr<alcedo::IFrameSink> frame,
-      alcedo::IMaskCoverageSink* coverage, alcedo::IMaskCoverageSink* detail_coverage)
+      std::shared_ptr<std::size_t> in_flight_count, std::shared_ptr<altraw::IFrameSink> frame,
+      altraw::IMaskCoverageSink* coverage, altraw::IMaskCoverageSink* detail_coverage)
       : shared(std::move(shared_state)),
         in_flight(std::move(in_flight_count)),
         frame_sink(std::move(frame)),
@@ -95,32 +95,32 @@ struct PresentationTargetLease::Use {
   std::shared_ptr<PresentationRegistryLock> shared;
   std::shared_ptr<std::size_t>              in_flight;
   /// The route of the target.
-  std::shared_ptr<alcedo::IFrameSink>       frame_sink;
-  alcedo::IMaskCoverageSink*                mask_coverage_sink        = nullptr;
-  alcedo::IMaskCoverageSink*                detail_mask_coverage_sink = nullptr;
+  std::shared_ptr<altraw::IFrameSink>       frame_sink;
+  altraw::IMaskCoverageSink*                mask_coverage_sink        = nullptr;
+  altraw::IMaskCoverageSink*                detail_mask_coverage_sink = nullptr;
 };
 
-auto PresentationTargetLease::frame_sink() const -> alcedo::IFrameSink* {
+auto PresentationTargetLease::frame_sink() const -> altraw::IFrameSink* {
   return use_ ? use_->frame_sink.get() : nullptr;
 }
 
-auto PresentationTargetLease::mask_coverage_sink() const -> alcedo::IMaskCoverageSink* {
+auto PresentationTargetLease::mask_coverage_sink() const -> altraw::IMaskCoverageSink* {
   return use_ ? use_->mask_coverage_sink : nullptr;
 }
 
-auto PresentationTargetLease::detail_mask_coverage_sink() const -> alcedo::IMaskCoverageSink* {
+auto PresentationTargetLease::detail_mask_coverage_sink() const -> altraw::IMaskCoverageSink* {
   return use_ ? use_->detail_mask_coverage_sink : nullptr;
 }
 
 PresentationRegistry::PresentationRegistry()
     : shared_(std::make_shared<PresentationRegistryLock>()) {}
 
-auto PresentationRegistry::Register(alcedo::PresentationSinkId id, PresentationTarget target)
+auto PresentationRegistry::Register(altraw::PresentationSinkId id, PresentationTarget target)
     -> bool {
   if (id == 0 || target.frame_sink == nullptr) {
     return false;
   }
-  std::vector<alcedo::IFrameSinkTap*> taps;
+  std::vector<altraw::IFrameSinkTap*> taps;
   bool                                replaced    = false;
   bool                                was_primary = false;
   {
@@ -140,7 +140,7 @@ auto PresentationRegistry::Register(alcedo::PresentationSinkId id, PresentationT
   entry.route     = std::make_shared<Route>(shared_, target.frame_sink);
   entry.in_flight = std::make_shared<std::size_t>(0);
   // A tap that another target took while the old target drained stays with that target.
-  std::erase_if(taps, [this](const alcedo::IFrameSinkTap* tap) { return TapAttachedLocked(tap); });
+  std::erase_if(taps, [this](const altraw::IFrameSinkTap* tap) { return TapAttachedLocked(tap); });
   entry.route->taps = std::move(taps);
   entries_.insert_or_assign(id, std::move(entry));
   if (was_primary && primary_target_ == 0) {
@@ -149,7 +149,7 @@ auto PresentationRegistry::Register(alcedo::PresentationSinkId id, PresentationT
   return true;
 }
 
-void PresentationRegistry::Unregister(alcedo::PresentationSinkId id) {
+void PresentationRegistry::Unregister(altraw::PresentationSinkId id) {
   Entry removed;
   {
     std::scoped_lock lock(shared_->mutex);
@@ -169,7 +169,7 @@ void PresentationRegistry::Unregister(alcedo::PresentationSinkId id) {
   removed.route->taps.clear();
 }
 
-auto PresentationRegistry::AddTap(alcedo::PresentationSinkId id, alcedo::IFrameSinkTap* tap)
+auto PresentationRegistry::AddTap(altraw::PresentationSinkId id, altraw::IFrameSinkTap* tap)
     -> bool {
   if (tap == nullptr) {
     return false;
@@ -194,7 +194,7 @@ auto PresentationRegistry::AddTap(alcedo::PresentationSinkId id, alcedo::IFrameS
   return true;
 }
 
-void PresentationRegistry::RemoveTap(alcedo::IFrameSinkTap* tap) {
+void PresentationRegistry::RemoveTap(altraw::IFrameSinkTap* tap) {
   if (tap == nullptr) {
     return;
   }
@@ -204,17 +204,17 @@ void PresentationRegistry::RemoveTap(alcedo::IFrameSinkTap* tap) {
   }
 }
 
-void PresentationRegistry::SetPrimaryTarget(alcedo::PresentationSinkId id) {
+void PresentationRegistry::SetPrimaryTarget(altraw::PresentationSinkId id) {
   std::scoped_lock lock(shared_->mutex);
   primary_target_ = entries_.contains(id) ? id : 0;
 }
 
-auto PresentationRegistry::primary_target() const -> alcedo::PresentationSinkId {
+auto PresentationRegistry::primary_target() const -> altraw::PresentationSinkId {
   std::scoped_lock lock(shared_->mutex);
   return primary_target_;
 }
 
-auto PresentationRegistry::Acquire(alcedo::PresentationSinkId id) const -> PresentationTargetLease {
+auto PresentationRegistry::Acquire(altraw::PresentationSinkId id) const -> PresentationTargetLease {
   std::scoped_lock lock(shared_->mutex);
   const auto       found = entries_.find(id);
   if (found == entries_.end()) {
@@ -230,7 +230,7 @@ auto PresentationRegistry::Acquire(alcedo::PresentationSinkId id) const -> Prese
 }
 
 auto PresentationRegistry::AcquirePrimary() const -> PresentationTargetLease {
-  alcedo::PresentationSinkId id = 0;
+  altraw::PresentationSinkId id = 0;
   {
     std::scoped_lock lock(shared_->mutex);
     id = primary_target_;
@@ -238,26 +238,26 @@ auto PresentationRegistry::AcquirePrimary() const -> PresentationTargetLease {
   return Acquire(id);
 }
 
-auto PresentationRegistry::Contains(alcedo::PresentationSinkId id) const -> bool {
+auto PresentationRegistry::Contains(altraw::PresentationSinkId id) const -> bool {
   std::scoped_lock lock(shared_->mutex);
   return entries_.contains(id);
 }
 
-auto PresentationRegistry::FrameSink(alcedo::PresentationSinkId id) const -> alcedo::IFrameSink* {
+auto PresentationRegistry::FrameSink(altraw::PresentationSinkId id) const -> altraw::IFrameSink* {
   std::scoped_lock lock(shared_->mutex);
   const auto       found = entries_.find(id);
   return found == entries_.end() ? nullptr : found->second.route.get();
 }
 
-auto PresentationRegistry::TargetFrameSink(alcedo::PresentationSinkId id) const
-    -> alcedo::IFrameSink* {
+auto PresentationRegistry::TargetFrameSink(altraw::PresentationSinkId id) const
+    -> altraw::IFrameSink* {
   std::scoped_lock lock(shared_->mutex);
   const auto       found = entries_.find(id);
   return found == entries_.end() ? nullptr : found->second.target.frame_sink;
 }
 
-auto PresentationRegistry::ViewportRenderRegion(alcedo::PresentationSinkId id) const
-    -> std::optional<alcedo::ViewportRenderRegion> {
+auto PresentationRegistry::ViewportRenderRegion(altraw::PresentationSinkId id) const
+    -> std::optional<altraw::ViewportRenderRegion> {
   std::scoped_lock lock(shared_->mutex);
   const auto       found = entries_.find(id);
   if (found == entries_.end()) {
@@ -268,7 +268,7 @@ auto PresentationRegistry::ViewportRenderRegion(alcedo::PresentationSinkId id) c
   return source->GetViewportRenderRegion();
 }
 
-auto PresentationRegistry::TapAttachedLocked(const alcedo::IFrameSinkTap* tap) const -> bool {
+auto PresentationRegistry::TapAttachedLocked(const altraw::IFrameSinkTap* tap) const -> bool {
   return std::any_of(entries_.begin(), entries_.end(), [tap](const auto& entry) {
     const auto& taps = entry.second.route->taps;
     return std::find(taps.begin(), taps.end(), tap) != taps.end();
@@ -295,4 +295,4 @@ void PresentationRegistry::WaitForLeases(const std::shared_ptr<std::size_t>& in_
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

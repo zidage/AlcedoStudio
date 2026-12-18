@@ -23,6 +23,6 @@ cv::Vec3f Oklab2LinearRGB(const Oklab& lab);
 Oklab     ACESRGB2Oklab(const cv::Vec3f& rgb);
 cv::Vec3f Oklab2ACESRGB(const Oklab& lab);
 
-Oklab     ACESRGB2Oklab(const alcedo::Pixel& pixel);
-void      Oklab2ACESRGB(const Oklab& lab, alcedo::Pixel& pixel);
+Oklab     ACESRGB2Oklab(const altraw::Pixel& pixel);
+void      Oklab2ACESRGB(const Oklab& lab, altraw::Pixel& pixel);
 };  // namespace OklabCvt

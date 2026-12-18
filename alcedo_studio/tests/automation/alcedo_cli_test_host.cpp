@@ -19,7 +19,7 @@
 
 namespace {
 
-using namespace alcedo::automation;
+using namespace altraw::automation;
 
 auto OptionValue(const QStringList& arguments, const QString& name) -> QString {
   const qsizetype index = arguments.indexOf(name);

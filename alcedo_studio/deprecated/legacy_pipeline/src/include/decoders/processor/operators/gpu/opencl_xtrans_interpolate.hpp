@@ -8,12 +8,12 @@
 #include "decoders/processor/raw_processor_pattern.hpp"
 #include "image/opencl_image.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace OpenCL {
 
 void XTransToRGB_Ref(opencl::OpenClImage& image, const XTransPattern6x6& pattern, int passes);
 
 }  // namespace OpenCL
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

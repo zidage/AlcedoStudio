@@ -8,7 +8,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 /// Dispatch only explicit IDs; storage validates the complete transaction before mutation.
 auto Execute(PhotoStackService& service, const PhotoStackCommand& command) -> PhotoStackChange {
@@ -229,4 +229,4 @@ void PhotoStackController::RunAction(const QString& action, const QString& key) 
   }
   SetError(Start(std::move(command)));
 }
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

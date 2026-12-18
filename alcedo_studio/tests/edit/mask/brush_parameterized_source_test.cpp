@@ -19,7 +19,7 @@
 #include <variant>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeSample(float local_x, float local_y, float radius = 8.0f, float strength = 1.0f,
@@ -305,4 +305,4 @@ TEST(BrushParameterizedSource, ParameterizedBrushJsonRejectsUnsupportedAlgorithm
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

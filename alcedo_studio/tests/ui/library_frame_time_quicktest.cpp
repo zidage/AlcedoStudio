@@ -84,7 +84,7 @@
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
-namespace alcedo::ui::frametime {
+namespace altraw::ui::frametime {
 namespace {
 
 auto NowNs() -> qint64 {
@@ -850,11 +850,11 @@ class FrameTimeSetup : public QObject {
   FrameTimeRecorder*     recorder_ = nullptr;
 };
 
-}  // namespace alcedo::ui::frametime
+}  // namespace altraw::ui::frametime
 
 int main(int argc, char** argv) {
-  using namespace alcedo::ui;
-  using namespace alcedo::ui::frametime;
+  using namespace altraw::ui;
+  using namespace altraw::ui::frametime;
 
   // The settings of the run: an INI file in the work folder, so the settings of Alcedo Studio do
   // not change. The thumbnail disk cache and the photo layout of the run are written there.
@@ -887,20 +887,20 @@ int main(int argc, char** argv) {
 
   QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
       Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-  alcedo::editor_rhi::ConfigureVulkanPipelineCacheFolder();
-  if (!alcedo::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+  altraw::editor_rhi::ConfigureVulkanPipelineCacheFolder();
+  if (!altraw::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
     std::fprintf(stderr, "This build has no Vulkan editor.\n");
     return 1;
   }
-  QQuickWindow::setGraphicsApi(alcedo::editor_rhi::EditorQtGraphicsApi());
-  alcedo::TimeProvider::Refresh();
+  QQuickWindow::setGraphicsApi(altraw::editor_rhi::EditorQtGraphicsApi());
+  altraw::TimeProvider::Refresh();
 
   FrameTimeApplication app(argc, argv);
   std::setlocale(LC_NUMERIC, "C");
   ShowWithoutActivation show_without_activation;
   app.installEventFilter(&show_without_activation);
 
-  const auto startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
+  const auto startup = altraw::editor_rhi::ApplyEditorBackendBeforeWindow();
   if (!startup.ok) {
     std::fprintf(stderr, "Editor backend start failed (vulkan): %s\n", startup.error.c_str());
     return 1;
@@ -920,13 +920,13 @@ int main(int argc, char** argv) {
   {
     ApplicationModuleHost host;
     host.library()->SetStackDisplayEnabled(true);
-    host.project()->SetRuntimeAcceleratorPreference(alcedo::AcceleratorBackendPreference::Vulkan);
+    host.project()->SetRuntimeAcceleratorPreference(altraw::AcceleratorBackendPreference::Vulkan);
     host.project()->SetAcceleratorStartInfo(
         QString::fromStdString(startup.diagnostics.adapter_description),
         QString::fromStdString(startup.diagnostics.driver_version),
         ProjectModule::StartCheckState::NotRun);
     RegisterApplicationModuleTypes();
-    alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
+    altraw::editor_rhi::RegisterEditorViewportQmlTypes();
 
     FrameTimeRecorder recorder(&host, startup);
     app.SetRecorder(&recorder);

@@ -21,7 +21,7 @@
 #include "image/image.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using ProfileClock = std::chrono::steady_clock;
 
@@ -911,4 +911,4 @@ void PipelineStage::MergeStageParams(const nlohmann::json& j, OperatorParams& gl
     }
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

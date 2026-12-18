@@ -16,7 +16,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Record the film print display transform of @p drt: @p scene (linear AP1) to @p display.
@@ -68,6 +68,6 @@ void RecordMetalFilmPrint(MetalRenderDevice& device, const ExecutionPlan& plan,
                           std::vector<std::string>* pass_names             = nullptr,
                           bool                      separate_narrow_spread = false);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

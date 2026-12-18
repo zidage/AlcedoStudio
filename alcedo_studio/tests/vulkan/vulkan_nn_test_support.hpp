@@ -20,7 +20,7 @@
 #include "vulkan/nn/vulkan_nn_convolution.hpp"
 #include "vulkan/nn/vulkan_nn_tensor.hpp"
 
-namespace alcedo::vulkan_nn_test {
+namespace altraw::vulkan_nn_test {
 
 namespace nn                         = vulkan::nn;
 
@@ -248,4 +248,4 @@ inline auto BlockedView(const DeviceFloats& buffer, int n, int h, int w, int log
                                                 logical_c, blocks);
 }
 
-}  // namespace alcedo::vulkan_nn_test
+}  // namespace altraw::vulkan_nn_test

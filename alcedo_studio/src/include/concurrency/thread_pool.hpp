@@ -17,7 +17,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 class ThreadPool {
  public:
   ThreadPool(size_t thread_count);
@@ -55,4 +55,4 @@ class ThreadPool {
 
   void                              WorkerThread();
 };
-};  // namespace alcedo
+};  // namespace altraw

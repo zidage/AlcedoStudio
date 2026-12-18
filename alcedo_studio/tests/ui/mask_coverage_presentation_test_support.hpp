@@ -69,7 +69,7 @@
 #include "ui/editor_rhi/viewport_mask_coverage_layer.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
-namespace alcedo::editor_rhi::coverage_test {
+namespace altraw::editor_rhi::coverage_test {
 
 using namespace std::chrono_literals;
 
@@ -551,7 +551,7 @@ inline auto RunCoverageChannelTests(int argc, char** argv) -> int {
     qputenv("QT_QPA_PLATFORM", QByteArray("windows"));
   }
 #endif
-  alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
+  altraw::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
   QGuiApplication app(argc, argv);
   g_startup = ApplyEditorBackendBeforeWindow();
@@ -559,4 +559,4 @@ inline auto RunCoverageChannelTests(int argc, char** argv) -> int {
   return RUN_ALL_TESTS();
 }
 
-}  // namespace alcedo::editor_rhi::coverage_test
+}  // namespace altraw::editor_rhi::coverage_test

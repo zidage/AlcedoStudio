@@ -8,7 +8,7 @@
 #include <optional>
 #include <vector>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// A JSON file that describes one running automation session. Clients use it to find the
 /// socket. The host writes it after the server listens and removes it during shutdown.
@@ -71,4 +71,4 @@ auto RemoveAutomationSessionFile(const QString& session_dir, const QString& sess
 /// True when a process with @p pid exists.
 auto IsAutomationProcessRunning(qint64 pid) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

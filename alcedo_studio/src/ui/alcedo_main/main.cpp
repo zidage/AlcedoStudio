@@ -106,24 +106,24 @@ constexpr std::string_view kTestErrorRecordArgument = "--test-error-record";
 /// key, then a message box with the title of the record, the log file, the link to the last release
 /// with the CUDA, OpenCL, and Metal backends, and the error text under Show Details. The start then
 /// ends; no start tries a second backend. A GUI automation session writes the log only.
-void ReportBackendStartFailure(const alcedo::ErrorRecord& record, const QString& log_path) {
-  qCCritical(alcedo::diag::gpuLog).noquote()
+void ReportBackendStartFailure(const altraw::ErrorRecord& record, const QString& log_path) {
+  qCCritical(altraw::diag::gpuLog).noquote()
       << QStringLiteral("editor.backend.start_failed backend=vulkan %1")
-             .arg(QString::fromStdString(alcedo::ErrorRecordLogLine(record)));
-  if (alcedo::automation::IsGuiAutomationServerEnabled()) {
+             .arg(QString::fromStdString(altraw::ErrorRecordLogLine(record)));
+  if (altraw::automation::IsGuiAutomationServerEnabled()) {
     return;
   }
-  const QString release_url = QString::fromLatin1(alcedo::kLastMultiBackendReleaseUrl);
+  const QString release_url = QString::fromLatin1(altraw::kLastMultiBackendReleaseUrl);
   QMessageBox box(QMessageBox::Critical, QStringLiteral("Alcedo"), QString{}, QMessageBox::Ok);
   box.setTextFormat(Qt::RichText);
   box.setText(QStringLiteral("<p><b>%1</b></p><p>%2</p>")
-                  .arg(alcedo::ui::Tr("Alcedo cannot start a GPU backend.").toHtmlEscaped(),
-                       alcedo::ui::ErrorRecordTitle(record).Render().toHtmlEscaped()));
+                  .arg(altraw::ui::Tr("Alcedo cannot start a GPU backend.").toHtmlEscaped(),
+                       altraw::ui::ErrorRecordTitle(record).Render().toHtmlEscaped()));
   box.setInformativeText(
       QStringLiteral("<p>%1</p><p><a href=\"%2\">%3</a></p>")
-          .arg(alcedo::ui::Tr("Log file: %1").arg(log_path).toHtmlEscaped(),
+          .arg(altraw::ui::Tr("Log file: %1").arg(log_path).toHtmlEscaped(),
                release_url.toHtmlEscaped(),
-               alcedo::ui::Tr("Previous Release").toHtmlEscaped()));
+               altraw::ui::Tr("Previous Release").toHtmlEscaped()));
   box.setDetailedText(QString::fromStdString(record.detail));
   box.setTextInteractionFlags(Qt::TextBrowserInteraction);
   // The update helper starts the application from the background: Windows does not give the first
@@ -180,11 +180,11 @@ int main(int argc, char* argv[]) {
   QCoreApplication::setApplicationName(QStringLiteral("Alcedo"));
   QCoreApplication::setApplicationVersion(QStringLiteral(ALCEDO_APP_VERSION));
   // Before the first Vulkan context: the editor start and the render executors create it (#1289).
-  alcedo::editor_rhi::ConfigureVulkanPipelineCacheFolder();
+  altraw::editor_rhi::ConfigureVulkanPipelineCacheFolder();
 
   // The headless automation host runs without a GUI application, QML, or a window.
-  if (alcedo::automation::IsHeadlessHostRequested(argc, argv)) {
-    return alcedo::automation::RunHeadlessHost(argc, argv);
+  if (altraw::automation::IsHeadlessHostRequested(argc, argv)) {
+    return altraw::automation::RunHeadlessHost(argc, argv);
   }
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
@@ -207,7 +207,7 @@ int main(int argc, char* argv[]) {
   // the start with a nonzero exit code; no start tries a second backend.
 
   // The GPU driver identity of this start: the saved start check pass holds it.
-  const std::string gpu_driver_identity = alcedo::editor_rhi::CurrentGpuDriverIdentity();
+  const std::string gpu_driver_identity = altraw::editor_rhi::CurrentGpuDriverIdentity();
   // The start override of "Use <backend> and Restart" (#1300), the Vulkan session marker (#1303),
   // and the backend choice of Settings > Acceleration (#1417) of older versions select nothing.
   bool              retired_start_override_removed  = false;
@@ -215,41 +215,41 @@ int main(int argc, char* argv[]) {
   bool              retired_backend_choice_removed  = false;
   {
     QSettings settings;
-    retired_start_override_removed = alcedo::editor_rhi::RemoveRetiredVulkanStartOverride(settings);
-    retired_session_marker_removed = alcedo::editor_rhi::RemoveRetiredVulkanSessionKeys(settings);
-    retired_backend_choice_removed = alcedo::editor_rhi::RemoveRetiredBackendChoice(settings);
+    retired_start_override_removed = altraw::editor_rhi::RemoveRetiredVulkanStartOverride(settings);
+    retired_session_marker_removed = altraw::editor_rhi::RemoveRetiredVulkanSessionKeys(settings);
+    retired_backend_choice_removed = altraw::editor_rhi::RemoveRetiredBackendChoice(settings);
   }
 
   // The failure of this start: the start ends with the message of ReportBackendStartFailure.
-  std::optional<alcedo::ErrorRecord> start_failure;
+  std::optional<altraw::ErrorRecord> start_failure;
   // The Vulkan start check in a child process (#1302): each Vulkan start runs it unless a pass is
   // saved for this GPU driver and application version. A failure ends the start.
   std::string                        start_check_log;
   // Settings > Acceleration shows the state of the check (#1417).
-  auto start_check_state = alcedo::ui::ProjectModule::StartCheckState::NotRun;
-  if (alcedo::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
+  auto start_check_state = altraw::ui::ProjectModule::StartCheckState::NotRun;
+  if (altraw::editor_rhi::IsVulkanEditorAvailableInThisBuild()) {
     QSettings  settings;
-    const auto check = alcedo::editor_rhi::RunVulkanStartCheckForStart(settings);
+    const auto check = altraw::editor_rhi::RunVulkanStartCheckForStart(settings);
     start_check_log =
-        alcedo::editor_rhi::VulkanStartCheckLogLine(check, gpu_driver_identity);
-    start_check_state = check.state == alcedo::editor_rhi::VulkanStartCheckResult::State::Saved
-                            ? alcedo::ui::ProjectModule::StartCheckState::PassSaved
-                            : alcedo::ui::ProjectModule::StartCheckState::Passed;
+        altraw::editor_rhi::VulkanStartCheckLogLine(check, gpu_driver_identity);
+    start_check_state = check.state == altraw::editor_rhi::VulkanStartCheckResult::State::Saved
+                            ? altraw::ui::ProjectModule::StartCheckState::PassSaved
+                            : altraw::ui::ProjectModule::StartCheckState::Passed;
     // The log file starts after QApplication; this line reaches stderr.
-    qCInfo(alcedo::diag::appLog, "%s", start_check_log.c_str());
-    if (check.state == alcedo::editor_rhi::VulkanStartCheckResult::State::Failed) {
+    qCInfo(altraw::diag::appLog, "%s", start_check_log.c_str());
+    if (check.state == altraw::editor_rhi::VulkanStartCheckResult::State::Failed) {
       start_failure =
-          alcedo::MakeErrorRecord(alcedo::ErrorCategory::StartCheckFailed, check.detail);
+          altraw::MakeErrorRecord(altraw::ErrorCategory::StartCheckFailed, check.detail);
     }
   }
   // Before QApplication: the probe of the backend. The Vulkan context is created here.
   if (!start_failure.has_value()) {
-    const std::string probe_error = alcedo::editor_rhi::ProbeEditorBackendBeforeApplication();
+    const std::string probe_error = altraw::editor_rhi::ProbeEditorBackendBeforeApplication();
     if (!probe_error.empty()) {
       // The log file starts after QApplication; this line reaches stderr.
-      qCWarning(alcedo::diag::appLog, "editor.backend.start_failed backend=vulkan error=%s",
+      qCWarning(altraw::diag::appLog, "editor.backend.start_failed backend=vulkan error=%s",
                 probe_error.c_str());
-      start_failure = alcedo::ErrorRecordForBackendStartFailure(probe_error);
+      start_failure = altraw::ErrorRecordForBackendStartFailure(probe_error);
     }
   }
 
@@ -257,9 +257,9 @@ int main(int argc, char* argv[]) {
   // scaffolding. ApplyEditorBackendBeforeWindow repeats the same selection after
   // QApp for adapter init.
   // Vulkan displays with Vulkan on Windows and with Metal on macOS (#1036, phase VK24).
-  QQuickWindow::setGraphicsApi(alcedo::editor_rhi::EditorQtGraphicsApi());
+  QQuickWindow::setGraphicsApi(altraw::editor_rhi::EditorQtGraphicsApi());
 
-  alcedo::TimeProvider::Refresh();
+  altraw::TimeProvider::Refresh();
 
   QApplication app(argc, argv);
   // QApplication applies the user's locale on macOS and Linux (setlocale(LC_ALL, "")). Keep
@@ -267,46 +267,46 @@ int main(int argc, char* argv[]) {
   // terms like f/2.8 and lens names all use a decimal point, and strtof/stod/snprintf would
   // read or write a decimal comma under locales such as de_DE.
   std::setlocale(LC_NUMERIC, "C");
-  const QString log_path = alcedo::diag::InitializeApplicationLogging();
+  const QString log_path = altraw::diag::InitializeApplicationLogging();
   // Preview timing is a developer diagnostic. Turn it on only when
   // ALCEDO_PREVIEW_PERF_LOG names an output file.
   if (!qEnvironmentVariableIsEmpty("ALCEDO_PREVIEW_PERF_LOG")) {
-    alcedo::diag::PreviewPerformance::Initialize();
+    altraw::diag::PreviewPerformance::Initialize();
   }
-  qCInfo(alcedo::diag::appLog).noquote()
+  qCInfo(altraw::diag::appLog).noquote()
       << QStringLiteral("app.start log_path=%1").arg(log_path);
   // Before the backend start: the message of a start that cannot start its backend is translated.
-  alcedo::ui::LanguageManager language_manager(&app);
+  altraw::ui::LanguageManager language_manager(&app);
   if (retired_start_override_removed) {
-    qCInfo(alcedo::diag::appLog, "editor.backend.start_override.removed reason=vulkan_only");
+    qCInfo(altraw::diag::appLog, "editor.backend.start_override.removed reason=vulkan_only");
   }
   if (retired_session_marker_removed) {
-    qCInfo(alcedo::diag::appLog, "editor.backend.session_marker.removed reason=vulkan_only");
+    qCInfo(altraw::diag::appLog, "editor.backend.session_marker.removed reason=vulkan_only");
   }
   if (retired_backend_choice_removed) {
-    qCInfo(alcedo::diag::appLog, "editor.backend.settings_choice.removed reason=vulkan_only");
+    qCInfo(altraw::diag::appLog, "editor.backend.settings_choice.removed reason=vulkan_only");
   }
   if (!start_check_log.empty()) {
     // The line before QApplication reached stderr only.
-    qCInfo(alcedo::diag::appLog, "%s", start_check_log.c_str());
+    qCInfo(altraw::diag::appLog, "%s", start_check_log.c_str());
   }
 
   // After QApplication, before any QQuickWindow / QML load: the graphics API and the Vulkan
   // display objects of Qt Quick.
-  alcedo::editor_rhi::EditorStartupResult startup;
+  altraw::editor_rhi::EditorStartupResult startup;
   if (!start_failure.has_value()) {
-    startup = alcedo::editor_rhi::ApplyEditorBackendBeforeWindow();
+    startup = altraw::editor_rhi::ApplyEditorBackendBeforeWindow();
     if (!startup.ok) {
-      start_failure = alcedo::ErrorRecordForBackendStartFailure(startup.error);
+      start_failure = altraw::ErrorRecordForBackendStartFailure(startup.error);
     }
   }
   if (start_failure.has_value()) {
     ReportBackendStartFailure(*start_failure, log_path);
-    alcedo::diag::PreviewPerformance::Shutdown();
-    alcedo::diag::ShutdownApplicationLogging();
+    altraw::diag::PreviewPerformance::Shutdown();
+    altraw::diag::ShutdownApplicationLogging();
     return 1;
   }
-  qCInfo(alcedo::diag::appLog).noquote()
+  qCInfo(altraw::diag::appLog).noquote()
       << QStringLiteral("editor.backend=%1 qt_api=%2 adapter=%3")
              .arg(QString::fromStdString(startup.diagnostics.backend_name),
                   QString::fromStdString(startup.diagnostics.qt_graphics_api),
@@ -340,19 +340,19 @@ int main(int argc, char* argv[]) {
     default_font.setStyleStrategy(QFont::PreferAntialias);
     app.setFont(default_font);
   }
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
   if (const auto arg = FindArgValue(argc, argv, "--font"); arg.has_value()) {
-    alcedo::ui::AppTheme::TryRegisterUiFontOverride(QString::fromUtf8(arg->data(), arg->size()));
+    altraw::ui::AppTheme::TryRegisterUiFontOverride(QString::fromUtf8(arg->data(), arg->size()));
   } else if (const auto env = qEnvironmentVariable("ALCEDO_FONT_PATH"); !env.isEmpty()) {
-    alcedo::ui::AppTheme::TryRegisterUiFontOverride(env);
+    altraw::ui::AppTheme::TryRegisterUiFontOverride(env);
   }
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
-  alcedo::ui::AppTheme::ApplyApplicationFont(app);
-  QObject::connect(&language_manager, &alcedo::ui::LanguageManager::EffectiveLanguageCodeChanged,
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::AppTheme::ApplyApplicationFont(app);
+  QObject::connect(&language_manager, &altraw::ui::LanguageManager::EffectiveLanguageCodeChanged,
                    &app, [&app, &language_manager]() {
-                     alcedo::ui::AppTheme::SetEffectiveLanguageCode(
+                     altraw::ui::AppTheme::SetEffectiveLanguageCode(
                          language_manager.EffectiveLanguageCode());
-                     alcedo::ui::AppTheme::ApplyApplicationFont(app);
+                     altraw::ui::AppTheme::ApplyApplicationFont(app);
                    });
   // Basic (not Material): Material injects large paddings, ripples, and layered
   // chrome that break dense editor adjustment panels. Controls paint their own
@@ -363,15 +363,15 @@ int main(int argc, char* argv[]) {
   // The Qt Quick device of the window failed (#1301): the failure is reported one time.
   bool scene_graph_failed = false;
   {
-    alcedo::ui::ApplicationModuleHost app_modules;
+    altraw::ui::ApplicationModuleHost app_modules;
     app_modules.library()->SetStackDisplayEnabled(true);
     app_modules.project()->SetRuntimeAcceleratorPreference(
-        alcedo::AcceleratorBackendPreference::Vulkan);
+        altraw::AcceleratorBackendPreference::Vulkan);
     app_modules.project()->SetAcceleratorStartInfo(
         QString::fromStdString(startup.diagnostics.adapter_description),
         QString::fromStdString(startup.diagnostics.driver_version), start_check_state);
-    alcedo::ui::RegisterApplicationModuleTypes();
-    alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
+    altraw::ui::RegisterApplicationModuleTypes();
+    altraw::editor_rhi::RegisterEditorViewportQmlTypes();
 
     QQmlApplicationEngine engine;
     engine.addImportPath("qrc:/");
@@ -379,7 +379,7 @@ int main(int argc, char* argv[]) {
     language_manager.AttachEngine(&engine);
     app_modules.AttachQmlEngine(&engine);
     engine.rootContext()->setContextProperty("appModules", &app_modules);
-    engine.rootContext()->setContextProperty("appTheme", &alcedo::ui::AppTheme::Instance());
+    engine.rootContext()->setContextProperty("appTheme", &altraw::ui::AppTheme::Instance());
     engine.rootContext()->setContextProperty("languageManager", &language_manager);
     engine.rootContext()->setContextProperty("automationMode", false);
 #ifdef Q_OS_WIN
@@ -397,10 +397,10 @@ int main(int argc, char* argv[]) {
     engine.loadFromModule("Alcedo.Main", "Main");
 
 #ifdef Q_OS_WIN
-    alcedo::ui::WindowsFramelessWindow native_window_frame;
+    altraw::ui::WindowsFramelessWindow native_window_frame;
 #endif
 #ifdef Q_OS_MACOS
-    alcedo::ui::MacosFramelessWindow native_window_frame;
+    altraw::ui::MacosFramelessWindow native_window_frame;
 #endif
 
     // Install platform frame behavior before the hidden production window is
@@ -409,12 +409,12 @@ int main(int argc, char* argv[]) {
       if (auto* window = qobject_cast<QQuickWindow*>(engine.rootObjects().constFirst())) {
 #ifdef Q_OS_WIN
         if (!native_window_frame.Install(window)) {
-          qCWarning(alcedo::diag::appLog, "Could not install the native Windows frame integration");
+          qCWarning(altraw::diag::appLog, "Could not install the native Windows frame integration");
         }
 #endif
 #ifdef Q_OS_MACOS
         if (!native_window_frame.Install(window)) {
-          qCWarning(alcedo::diag::appLog,
+          qCWarning(altraw::diag::appLog,
                     "Could not install the native macOS traffic-light integration");
         }
 #endif
@@ -431,13 +431,13 @@ int main(int argc, char* argv[]) {
               }
               scene_graph_failed = true;
               ReportBackendStartFailure(
-                  alcedo::ErrorRecordForBackendStartFailure(
+                  altraw::ErrorRecordForBackendStartFailure(
                       "Qt Quick cannot create its graphics device: " + message.toStdString()),
                   log_path);
               app.exit(1);
             },
             Qt::QueuedConnection);
-        alcedo::editor_rhi::BindEditorGraphicsToWindow(window, startup);
+        altraw::editor_rhi::BindEditorGraphicsToWindow(window, startup);
         app_modules.AttachDisplayWindow(window);
         window->setProperty("nativeFrameReady", true);
         window->showMaximized();
@@ -446,12 +446,12 @@ int main(int argc, char* argv[]) {
 
     // The automation server of the GUI host. An agent changes the session state only while it
     // holds agent control. A start failure leaves the app without the server.
-    std::optional<alcedo::automation::AutomationHostSession> automation_session;
-    if (alcedo::automation::IsGuiAutomationServerEnabled()) {
-      const QString session_dir = alcedo::automation::DefaultAutomationSessionDir();
-      alcedo::automation::AutomationHostSessionOptions session_options;
+    std::optional<altraw::automation::AutomationHostSession> automation_session;
+    if (altraw::automation::IsGuiAutomationServerEnabled()) {
+      const QString session_dir = altraw::automation::DefaultAutomationSessionDir();
+      altraw::automation::AutomationHostSessionOptions session_options;
       session_options.host_mode      = QStringLiteral("gui");
-      session_options.session_name   = alcedo::automation::GuiAutomationSessionName(session_dir);
+      session_options.session_name   = altraw::automation::GuiAutomationSessionName(session_dir);
       session_options.session_dir    = session_dir;
       session_options.after_shutdown = [&app]() {
         // Quit after the event loop writes the response.
@@ -460,11 +460,11 @@ int main(int argc, char* argv[]) {
       automation_session.emplace(&app_modules, std::move(session_options));
       QString session_error;
       if (automation_session->Start(&session_error)) {
-        qCInfo(alcedo::diag::appLog).noquote()
+        qCInfo(altraw::diag::appLog).noquote()
             << QStringLiteral("automation.session.ready name=%1 socket=%2")
                    .arg(automation_session->session_name(), automation_session->socket_name());
       } else {
-        qCWarning(alcedo::diag::appLog).noquote()
+        qCWarning(altraw::diag::appLog).noquote()
             << "automation.session.start.failed" << session_error;
         automation_session.reset();
       }
@@ -474,14 +474,14 @@ int main(int argc, char* argv[]) {
     // reports a record of that category after the window shows, for example device_lost.
     if (const auto token = FindArgValue(argc, argv, kTestErrorRecordArgument);
         token.has_value()) {
-      if (const auto category = alcedo::ErrorCategoryFromToken(*token)) {
+      if (const auto category = altraw::ErrorCategoryFromToken(*token)) {
         QTimer::singleShot(0, &app, [&app_modules, category = *category]() {
-          app_modules.error_records()->Report(alcedo::MakeErrorRecord(
+          app_modules.error_records()->Report(altraw::MakeErrorRecord(
               category, std::string("Test error record (--test-error-record=") +
-                            std::string(alcedo::ErrorCategoryToken(category)) + ")"));
+                            std::string(altraw::ErrorCategoryToken(category)) + ")"));
         });
       } else {
-        qCWarning(alcedo::diag::appLog, "Unknown --test-error-record category: %.*s",
+        qCWarning(altraw::diag::appLog, "Unknown --test-error-record category: %.*s",
                   static_cast<int>(token->size()), token->data());
       }
     }
@@ -494,12 +494,12 @@ int main(int argc, char* argv[]) {
     // app_modules. Shut the modules down (and drain the in-flight editor frame) while it lives.
     app_modules.Shutdown();
     // The renders have ended; the next start reads the compiled Vulkan pipelines (#1289).
-    alcedo::editor_rhi::StoreVulkanPipelineCache();
-    qCInfo(alcedo::diag::appLog) << "app.exit code=" << exit_code;
+    altraw::editor_rhi::StoreVulkanPipelineCache();
+    qCInfo(altraw::diag::appLog) << "app.exit code=" << exit_code;
   }
   // The modules are destroyed above, after the QML engine. The host destructor removes the
   // runtime workspace and writes a removal failure with qWarning, so logging stays up until then.
-  alcedo::diag::PreviewPerformance::Shutdown();
-  alcedo::diag::ShutdownApplicationLogging();
+  altraw::diag::PreviewPerformance::Shutdown();
+  altraw::diag::ShutdownApplicationLogging();
   return exit_code;
 }

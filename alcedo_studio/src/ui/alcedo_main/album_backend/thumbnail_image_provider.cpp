@@ -8,7 +8,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 
@@ -269,4 +269,4 @@ QImage ThumbnailImageProvider::requestImage(const QString& id, QSize* size,
   return image;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

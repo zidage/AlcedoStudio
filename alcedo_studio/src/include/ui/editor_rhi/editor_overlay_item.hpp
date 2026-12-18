@@ -13,7 +13,7 @@
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 #include "ui/edit_viewer/mask_overlay_layout.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 class EditorInteractionController;
 
@@ -210,4 +210,4 @@ class EditorOverlayItem : public QQuickItem {
   bool rebuild_scheduled_ = false;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

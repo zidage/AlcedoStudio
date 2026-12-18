@@ -13,7 +13,7 @@
 #include "../support/test_temp_directory.hpp"
 #include "utils/file/mount_directory_listing.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(VolumeIdentityTest, TwoDirectoriesOfOneVolumeHaveOneIdentity) {
@@ -74,4 +74,4 @@ TEST(VolumeIdentityTest, MissingDirectoryHasEmptyIdentity) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

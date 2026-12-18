@@ -10,7 +10,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief A thread-safe blocking task queue used by the threadpool.
  */
@@ -203,4 +203,4 @@ class BlockingMPMCQueue {
   std::condition_variable not_full_;
   std::mutex              cv_mutex_;
 };
-};  // namespace alcedo
+};  // namespace altraw

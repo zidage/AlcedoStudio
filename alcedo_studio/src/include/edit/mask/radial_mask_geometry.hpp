@@ -8,7 +8,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @file
@@ -103,4 +103,4 @@ inline constexpr float    kRadialMaskEpsilon = 1.0e-6f;
                                inner_feather, outer_feather);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

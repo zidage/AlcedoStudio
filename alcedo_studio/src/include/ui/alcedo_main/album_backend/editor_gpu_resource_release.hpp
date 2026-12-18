@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Work that renders on its own GPU allocations while the editor keeps its image open.
@@ -48,4 +48,4 @@ struct EditorGpuResourceReleaseHooks {
   std::function<void()>                  resume;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

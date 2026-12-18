@@ -13,7 +13,7 @@
 #include "image/metal_image.hpp"
 #include "metal/metal_utils/geometry_utils.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 namespace {
 
 auto MetalAvailable() -> bool {
@@ -83,6 +83,6 @@ TEST(MetalGeometryUtilsTest, DirectTextureAreaMatchesOpenCvForR32AndRgba32) {
   CheckResize(CV_32FC4, ResizeDownsampleAlgorithm::Area, cv::INTER_AREA);
 }
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif

@@ -11,7 +11,7 @@
 
 #include "image/gpu_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 class GpuImageWrapper {
  public:
   GpuImageWrapper()                                              = default;
@@ -100,4 +100,4 @@ class ImageBuffer {
   void        ReleaseGPUData();
   void        ReleaseBuffer();
 };
-};  // namespace alcedo
+};  // namespace altraw

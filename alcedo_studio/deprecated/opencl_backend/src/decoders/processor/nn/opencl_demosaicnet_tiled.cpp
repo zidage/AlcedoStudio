@@ -22,7 +22,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class KernelHolder {
@@ -245,6 +245,6 @@ auto OpenClDemosaicNetTiledExecutor::EnqueueXTrans(const OpenClXTransDemosaicNet
                       detail::MakeXTransStudentTilePolicy());
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto SideName(ComparisonSide side) -> QLatin1String {
@@ -197,4 +197,4 @@ auto PublishComparisonPair(ComparisonImageStore& store, std::uint64_t operation_
                                    b_image.placement};
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

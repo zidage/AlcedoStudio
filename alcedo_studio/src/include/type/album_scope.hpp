@@ -5,7 +5,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The photos that one library read covers (BuildScopedFileQuery).
@@ -50,4 +50,4 @@ class AlbumScope {
   bool            library_root_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

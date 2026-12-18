@@ -48,7 +48,7 @@
 #include <sys/resource.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr uint64_t kMiB = 1024ULL * 1024ULL;
@@ -564,4 +564,4 @@ TEST_F(ProjectPackageBackendTest, FailedSnapshotWriteDetachesSoNextSnapshotSucce
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

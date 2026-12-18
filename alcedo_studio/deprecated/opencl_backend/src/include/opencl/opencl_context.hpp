@@ -16,7 +16,7 @@
 #endif
 #include <CL/cl.h>
 
-namespace alcedo {
+namespace altraw {
 
 enum class OpenClGlContextApi {
   Auto,
@@ -173,6 +173,6 @@ class OpenClContext {
   [[nodiscard]] auto EnterThreadQueueScope(cl_command_queue queue) -> OpenClThreadQueueScope;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

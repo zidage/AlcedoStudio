@@ -6,7 +6,7 @@
 #include <ctime>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 /// `YYYY-MM-DD HH:MM:SS` text of @p value in UTC. The TIMESTAMP columns of the project database
 /// (`Element.added_time`, `MountRoot.last_scan_at`, ...) are plain DuckDB TIMESTAMP values that
@@ -18,4 +18,4 @@ namespace alcedo {
 /// Text that does not parse reads as 0.
 [[nodiscard]] auto ParseUtcTimestampText(const std::string& text) -> std::time_t;
 
-}  // namespace alcedo
+}  // namespace altraw

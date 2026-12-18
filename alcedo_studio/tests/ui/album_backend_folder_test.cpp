@@ -22,7 +22,7 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class FolderTests : public ApplicationModuleHostTestFixture {
@@ -718,4 +718,4 @@ TEST_F(FolderTests, FolderOps_NoProject_NoCrash) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

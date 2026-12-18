@@ -17,7 +17,7 @@
 #include "vulkan/vulkan_pipeline_cache_store.hpp"
 #include "vulkan/vulkan_shader_module_registry.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// One image binding of descriptor set 0 of a kernel (plan section 4.2: a kernel has one set, the
 /// set holds images only, and buffers are device addresses in the push constants).
@@ -156,4 +156,4 @@ class VulkanComputePipelineCache {
   std::map<std::string, KernelLayout, std::less<>> kernel_layouts_;
 };
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

@@ -9,7 +9,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/runtime/rendered_pipeline_image.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Where one rendered comparison image sits in the full source reference space.
@@ -70,4 +70,4 @@ struct ComparisonPresentationImage {
 [[nodiscard]] auto ConvertRenderedImageForComparison(const RenderedPipelineImage& rendered)
     -> ComparisonPresentationImage;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

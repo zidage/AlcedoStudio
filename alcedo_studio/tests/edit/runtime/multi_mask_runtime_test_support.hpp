@@ -16,7 +16,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo::multi_mask_test {
+namespace altraw::multi_mask_test {
 
 /** @brief R8 comparisons allow at most one code value. */
 inline constexpr int kR8ToleranceCodes = 1;
@@ -151,4 +151,4 @@ inline void ExpectR8WithinTolerance(std::span<const std::uint8_t> actual,
   }
 }
 
-}  // namespace alcedo::multi_mask_test
+}  // namespace altraw::multi_mask_test

@@ -20,7 +20,7 @@
 #include <unistd.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 
 auto PhysicalMemoryBytes() -> std::uint64_t {
 #if defined(_WIN32)
@@ -85,4 +85,4 @@ void ThumbnailMemoryBudget::Trim() {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

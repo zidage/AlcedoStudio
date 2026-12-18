@@ -16,7 +16,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(DrtFilmFormatModel, DefaultDocumentReads35mmAndWritesNoFilmFormatKey) {
@@ -126,4 +126,4 @@ TEST(DrtFilmFormatModel, LoadWithoutTheKeyReads35mm) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

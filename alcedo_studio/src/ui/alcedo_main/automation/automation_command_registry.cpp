@@ -13,7 +13,7 @@
 #include "ui/alcedo_main/automation/automation_json_schema.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr auto kTimeoutParameter = "timeout_ms";
@@ -234,7 +234,7 @@ void AutomationCommandRegistry::Dispatch(const AutomationRequest& request,
     spec.handler(request.params, std::move(reply));
   } catch (const std::exception& exception) {
     // The reply was destroyed during stack unwinding and sent the dropped-request error.
-    qCWarning(alcedo::diag::automationLog).noquote()
+    qCWarning(altraw::diag::automationLog).noquote()
         << "automation command" << request.method << "threw an exception:" << exception.what();
   }
 }
@@ -255,4 +255,4 @@ auto AutomationCommandRegistry::Contains(const QString& method) const -> bool {
   return commands_.contains(method);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

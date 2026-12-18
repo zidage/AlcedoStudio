@@ -14,7 +14,7 @@
 #include "app/editor_session_types.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Outcome of an image acquire attempt. Returned by Lifecycle::AcquireImage
 /// so the facade can decide how to publish the result without reading private
@@ -180,4 +180,4 @@ class EditorSessionLifecycle final {
   std::string               last_error_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

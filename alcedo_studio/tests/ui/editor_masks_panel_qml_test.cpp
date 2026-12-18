@@ -31,7 +31,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto QmlDirectory() -> QString {
@@ -435,4 +435,4 @@ TEST(EditorMasksPanelQmlTest, SelectedAiMaskShowsTheEditAiMaskButtonThatOpensIts
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

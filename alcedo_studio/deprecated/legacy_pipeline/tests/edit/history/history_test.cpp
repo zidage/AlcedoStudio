@@ -9,7 +9,7 @@
 #include "history_test_fixation.hpp"
 #include "type/type.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 TEST_F(EditHistoryTests, CreateEditHistory) {
   sl_element_id_t image_id = 12345;

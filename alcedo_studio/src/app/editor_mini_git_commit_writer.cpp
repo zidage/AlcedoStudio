@@ -8,7 +8,7 @@
 
 #include "storage/store/storage_session.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 EditorMiniGitCommitWriter::EditorMiniGitCommitWriter(std::shared_ptr<Storage> storage)
     : storage_(std::move(storage)) {
@@ -65,4 +65,4 @@ auto EditorMiniGitCommitWriter::Write(const CommitGraphMaterialization& material
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

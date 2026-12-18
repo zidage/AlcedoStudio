@@ -15,7 +15,7 @@
 #include "ui/edit_viewer/viewer_state.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct EditViewerOverlaySnapshot {
   ViewerStateSnapshot   viewer_state{};
@@ -73,4 +73,4 @@ class EditViewerOverlayGeometry {
       -> EditViewerOverlayHover;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

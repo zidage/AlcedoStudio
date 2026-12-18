@@ -14,7 +14,7 @@
 #include "decoders/processor/nn/utnet2_specs.hpp"
 #include "decoders/processor/nn/utnet2_tile_loop.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// The identity of the device of a Core ML session: the Neural Engine of the chip, for example
 /// "Apple M4 Neural Engine". Creates no session. Throws `std::runtime_error` when the chip name
@@ -131,4 +131,4 @@ class UtNet2CoreMlSession final : public UtNet2TileSession {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

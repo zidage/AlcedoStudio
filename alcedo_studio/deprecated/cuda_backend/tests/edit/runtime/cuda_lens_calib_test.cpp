@@ -9,7 +9,7 @@
 #include "edit/runtime/lens/cuda/cuda_lens_calib_ops.hpp"
 #include "lens_warp_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class CudaLensCalibFixture : public ::testing::Test {
@@ -44,4 +44,4 @@ TEST_F(CudaLensCalibFixture, VignettingOnlyDoesNotResample) {
   lens_warp_test::VerifyVignettingOnlyDoesNotResample(RunCudaLensPass);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

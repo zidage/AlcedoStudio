@@ -10,7 +10,7 @@
 
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 AgentControlOwner::AgentControlOwner(BackgroundTaskController* tasks, QObject* parent)
     : QObject(parent), tasks_(tasks) {}
@@ -185,4 +185,4 @@ void AgentControlOwner::PublishTaskDetail() {
   tasks_->UpdateTask(task_id_, holder_name_, detail, -1);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

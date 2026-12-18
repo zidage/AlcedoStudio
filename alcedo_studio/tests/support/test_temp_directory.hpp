@@ -28,7 +28,7 @@
 #include <unistd.h>
 #endif
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Id of the current process.
 inline auto CurrentProcessId() -> std::int64_t {
@@ -120,4 +120,4 @@ class TestTempDirectory {
   std::filesystem::path path_;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

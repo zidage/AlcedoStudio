@@ -49,9 +49,9 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo::project_pack {
+namespace altraw::project_pack {
 
-namespace album_util = ::alcedo::ui::album_util;
+namespace album_util = ::altraw::ui::album_util;
 
 namespace {
 
@@ -712,7 +712,7 @@ void RemoveAbandonedProjectTempFiles(const std::filesystem::path& root) {
     entries.push_back(*it);
   }
   if (ec) {
-    qCWarning(alcedo::diag::projectLog).noquote()
+    qCWarning(altraw::diag::projectLog).noquote()
         << "Project temp sweep cannot list" << PathText(root)
         << QString::fromStdString(ec.message());
   }
@@ -736,7 +736,7 @@ void RemoveAbandonedProjectTempFiles(const std::filesystem::path& root) {
         continue;
       }
       if (album_util::CleanupWorkspaceDirectory(entry.path())) {
-        qCInfo(alcedo::diag::projectLog).noquote()
+        qCInfo(altraw::diag::projectLog).noquote()
             << "Removed abandoned runtime workspace:" << PathText(entry.path());
       }
       continue;
@@ -747,10 +747,10 @@ void RemoveAbandonedProjectTempFiles(const std::filesystem::path& root) {
     }
     std::error_code remove_error;
     if (std::filesystem::remove(entry.path(), remove_error)) {
-      qCInfo(alcedo::diag::projectLog).noquote()
+      qCInfo(altraw::diag::projectLog).noquote()
           << "Removed abandoned DB snapshot:" << PathText(entry.path());
     } else if (remove_error) {
-      qCWarning(alcedo::diag::projectLog).noquote()
+      qCWarning(altraw::diag::projectLog).noquote()
           << "Abandoned DB snapshot removal failed:" << PathText(entry.path())
           << QString::fromStdString(remove_error.message());
     }
@@ -1245,4 +1245,4 @@ auto UnpackProjectToWorkspace(const std::filesystem::path& packedPath,
   return true;
 }
 
-}  // namespace alcedo::project_pack
+}  // namespace altraw::project_pack

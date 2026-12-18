@@ -9,7 +9,7 @@
 
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Training CFA origins for bundled demosaicnet weights (raw_pipeline.py /
 // BayerMosaickLayer / XTransMosaickLayer). Pack/forward assume these patterns at (0,0).
@@ -182,4 +182,4 @@ struct NeuralAlignedGeometry {
   return geo;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

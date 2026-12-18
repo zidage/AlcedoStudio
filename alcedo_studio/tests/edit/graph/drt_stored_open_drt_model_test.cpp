@@ -15,7 +15,7 @@
 #include "edit/operators/models/dirty_field_mask.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto LoadedParams(const nlohmann::json& json) -> DrtPayload {
@@ -141,4 +141,4 @@ TEST(DrtStoredOpenDrtModel, OdtUpdateReplacesTheStoredObjectAndMarksOnlyItsField
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class ImageBuffer;
 
@@ -53,4 +53,4 @@ struct FramePresenter {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

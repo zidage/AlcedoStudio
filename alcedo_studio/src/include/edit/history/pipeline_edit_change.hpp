@@ -8,7 +8,7 @@
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Reject incomplete identity, non-canonical nested JSON, and illegal values
@@ -52,4 +52,4 @@ void               ValidatePipelineEditChange(const PipelineEditChange& change);
  */
 [[nodiscard]] auto PipelineEditChangeKindFromText(std::string_view text) -> PipelineEditChangeKind;
 
-}  // namespace alcedo
+}  // namespace altraw

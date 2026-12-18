@@ -7,7 +7,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Which rectangle of the rotated source becomes the edit space.
@@ -84,4 +84,4 @@ struct RenderRequest {
   DocumentGeometryUse document_geometry = DocumentGeometryUse::ApplyCropAndRotation;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

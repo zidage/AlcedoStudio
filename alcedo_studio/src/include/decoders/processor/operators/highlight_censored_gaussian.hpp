@@ -41,7 +41,7 @@
  * The design and the measurements are in
  * docs/roadmap/alcedo_studio/edit/highlight_censored_gaussian_design.md.
  */
-namespace alcedo::highlight_censored_gaussian {
+namespace altraw::highlight_censored_gaussian {
 
 /// The clip level of green: the observed white level times this margin.
 inline constexpr float         kClipMargin            = 0.987F;
@@ -144,4 +144,4 @@ struct PyramidLevel {
   return 2 * PyramidCells(width, height) * kMomentCount;
 }
 
-}  // namespace alcedo::highlight_censored_gaussian
+}  // namespace altraw::highlight_censored_gaussian

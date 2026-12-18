@@ -36,7 +36,7 @@
 #include "support/render_snapshot_source.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kSourceWidth    = 96;
@@ -331,4 +331,4 @@ TEST(GpuDagCudaDrtProduct, CancelRequestReachesRendererWithoutStageWrite) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 // storage compiles it with the bucket predicate of its stats dimension
 // (storage/query/stats_dimension.hpp), the definition that the stats read counts with.
 
-namespace alcedo::sleeve_filter {
+namespace altraw::sleeve_filter {
 
 /**
  * @brief Build a filter node for a camera-model stats-bar bucket label.
@@ -100,4 +100,4 @@ namespace alcedo::sleeve_filter {
 [[nodiscard]] auto BuildSemanticLabelBucketFilter(const std::string& model_key,
                                                   const std::string& label_key) -> FilterNode;
 
-}  // namespace alcedo::sleeve_filter
+}  // namespace altraw::sleeve_filter

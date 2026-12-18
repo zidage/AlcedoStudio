@@ -117,11 +117,11 @@ class QanHarness final {
                      });
 
     SetBasicStyle();
-    alcedo::ui::AppTheme::Instance().setReduceMotion(true);
+    altraw::ui::AppTheme::Instance().setReduceMotion(true);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     engine_.addImportPath(SrcQmlDir());
     engine_.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                              &alcedo::ui::AppTheme::Instance());
+                                              &altraw::ui::AppTheme::Instance());
     QuickQanava::initialize(&engine_);
     engine_.loadData(QByteArray{kGraphHarnessQml},
                      QUrl(QStringLiteral("file:///AlcedoQanGraphPerformanceHarness.qml")));
@@ -151,7 +151,7 @@ auto WarningText(const QStringList& warnings) -> std::string {
   return warnings.join(QLatin1Char('\n')).toStdString();
 }
 
-void AttachAlcedoDelegates(alcedo::ui::AlcedoQanGraph& adapter, qan::Graph* graph) {
+void AttachAlcedoDelegates(altraw::ui::AlcedoQanGraph& adapter, qan::Graph* graph) {
   adapter.set_color_grade_delegate_url(QmlFileUrl("EditorNodeDelegate.qml"));
   adapter.set_endpoint_delegate_url(QmlFileUrl("EditorEndpointNodeDelegate.qml"));
   adapter.set_port_delegate_url(QmlFileUrl("EditorNodePortDelegate.qml"));
@@ -160,19 +160,19 @@ void AttachAlcedoDelegates(alcedo::ui::AlcedoQanGraph& adapter, qan::Graph* grap
   adapter.set_graph(graph);
 }
 
-auto MakeMask(const std::string& id, float center) -> alcedo::MaskModel {
-  alcedo::MaskModel mask;
-  mask.id           = alcedo::MaskId{id};
+auto MakeMask(const std::string& id, float center) -> altraw::MaskModel {
+  altraw::MaskModel mask;
+  mask.id           = altraw::MaskId{id};
   mask.display_name = "Mask";
-  alcedo::RadialMaskSource radial;
+  altraw::RadialMaskSource radial;
   radial.center_x = center;
   mask.source     = std::move(radial);
   return mask;
 }
 
-auto DocumentWithGrades(int grade_count, int masks_per_grade) -> alcedo::PipelineDocument {
-  auto document = alcedo::CreateDefaultPipelineDocument();
-  auto fill     = [&](alcedo::ColorGradeNodeModel* grade, const std::string& prefix) {
+auto DocumentWithGrades(int grade_count, int masks_per_grade) -> altraw::PipelineDocument {
+  auto document = altraw::CreateDefaultPipelineDocument();
+  auto fill     = [&](altraw::ColorGradeNodeModel* grade, const std::string& prefix) {
     if (grade == nullptr) {
       return;
     }
@@ -183,16 +183,16 @@ auto DocumentWithGrades(int grade_count, int masks_per_grade) -> alcedo::Pipelin
   };
   fill(document.PrimaryGrade(), "mask.primary");
   for (int extra = 0; extra < grade_count - 1; ++extra) {
-    const auto id = alcedo::NodeId{"grade.g" + std::to_string(extra)};
-    EXPECT_TRUE(alcedo::AddCleanColorGrade(document, alcedo::NodeId{"drt"}, id).empty());
-    fill(dynamic_cast<alcedo::ColorGradeNodeModel*>(document.Graph().FindNode(id)),
+    const auto id = altraw::NodeId{"grade.g" + std::to_string(extra)};
+    EXPECT_TRUE(altraw::AddCleanColorGrade(document, altraw::NodeId{"drt"}, id).empty());
+    fill(dynamic_cast<altraw::ColorGradeNodeModel*>(document.Graph().FindNode(id)),
          "mask.g" + std::to_string(extra));
   }
   return document;
 }
 
-auto LiveNodeDelegateCount(const alcedo::ui::AlcedoQanGraph&        adapter,
-                           const alcedo::EditorNodeGraphSnapshot& snapshot) -> int {
+auto LiveNodeDelegateCount(const altraw::ui::AlcedoQanGraph&        adapter,
+                           const altraw::EditorNodeGraphSnapshot& snapshot) -> int {
   int count = 0;
   for (const auto& node : snapshot.nodes) {
     auto* qan_node = adapter.NodeFor(node.node_id);
@@ -203,8 +203,8 @@ auto LiveNodeDelegateCount(const alcedo::ui::AlcedoQanGraph&        adapter,
   return count;
 }
 
-auto LiveEdgeDelegateCount(const alcedo::ui::AlcedoQanGraph&        adapter,
-                           const alcedo::EditorNodeGraphSnapshot& snapshot) -> int {
+auto LiveEdgeDelegateCount(const altraw::ui::AlcedoQanGraph&        adapter,
+                           const altraw::EditorNodeGraphSnapshot& snapshot) -> int {
   int count = 0;
   for (const auto& edge : snapshot.edges) {
     auto* qan_edge = adapter.EdgeFor(edge);
@@ -217,7 +217,7 @@ auto LiveEdgeDelegateCount(const alcedo::ui::AlcedoQanGraph&        adapter,
 
 }  // namespace
 
-namespace alcedo {
+namespace altraw {
 
 class AlcedoQanGraphPerformance : public ::testing::Test {
  protected:
@@ -391,4 +391,4 @@ TEST_F(AlcedoQanGraphPerformance, OneHundredAcceptedDraftConnectsRetainQanIdenti
   EXPECT_NE(adapter.NodeFor(NodeId{"grade.extra"}), nullptr);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

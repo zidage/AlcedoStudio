@@ -16,7 +16,7 @@
 
 #include "utils/logging/log.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -186,6 +186,6 @@ auto D3D11DeviceMatchesCudaDevice(void* d3d11_device, int cuda_device) -> bool {
   return LuidMatches(desc.AdapterLuid, *cuda_luid);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 #endif  // _WIN32 && HAVE_CUDA

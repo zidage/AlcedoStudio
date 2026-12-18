@@ -10,7 +10,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/runtime/raster_linearize_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto InputScale(HostPixelFormat format) -> float {
@@ -139,4 +139,4 @@ void RequireRasterPixelsMatchDescription(const PreparedRawInput&       input,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

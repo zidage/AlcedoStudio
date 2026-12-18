@@ -19,7 +19,7 @@
 
 #include "image/dcp_test_file_writer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -191,4 +191,4 @@ TEST_F(CameraProfileLibraryServiceTest, EmptyFolderClearsSettingAndCounts) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

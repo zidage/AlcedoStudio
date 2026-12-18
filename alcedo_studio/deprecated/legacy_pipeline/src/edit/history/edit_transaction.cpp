@@ -13,7 +13,7 @@
 #include "edit/pipeline/pipeline.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 static std::string TruncateForUi(std::string s, std::size_t max_chars) {
   if (max_chars == 0 || s.size() <= max_chars) {
@@ -325,4 +325,4 @@ void EditTransaction::FromJSON(const nlohmann::json& j) {
   }
 }
 
-};  // namespace alcedo
+};  // namespace altraw

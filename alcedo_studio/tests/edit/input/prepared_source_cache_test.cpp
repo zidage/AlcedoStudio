@@ -11,7 +11,7 @@
 #include "edit/input/raw_input_loader.hpp"
 #include "prepared_raw_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeEncoded(std::uint8_t tag) -> std::vector<std::byte> {
@@ -133,4 +133,4 @@ TEST(GpuDagRawInput, PreparedSourceCacheDoesNotEvictLeasedEntryWhenHostBudgetIsE
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

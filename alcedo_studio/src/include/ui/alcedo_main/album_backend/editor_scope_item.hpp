@@ -14,7 +14,7 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_probe_markers.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorColorProbeModel;
 class EditorScopeController;
@@ -149,9 +149,9 @@ class EditorScopeItem : public QQuickPaintedItem {
  private:
   void     bind_controller(EditorScopeController* controller);
   void     sync_snapshot();
-  void     rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform,
+  void     rebuild_waveform_image(const altraw::ScopeWaveformRenderData& waveform,
                                   bool                                   parade);
-  void     rebuild_vectorscope_image(const alcedo::ScopeVectorscopeRenderData& vectorscope);
+  void     rebuild_vectorscope_image(const altraw::ScopeVectorscopeRenderData& vectorscope);
   void     paint_histogram(QPainter* painter, const QRectF& plot) const;
   void     paint_vectorscope(QPainter* painter) const;
   void     paint_clip_markers(QPainter* painter, const QRectF& plot) const;
@@ -170,15 +170,15 @@ class EditorScopeItem : public QQuickPaintedItem {
 
   QObject* controller_                               = nullptr;
   EditorScopeController*           scope_controller_ = nullptr;
-  alcedo::ScopeType                plot_type_        = alcedo::ScopeType::Histogram;
+  altraw::ScopeType                plot_type_        = altraw::ScopeType::Histogram;
   int                              slot_             = 0;
   bool                             has_data_         = false;
   QMetaObject::Connection          snapshot_connection_{};
   QMetaObject::Connection          controller_destroyed_connection_{};
-  alcedo::ScopeHistogramRenderData histogram_{};
+  altraw::ScopeHistogramRenderData histogram_{};
   QImage                           waveform_image_{};
   QImage                           vectorscope_image_{};
-  alcedo::ScopeVectorscopeLuma     vectorscope_luma_{};
+  altraw::ScopeVectorscopeLuma     vectorscope_luma_{};
   int                              gain_ = 1;
 
   QColor                           background_color_      = QColor(0x16, 0x17, 0x19);
@@ -199,4 +199,4 @@ class EditorScopeItem : public QQuickPaintedItem {
   scope_probe::ProbeOverlayItem*   probe_overlay_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -37,17 +37,17 @@
 #include "ui/alcedo_main/album_backend/mount_scan_coordinator.hpp"
 #include "ui/alcedo_main/album_backend/workspace_router.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
-using alcedo::EditorSessionIdentity;
-using alcedo::EditorSessionResult;
-using alcedo::EditorSessionResultKind;
-using alcedo::EditorSessionState;
+using altraw::EditorSessionIdentity;
+using altraw::EditorSessionResult;
+using altraw::EditorSessionResultKind;
+using altraw::EditorSessionState;
 
 /// Editor session backend whose Close queues until CompleteClose or FailClose runs, like the
 /// owner-thread close of EditorSessionService.
-class DeferredCloseBackend final : public alcedo::IEditorSessionBackend {
+class DeferredCloseBackend final : public altraw::IEditorSessionBackend {
  public:
   [[nodiscard]] auto state() const -> EditorSessionState override { return state_; }
   [[nodiscard]] auto identity() const -> EditorSessionIdentity override { return identity_; }
@@ -56,7 +56,7 @@ class DeferredCloseBackend final : public alcedo::IEditorSessionBackend {
   }
   [[nodiscard]] auto has_image() const -> bool override {
     return identity_.element_id > 0 && identity_.image_id > 0 &&
-           alcedo::EditorSessionHasImage(state_);
+           altraw::EditorSessionHasImage(state_);
   }
   [[nodiscard]] auto last_error() const -> std::string override { return last_error_; }
   [[nodiscard]] auto has_pending_recovery() const -> bool override {
@@ -68,7 +68,7 @@ class DeferredCloseBackend final : public alcedo::IEditorSessionBackend {
     NotifyChange();
     return Result(EditorSessionResultKind::StateChanged);
   }
-  void               SetPresentationSinkId(alcedo::PresentationSinkId) override {}
+  void               SetPresentationSinkId(altraw::PresentationSinkId) override {}
   void               SetPresentationSize(int, int) override {}
 
   auto Open(sl_element_id_t element_id, image_id_t image_id) -> EditorSessionResult override {
@@ -510,4 +510,4 @@ TEST_F(ApplicationCloseCoordinatorTest, ProjectCloseIsRejectedWithoutLoadedProje
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

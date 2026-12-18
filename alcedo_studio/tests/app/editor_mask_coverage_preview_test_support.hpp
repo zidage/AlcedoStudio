@@ -43,7 +43,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 
-namespace alcedo::ui::coverage_preview_test {
+namespace altraw::ui::coverage_preview_test {
 
 inline constexpr sl_element_id_t kElementId      = 61;
 inline constexpr image_id_t      kImageId        = 610;
@@ -373,4 +373,4 @@ class EditorMaskCoveragePreviewTest : public ::testing::Test {
   std::vector<EditorMaskCoverageResult>      outcomes_;
 };
 
-}  // namespace alcedo::ui::coverage_preview_test
+}  // namespace altraw::ui::coverage_preview_test

@@ -22,7 +22,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto QueryInt64(const std::filesystem::path& db_path, const std::string& sql) -> int64_t {
@@ -384,4 +384,4 @@ TEST_F(ProjectServiceUUIDTests, PackedProjectVersion080FailsBeforeDatabaseOpen) 
   std::filesystem::remove(packed, ec);
   std::filesystem::remove_all(workspace, ec);
 }
-}  // namespace alcedo
+}  // namespace altraw

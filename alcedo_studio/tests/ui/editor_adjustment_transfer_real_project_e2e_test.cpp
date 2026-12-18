@@ -25,7 +25,7 @@
 #include "ui/alcedo_main/album_backend/adjustment_transfer_list_models.hpp"
 #include "ui/main_qml_test_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto WaitUntil(const std::function<bool()>& predicate, int timeout_ms) -> bool {
@@ -138,20 +138,20 @@ TEST_F(MainQmlTestFixture, RealPackedProjectCopyPasteReloadsToneSnapshot) {
   // on an unrelated RAW decode after the panel assertions have completed.
   auto* coordinator = loaded->host.editor_render_coordinator();
   ASSERT_NE(coordinator, nullptr);
-  auto harness = std::make_shared<alcedo::test::HarnessCompletingPipelineSchedulerPort>();
-  harness->SetSinkResolver([&loaded]() -> alcedo::IFrameSink* {
+  auto harness = std::make_shared<altraw::test::HarnessCompletingPipelineSchedulerPort>();
+  harness->SetSinkResolver([&loaded]() -> altraw::IFrameSink* {
     return loaded->host.editor_session() ? loaded->host.editor_session()->presentation_frame_sink()
                                          : nullptr;
   });
-  harness->SetFrameProducer([](alcedo::IFrameSink* sink, const alcedo::EditorRenderRequest&) {
+  harness->SetFrameProducer([](altraw::IFrameSink* sink, const altraw::EditorRenderRequest&) {
     if (sink == nullptr) {
       return false;
     }
-    const auto mapping = sink->MapResourceForWrite(alcedo::FrameMemoryDomain::HostVisible);
+    const auto mapping = sink->MapResourceForWrite(altraw::FrameMemoryDomain::HostVisible);
     if (mapping) {
       sink->UnmapResource();
     }
-    sink->NotifyFrameReady(alcedo::FrameCompletionSubmission{});
+    sink->NotifyFrameReady(altraw::FrameCompletionSubmission{});
     return true;
   });
   // Forward completion: coordinator installs on_complete at Schedule.
@@ -362,4 +362,4 @@ TEST_F(MainQmlTestFixture, RealPackedProjectCopyPasteReloadsToneSnapshot) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

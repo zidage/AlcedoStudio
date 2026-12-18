@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 // Development-only OpenCL API lifecycle counters for Neural telemetry.
 // Product code may call Note* freely: they are no-ops while disabled (default).
@@ -76,6 +76,6 @@ class OpenClApiCounterScope {
   bool previous_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -31,7 +31,7 @@
 #include "opencl/opencl_runtime.hpp"
 #include "vulkan/vulkan_context.hpp"
 
-namespace alcedo::vulkan_opencl_comparison {
+namespace altraw::vulkan_opencl_comparison {
 
 inline auto Lowercase(std::string text) -> std::string {
   std::transform(text.begin(), text.end(), text.begin(),
@@ -243,4 +243,4 @@ class OpenClTestProgram {
   cl_program               program_ = nullptr;
 };
 
-}  // namespace alcedo::vulkan_opencl_comparison
+}  // namespace altraw::vulkan_opencl_comparison

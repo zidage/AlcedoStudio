@@ -9,7 +9,7 @@
 # (copy_onnxruntime_directml_runtime.cmake checks it).
 #
 # Defines, on Windows x64 only:
-#   alcedo::onnxruntime_directml      SHARED IMPORTED GLOBAL target. Consumers link it PRIVATE:
+#   altraw::onnxruntime_directml      SHARED IMPORTED GLOBAL target. Consumers link it PRIVATE:
 #                                     only decoders/processor/nn includes ONNX Runtime headers.
 #                                     onnxruntime.dll is delay-loaded, so a process without it
 #                                     starts and the session reports the load error.
@@ -18,7 +18,7 @@
 #   alcedo_copy_onnxruntime_directml_runtime(<target>)
 #                                     POST_BUILD copy of those DLLs beside <target>.
 
-if(TARGET alcedo::onnxruntime_directml)
+if(TARGET altraw::onnxruntime_directml)
     return()
 endif()
 if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR CMAKE_SYSTEM_PROCESSOR MATCHES "ARM64|arm64")
@@ -86,8 +86,8 @@ foreach(_alcedo_ort_file IN LISTS ALCEDO_ONNXRUNTIME_DIRECTML_RUNTIME_DLLS
     endif()
 endforeach()
 
-add_library(alcedo::onnxruntime_directml SHARED IMPORTED GLOBAL)
-set_target_properties(alcedo::onnxruntime_directml PROPERTIES
+add_library(altraw::onnxruntime_directml SHARED IMPORTED GLOBAL)
+set_target_properties(altraw::onnxruntime_directml PROPERTIES
     IMPORTED_LOCATION "${_alcedo_ort_bin}/onnxruntime.dll"
     IMPORTED_IMPLIB "${_alcedo_ort_bin}/onnxruntime.lib"
     INTERFACE_INCLUDE_DIRECTORIES "${_alcedo_ort_dir}/build/native/include"

@@ -13,7 +13,7 @@
 #include "edit/history/edit_commit_attribution.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Façade for Copy/Paste of transferable Color Grade, Mask, and DRT/Post data.
@@ -69,4 +69,4 @@ class AdjustmentTransferService final {
       std::optional<EditCommitAttribution> attribution = std::nullopt) -> AdjustmentPasteResult;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

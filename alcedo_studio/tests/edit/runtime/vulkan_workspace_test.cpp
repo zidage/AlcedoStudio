@@ -22,7 +22,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using vulkan_workspace_test::BindSharpen;
@@ -742,4 +742,4 @@ TEST_F(VulkanWorkspaceFixture, AiMaskEdgeWithoutWorkFailsAndRecordsNothing) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

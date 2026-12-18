@@ -15,7 +15,7 @@
 
 #include "edit/history/editor_transaction_journal.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Small file boundary used by EditorJournalWriter. Implementations may
 /// deliberately return short writes or failed flushes for deterministic fault
@@ -320,4 +320,4 @@ class EditorJournalWriter final {
   mutable std::mutex                   mutex_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

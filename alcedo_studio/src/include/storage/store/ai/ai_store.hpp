@@ -16,7 +16,7 @@
 #include "storage/store/database.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Persists the remote image-analysis sidecar's results for a file (Phase 5f):
 // `AiDescription` (the searchable understanding — caption, tags, scene, confidence) and
@@ -131,4 +131,4 @@ class AiStore {
 void DeleteAiAnnotationRowsForFiles(duckorm::Connection              conn,
                                     std::span<const sl_element_id_t> file_ids);
 
-}  // namespace alcedo
+}  // namespace altraw

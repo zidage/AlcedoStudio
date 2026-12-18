@@ -31,7 +31,7 @@
 #include "gpu/transient_buffer_arena.hpp"
 #include "utils/diagnostics/preview_performance_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Per-device GPU workspace: parameters, transients, textures, node values.
@@ -556,4 +556,4 @@ class BasicRenderWorkspace {
   bool                           develop_rewrite_published_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

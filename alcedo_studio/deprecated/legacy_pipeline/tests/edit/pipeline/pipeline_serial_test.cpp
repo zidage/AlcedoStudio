@@ -7,7 +7,7 @@
 #include "edit/pipeline/pipeline_stage.hpp"
 #include "pipeline_test_fixation.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 TEST_F(PipelineTests, SerialDummyTest) {
   // This is just a dummy test to ensure the test fixture is working

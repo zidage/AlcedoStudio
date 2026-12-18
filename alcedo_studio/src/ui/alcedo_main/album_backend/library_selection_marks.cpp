@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 LibrarySelectionMarks::LibrarySelectionMarks(QObject* parent) : QObject(parent) {}
 
@@ -104,4 +104,4 @@ void LibrarySelectionMarks::Recount() {
   emit Changed();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

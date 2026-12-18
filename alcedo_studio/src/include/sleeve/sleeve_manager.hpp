@@ -21,7 +21,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class SleeveManager {
  private:
   std::shared_ptr<FileSystem>       fs_;
@@ -43,4 +43,4 @@ class SleeveManager {
 
   auto RestoreSleeveFromDB(sleeve_id_t sleeve_id) -> std::shared_ptr<FileSystem>;
 };
-};  // namespace alcedo
+};  // namespace altraw

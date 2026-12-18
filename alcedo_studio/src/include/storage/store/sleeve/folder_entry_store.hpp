@@ -15,7 +15,7 @@
 #include "storage/store/database.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// A stored folder row that ElementMapper::FromParams refuses (#1526).
 struct DamagedFolderRow {
@@ -112,4 +112,4 @@ class FolderEntryStore {
   Database& database_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

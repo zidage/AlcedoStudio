@@ -37,7 +37,7 @@
  * Each backend fixture fills a @ref MaskRangeBackendHarness at the @ref
  * mask_range_reference::kSceneExtent render extent and calls one Check function per test.
  */
-namespace alcedo::mask_range_test {
+namespace altraw::mask_range_test {
 
 using mask_range_reference::ScenePixel;
 
@@ -373,4 +373,4 @@ inline void CheckSecondGradeHueRangeReadsFirstGradeOutput(MaskRangeBackendHarnes
   EXPECT_LT(follows_develop, actual.size() / 2) << "the range read the Grade 1 input";
 }
 
-}  // namespace alcedo::mask_range_test
+}  // namespace altraw::mask_range_test

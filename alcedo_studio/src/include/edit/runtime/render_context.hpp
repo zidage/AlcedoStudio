@@ -7,7 +7,7 @@
 #include "edit/geometry/types.hpp"
 #include "edit/runtime/develop_compile_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Per-frame read-only render inputs. Does not own GPU memory.
@@ -18,4 +18,4 @@ struct RenderContext {
   const ResolvedRenderGeometry* geometry = nullptr;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

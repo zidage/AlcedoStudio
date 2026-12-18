@@ -12,7 +12,7 @@
 
 namespace fs = std::filesystem;
 
-namespace alcedo {
+namespace altraw {
 // Image format types (should used in import and export modules)
 enum class ImageFormatType : uint8_t {
   JPEG,
@@ -154,4 +154,4 @@ inline bool is_supported_file(const fs::path& path) {
   if (!fs::is_regular_file(path)) return false;
   return CategoryForPath(path) == ImportFileCategory::Raw;
 }
-};  // namespace alcedo
+};  // namespace altraw

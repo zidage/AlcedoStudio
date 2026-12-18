@@ -12,7 +12,7 @@
 #include "edit/operators/operator_factory.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 TintOp::TintOp() : tint_offset_(0.0f) { scale_ = 0.0f; }
 
@@ -63,4 +63,4 @@ void TintOp::SetGlobalParams(OperatorParams& params) const { params.tint_offset_
 void TintOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.tint_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

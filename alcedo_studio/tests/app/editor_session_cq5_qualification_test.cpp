@@ -22,9 +22,9 @@
 #include "support/editor_session_command_queue_test_support.hpp"
 #include "support/editor_session_test_ports.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
-using namespace alcedo::test;
+using namespace altraw::test;
 
 auto MakeExposureTransferPackage(double /*exposure*/) -> AdjustmentTransferPackage {
   AdjustmentTransferPackage package;
@@ -266,4 +266,4 @@ TEST(EditorSessionCq5StaticApiBan, EditorMergeQmlFilesAreAbsent) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

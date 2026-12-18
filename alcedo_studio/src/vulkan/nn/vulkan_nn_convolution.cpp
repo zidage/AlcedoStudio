@@ -11,7 +11,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_nn_conv_kernels.hpp"
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 namespace {
 
 namespace kernels = nn_conv_kernels;
@@ -444,4 +444,4 @@ void RecordPostOutputNhwc4(VulkanBackend& backend, VulkanCommandContext& command
                        PushConstantBytes(push), Conv3x3Groups(out, kernel_blocks));
 }
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn

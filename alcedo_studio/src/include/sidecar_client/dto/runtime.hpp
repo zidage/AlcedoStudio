@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 struct AiSidecarRuntimeModelInfo {
   std::string profile_id;
@@ -42,4 +42,4 @@ struct AiSidecarRuntimeRemoteStatus {
   std::vector<AiSidecarEncoderResidency> encoders;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

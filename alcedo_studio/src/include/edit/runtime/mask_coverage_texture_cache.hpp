@@ -24,7 +24,7 @@
 #include "edit/runtime/mask_asset_reader.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Largest number of samples per axis that the raster Mask pass averages for one render pixel.
 inline constexpr std::uint32_t kRasterMaskMaximumSamplesPerAxis = 8;
@@ -616,4 +616,4 @@ class MaskCoverageTextureCache {
   std::uint64_t                 edge_work_count_    = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

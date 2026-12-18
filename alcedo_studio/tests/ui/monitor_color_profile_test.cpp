@@ -19,7 +19,7 @@
 #include "ui/edit_viewer/monitor_color_profile.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto PathText(const std::filesystem::path& path) -> std::string {
@@ -72,4 +72,4 @@ TEST(MonitorColorProfileTest, HandleThatIsNoWindowHasNoProfile) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

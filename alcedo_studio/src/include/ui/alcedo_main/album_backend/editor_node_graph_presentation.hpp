@@ -8,7 +8,7 @@
 
 #include "app/editor_node_graph_draft.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Translate one known Nodes-page draft admission issue for display.
@@ -37,4 +37,4 @@ namespace alcedo::ui {
   return PresentNodeGraphDraftIssue(mutation.issue, mutation.error);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

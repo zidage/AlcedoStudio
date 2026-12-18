@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// Reason of @ref NormalizeVersionName for a name that is empty after trimming.
 inline constexpr std::string_view kEmptyVersionNameMessage = "A Version name cannot be empty.";
@@ -37,4 +37,4 @@ inline constexpr std::string_view kEmptyVersionNameMessage = "A Version name can
 [[nodiscard]] auto IsUnchangedVersionName(std::string_view current, std::string_view requested)
     -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

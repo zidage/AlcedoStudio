@@ -16,7 +16,7 @@
 #include "storage/mapper/pipeline/pipeline_mapper.hpp"
 #include "storage/store/edit_history/commit_graph_store.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using ProjectMaintenanceServiceTest = test::MaintenanceStorageFixture;
 
@@ -268,4 +268,4 @@ TEST_F(ProjectMaintenanceServiceTest, CanceledScanCannotSelectAndEnumerationPage
   EXPECT_THROW(service_.Selection(std::span(&id, 1)), std::invalid_argument);
 }
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

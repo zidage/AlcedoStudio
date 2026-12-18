@@ -14,7 +14,7 @@
 #include "app/editor_session_types.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Outcome of an edit operation. The facade maps this to an EditorSessionResult
 /// and passes the render command to the render controller.
@@ -88,4 +88,4 @@ class EditorSessionEditController final {
   struct Dependencies deps_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

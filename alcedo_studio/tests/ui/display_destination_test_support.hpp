@@ -21,7 +21,7 @@
 #include "ui/edit_viewer/display_color_transform.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// The bytes of a P3-D65 gamma 2.2 display profile: Rec.709 pixels change on it.
 inline auto P3DisplayProfileBytes() -> std::vector<std::byte> {
@@ -90,4 +90,4 @@ inline auto GradientImage(int width, int height) -> QImage {
   return image;
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

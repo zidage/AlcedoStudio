@@ -12,7 +12,7 @@
 #include "edit/history/commit_types.hpp"
 #include "edit/history/edit_commit_attribution.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Read-only projection of one named Version ref for the editor history panel.
 /// The ref identity is stable while its head may advance.
@@ -83,4 +83,4 @@ struct EditorHistorySnapshot {
   bool                              can_redo       = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

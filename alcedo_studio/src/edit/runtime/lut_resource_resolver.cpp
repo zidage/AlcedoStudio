@@ -9,7 +9,7 @@
 
 #include "edit/runtime/content_key.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto LutResourceResolution::ContentIdentity() const -> std::uint64_t {
   if (status == LutResourceStatus::kNotReferenced) {
@@ -68,4 +68,4 @@ auto DefaultLutResourceResolver() -> std::shared_ptr<const LutResourceResolver> 
   return resolver;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

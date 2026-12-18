@@ -30,7 +30,7 @@
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 #include "ui/alcedo_main/plot_pane/plot_probe_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // Angle delta of one wheel notch.
@@ -747,4 +747,4 @@ void PlotPane::RegisterQmlTypes() {
   qmlRegisterType<PlotProbeLayer>("Alcedo.Main", 1, 0, "PlotProbeLayer");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

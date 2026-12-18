@@ -19,7 +19,7 @@
 #include "image/dng_color_profile_cache.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo::gpu_dag_test {
+namespace altraw::gpu_dag_test {
 inline void SaveDngRender(const cv::Mat& display, const char* backend, const char* label) {
   if (const char* dir = std::getenv("ALCEDO_DNG_RENDER_OUTPUT")) {
     cv::Mat preview;
@@ -303,4 +303,4 @@ void VerifyCanonDngProfile(const char* backend) {
   ASSERT_TRUE(cv::checkRange(display));
   SaveDngRender(display, backend, "profile_hlr");
 }
-}  // namespace alcedo::gpu_dag_test
+}  // namespace altraw::gpu_dag_test

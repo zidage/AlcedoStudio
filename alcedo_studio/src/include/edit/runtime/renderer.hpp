@@ -36,7 +36,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class ImageBuffer;
 
@@ -415,4 +415,4 @@ auto Renderer<Backend>::DebugQueueIdentity() const -> std::uintptr_t {
   return identity;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

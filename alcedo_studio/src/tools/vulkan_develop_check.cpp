@@ -26,7 +26,7 @@
 #include "edit/runtime/vulkan/vulkan_develop_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo::gpu_check {
+namespace altraw::gpu_check {
 namespace {
 
 // The built-in image (#1302): 256 x 256 RGGB, black level 0, white level 16383, as-shot white
@@ -244,4 +244,4 @@ auto RunVulkanDevelopCheck() -> std::string {
   return text.str();
 }
 
-}  // namespace alcedo::gpu_check
+}  // namespace altraw::gpu_check

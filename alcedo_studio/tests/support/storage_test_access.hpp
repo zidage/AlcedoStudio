@@ -6,7 +6,7 @@
 #include "sleeve/storage.hpp"
 #include "storage/store/database.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Database of a Storage for test fixtures.
@@ -19,4 +19,4 @@ struct StorageTestAccess {
   static auto GetDatabase(Storage& storage) -> Database& { return storage.database_; }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

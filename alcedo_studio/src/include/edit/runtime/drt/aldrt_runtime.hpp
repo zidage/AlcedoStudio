@@ -13,7 +13,7 @@
 // aldrt_constants.hpp): reach, brilliance and tone, purity in the density domain, hue flow, display
 // gamut and peak. Each stage is a closed form for one pixel.
 
-namespace alcedo::aldrt {
+namespace altraw::aldrt {
 
 /// Scene value of mid grey.
 inline constexpr double kMidGreyIn          = 0.18;
@@ -61,7 +61,7 @@ inline constexpr double kHlgReferencePeakNits  = ColorUtils::kHlgReferenceDispla
  * @throws std::runtime_error for a space other than the three display spaces, a non-finite or
  *         non-positive peak, or a headroom at or below `mid_grey_out`.
  */
-[[nodiscard]] auto ResolveRuntime(const alcedo::AldrtParams& params,
+[[nodiscard]] auto ResolveRuntime(const altraw::AldrtParams& params,
                                   ColorUtils::ColorSpace encoding_space, ColorUtils::EOTF eotf,
                                   float peak_luminance) -> ColorUtils::AldrtParams;
 
@@ -97,4 +97,4 @@ inline constexpr double kHlgReferencePeakNits  = ColorUtils::kHlgReferenceDispla
 [[nodiscard]] auto InverseNeutralResponse(const ColorUtils::AldrtParams& runtime, double display)
     -> double;
 
-}  // namespace alcedo::aldrt
+}  // namespace altraw::aldrt

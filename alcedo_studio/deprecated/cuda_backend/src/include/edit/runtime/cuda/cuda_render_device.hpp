@@ -21,7 +21,7 @@
 #include "edit/runtime/result_persistence.hpp"
 #include "gpu/transient_allocation_policy.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using CudaRenderWorkspace = BasicRenderWorkspace<CudaBackend>;
 
@@ -146,4 +146,4 @@ struct RenderDeviceType<CudaBackend> {
   using Type = CudaRenderDevice;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

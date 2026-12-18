@@ -11,7 +11,7 @@
 #include "edit/operators/GPU_kernels/halation.cuh"
 #include "edit/pipeline/kernel_stream_gpu.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 inline constexpr std::array<std::string_view, 8> kCudaOutputTextureTailOrder = {
@@ -37,4 +37,4 @@ auto MakeCudaPipelineKernelStream(PreOutputChain pre_output, HighlightShadowStag
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

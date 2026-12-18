@@ -30,7 +30,7 @@
 #include <CoreGraphics/CGColorSpace.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto CanonicalPath(const std::filesystem::path& path) -> std::filesystem::path {
@@ -448,4 +448,4 @@ auto ExportIccProfileResolver::ResolveConfigProfilePath(const ExportColorProfile
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

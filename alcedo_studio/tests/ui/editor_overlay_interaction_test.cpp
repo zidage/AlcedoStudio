@@ -32,7 +32,7 @@
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 struct ViewportCase {
@@ -674,7 +674,7 @@ TEST(EditorOverlayInteractionTest, ResetPresentationStateClearsCropRoiAndMode) {
   controller.setCropRotationDegrees(18.0f);
   controller.setDetailRoiVisible(true);
   controller.setDetailRoiNormalized(QRectF(0.4, 0.4, 0.1, 0.1));
-  controller.setPresentationMode(static_cast<int>(alcedo::FramePresentationMode::RoiFrame));
+  controller.setPresentationMode(static_cast<int>(altraw::FramePresentationMode::RoiFrame));
   controller.applyViewTransformForTest(2.5f, 0.2f, 0.1f);
 
   controller.resetPresentationStateForNewImage();
@@ -686,8 +686,8 @@ TEST(EditorOverlayInteractionTest, ResetPresentationStateClearsCropRoiAndMode) {
   EXPECT_NEAR(controller.cropRotationDegrees(), 0.0f, 1.0e-4f);
   EXPECT_FALSE(controller.detailRoiVisible());
   EXPECT_EQ(controller.presentationMode(),
-            static_cast<int>(alcedo::FramePresentationMode::FullFrame));
-  EXPECT_NEAR(controller.zoom(), alcedo::ViewTransformController::kMinInteractiveZoom, 1.0e-4f);
+            static_cast<int>(altraw::FramePresentationMode::FullFrame));
+  EXPECT_NEAR(controller.zoom(), altraw::ViewTransformController::kMinInteractiveZoom, 1.0e-4f);
   EXPECT_EQ(controller.renderReferenceWidth(), 0);
   EXPECT_EQ(controller.renderReferenceHeight(), 0);
 }
@@ -814,10 +814,10 @@ TEST(EditorOverlayInteractionTest, DetailPatchEnsureSizeDoesNotRewriteRenderRefe
   ASSERT_NE(sink, nullptr);
 
   // QualityBase full frame establishes the render reference (e.g. 4K preview).
-  alcedo::FramePreviewMetadata quality_meta{};
-  quality_meta.frame_role         = alcedo::FrameRole::QualityBase;
+  altraw::FramePreviewMetadata quality_meta{};
+  quality_meta.frame_role         = altraw::FrameRole::QualityBase;
   quality_meta.preview_generation = 1;
-  sink->BindFrameSubmission({quality_meta, alcedo::FramePresentationMode::ViewportTransformed});
+  sink->BindFrameSubmission({quality_meta, altraw::FramePresentationMode::ViewportTransformed});
   sink->EnsureSize(2048, 1536);
   // EnsureSize of a shared write target publishes the render-reference size.
   EXPECT_EQ(target_size_signals, 1);
@@ -833,11 +833,11 @@ TEST(EditorOverlayInteractionTest, DetailPatchEnsureSizeDoesNotRewriteRenderRefe
   EXPECT_EQ(controller.renderReferenceHeight(), 1536);
 
   // Zoomed DetailPatch is smaller than the full-frame reference (viewport ROI).
-  alcedo::FramePreviewMetadata detail_meta{};
-  detail_meta.frame_role         = alcedo::FrameRole::DetailPatch;
+  altraw::FramePreviewMetadata detail_meta{};
+  detail_meta.frame_role         = altraw::FrameRole::DetailPatch;
   detail_meta.preview_generation = 1;
   detail_meta.source_roi_norm    = {.x = 0.25f, .y = 0.2f, .width = 0.5f, .height = 0.4f};
-  sink->BindFrameSubmission({detail_meta, alcedo::FramePresentationMode::ViewportTransformed});
+  sink->BindFrameSubmission({detail_meta, altraw::FramePresentationMode::ViewportTransformed});
   sink->EnsureSize(1600, 900);
 
   // Must not emit targetSizeRequested — render reference stays full-frame.
@@ -1217,4 +1217,4 @@ TEST(EditorOverlayInteractionTest, NavigatorDragRoutesOneDetailRefreshAfterTheDr
             static_cast<int>(EditorInteractionController::ViewChangeKind::DetailRefresh));
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

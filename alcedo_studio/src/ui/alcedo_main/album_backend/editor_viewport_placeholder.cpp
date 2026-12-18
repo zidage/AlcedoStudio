@@ -12,7 +12,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ProviderUrl(quint64 revision) -> QString {
@@ -187,4 +187,4 @@ void EditorViewportPlaceholder::Release() {
   emit SourceChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

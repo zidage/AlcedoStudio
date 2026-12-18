@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(VersionNameRulesTest, TrimmedEmptyNameIsRejected) {
@@ -43,4 +43,4 @@ TEST(VersionNameRulesTest, RenameToTheSameNameIsUnchanged) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

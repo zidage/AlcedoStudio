@@ -10,7 +10,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace plot_probe {
 
 auto LineValueAt(const QList<QPointF>& line, double x) -> double {
@@ -229,4 +229,4 @@ void PlotProbeLayer::AppendGeometry(const PlotViewTransform& view,
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

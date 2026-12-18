@@ -31,7 +31,7 @@
 #include "vulkan/vulkan_test_fill_kernels.hpp"
 #include "vulkan/vulkan_xtrans_kernels.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
   std::vector<VulkanKernelDescriptor> catalog = {
@@ -109,4 +109,4 @@ auto VulkanKernelCatalog() -> std::vector<VulkanKernelDescriptor> {
   return catalog;
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

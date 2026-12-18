@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 
@@ -463,4 +463,4 @@ void FolderImportScanModel::FinishScan(const std::shared_ptr<Scan>& scan,
   emit ScanStateChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

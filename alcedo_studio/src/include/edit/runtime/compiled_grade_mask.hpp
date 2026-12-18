@@ -11,7 +11,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/runtime/execution_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Resolve one Grade-owned Mask by @p mask_id.
@@ -53,4 +53,4 @@ inline auto RequireMaskStack(const CompiledGradeNode& compiled) -> const Compile
   return *compiled.mask_stack;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

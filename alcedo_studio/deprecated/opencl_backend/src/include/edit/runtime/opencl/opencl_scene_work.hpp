@@ -13,7 +13,7 @@
 #include "edit/runtime/opencl/opencl_backend.hpp"
 #include "opencl/opencl_check.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief OpenCL view of a frame-local scene location: cached image or work buffer.
@@ -95,6 +95,6 @@ inline void BindOpenClSceneView(cl_kernel kernel, cl_uint start, const OpenClSce
   return OpenClBindScene(device, binding).height;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

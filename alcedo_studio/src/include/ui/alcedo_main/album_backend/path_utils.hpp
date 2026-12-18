@@ -16,7 +16,7 @@
 
 #include "app/export_service.hpp"
 
-namespace alcedo::ui::album_util {
+namespace altraw::ui::album_util {
 
 auto WStringToQString(const std::wstring& value) -> QString;
 auto PathToQString(const std::filesystem::path& path) -> QString;
@@ -67,4 +67,4 @@ auto ValidateProjectName(const QString& rawName, QString* errorOut) -> std::opti
 auto CleanupWorkspaceDirectory(const std::filesystem::path& dir) -> bool;
 auto EnsureDirectoryExists(const std::filesystem::path& dir) -> bool;
 
-}  // namespace alcedo::ui::album_util
+}  // namespace altraw::ui::album_util

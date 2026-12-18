@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto FindTask(const BackgroundTaskController& tasks, const QString& id) -> QVariantMap {
@@ -314,4 +314,4 @@ TEST(AgentControlOwnerTest, ReleaseFinishesAgentTaskAsSucceeded) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

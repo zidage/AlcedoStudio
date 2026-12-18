@@ -20,7 +20,7 @@
 #include "tonescale_funcs.cuh"
 #include "util_funcs.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 // ---- small CUDA-friendly "safe math" helpers (avoid NaN/Inf; keep fast paths) ----
@@ -678,4 +678,4 @@ GPU_FUNC float3 OutputTransform_fwd(const float3& in_color, CudaDrtAcesParams& p
   return limit_rgb_preserve_chroma(out_rgb, 0.0f, p.ts_.forward_limit_);
 }
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

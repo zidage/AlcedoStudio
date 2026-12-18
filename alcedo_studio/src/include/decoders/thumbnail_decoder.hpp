@@ -6,7 +6,7 @@
 #include "data_decoder.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ThumbnailDecoder : public DataDecoder {
  public:
   ThumbnailDecoder() = default;
@@ -19,4 +19,4 @@ class ThumbnailDecoder : public DataDecoder {
               std::shared_ptr<BufferQueue>              result,
               std::shared_ptr<std::promise<image_id_t>> promise);
 };
-};  // namespace alcedo
+};  // namespace altraw

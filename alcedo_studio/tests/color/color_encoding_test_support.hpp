@@ -11,7 +11,7 @@
 
 #include "color/color_encoding_math.h"
 
-namespace alcedo::color_encoding_test {
+namespace altraw::color_encoding_test {
 
 /// Number of evenly spaced code values in [0, 1] (plan L1: 4096 code values).
 inline constexpr int kCodeValueCount = 4096;
@@ -41,4 +41,4 @@ inline auto ScaledDifference(float a, float b) -> float {
   return std::abs(a - b) / std::fmax(1.0f, std::abs(b));
 }
 
-}  // namespace alcedo::color_encoding_test
+}  // namespace altraw::color_encoding_test

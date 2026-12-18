@@ -25,7 +25,7 @@
 #include "ui/alcedo_main/album_backend/ui_status_sink.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Narrow lifecycle callbacks used by ProjectModule and ProjectHandler. These
 /// are behavior seams, not a service bag: project code can ask the composition
@@ -307,4 +307,4 @@ class ProjectModule final : public QObject, public IUiStatusSink {
   bool                         task_cancel_visible_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

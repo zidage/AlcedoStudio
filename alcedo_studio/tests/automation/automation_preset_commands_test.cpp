@@ -29,7 +29,7 @@
 #include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 namespace fs = std::filesystem;
@@ -66,8 +66,8 @@ class AutomationPresetCommandsTest : public ui::test::ApplicationModuleHostTestF
     ApplicationModuleHostTestFixture::SetUp();
     preset_root_ = temp_dir_ / "presets";
     fs::create_directories(preset_root_);
-    alcedo::test::WritePresetBytes(preset_root_ / "Warm.alcpreset",
-                                   alcedo::test::ExposurePresetText(0.5));
+    altraw::test::WritePresetBytes(preset_root_ / "Warm.alcpreset",
+                                   altraw::test::ExposurePresetText(0.5));
   }
 
   void TearDown() override {
@@ -80,7 +80,7 @@ class AutomationPresetCommandsTest : public ui::test::ApplicationModuleHostTestF
   auto Start(std::size_t photo_count) -> bool {
     ui::ApplicationModuleHost::PackageServiceFactories factories;
     factories.preset_library_options = [root = preset_root_] {
-      return alcedo::test::PresetLibraryOptionsOn(root);
+      return altraw::test::PresetLibraryOptionsOn(root);
     };
     session_ = std::make_unique<InProcessAutomationSession>(QStringLiteral("headless"),
                                                             std::move(factories));
@@ -120,9 +120,9 @@ class AutomationPresetCommandsTest : public ui::test::ApplicationModuleHostTestF
 };
 
 TEST_F(AutomationPresetCommandsTest, PresetsListShowsFolderPresetsBeforeGroupsWithReasons) {
-  alcedo::test::WritePresetBytes(preset_root_ / "Film" / "amber.alcpreset",
-                                 alcedo::test::ExposurePresetText(1.0));
-  alcedo::test::WritePresetBytes(preset_root_ / "Broken.alcpreset", "{\"schema\":1}");
+  altraw::test::WritePresetBytes(preset_root_ / "Film" / "amber.alcpreset",
+                                 altraw::test::ExposurePresetText(1.0));
+  altraw::test::WritePresetBytes(preset_root_ / "Broken.alcpreset", "{\"schema\":1}");
   ASSERT_TRUE(Start(0));
 
   const QJsonObject listed =
@@ -153,8 +153,8 @@ TEST_F(AutomationPresetCommandsTest, PresetsListScansFolderForFilesAddedAfterSta
   ASSERT_TRUE(Start(0));
   ASSERT_EQ(Library().entry_count(), 1);
   // The service has no file watcher; a file that the user copied in is listed at the next list.
-  alcedo::test::WritePresetBytes(preset_root_ / "Copied.alcpreset",
-                                 alcedo::test::ExposurePresetText(0.25));
+  altraw::test::WritePresetBytes(preset_root_ / "Copied.alcpreset",
+                                 altraw::test::ExposurePresetText(0.25));
 
   const QJsonArray presets = session_->CallResult(QStringLiteral("presets.list"), QJsonObject{})
                                  .value("presets")
@@ -171,7 +171,7 @@ TEST_F(AutomationPresetCommandsTest, PresetsListScansFolderForFilesAddedAfterSta
 TEST_F(AutomationPresetCommandsTest, PresetsSaveAnswersItsOwnPresetWithoutGeometryAndLens) {
   ASSERT_TRUE(Start(1));
   // A save of the GUI waits in the worker queue before the agent save.
-  ASSERT_EQ(Library().Save(alcedo::test::MakeExposureTransferPackage(2.0), "GUI Look"),
+  ASSERT_EQ(Library().Save(altraw::test::MakeExposureTransferPackage(2.0), "GUI Look"),
             PresetLibraryService::Status::kOk);
 
   const QJsonObject saved = session_->CallResult(
@@ -225,7 +225,7 @@ TEST_F(AutomationPresetCommandsTest, PresetsApplyCommandStoresAgentAttribution) 
 
 TEST_F(AutomationPresetCommandsTest, PresetsApplyFileLeavesLibraryUnchanged) {
   const fs::path outside = temp_dir_ / "downloads" / "Cool.alcpreset";
-  alcedo::test::WritePresetBytes(outside, alcedo::test::ExposurePresetText(-1.0));
+  altraw::test::WritePresetBytes(outside, altraw::test::ExposurePresetText(-1.0));
   ASSERT_TRUE(Start(2));
   const auto        listing_before = FolderListing(preset_root_);
   const auto        reads_before   = Library().PackageFileReadCount();
@@ -250,10 +250,10 @@ TEST_F(AutomationPresetCommandsTest, PresetsApplyFileLeavesLibraryUnchanged) {
 }
 
 TEST_F(AutomationPresetCommandsTest, PresetsApplyRefusesUnknownPresetBothSourcesAndHostileFile) {
-  alcedo::test::WritePresetBytes(preset_root_ / "Broken.alcpreset", "{\"schema\":1}");
+  altraw::test::WritePresetBytes(preset_root_ / "Broken.alcpreset", "{\"schema\":1}");
   const fs::path hostile = temp_dir_ / "Hostile.alcpreset";
-  alcedo::test::WritePresetBytes(
-      hostile, ExportDocumentTransfer(alcedo::test::MakeLutTransferPackage("C:/x.cube")).dump());
+  altraw::test::WritePresetBytes(
+      hostile, ExportDocumentTransfer(altraw::test::MakeLutTransferPackage("C:/x.cube")).dump());
   ASSERT_TRUE(Start(1));
   const auto commits_before =
       Pipelines()->LoadHistorySnapshot(photos_.front().file_id_).graph_->CommitCount();
@@ -302,4 +302,4 @@ TEST_F(AutomationPresetCommandsTest, PresetsSaveAndApplyWithoutProjectAreNotRead
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

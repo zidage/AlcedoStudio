@@ -10,7 +10,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Graph value for one Mask source after evaluate.
@@ -79,4 +79,4 @@ struct CompiledMaskStack {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

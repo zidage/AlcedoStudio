@@ -21,7 +21,7 @@
 #include "edit/runtime/texture_pool.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Mirrors `DiffusionReduceParams` in drt.metal.
@@ -310,4 +310,4 @@ auto ExecuteMetalDiffusionFilter(MetalRenderDevice& device, const ExecutionPlan&
   return output;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

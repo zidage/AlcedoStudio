@@ -35,11 +35,11 @@ HEAD on 2026-06-25.
 
 ### 1.1 Package decision
 
-Both new proto files share **one** package, `alcedo.ai`:
+Both new proto files share **one** package, `altraw.ai`:
 
-- `proto/ai_common.proto` — `package alcedo.ai;` — headers, status enums, capability
+- `proto/ai_common.proto` — `package altraw.ai;` — headers, status enums, capability
   descriptor. No service.
-- `proto/ai_runtime.proto` — `package alcedo.ai;` — `import "ai_common.proto";` —
+- `proto/ai_runtime.proto` — `package altraw.ai;` — `import "ai_common.proto";` —
   the `AiRuntimeService` (sidecar capability/runtime service).
 
 Rationale (frozen here, resolves the plan's Open Decision on package naming):
@@ -48,12 +48,12 @@ Rationale (frozen here, resolves the plan's Open Decision on package naming):
   unqualified (same package). This avoids `prost` cross-package `extern_path`
   configuration and avoids C++ fully-qualified churn — both of which are fragile on
   MSVC. `tonic_prost_build` emits one Rust module per package, so a single
-  `tonic::include_proto!("alcedo.ai")` brings in every type from both files.
+  `tonic::include_proto!("altraw.ai")` brings in every type from both files.
 - The `alcedo.` prefix avoids a bare top-level `ai` namespace colliding with future
   third-party protos. Existing project protos keep their bare packages (`common`,
   `semantic`); they are frozen legacy and are not renamed.
-- C++ namespace becomes `alcedo::ai`. The app already uses `alcedo::` for DTO
-  structs (e.g. `alcedo::SemanticRuntimeModelInfo`); `alcedo::ai::AiRequestHeader`
+- C++ namespace becomes `altraw::ai`. The app already uses `altraw::` for DTO
+  structs (e.g. `altraw::SemanticRuntimeModelInfo`); `altraw::ai::AiRequestHeader`
   nests cleanly with no collision.
 
 `google/protobuf/*.proto` well-known types are **not** imported. The existing
@@ -283,15 +283,15 @@ Current proto surface (`rust/puerh_mind/proto/`): exactly two project-owned prot
 |------|---------|---------|--------|
 | `proto/common.proto`     | `common`   | `HealthService`        | existing, unchanged |
 | `proto/semantic.proto`   | `semantic` | `SemanticService`, `ModelManagerService` | existing, unchanged |
-| `proto/ai_common.proto`  | `alcedo.ai`| none (messages + enums) | **new in Phase 1** |
-| `proto/ai_runtime.proto` | `alcedo.ai`| `AiRuntimeService`      | **new in Phase 1** |
+| `proto/ai_common.proto`  | `altraw.ai`| none (messages + enums) | **new in Phase 1** |
+| `proto/ai_runtime.proto` | `altraw.ai`| `AiRuntimeService`      | **new in Phase 1** |
 
 `ai_runtime.proto` (Phase 1 shape — credential/cancel RPCs are staged as comments so
 the file boundary is stable, but only `ListCapabilities` is implemented in Phase 1):
 
 ```proto
 syntax = "proto3";
-package alcedo.ai;
+package altraw.ai;
 import "ai_common.proto";
 
 service AiRuntimeService {
@@ -326,12 +326,12 @@ message ListCapabilitiesResponse {
   ```rust
   pub mod alcedo {
       pub mod ai {
-          tonic::include_proto!("alcedo.ai");  // brings in ai_common + ai_runtime types
+          tonic::include_proto!("altraw.ai");  // brings in ai_common + ai_runtime types
       }
   }
   ```
   Generated server trait reachable as
-  `crate::proto::alcedo::ai::ai_runtime_service_server::AiRuntimeService`.
+  `crate::proto::altraw::ai::ai_runtime_service_server::AiRuntimeService`.
 - Reflection (`registry.rs:29-32`) registers the same (now superset) descriptor set;
   v1alpha reflection API unchanged.
 
@@ -632,7 +632,7 @@ are added alongside, not in place of, v1.
 ### 7.3 Review conclusion
 
 ```
-Review conclusion: none; accepted decisions (package=alcedo.ai single-package;
+Review conclusion: none; accepted decisions (package=altraw.ai single-package;
 timeout_ms relative not deadline_ms absolute; active_for_search per (file,task);
 model identity decoupled from SemanticModel.model_key; no WKT imports); none.
 ```
@@ -649,11 +649,11 @@ Phase 1 code may start only when **all** of the following are explicit and agree
 (this section is that explicit list):
 
 1. `proto/ai_common.proto` and `proto/ai_runtime.proto` are authored exactly as
-   specified in §1 and §3.1 (package `alcedo.ai`; no WKT imports; `ai_runtime`
+   specified in §1 and §3.1 (package `altraw.ai`; no WKT imports; `ai_runtime`
    implements only `ListCapabilities`, with credential/cancel RPCs staged as
    comments).
 2. `rust/puerh_mind/build.rs` compiles all four protos and emits `rerun-if-changed`
-   for both new files; `src/proto.rs` exposes `crate::proto::alcedo::ai`.
+   for both new files; `src/proto.rs` exposes `crate::proto::altraw::ai`.
 3. A Rust `AiRuntimeService` impl is registered in `service/registry.rs` (beside the
    existing `HealthService` / `ModelManagerService` / `SemanticService`
    registrations) without altering them.

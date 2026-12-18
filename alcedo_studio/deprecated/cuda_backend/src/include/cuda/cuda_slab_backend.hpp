@@ -10,7 +10,7 @@
 
 #include "cuda/cuda_check.hpp"
 
-namespace alcedo::cuda {
+namespace altraw::cuda {
 
 /**
  * @brief CUDA slab factory for @ref TransientBufferArena. Independent of edit runtime.
@@ -81,4 +81,4 @@ struct CudaSlabBackend {
   }
 };
 
-}  // namespace alcedo::cuda
+}  // namespace altraw::cuda

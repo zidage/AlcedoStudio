@@ -5,7 +5,7 @@
 
 #include "edit/graph/drt_node_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto MakeBrowserPreviewRenderRequest() -> RenderRequest {
   RenderRequest request;
@@ -24,4 +24,4 @@ auto BrowserPreviewOutputColor(const PipelineDocument& document)
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

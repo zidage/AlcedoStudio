@@ -12,7 +12,7 @@
 
 #include "app/adjustment_transfer_types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// File extension of a preset file (edit presets plan, D1).
 inline constexpr std::string_view kPresetFileExtension         = ".alcpreset";
@@ -179,4 +179,4 @@ enum class PresetFileWriteMode {
                                    PresetFileWriteMode mode = PresetFileWriteMode::kCreateNew)
     -> PresetFileWriteResult;
 
-}  // namespace alcedo
+}  // namespace altraw

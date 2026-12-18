@@ -15,7 +15,7 @@
 #include "edit/operators/models/tone_curve_presets.hpp"
 #include "ui/alcedo_main/editor_support/modules/curve.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // Two loads of the same document points differ only by the float rounding of the document.
@@ -47,7 +47,7 @@ auto            VariantListToPoints(const QVariantList& list) -> std::vector<QPo
 
 auto ChannelKey(int channel) -> QString {
   return QString::fromUtf8(
-      alcedo::CurveChannelKey(alcedo::kCurveChannels[static_cast<size_t>(channel)]));
+      altraw::CurveChannelKey(altraw::kCurveChannels[static_cast<size_t>(channel)]));
 }
 
 auto IsIdentity(const std::vector<QPointF>& points) -> bool {
@@ -60,7 +60,7 @@ auto Text(std::string_view text) -> QString {
 }
 
 /// The panel points of @p preset: the float points of the preset as doubles.
-auto PresetControlPoints(const alcedo::ToneCurvePreset& preset) -> std::vector<QPointF> {
+auto PresetControlPoints(const altraw::ToneCurvePreset& preset) -> std::vector<QPointF> {
   std::vector<QPointF> points;
   points.reserve(preset.points.size());
   for (const auto& point : preset.points) {
@@ -138,7 +138,7 @@ auto EditorToneCurveModel::channelModified() const -> QVariantList {
 
 auto EditorToneCurveModel::presets() -> QVariantList {
   QVariantList list;
-  for (const auto& preset : alcedo::ToneCurvePresets()) {
+  for (const auto& preset : altraw::ToneCurvePresets()) {
     list.push_back(QVariantMap{{QStringLiteral("id"), Text(preset.id)},
                                {QStringLiteral("name"), Text(preset.display_name)},
                                {QStringLiteral("group"), Text(preset.group)}});
@@ -148,12 +148,12 @@ auto EditorToneCurveModel::presets() -> QVariantList {
 
 auto EditorToneCurveModel::presetId() const -> QString {
   // The write converts the panel points to float, so the float values decide the match.
-  std::vector<alcedo::CurvePoint> points;
+  std::vector<altraw::CurvePoint> points;
   points.reserve(Selected().size());
   for (const auto& point : Selected()) {
     points.push_back({static_cast<float>(point.x()), static_cast<float>(point.y())});
   }
-  const auto* preset = alcedo::MatchToneCurvePreset(points);
+  const auto* preset = altraw::MatchToneCurvePreset(points);
   return preset == nullptr ? QString{} : Text(preset->id);
 }
 
@@ -161,7 +161,7 @@ auto EditorToneCurveModel::applyPreset(const QString& id) -> bool {
   if (dragActive_) {
     return false;
   }
-  const auto& preset = alcedo::ResolveToneCurvePreset(id.toStdString());
+  const auto& preset = altraw::ResolveToneCurvePreset(id.toStdString());
   settlePendingKeyMoves();
   SetSelectedIndexInternal(-1);
   if (ReplaceChannelPoints(channel_, PresetControlPoints(preset))) {
@@ -494,17 +494,17 @@ void EditorToneCurveModel::CommitSettled() {
   emit settledCommitted();
 }
 
-auto EditorToneCurveModel::SelectedCurveWrite() const -> alcedo::EditorCurveWrite {
-  std::vector<alcedo::CurvePoint> points;
+auto EditorToneCurveModel::SelectedCurveWrite() const -> altraw::EditorCurveWrite {
+  std::vector<altraw::CurvePoint> points;
   points.reserve(Selected().size());
   for (const auto& point : Selected()) {
     points.push_back(
-        alcedo::CurvePoint{static_cast<float>(point.x()), static_cast<float>(point.y())});
+        altraw::CurvePoint{static_cast<float>(point.x()), static_cast<float>(point.y())});
   }
   // Only the selected curve: the write leaves the other three curves as they are.
-  alcedo::EditorCurveWrite write;
-  write.Channel(alcedo::kCurveChannels[static_cast<size_t>(channel_)]) = std::move(points);
+  altraw::EditorCurveWrite write;
+  write.Channel(altraw::kCurveChannels[static_cast<size_t>(channel_)]) = std::move(points);
   return write;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

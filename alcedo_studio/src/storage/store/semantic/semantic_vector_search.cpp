@@ -19,7 +19,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace expr = duckorm::expr;
 using semantic_tables::Column;
@@ -284,4 +284,4 @@ auto SemanticVectorSearch::ReadRelevanceScores(sl_element_id_t               fol
   return scores;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

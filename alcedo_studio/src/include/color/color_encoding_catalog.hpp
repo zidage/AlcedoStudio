@@ -15,7 +15,7 @@
 
 #include "color/color_encoding_math.h"
 
-namespace alcedo::color {
+namespace altraw::color {
 
 /// Row-major 3x3 matrix applied to column vectors: out = m * v.
 using Matrix33d   = std::array<double, 9>;
@@ -192,4 +192,4 @@ inline constexpr std::string_view kDefaultColorEncodingId = "acescc";
  */
 [[nodiscard]] auto GamutConversionMatrix(ColorGamutId from, ColorGamutId to) -> Matrix33d;
 
-}  // namespace alcedo::color
+}  // namespace altraw::color

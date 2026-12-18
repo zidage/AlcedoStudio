@@ -10,7 +10,7 @@
 #include "edit/operators/models/json_read.hpp"
 #include "edit/operators/models/tone_curve_spline.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -197,4 +197,4 @@ void CurveModel::LoadJson(const nlohmann::json& json) {
   ApplyUpdate(std::move(update));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,14 +10,14 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// Production source: the open photo of the editor session and the entries of the library.
 class EditorSessionPresetPreviewSource final : public PresetPreviewSource {
  public:
   EditorSessionPresetPreviewSource(EditorSessionController*      session,
-                                   alcedo::PresetLibraryService* library)
+                                   altraw::PresetLibraryService* library)
       : session_(session), library_(library) {}
 
   [[nodiscard]] auto ImageId() const -> std::uint64_t override {
@@ -69,9 +69,9 @@ class EditorSessionPresetPreviewSource final : public PresetPreviewSource {
 
  private:
   QPointer<EditorSessionController>                       session_;
-  QPointer<alcedo::PresetLibraryService>                  library_;
+  QPointer<altraw::PresetLibraryService>                  library_;
   /// The document whose sensor key is @ref sensor_key_; held so that its address is not reused.
-  mutable std::shared_ptr<const alcedo::PipelineDocument> keyed_document_;
+  mutable std::shared_ptr<const altraw::PipelineDocument> keyed_document_;
   mutable std::string                                     sensor_key_;
 };
 
@@ -105,13 +105,13 @@ void PresetPreviewController::SetEditorSession(EditorSessionController* session)
   Refresh();
 }
 
-void PresetPreviewController::SetLibrary(alcedo::PresetLibraryService* library) {
+void PresetPreviewController::SetLibrary(altraw::PresetLibraryService* library) {
   if (library_ == library) return;
   if (library_) disconnect(library_, nullptr, this, nullptr);
   library_ = library;
   if (library_) {
     // A scan gives the fingerprints of the files (plan D9: no file watcher).
-    connect(library_, &alcedo::PresetLibraryService::InventoryChanged, this,
+    connect(library_, &altraw::PresetLibraryService::InventoryChanged, this,
             &PresetPreviewController::Refresh);
   }
   RebuildSessionSource();
@@ -137,7 +137,7 @@ auto PresetPreviewController::showLibraryPhoto(uint elementId, uint imageId) -> 
   const bool  shown = source_->ShowLibraryPhoto(static_cast<sl_element_id_t>(elementId),
                                                 static_cast<image_id_t>(imageId), &error);
   if (!shown) {
-    qCWarning(alcedo::diag::editorLog).noquote()
+    qCWarning(altraw::diag::editorLog).noquote()
         << LogName() << "of photo" << elementId << "not shown:" << QString::fromStdString(error);
   }
   Refresh();
@@ -204,4 +204,4 @@ auto PresetPreviewController::LogName() const -> QString {
   return QStringLiteral("Preset preview");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

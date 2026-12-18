@@ -26,7 +26,7 @@
 #include <atomic>
 #include <chrono>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int         kAria2ReadyTimeoutMs = 10000;
@@ -168,11 +168,11 @@ class DownloadWorker final : public QObject {
       : cancel_requested_(cancel_requested) {}
 
  signals:
-  void ProgressChanged(const alcedo::DownloadProgress& progress);
+  void ProgressChanged(const altraw::DownloadProgress& progress);
   void Finished(const QString& id, bool ok, bool canceled, const QString& error);
 
  public slots:
-  void Run(alcedo::DownloadRequest request) {
+  void Run(altraw::DownloadRequest request) {
     QProcess process;
     process.setProcessChannelMode(QProcess::SeparateChannels);
     const QString binary = DefaultAria2cBinary();
@@ -358,8 +358,8 @@ struct DownloadService::Impl {
 };
 
 DownloadService::DownloadService(QObject* parent) : QObject(parent), impl_(std::make_unique<Impl>()) {
-  qRegisterMetaType<alcedo::DownloadRequest>("alcedo::DownloadRequest");
-  qRegisterMetaType<alcedo::DownloadProgress>("alcedo::DownloadProgress");
+  qRegisterMetaType<altraw::DownloadRequest>("altraw::DownloadRequest");
+  qRegisterMetaType<altraw::DownloadProgress>("altraw::DownloadProgress");
   connect(impl_->worker_, &DownloadWorker::ProgressChanged, this, &DownloadService::ProgressChanged);
   connect(impl_->worker_, &DownloadWorker::Finished, this,
           [this](const QString& id, bool ok, bool canceled, const QString& error) {
@@ -404,6 +404,6 @@ auto DownloadService::IsRunning() const -> bool { return impl_->running_.load();
 
 auto DownloadService::ActiveRequestId() const -> QString { return impl_->active_id_; }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #include "download_service.moc"

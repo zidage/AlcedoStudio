@@ -25,7 +25,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 std::atomic<std::uint64_t> g_host_wait_count{0};
@@ -421,6 +421,6 @@ auto MetalDemosaicNetTiledExecutor::EnqueueXTrans(const MetalXTransDemosaicNet& 
                       MetalXTransDemosaicNet::kArchitecture);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

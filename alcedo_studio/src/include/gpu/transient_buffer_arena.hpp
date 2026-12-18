@@ -16,7 +16,7 @@
 #include "gpu/gpu_device_memory.hpp"
 #include "gpu/transient_allocation_policy.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct TransientArenaSnapshot {
   std::size_t requested_bytes    = 0;
@@ -532,4 +532,4 @@ class TransientBufferArena {
   std::size_t                 peak_capacity_bytes_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

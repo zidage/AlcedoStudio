@@ -5,7 +5,7 @@
 
 #include <atomic>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 std::atomic<uint64_t> g_module_loads{0};
@@ -93,4 +93,4 @@ void NoteVulkanMemoryAllocation(uint64_t bytes) noexcept {
 }
 void NoteVulkanMemoryFree() noexcept { Add(g_memory_frees, 1); }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

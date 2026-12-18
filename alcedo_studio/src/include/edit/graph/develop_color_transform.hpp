@@ -12,7 +12,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Camera→XYZ/AP1 matrices produced from stored Develop camera-profile params.
@@ -280,4 +280,4 @@ struct WhiteBalanceTemperatureTint {
  */
 [[nodiscard]] auto XyzD50ToAp1Matrix() -> const std::array<float, 9>&;
 
-}  // namespace alcedo
+}  // namespace altraw

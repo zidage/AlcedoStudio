@@ -12,7 +12,7 @@
 #include "edit/graph/graph_validation.hpp"
 #include "edit/graph/i_node_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct GraphEdge {
   NodeId from_node;
@@ -193,4 +193,4 @@ class PipelineGraph {
   std::vector<GraphEdge>                         edges_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

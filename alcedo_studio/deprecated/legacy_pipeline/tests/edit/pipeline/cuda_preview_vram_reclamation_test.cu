@@ -18,7 +18,7 @@
 #include "image/image_buffer.hpp"
 #include "renderer/pipeline_scheduler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureCudaDevice() -> bool {
@@ -196,4 +196,4 @@ TEST(CudaPreviewVramReclamationTest, FullResExportTransitionReleasesScratchBefor
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

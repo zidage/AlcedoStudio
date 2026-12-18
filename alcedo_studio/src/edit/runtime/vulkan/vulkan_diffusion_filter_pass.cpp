@@ -24,7 +24,7 @@
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 #include "vulkan/vulkan_diffusion_filter_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels                  = vulkan::diffusion_filter_kernels;
@@ -283,6 +283,6 @@ auto ExecuteVulkanDiffusionFilter(VulkanRenderDevice& device, const ExecutionPla
   return output_binding;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

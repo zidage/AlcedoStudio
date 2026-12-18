@@ -9,7 +9,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 ImagePoolManager::ImagePoolManager() = default;
 
@@ -170,4 +170,4 @@ void ImagePoolManager::Flush() {
   Clear();
 }
 
-};  // namespace alcedo
+};  // namespace altraw

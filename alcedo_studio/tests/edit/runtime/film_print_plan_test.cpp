@@ -15,7 +15,7 @@
 #include "edit/graph/film_print_model.hpp"
 #include "edit/runtime/diffusion_filter_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::array<double, 3> kHalationStrength = {0.03, 0.008, 0.0};
@@ -326,4 +326,4 @@ TEST(FilmPrintImagePlan, AFormatOutsideTheEnumThrowsWithTheFieldName) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

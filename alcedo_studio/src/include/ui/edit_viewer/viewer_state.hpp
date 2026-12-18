@@ -11,7 +11,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ViewTransformState {
   float     zoom = 1.0f;
@@ -123,4 +123,4 @@ class ViewerState {
   ViewerStateSnapshot state_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

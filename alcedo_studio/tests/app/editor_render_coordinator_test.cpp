@@ -21,7 +21,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class RecordingScheduler final : public IEditorPipelineSchedulerPort {
@@ -1045,4 +1045,4 @@ TEST_F(EditorRenderCoordinatorTest, FailedRegionFrameStartsTheWorkThatWaits) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

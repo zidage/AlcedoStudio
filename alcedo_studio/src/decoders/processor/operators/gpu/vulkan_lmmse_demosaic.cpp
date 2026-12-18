@@ -14,7 +14,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_lmmse_kernels.hpp"
 
-namespace alcedo::vulkan::raw {
+namespace altraw::vulkan::raw {
 namespace {
 
 constexpr std::size_t kWordBytes       = sizeof(std::uint32_t);
@@ -191,6 +191,6 @@ void EncodeLmmsePlanes(VulkanBackend& backend, VulkanCommandContext& command_con
                        PushConstantBytes(push), Groups(width, height));
 }
 
-}  // namespace alcedo::vulkan::raw
+}  // namespace altraw::vulkan::raw
 
 #endif  // HAVE_VULKAN

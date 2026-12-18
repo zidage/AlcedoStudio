@@ -11,7 +11,7 @@
 #include "image/image_buffer.hpp"
 
 
-namespace alcedo {
+namespace altraw {
 // using hn = hwy::HWY_NAMESPACE;
 /**
  * @brief Construct a new Exposure Op:: Exposure Op object
@@ -69,4 +69,4 @@ void ExposureOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.exposure_enabled_ = enable;
 }
 
-};  // namespace alcedo
+};  // namespace altraw

@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/album_backend/editor_history_shared_helpers.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_state_detail.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 [[nodiscard]] auto PanelFieldMatchesProjectionNode(const PipelineDocument& document,
@@ -70,18 +70,18 @@ auto RefreshPanelProjectionFromDocument(HistoryWorkingState& state, std::string*
 
 }  // namespace
 
-auto ProjectPanelFieldsForDocument(const alcedo::PipelineDocument& document,
-                                   alcedo::NodeId*                 projection_node_id,
-                                   alcedo::EditorPanelProjection* out, std::string* error) -> bool {
+auto ProjectPanelFieldsForDocument(const altraw::PipelineDocument& document,
+                                   altraw::NodeId*                 projection_node_id,
+                                   altraw::EditorPanelProjection* out, std::string* error) -> bool {
   if (!projection_node_id->Empty()) {
     if (document.Graph().FindNode(*projection_node_id) != nullptr) {
-      return alcedo::ProjectSelectedNodePanelFields(document, *projection_node_id, 0, out, error);
+      return altraw::ProjectSelectedNodePanelFields(document, *projection_node_id, 0, out, error);
     }
     // The document no longer holds the panel's node; fall back to current-panel
     // routing until the UI selects another node.
     *projection_node_id = {};
   }
-  return alcedo::ProjectCurrentPanelFields(document, 0, out, error);
+  return altraw::ProjectCurrentPanelFields(document, 0, out, error);
 }
 
 namespace {
@@ -102,10 +102,10 @@ void ProjectDocumentEdit(HistoryWorkingState&                          state,
                                        edit.target)) {
     return;
   }
-  alcedo::EditorPanelFieldPresentation field;
+  altraw::EditorPanelFieldPresentation field;
   std::string                          ignore;
-  if (alcedo::ReadEditorPanelField(state.document->Document(), edit.target, &field, &ignore)) {
-    alcedo::UpsertEditorPanelField(&state.panel_projection, std::move(field));
+  if (altraw::ReadEditorPanelField(state.document->Document(), edit.target, &field, &ignore)) {
+    altraw::UpsertEditorPanelField(&state.panel_projection, std::move(field));
   }
 }
 
@@ -247,7 +247,7 @@ auto ApplyPreparedHeadMoveOnLivePipeline(HistoryWorkingState&           state,
 auto PublishAppliedTypedBatch(
     HistoryWorkingState& state, EditorHistoryState& history_state, const PipelineEditBatch& batch,
     bool document_already_at_after, std::string* error,
-    std::optional<alcedo::EditCommitAttribution> attribution = std::nullopt) -> bool {
+    std::optional<altraw::EditCommitAttribution> attribution = std::nullopt) -> bool {
   // The pre-apply snapshot is the exact failure rollback: inverse re-apply is
   // semantically equal but does not preserve node/edge container positions.
   std::optional<PipelineDocument> pre_apply_document;
@@ -322,11 +322,11 @@ auto PublishAppliedTypedBatch(
 EditorHistoryMutation::EditorHistoryMutation(EditorHistoryState& state) : state_(state) {}
 
 auto EditorHistoryMutation::CaptureAdjustmentBeforePreview(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::EditorAdjustmentPatch& patch,
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::EditorAdjustmentPatch& patch,
     std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
-  if (!alcedo::ResolveEditorAdjustmentField(patch.field_key).has_value()) {
+  if (!altraw::ResolveEditorAdjustmentField(patch.field_key).has_value()) {
     if (error) *error = "Unknown editor adjustment field: " + patch.field_key;
     return false;
   }
@@ -338,21 +338,21 @@ auto EditorHistoryMutation::CaptureAdjustmentBeforePreview(
   const auto sequence    = state->pending_document_sequence.find(patch.field_key);
   HistoryWorkingState::DocumentFieldEdit edit;
   if (sequence == state->pending_document_sequence.end()) {
-    if (patch.target.owner_kind == alcedo::EditorParameterOwnerKind::Unspecified) {
+    if (patch.target.owner_kind == altraw::EditorParameterOwnerKind::Unspecified) {
       if (!state->panel_projection_node_id.Empty()) {
-        auto filled = alcedo::CompleteSelectedNodeParameterTarget(
+        auto filled = altraw::CompleteSelectedNodeParameterTarget(
             state->document->Document(), state->panel_projection_node_id, patch.field_key, error);
         if (!filled.has_value()) return false;
         edit.target = std::move(*filled);
       } else {
-        auto filled = alcedo::CompleteCurrentPanelParameterTarget(state->document->Document(),
+        auto filled = altraw::CompleteCurrentPanelParameterTarget(state->document->Document(),
                                                                   patch.field_key, error);
         if (!filled.has_value()) return false;
         edit.target = std::move(*filled);
       }
     } else {
       const auto target_error =
-          alcedo::DescribeEditorParameterTargetError(patch.target, patch.field_key);
+          altraw::DescribeEditorParameterTargetError(patch.target, patch.field_key);
       if (!target_error.empty()) {
         if (error) *error = target_error;
         return false;
@@ -370,12 +370,12 @@ auto EditorHistoryMutation::CaptureAdjustmentBeforePreview(
     return false;
   }
   {
-    alcedo::EditorPanelFieldPresentation field;
+    altraw::EditorPanelFieldPresentation field;
     std::string                          ignore;
     if (PanelFieldMatchesProjectionNode(state->document->Document(),
                                         state->panel_projection_node_id, edit.target) &&
-        alcedo::ReadEditorPanelField(state->document->Document(), edit.target, &field, &ignore)) {
-      alcedo::UpsertEditorPanelField(&state->panel_projection, std::move(field));
+        altraw::ReadEditorPanelField(state->document->Document(), edit.target, &field, &ignore)) {
+      altraw::UpsertEditorPanelField(&state->panel_projection, std::move(field));
     }
   }
   // Only the first successful patch locks a target. Rejected input does not capture state.
@@ -385,7 +385,7 @@ auto EditorHistoryMutation::CaptureAdjustmentBeforePreview(
   return true;
 }
 
-auto EditorHistoryMutation::RestoreUnsettledPreview(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorHistoryMutation::RestoreUnsettledPreview(const altraw::EditorHistoryGuardHandle& guard,
                                                     bool* live_changed, std::string* error)
     -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
@@ -396,8 +396,8 @@ auto EditorHistoryMutation::RestoreUnsettledPreview(const alcedo::EditorHistoryG
   return RestorePendingDocumentSequence(*state, error);
 }
 
-auto EditorHistoryMutation::CommitAdjustment(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::EditorAdjustmentPatch& patch,
+auto EditorHistoryMutation::CommitAdjustment(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::EditorAdjustmentPatch& patch,
                                              std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -405,15 +405,15 @@ auto EditorHistoryMutation::CommitAdjustment(const alcedo::EditorHistoryGuardHan
     if (error) *error = "Editor history graph is unavailable";
     return false;
   }
-  if (patch.target.owner_kind != alcedo::EditorParameterOwnerKind::Unspecified) {
+  if (patch.target.owner_kind != altraw::EditorParameterOwnerKind::Unspecified) {
     const auto target_error =
-        alcedo::DescribeEditorParameterTargetError(patch.target, patch.field_key);
+        altraw::DescribeEditorParameterTargetError(patch.target, patch.field_key);
     if (!target_error.empty()) {
       if (error) *error = target_error;
       return false;
     }
   }
-  const auto spec = alcedo::ResolveEditorAdjustmentField(patch.field_key);
+  const auto spec = altraw::ResolveEditorAdjustmentField(patch.field_key);
   if (!spec) {
     if (error) *error = "Unknown editor adjustment field: " + patch.field_key;
     return false;
@@ -448,7 +448,7 @@ auto EditorHistoryMutation::CommitAdjustment(const alcedo::EditorHistoryGuardHan
     (void)restore_before();
     return false;
   }
-  std::vector<alcedo::EditorEntryResetWrite>          resets;
+  std::vector<altraw::EditorEntryResetWrite>          resets;
   try {
     resets = EntryResetWrites(state->document->Document(), state->root->document, patch.field_key,
                               recorded.before_model_json, recorded.after_model_json);
@@ -496,7 +496,7 @@ auto EditorHistoryMutation::CommitAdjustment(const alcedo::EditorHistoryGuardHan
   return true;
 }
 
-auto EditorHistoryMutation::Undo(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorHistoryMutation::Undo(const altraw::EditorHistoryGuardHandle& guard,
                                  std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -513,7 +513,7 @@ auto EditorHistoryMutation::Undo(const alcedo::EditorHistoryGuardHandle& guard,
   return ApplyPreparedHeadMoveOnLivePipeline(*state, state_, prepared, error);
 }
 
-auto EditorHistoryMutation::Redo(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorHistoryMutation::Redo(const altraw::EditorHistoryGuardHandle& guard,
                                  std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -530,8 +530,8 @@ auto EditorHistoryMutation::Redo(const alcedo::EditorHistoryGuardHandle& guard,
   return ApplyPreparedHeadMoveOnLivePipeline(*state, state_, prepared, error);
 }
 
-auto EditorHistoryMutation::MoveHeadToCommit(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::commit_hash_t& commit_id,
+auto EditorHistoryMutation::MoveHeadToCommit(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::commit_hash_t& commit_id,
                                              std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -548,8 +548,8 @@ auto EditorHistoryMutation::MoveHeadToCommit(const alcedo::EditorHistoryGuardHan
   return ApplyPreparedHeadMoveOnLivePipeline(*state, state_, prepared, error);
 }
 
-auto EditorHistoryMutation::CommitPipelineEditBatch(const alcedo::EditorHistoryGuardHandle& guard,
-                                                    alcedo::PipelineEditBatch batch,
+auto EditorHistoryMutation::CommitPipelineEditBatch(const altraw::EditorHistoryGuardHandle& guard,
+                                                    altraw::PipelineEditBatch batch,
                                                     std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -560,8 +560,8 @@ auto EditorHistoryMutation::CommitPipelineEditBatch(const alcedo::EditorHistoryG
   return PublishAppliedTypedBatch(*state, state_, batch, false, error);
 }
 
-auto EditorHistoryMutation::EditNodeGraph(const alcedo::EditorHistoryGuardHandle& guard,
-                                          alcedo::NodeGraphTopologyChange change,
+auto EditorHistoryMutation::EditNodeGraph(const altraw::EditorHistoryGuardHandle& guard,
+                                          altraw::NodeGraphTopologyChange change,
                                           std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -578,8 +578,8 @@ auto EditorHistoryMutation::EditNodeGraph(const alcedo::EditorHistoryGuardHandle
   }
 }
 
-auto EditorHistoryMutation::RenameColorGrade(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::NodeId& node_id, std::string display_name,
+auto EditorHistoryMutation::RenameColorGrade(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::NodeId& node_id, std::string display_name,
                                              std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -600,7 +600,7 @@ auto EditorHistoryMutation::RenameColorGrade(const alcedo::EditorHistoryGuardHan
 
 /// Commit deletion metadata under the render lock; equal values clear stale render intent only.
 auto EditorHistoryMutation::SetColorGradeDeletionProtected(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::NodeId& node_id,
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::NodeId& node_id,
     bool deletion_protected, std::string* error, bool* changed) -> bool {
   if (changed) *changed = false;
   auto state = state_.EnsureWorkingState(guard.element_id, error);
@@ -628,9 +628,9 @@ auto EditorHistoryMutation::SetColorGradeDeletionProtected(
   return true;
 }
 
-auto EditorHistoryMutation::InsertColorGradeAtTop(const alcedo::EditorHistoryGuardHandle& guard,
-                                                  const alcedo::NodeId& new_id,
-                                                  const alcedo::NodeId& expected_predecessor_id,
+auto EditorHistoryMutation::InsertColorGradeAtTop(const altraw::EditorHistoryGuardHandle& guard,
+                                                  const altraw::NodeId& new_id,
+                                                  const altraw::NodeId& expected_predecessor_id,
                                                   std::string*          error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -639,18 +639,18 @@ auto EditorHistoryMutation::InsertColorGradeAtTop(const alcedo::EditorHistoryGua
     return false;
   }
   try {
-    auto change = alcedo::CaptureAddColorGradeAtTopChange(state->document->Document(), new_id,
+    auto change = altraw::CaptureAddColorGradeAtTopChange(state->document->Document(), new_id,
                                                           expected_predecessor_id);
     return PublishAppliedTypedBatch(
-        *state, state_, alcedo::MakeAddColorGradeBatch(std::move(change)), false, error);
+        *state, state_, altraw::MakeAddColorGradeBatch(std::move(change)), false, error);
   } catch (const std::exception& ex) {
     if (error) *error = ex.what();
     return false;
   }
 }
 
-auto EditorHistoryMutation::RemoveColorGradeAndBridge(const alcedo::EditorHistoryGuardHandle& guard,
-                                                      const alcedo::NodeId& node_id,
+auto EditorHistoryMutation::RemoveColorGradeAndBridge(const altraw::EditorHistoryGuardHandle& guard,
+                                                      const altraw::NodeId& node_id,
                                                       std::string*          error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -659,17 +659,17 @@ auto EditorHistoryMutation::RemoveColorGradeAndBridge(const alcedo::EditorHistor
     return false;
   }
   try {
-    auto change = alcedo::CaptureRemoveColorGradeChange(state->document->Document(), node_id);
+    auto change = altraw::CaptureRemoveColorGradeChange(state->document->Document(), node_id);
     return PublishAppliedTypedBatch(
-        *state, state_, alcedo::MakeRemoveColorGradeBatch(std::move(change)), false, error);
+        *state, state_, altraw::MakeRemoveColorGradeBatch(std::move(change)), false, error);
   } catch (const std::exception& ex) {
     if (error) *error = ex.what();
     return false;
   }
 }
 
-auto EditorHistoryMutation::SetColorGradeEnabled(const alcedo::EditorHistoryGuardHandle& guard,
-                                                 const alcedo::NodeId& node_id, bool enabled,
+auto EditorHistoryMutation::SetColorGradeEnabled(const altraw::EditorHistoryGuardHandle& guard,
+                                                 const altraw::NodeId& node_id, bool enabled,
                                                  std::string* error, bool* changed) -> bool {
   if (changed) *changed = false;
   auto state = state_.EnsureWorkingState(guard.element_id, error);
@@ -695,8 +695,8 @@ auto EditorHistoryMutation::SetColorGradeEnabled(const alcedo::EditorHistoryGuar
   return true;
 }
 
-auto EditorHistoryMutation::SetColorGradeMix(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::NodeId& node_id, float mix,
+auto EditorHistoryMutation::SetColorGradeMix(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::NodeId& node_id, float mix,
                                              std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -714,8 +714,8 @@ auto EditorHistoryMutation::SetColorGradeMix(const alcedo::EditorHistoryGuardHan
   return PublishAppliedTypedBatch(*state, state_, batch, false, error);
 }
 
-auto EditorHistoryMutation::AddMask(const alcedo::EditorHistoryGuardHandle& guard,
-                                    const alcedo::NodeId& node_id, alcedo::MaskModel mask,
+auto EditorHistoryMutation::AddMask(const altraw::EditorHistoryGuardHandle& guard,
+                                    const altraw::NodeId& node_id, altraw::MaskModel mask,
                                     std::uint32_t display_index, std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -729,8 +729,8 @@ auto EditorHistoryMutation::AddMask(const alcedo::EditorHistoryGuardHandle& guar
   return PublishAppliedTypedBatch(*state, state_, batch, false, error);
 }
 
-auto EditorHistoryMutation::RemoveMask(const alcedo::EditorHistoryGuardHandle& guard,
-                                       const alcedo::NodeId& node_id, const alcedo::MaskId& mask_id,
+auto EditorHistoryMutation::RemoveMask(const altraw::EditorHistoryGuardHandle& guard,
+                                       const altraw::NodeId& node_id, const altraw::MaskId& mask_id,
                                        std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -759,9 +759,9 @@ auto EditorHistoryMutation::RemoveMask(const alcedo::EditorHistoryGuardHandle& g
   return PublishAppliedTypedBatch(*state, state_, batch, false, error);
 }
 
-auto EditorHistoryMutation::ReplaceMaskSource(const alcedo::EditorHistoryGuardHandle& guard,
-                                              const alcedo::NodeId& node_id,
-                                              const alcedo::MaskId& mask_id,
+auto EditorHistoryMutation::ReplaceMaskSource(const altraw::EditorHistoryGuardHandle& guard,
+                                              const altraw::NodeId& node_id,
+                                              const altraw::MaskId& mask_id,
                                               nlohmann::json after_source, std::string* error)
     -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
@@ -787,8 +787,8 @@ auto EditorHistoryMutation::ReplaceMaskSource(const alcedo::EditorHistoryGuardHa
   return PublishAppliedTypedBatch(*state, state_, batch, false, error);
 }
 
-auto EditorHistoryMutation::SetMaskField(const alcedo::EditorHistoryGuardHandle& guard,
-                                         const alcedo::NodeId& node_id, const alcedo::MaskId& mask_id,
+auto EditorHistoryMutation::SetMaskField(const altraw::EditorHistoryGuardHandle& guard,
+                                         const altraw::NodeId& node_id, const altraw::MaskId& mask_id,
                                          std::string field_key, nlohmann::json after_value,
                                          std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
@@ -849,7 +849,7 @@ auto EditorHistoryMutation::SetMaskField(const alcedo::EditorHistoryGuardHandle&
 }
 
 auto EditorHistoryMutation::DiscardUnmaterializedChanges(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
   if (!state->history) {
@@ -880,8 +880,8 @@ auto EditorHistoryMutation::DiscardUnmaterializedChanges(
   return true;
 }
 
-auto EditorHistoryMutation::CheckoutVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                                            const alcedo::Hash128& version_id,
+auto EditorHistoryMutation::CheckoutVersion(const altraw::EditorHistoryGuardHandle& guard,
+                                            const altraw::Hash128& version_id,
                                             std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -895,7 +895,7 @@ auto EditorHistoryMutation::CheckoutVersion(const alcedo::EditorHistoryGuardHand
     return true;
   }
 
-  alcedo::head_commit_hash_t target_head;
+  altraw::head_commit_hash_t target_head;
   try {
     target_head = graph.GetVersionRef(version_id).head_commit_hash;
   } catch (const std::exception& ex) {
@@ -907,8 +907,8 @@ auto EditorHistoryMutation::CheckoutVersion(const alcedo::EditorHistoryGuardHand
   // fallible step has succeeded, so a failure restores only the history.
   auto document = EditorHistoryState::BuildDocumentForHead(*state, target_head, error);
   if (!document) return false;
-  alcedo::NodeId                projection_node_id = state->panel_projection_node_id;
-  alcedo::EditorPanelProjection projection;
+  altraw::NodeId                projection_node_id = state->panel_projection_node_id;
+  altraw::EditorPanelProjection projection;
   try {
     if (!ProjectPanelFieldsForDocument(*document, &projection_node_id, &projection, error)) {
       return false;
@@ -958,13 +958,13 @@ auto EditorHistoryMutation::CheckoutVersion(const alcedo::EditorHistoryGuardHand
   state->document->Replace(std::move(document));
   state->panel_projection_node_id = std::move(projection_node_id);
   state->panel_projection         = std::move(projection);
-  state_.RecordPublishedRenderReason(alcedo::EditorRenderReason::VersionDocumentChanged);
+  state_.RecordPublishedRenderReason(altraw::EditorRenderReason::VersionDocumentChanged);
   state->recovered_head = false;
   return true;
 }
 
-auto EditorHistoryMutation::SetPanelProjectionNode(const alcedo::EditorHistoryGuardHandle& guard,
-                                                   const alcedo::NodeId& node_id,
+auto EditorHistoryMutation::SetPanelProjectionNode(const altraw::EditorHistoryGuardHandle& guard,
+                                                   const altraw::NodeId& node_id,
                                                    std::uint64_t session_generation,
                                                    std::string* error) -> bool {
   auto state = state_.PeekWorkingState(guard.element_id);
@@ -978,9 +978,9 @@ auto EditorHistoryMutation::SetPanelProjectionNode(const alcedo::EditorHistoryGu
     return true;
   }
   try {
-    alcedo::EditorPanelProjection next;
+    altraw::EditorPanelProjection next;
     const auto&                   document = state->document->Document();
-    if (!alcedo::ProjectSelectedNodePanelFields(document, node_id, session_generation, &next,
+    if (!altraw::ProjectSelectedNodePanelFields(document, node_id, session_generation, &next,
                                                 error)) {
       return false;
     }
@@ -994,8 +994,8 @@ auto EditorHistoryMutation::SetPanelProjectionNode(const alcedo::EditorHistoryGu
 }
 
 auto EditorHistoryMutation::WithWorkingDocument(
-    const alcedo::EditorHistoryGuardHandle&           guard,
-    const alcedo::IEditorHistoryPort::MaskDocumentOp& op, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle&           guard,
+    const altraw::IEditorHistoryPort::MaskDocumentOp& op, std::string* error) -> bool {
   if (!op) {
     if (error) *error = "Locked Mask document operation is empty";
     return false;
@@ -1006,8 +1006,8 @@ auto EditorHistoryMutation::WithWorkingDocument(
     if (error) *error = "Editor history graph is unavailable";
     return false;
   }
-  alcedo::IEditorHistoryPort::MaskSettle settle =
-      [this, state](const alcedo::PipelineEditBatch& batch, std::string* settle_error) {
+  altraw::IEditorHistoryPort::MaskSettle settle =
+      [this, state](const altraw::PipelineEditBatch& batch, std::string* settle_error) {
         return PublishAppliedTypedBatch(*state, state_, batch, true,
                                         settle_error);
       };
@@ -1017,4 +1017,4 @@ auto EditorHistoryMutation::WithWorkingDocument(
   return applied;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

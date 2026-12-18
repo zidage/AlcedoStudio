@@ -10,7 +10,7 @@
 #include "edit/operators/models/operator_model_base.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct Vec2f {
   float x = 0.0f;
@@ -133,4 +133,4 @@ class ColorWheelModel final
   void                              LoadJson(const nlohmann::json& json) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

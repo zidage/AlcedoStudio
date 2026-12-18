@@ -18,7 +18,7 @@
 #include "ui/editor_rhi/lease_target_adapters.hpp"
 #include "ui/editor_rhi/viewport_mask_coverage_sink.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 /**
  * @brief Render-thread consumer of the coverage presentation channel (SM8.5): the viewport
@@ -136,4 +136,4 @@ class ViewportMaskCoverageLayer {
   std::uintptr_t                            native_handle_ = 0;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

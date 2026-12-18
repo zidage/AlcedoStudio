@@ -10,7 +10,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_lens_catalog_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 TEST(EditorGeometryMathTest, AspectPresetCatalogMatchesPipelineOptions) {
   EditorGeometryMath math;
@@ -85,4 +85,4 @@ TEST(EditorGeometryMathTest, LensCatalogListsProfileNamesOfShippedLensfunDatabas
   EXPECT_FALSE(has_model("Sony", "E PZ 16-50mm f/3.5-5.6 OSS"));
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

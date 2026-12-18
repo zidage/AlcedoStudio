@@ -14,7 +14,7 @@
 
 #include "utils/lut/lut_library_scan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Library root layout
 /// (docs/roadmap/alcedo_studio/ui/lut_library_and_package_management_plan.md 4.3).
@@ -160,4 +160,4 @@ void               ReadLutPackageReceipts(const std::filesystem::path&    root,
                                                const LutLibraryInventory& after)
     -> std::vector<std::string>;
 
-}  // namespace alcedo
+}  // namespace altraw

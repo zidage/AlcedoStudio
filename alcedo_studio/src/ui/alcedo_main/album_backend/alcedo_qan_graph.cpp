@@ -29,7 +29,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ContainsNodeId(const std::vector<EditorNodeProjection>& nodes, const NodeId& id) -> bool {
@@ -1017,7 +1017,7 @@ void AlcedoQanGraph::EraseAppliedEdge(const EditorNodeEdgeProjection& edge) {
                        applied_.edges.end());
 }
 
-auto AlcedoQanGraph::ApplyMutation(const alcedo::EditorNodeGraphDraftMutation& mutation)
+auto AlcedoQanGraph::ApplyMutation(const altraw::EditorNodeGraphDraftMutation& mutation)
     -> AlcedoQanGraphApplyResult {
   AlcedoQanGraphApplyResult result;
   if (!mutation.succeeded) {
@@ -1345,7 +1345,7 @@ void AlcedoQanGraph::ConfigureGraphPolicy() {
               Qt::UniqueConnection);
   const auto right_clicked = connect(graph_.data(), &qan::Graph::nodeRightClicked, this,
                                      &AlcedoQanGraph::OnGraphNodeRightClicked, Qt::UniqueConnection);
-  qCDebug(alcedo::diag::maskLog) << "[MaskRow] graph signals connected clicked="
+  qCDebug(altraw::diag::maskLog) << "[MaskRow] graph signals connected clicked="
                                  << static_cast<bool>(clicked)
                                  << "rightClicked=" << static_cast<bool>(right_clicked)
                                  << "graph=" << graph_.data();
@@ -1587,7 +1587,7 @@ auto AlcedoQanGraph::maskDeleteContainsItemPosition(QObject* node_item, qreal x,
 
 void AlcedoQanGraph::logMaskRow(const QString& where, const QString& node_id, const QString& mask_id,
                                 bool right_button) const {
-  qCDebug(alcedo::diag::maskLog) << "[MaskRow]" << where << "node=" << node_id << "mask=" << mask_id
+  qCDebug(altraw::diag::maskLog) << "[MaskRow]" << where << "node=" << node_id << "mask=" << mask_id
                                  << "right=" << right_button;
 }
 
@@ -1598,7 +1598,7 @@ void AlcedoQanGraph::HandleNodeItemPress(qan::Node* node, QPointF local_pos, boo
     return;
   }
   if (node == nullptr || node->getItem() == nullptr) {
-    qCDebug(alcedo::diag::maskLog)
+    qCDebug(altraw::diag::maskLog)
         << "[MaskRow] HandleNodeItemPress abort no node/item right=" << right_button;
     return;
   }
@@ -1610,11 +1610,11 @@ void AlcedoQanGraph::HandleNodeItemPress(qan::Node* node, QPointF local_pos, boo
   const auto mask_id = row->property("maskId").toString();
   const auto node_id = NodeIdStringForItem(item);
   if (mask_id.isEmpty()) {
-    qCDebug(alcedo::diag::maskLog) << "[MaskRow] HandleNodeItemPress empty maskId node=" << node_id;
+    qCDebug(altraw::diag::maskLog) << "[MaskRow] HandleNodeItemPress empty maskId node=" << node_id;
     return;
   }
   const bool on_delete = !right_button && MaskDeleteButtonContains(row, item->mapToScene(local_pos));
-  qCDebug(alcedo::diag::maskLog) << "[MaskRow] HandleNodeItemPress hit node=" << node_id
+  qCDebug(altraw::diag::maskLog) << "[MaskRow] HandleNodeItemPress hit node=" << node_id
                                  << "mask=" << mask_id << "delete=" << on_delete
                                  << "right=" << right_button << "pos=" << local_pos;
   if (on_delete) {
@@ -1669,14 +1669,14 @@ void AlcedoQanGraph::OnDrawerOpenChanged() {
 }
 
 void AlcedoQanGraph::OnMaskSelected(const QString& node_id, const QString& mask_id) {
-  qCDebug(alcedo::diag::maskLog) << "[MaskRow] emit maskRowSelected node=" << node_id
+  qCDebug(altraw::diag::maskLog) << "[MaskRow] emit maskRowSelected node=" << node_id
                                  << "mask=" << mask_id;
   emit MaskRowSelected(node_id, mask_id);
   emit maskRowSelected(node_id, mask_id);
 }
 
 void AlcedoQanGraph::OnMaskDeleteRequested(const QString& node_id, const QString& mask_id) {
-  qCDebug(alcedo::diag::maskLog) << "[MaskRow] emit maskRowDeleteRequested node=" << node_id
+  qCDebug(altraw::diag::maskLog) << "[MaskRow] emit maskRowDeleteRequested node=" << node_id
                                  << "mask=" << mask_id;
   emit MaskRowDeleteRequested(node_id, mask_id);
   emit maskRowDeleteRequested(node_id, mask_id);
@@ -1807,4 +1807,4 @@ void AlcedoQanGraph::applyProductSelection(const QStringList& node_ids,
   ApplyProductSelection(ids, NodeId{primary_id.toStdString()});
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

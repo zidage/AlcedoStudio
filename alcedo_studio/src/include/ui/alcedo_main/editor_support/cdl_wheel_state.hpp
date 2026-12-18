@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/editor_support/modules/color_wheel.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Panel state of one tone wheel. Every value except the disc position is in stops.
 struct CdlWheelState {
@@ -39,4 +39,4 @@ inline auto FormatWheelDeltaText(const CdlWheelState& wheel) -> QString {
       .arg(FormatSignedStops(delta[0]), FormatSignedStops(delta[1]), FormatSignedStops(delta[2]));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

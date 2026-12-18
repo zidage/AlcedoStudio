@@ -42,7 +42,7 @@
 #include "ui/alcedo_main/automation/headless_frame_sink.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 /// Most changes of one editor.batch_set call.
@@ -1062,4 +1062,4 @@ auto RegisterAutomationEditorCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

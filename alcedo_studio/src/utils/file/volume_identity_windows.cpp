@@ -20,7 +20,7 @@
 
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ToUtf8(std::wstring_view text) -> std::string {
@@ -176,4 +176,4 @@ auto ListMountPointPaths() -> std::vector<std::filesystem::path> {
   return mount_points;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

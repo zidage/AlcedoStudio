@@ -13,7 +13,7 @@
 #include "ui/editor_rhi/editor_backend.hpp"
 #include "ui/editor_rhi/harness_fixtures.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // Minimal QQuickRhiItem used by EditorRhiHarness. Renders an RGBA32F viewport fed
 // by native CUDA/D3D11 or OpenCL/OpenGL shared textures with no host presentation copy.
@@ -80,4 +80,4 @@ class HarnessViewportItem : public QQuickRhiItem {
   std::atomic<bool>          invalidate_request_{false};
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

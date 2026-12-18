@@ -29,7 +29,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct FakeSidecarState {
@@ -1385,7 +1385,7 @@ TEST(AiSidecarRuntimeServiceLiveTest, DefaultGrpcClientEmbedsRawRgba8AgainstRust
   service.Stop();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 // The idle stop timer and the asynchronous stop need the Qt event loop of the owner thread.
 int main(int argc, char** argv) {

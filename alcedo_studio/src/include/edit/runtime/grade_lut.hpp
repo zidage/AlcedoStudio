@@ -14,7 +14,7 @@
 #include "edit/runtime/lut_resource_resolver.hpp"
 #include "utils/lut/cube_lut.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Device-uploadable form of a 3D LUT table plus its content identity.
@@ -74,4 +74,4 @@ struct PackedGradeLut {
 [[nodiscard]] auto GradeLutResourceIdentity(const ColorGradeNodeModel& grade,
                                             const LutResourceResolver& resources) -> std::uint64_t;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -38,7 +38,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using LibraryInspectorActionsQmlTests = ApplicationModuleHostTestFixture;
@@ -619,4 +619,4 @@ TEST_F(LibraryInspectorActionsQmlTests, MarksControlRatesAllPhotosAndTogglesTheD
   EXPECT_TRUE(column.ActionWarnings().empty()) << Joined(column.ActionWarnings());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

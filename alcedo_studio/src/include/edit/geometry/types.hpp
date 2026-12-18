@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr float kGeometryMinNormalizedSize = 1e-4f;
 inline constexpr float kGeometryMatrixEpsilon     = 1e-4f;
@@ -180,4 +180,4 @@ enum class RenderQuality : std::uint8_t {
   return {center.x / static_cast<float>(extent.width), center.y / static_cast<float>(extent.height)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

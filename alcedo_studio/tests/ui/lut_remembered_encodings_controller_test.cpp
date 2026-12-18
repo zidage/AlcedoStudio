@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/album_backend/editor_lut_encoding_model.hpp"
 #include "ui/alcedo_main/album_backend/lut_library_controller.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 const QString                kTealId = QStringLiteral("library:general/teal.cube");
@@ -247,4 +247,4 @@ TEST(LutRememberedEncodingsControllerTest, ApplyWithRememberedPairWritesReferenc
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

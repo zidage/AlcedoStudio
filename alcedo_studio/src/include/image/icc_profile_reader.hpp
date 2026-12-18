@@ -16,7 +16,7 @@
 
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class IccProfileLayout : uint8_t { RgbMatrixShaper, RgbLut, Gray, Cmyk, Unsupported };
 
@@ -47,4 +47,4 @@ struct IccProfileReadout {
  */
 auto ReadIccProfile(std::span<const std::byte> profile_bytes) -> IccProfileReadout;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 #include <grpcpp/create_channel.h>
 #include <grpcpp/security/credentials.h>
 
-namespace alcedo {
+namespace altraw {
 
 TEST(SemanticGrpcDependencyLinkTest, BundledGrpcAndProtobufAreConsumable) {
   auto channel = grpc::CreateChannel("127.0.0.1:1", grpc::InsecureChannelCredentials());
@@ -15,4 +15,4 @@ TEST(SemanticGrpcDependencyLinkTest, BundledGrpcAndProtobufAreConsumable) {
   EXPECT_GT(GOOGLE_PROTOBUF_VERSION, 0);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

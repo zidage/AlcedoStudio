@@ -18,7 +18,7 @@
  * change the stored pixels; it lets the session replay and edit the steps. All coordinates are
  * normalized ReferenceSpace in [0, 1].
  */
-namespace alcedo {
+namespace altraw {
 
 /// Maximum number of prompt points in one prompt group (the segmentation decoder limit).
 inline constexpr std::uint32_t kAiMaskMaximumPromptGroupPoints = 64;
@@ -156,4 +156,4 @@ void               ValidateAiMaskEdgeAdjustment(const AiMaskEdgeAdjustment& edge
  */
 [[nodiscard]] auto AiMaskRecipeFromJson(const nlohmann::json& json) -> AiMaskRecipe;
 
-}  // namespace alcedo
+}  // namespace altraw

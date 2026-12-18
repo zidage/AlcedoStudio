@@ -7,7 +7,7 @@
 #include <filesystem>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 /// The size and Unix modification time of a regular file.
 struct SourceFileAttributes {
@@ -30,4 +30,4 @@ struct SourceFileAttributes {
 [[nodiscard]] auto SourcePathKey(const std::filesystem::path& path)
     -> std::filesystem::path::string_type;
 
-}  // namespace alcedo
+}  // namespace altraw

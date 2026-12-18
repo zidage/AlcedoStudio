@@ -7,7 +7,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief User-level Library view settings.
@@ -105,4 +105,4 @@ class LibraryViewPreferences final : public QObject {
   QStringList color_label_user_names_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

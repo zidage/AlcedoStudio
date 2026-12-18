@@ -7,7 +7,7 @@
 #include "image/metadata.hpp"
 
 /// EXIF and XMP to ExifDisplayMetaData.
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 /// Camera, lens, exposure, size and capture time from the standard EXIF tags.
 void GetDisplayMetadataFromExif(const ExifData& exif_data, ExifDisplayMetaData& display_metadata);
@@ -15,4 +15,4 @@ void GetDisplayMetadataFromExif(const ExifData& exif_data, ExifDisplayMetaData& 
 /// Rating from the XMP `xmp:Rating` property, then the IFD0 Rating tag (0x4746).
 void PopulateStandardRating(const FileMetadata& metadata, ExifDisplayMetaData& display_metadata);
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

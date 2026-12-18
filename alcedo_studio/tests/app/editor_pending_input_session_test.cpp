@@ -18,7 +18,7 @@
 #include "support/editor_parameter_write_test.hpp"
 #include "support/editor_session_command_queue_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class RecordingScheduler final : public IEditorPipelineSchedulerPort {
@@ -558,4 +558,4 @@ TEST_F(EditorMaskInputSealTest, RejectedSampleRendersTheRestoredDocument) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

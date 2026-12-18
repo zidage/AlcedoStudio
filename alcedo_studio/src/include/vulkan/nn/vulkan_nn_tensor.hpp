@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 
 /// The float4 channel blocks of @p logical_channels channels: (c + 3) / 4.
 /// @throws std::invalid_argument For a negative count.
@@ -94,6 +94,6 @@ struct Nhwc4TensorView {
                                   lane);
 }
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn
 
 #endif  // HAVE_VULKAN

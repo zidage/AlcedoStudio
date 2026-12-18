@@ -9,7 +9,7 @@
 #include "edit/runtime/adjustment_runtime.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One separable neighborhood launch: packed kernel parameters plus command identity.
@@ -66,4 +66,4 @@ class NeighborExecutor {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

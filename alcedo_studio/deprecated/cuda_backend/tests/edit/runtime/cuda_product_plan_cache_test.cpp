@@ -26,7 +26,7 @@
 #include "multi_grade_runtime_test_support.hpp"
 #include "support/render_snapshot_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -335,4 +335,4 @@ TEST(GpuDagCudaDrtProduct,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

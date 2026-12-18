@@ -3,7 +3,7 @@
 
 #include "ui/edit_viewer/color_manager.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto ColorManager::ApplyWindowColorSpace(void* native_view_or_window,
                                          const ViewerDisplayConfig& config) -> bool {
@@ -12,4 +12,4 @@ auto ColorManager::ApplyWindowColorSpace(void* native_view_or_window,
   return false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

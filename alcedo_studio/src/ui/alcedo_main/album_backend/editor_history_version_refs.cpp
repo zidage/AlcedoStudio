@@ -17,13 +17,13 @@
 #include "ui/alcedo_main/album_backend/editor_history_shared_helpers.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_state_detail.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// History fields a Version operation changes before its persistence step.
 struct NamedRefPriorState {
-  alcedo::CommitGraph             graph;  // includes logical head on active Version
-  alcedo::MiniGitWorkingSelection selection;
+  altraw::CommitGraph             graph;  // includes logical head on active Version
+  altraw::MiniGitWorkingSelection selection;
   bool                            recovered = false;
 };
 
@@ -47,8 +47,8 @@ void RestoreNamedRefPrior(HistoryWorkingState& state, const NamedRefPriorState& 
  * @pre @p new_id was just created in the graph by the caller.
  */
 auto CheckoutCreatedVersion(HistoryWorkingState& state, EditorHistoryState& history_state,
-                            const NamedRefPriorState& prior, const alcedo::version_ref_id_t& new_id,
-                            const alcedo::head_commit_hash_t& head, std::string* error) -> bool {
+                            const NamedRefPriorState& prior, const altraw::version_ref_id_t& new_id,
+                            const altraw::head_commit_hash_t& head, std::string* error) -> bool {
   auto restore_or_report = [&](std::string original) {
     try {
       RestoreNamedRefPrior(state, prior);
@@ -65,8 +65,8 @@ auto CheckoutCreatedVersion(HistoryWorkingState& state, EditorHistoryState& hist
     restore_or_report(error ? *error : std::string{"Version replay failed"});
     return false;
   }
-  alcedo::NodeId                projection_node_id = state.panel_projection_node_id;
-  alcedo::EditorPanelProjection projection;
+  altraw::NodeId                projection_node_id = state.panel_projection_node_id;
+  altraw::EditorPanelProjection projection;
   try {
     if (!ProjectPanelFieldsForDocument(*document, &projection_node_id, &projection, error)) {
       restore_or_report(error ? *error : std::string{"Panel projection failed"});
@@ -93,7 +93,7 @@ auto CheckoutCreatedVersion(HistoryWorkingState& state, EditorHistoryState& hist
   state.panel_projection_node_id = std::move(projection_node_id);
   state.panel_projection         = std::move(projection);
   state.recovered_head           = false;
-  history_state.RecordPublishedRenderReason(alcedo::EditorRenderReason::VersionDocumentChanged);
+  history_state.RecordPublishedRenderReason(altraw::EditorRenderReason::VersionDocumentChanged);
   return true;
 }
 
@@ -102,8 +102,8 @@ auto CheckoutCreatedVersion(HistoryWorkingState& state, EditorHistoryState& hist
 EditorHistoryVersionRefs::EditorHistoryVersionRefs(EditorHistoryState& state) : state_(state) {}
 
 auto EditorHistoryVersionRefs::CreateRootVersionAndCheckout(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string display_name,
-    alcedo::version_ref_id_t* version_id, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string display_name,
+    altraw::version_ref_id_t* version_id, std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
   if (!state->history) {
@@ -112,7 +112,7 @@ auto EditorHistoryVersionRefs::CreateRootVersionAndCheckout(
   }
   auto&                    graph = *state->graph;
   const auto               prior = CaptureNamedRefPrior(*state);
-  alcedo::version_ref_id_t new_id{};
+  altraw::version_ref_id_t new_id{};
   try {
     new_id = graph.CreateVersionRefAtRoot(UniqueVersionName(graph, std::move(display_name)));
   } catch (const std::exception& ex) {
@@ -125,8 +125,8 @@ auto EditorHistoryVersionRefs::CreateRootVersionAndCheckout(
 }
 
 auto EditorHistoryVersionRefs::BranchFromCommitAndCheckout(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::commit_hash_t& commit_id,
-    std::string display_name, alcedo::version_ref_id_t* version_id, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::commit_hash_t& commit_id,
+    std::string display_name, altraw::version_ref_id_t* version_id, std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
   if (!state->history) {
@@ -139,7 +139,7 @@ auto EditorHistoryVersionRefs::BranchFromCommitAndCheckout(
     return false;
   }
   const auto               prior = CaptureNamedRefPrior(*state);
-  alcedo::version_ref_id_t new_id{};
+  altraw::version_ref_id_t new_id{};
   try {
     new_id =
         graph.CreateVersionRefAtHead(UniqueVersionName(graph, std::move(display_name)), commit_id);
@@ -152,8 +152,8 @@ auto EditorHistoryVersionRefs::BranchFromCommitAndCheckout(
   return true;
 }
 
-auto EditorHistoryVersionRefs::RenameVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::Hash128& version_id,
+auto EditorHistoryVersionRefs::RenameVersion(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::Hash128& version_id,
                                              std::string display_name, std::string* error)
     -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
@@ -171,8 +171,8 @@ auto EditorHistoryVersionRefs::RenameVersion(const alcedo::EditorHistoryGuardHan
   }
 }
 
-auto EditorHistoryVersionRefs::RemoveVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::Hash128& version_id,
+auto EditorHistoryVersionRefs::RemoveVersion(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::Hash128& version_id,
                                              std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
@@ -184,4 +184,4 @@ auto EditorHistoryVersionRefs::RemoveVersion(const alcedo::EditorHistoryGuardHan
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

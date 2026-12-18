@@ -13,7 +13,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -364,4 +364,4 @@ void UnpackNchwToHwc(const DeviceTensor& nchw, cv::cuda::GpuMat& hwc, cv::cuda::
   UnpackNchwToHwc(nchw, hwc, GetCudaStream(stream));
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

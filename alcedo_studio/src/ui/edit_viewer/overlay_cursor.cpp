@@ -9,7 +9,7 @@
 #include <QPixmap>
 #include <cmath>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
@@ -119,4 +119,4 @@ auto OverlayRotateCursor() -> QCursor {
   return cursor;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

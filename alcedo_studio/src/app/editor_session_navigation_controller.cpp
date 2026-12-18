@@ -12,7 +12,7 @@
 #include "app/editor_session_lifecycle.hpp"
 #include "app/editor_session_render_controller.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 EditorSessionNavigationController::EditorSessionNavigationController(
     EditorSessionLifecycle& lifecycle, EditorSaveCheckpointService& save_service,
@@ -987,4 +987,4 @@ auto EditorSessionNavigationController::RequestBranchFromCommit(const commit_has
   return outcome;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

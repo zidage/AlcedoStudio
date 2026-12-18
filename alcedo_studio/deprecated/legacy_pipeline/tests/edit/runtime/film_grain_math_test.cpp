@@ -10,7 +10,7 @@
 
 #include "film_grain_colour_statistics.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using film_grain_test::GrainResidualColour;
@@ -116,4 +116,4 @@ TEST(FilmGrainMath, DyeCloudsBrightenLessThanTheyDarkenNearWhite) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

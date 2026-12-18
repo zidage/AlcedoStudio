@@ -16,7 +16,7 @@
 #include "concurrency/thread_pool.hpp"
 #include "utils/lut/lut_inventory_digest.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Json                                 = nlohmann::json;
@@ -388,4 +388,4 @@ auto ReadLutLibraryInventoryFile(const std::filesystem::path& root)
   return ParseLutLibraryInventory(std::string_view(bytes.constData(), bytes.size()));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

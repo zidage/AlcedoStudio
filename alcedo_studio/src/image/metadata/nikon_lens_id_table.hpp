@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 auto IsNikonCamera(const std::string& make, const std::string& model) -> bool;
 
@@ -16,4 +16,4 @@ auto IsNikonCamera(const std::string& make, const std::string& model) -> bool;
 /// @return Empty when the file has no Nikon lens data.
 auto ResolveNikonLensModel(const libraw_lensinfo_t& lens) -> std::string;
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

@@ -29,7 +29,7 @@
 #include "edit/runtime/film_grain_plan.hpp"
 #include "film_grain_post_checks.hpp"
 
-namespace alcedo::film_grain_negative_test {
+namespace altraw::film_grain_negative_test {
 
 using film_grain_post_test::TileGeometry;
 
@@ -287,4 +287,4 @@ inline void ExpectKernelEqualsTheHostFormOfItsStepsAtTheTileEdges(const Render& 
   }
 }
 
-}  // namespace alcedo::film_grain_negative_test
+}  // namespace altraw::film_grain_negative_test

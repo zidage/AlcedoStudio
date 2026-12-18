@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::ocio_config {
+namespace altraw::ocio_config {
 namespace OCIO = OCIO_NAMESPACE;
 
 inline auto PathToUtf8(const std::filesystem::path& path) -> std::string {
@@ -36,4 +36,4 @@ inline auto LoadBundledConfig() -> OCIO::ConstConfigRcPtr {
   return OCIO::Config::CreateFromFile(PathToUtf8(config_path).c_str());
 }
 
-}  // namespace alcedo::ocio_config
+}  // namespace altraw::ocio_config

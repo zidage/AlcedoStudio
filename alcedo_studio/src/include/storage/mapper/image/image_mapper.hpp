@@ -16,7 +16,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief One Image row (see the `Image` table in database.hpp).
  *
@@ -102,4 +102,4 @@ class ImageMapper
   friend struct FieldReflectable<ImageMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

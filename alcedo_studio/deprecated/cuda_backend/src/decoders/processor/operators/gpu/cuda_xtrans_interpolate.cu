@@ -16,7 +16,7 @@
 #include "decoders/processor/operators/gpu/cuda_raw_proc_utils.hpp"
 #include "decoders/processor/operators/gpu/cuda_xtrans_interpolate.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -241,4 +241,4 @@ void XTransToRGB_Ref(cv::cuda::GpuMat& image, const XTransPattern6x6& pattern, i
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

@@ -27,7 +27,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -340,4 +340,4 @@ TEST_F(CudaSceneWorkPairFixture, FailedFrameDoesNotPublishLocalToneOrDisplayResu
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

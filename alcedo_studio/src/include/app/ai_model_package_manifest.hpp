@@ -9,7 +9,7 @@
 #include <QVector>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 /// One license of the models of a package: its name and its text file in the package.
 struct AiModelPackageLicense {
@@ -90,4 +90,4 @@ struct AiModelPackageManifestResult {
                                             const QString& package_id, quint64 maximum_version,
                                             const QString& platform) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -24,7 +24,7 @@
  * state is built the same way for every consumer: decode the immutable root, take the matching
  * checkpoint or replay the first-parent chain, and bind the image camera profile.
  */
-namespace alcedo {
+namespace altraw {
 
 /// Decoded immutable root of one image: its document and optional RAW color context.
 struct LoadedRootState {
@@ -91,4 +91,4 @@ void BindRootCameraProfile(PipelineDocument&                            document
                                                const LoadedRootState&            root_state)
     -> std::shared_ptr<PipelineDocument>;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 
 #include "json.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * The DRT params of a document written by Alcedo Studio 0.3.8, before ALDRT: method `open_drt`,
@@ -88,4 +88,4 @@ inline constexpr std::string_view kDefaultOpenDrtParamsOfBeforeText = R"({
   return nlohmann::json::parse(kDefaultOpenDrtParamsOfBeforeText);
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

@@ -13,7 +13,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The Vulkan view of a frame-local scene location (phase VK8): the form of
@@ -89,6 +89,6 @@ struct VulkanSceneView {
   return texture;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

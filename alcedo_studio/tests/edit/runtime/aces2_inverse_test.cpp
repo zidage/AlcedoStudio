@@ -23,7 +23,7 @@
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using aces2_ocio_reference::Aces2Cases;
@@ -227,4 +227,4 @@ TEST(Aces2InverseTest, TableBuildTimeIsMeasured) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

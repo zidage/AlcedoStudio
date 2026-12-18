@@ -23,7 +23,7 @@
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using EditorCheckpointQmlIntegrationTest = MainQmlTestFixture;
@@ -287,4 +287,4 @@ TEST_F(EditorCheckpointQmlIntegrationTest,
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

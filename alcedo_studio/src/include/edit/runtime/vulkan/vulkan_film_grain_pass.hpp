@@ -17,7 +17,7 @@
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Shared memory of one workgroup of a Vulkan grain kernel: the tile of film_grain_tile.h (28672
 /// bytes) and the copied parameter words (1004 bytes). A device with less fails before a command.
@@ -90,6 +90,6 @@ void RecordVulkanFilmGrainNegative(VulkanRenderDevice& device, const FilmGrainPl
                                    VkDeviceAddress amounts, std::uint32_t width,
                                    std::uint32_t height);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

@@ -16,9 +16,9 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/render_e2e_timing.hpp"
 
-using alcedo::diag::editorPresentLog;
+using altraw::diag::editorPresentLog;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 auto SuspendedMapping() -> FrameWriteMapping {
@@ -559,4 +559,4 @@ auto DirectFrameSink::latest_accepted_request_id() const -> std::uint64_t {
   return latest_accepted_request_id_;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

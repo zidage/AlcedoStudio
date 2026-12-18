@@ -17,7 +17,7 @@
 #include "image/image_buffer.hpp"
 #include "../edit/runtime/lens_warp_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureCudaDevice() -> bool {
@@ -416,4 +416,4 @@ TEST(CudaLensCalibOpsTest, CropCircleWritesAlphaMask) {
   EXPECT_NEAR(corner[3], 0.0f, 1e-6f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

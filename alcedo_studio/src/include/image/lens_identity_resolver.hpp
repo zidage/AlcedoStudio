@@ -12,7 +12,7 @@
 
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Lens maker and lens model names of one RAW file. An empty string means that no source has the
 /// name.
@@ -71,4 +71,4 @@ class LensIdentityResolver {
   [[nodiscard]] static auto FromExif(const ExifData& exif_data) -> LensIdentity;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

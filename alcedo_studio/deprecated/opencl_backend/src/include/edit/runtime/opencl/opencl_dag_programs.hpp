@@ -5,7 +5,7 @@
 
 #ifdef HAVE_OPENCL
 
-namespace alcedo::OpenCL::GpuDag {
+namespace altraw::OpenCL::GpuDag {
 
 inline constexpr const char* kManifestName                    = "gpu_dag";
 
@@ -121,9 +121,9 @@ inline constexpr const char* kFilmPrintScanDisplayGrainKernelName = "film_print_
 /// @ref kFilmPrintProgramName.
 inline constexpr const char* kFilmGrainNegativeAmountsKernelName  = "film_grain_negative_amounts";
 
-}  // namespace alcedo::OpenCL::GpuDag
+}  // namespace altraw::OpenCL::GpuDag
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Register the GPU DAG OpenCL program manifest with the backend registry.
@@ -133,6 +133,6 @@ namespace alcedo {
  */
 void RegisterOpenClGpuDagPrograms();
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

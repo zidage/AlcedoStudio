@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 class RasterContainerError : public std::runtime_error {
  public:
@@ -108,4 +108,4 @@ struct ExrHeaderInfo {
 /// @throws RasterContainerError when the magic number or an attribute is malformed.
 auto ReadExrHeader(std::span<const std::byte> file_bytes) -> ExrHeaderInfo;
 
-}  // namespace alcedo
+}  // namespace altraw

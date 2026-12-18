@@ -13,7 +13,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_select.hpp"
 
-namespace alcedo::album_query_sql {
+namespace altraw::album_query_sql {
 
 /// Temporary table that holds the matching files of one read (see ElementStore). Alias `s`.
 inline constexpr const char* kMatchSetTable = "SearchMatchSet";
@@ -88,4 +88,4 @@ enum class EditStateProjection : bool { kNotRead = false, kRead = true };
 [[nodiscard]] auto OccurrenceOrderTerms(const AlbumQueryOptions& options, bool has_relevance)
     -> std::vector<duckorm::OrderTerm>;
 
-}  // namespace alcedo::album_query_sql
+}  // namespace altraw::album_query_sql

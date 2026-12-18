@@ -17,14 +17,14 @@
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_item.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 class EditorScopeControllerTestPeer {
  public:
   explicit EditorScopeControllerTestPeer(EditorScopeController& controller)
       : controller_(controller) {}
 
-  auto PublishSnapshot(const alcedo::ScopeRenderSnapshot& snapshot) -> bool {
+  auto PublishSnapshot(const altraw::ScopeRenderSnapshot& snapshot) -> bool {
     constexpr int slot = EditorScopeController::kPrimarySlot;
     return controller_.publishSnapshot(slot, snapshot, kImageIdentity, kSessionEpoch,
                                        controller_.taps_[slot].request_revision);
@@ -194,4 +194,4 @@ TEST_F(EditorScopeItemPaintTest, CutPeakFillsToTheTopWithoutABreak) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

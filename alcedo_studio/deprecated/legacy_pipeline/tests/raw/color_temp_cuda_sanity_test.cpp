@@ -13,7 +13,7 @@
 #include "edit/operators/raw/raw_decode_op.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto ReadFileToBuffer(const std::filesystem::path& path) -> std::vector<uint8_t> {
   std::ifstream file(path, std::ios::binary);
@@ -83,4 +83,4 @@ TEST(ColorTempCudaSanity, RawContextAndFallbackMatrixPath) {
   EXPECT_TRUE(params.color_temp_matrices_valid_);
 #endif
 }
-}  // namespace alcedo
+}  // namespace altraw

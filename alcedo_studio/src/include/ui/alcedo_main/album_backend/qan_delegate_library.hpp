@@ -12,7 +12,7 @@
 #include "app/editor_node_graph_projection.hpp"
 #include "qanGraph.h"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Owns the QML delegates used by one Alcedo QuickQanava adapter.
@@ -105,4 +105,4 @@ class QanDelegateLibrary final {
   std::unique_ptr<QQmlComponent> edge_component_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

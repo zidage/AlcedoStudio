@@ -18,7 +18,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/store/sleeve/element_store.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace expr = duckorm::expr;
 using semantic_tables::Column;
@@ -357,4 +357,4 @@ auto SemanticLabelStore::CanonicalizeImageLabels(std::string* error) const
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

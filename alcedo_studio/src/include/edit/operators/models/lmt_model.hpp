@@ -12,7 +12,7 @@
 #include "edit/operators/models/lut_reference.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Default LUT strength: the complete LUT result (displayed as 100%).
 inline constexpr float            kDefaultLutStrength   = 1.0f;
@@ -125,4 +125,4 @@ class LmtModel final : public OperatorModelBase<LmtModel, LmtPayload, LmtDirty> 
 ///         catalog (there is no substitute encoding).
 [[nodiscard]] auto LmtUpdateFromModelJson(const nlohmann::json& json) -> LmtUpdate;
 
-}  // namespace alcedo
+}  // namespace altraw

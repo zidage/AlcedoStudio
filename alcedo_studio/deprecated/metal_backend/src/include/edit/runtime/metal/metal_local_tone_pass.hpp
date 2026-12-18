@@ -13,7 +13,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct MetalLocalToneResult {
   std::uint64_t reference_resource_id       = 0;
@@ -38,6 +38,6 @@ struct MetalLocalToneResult {
 
 void AppendMetalLocalToneWarmup(std::vector<MetalPipelineWarmup>& pipelines);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

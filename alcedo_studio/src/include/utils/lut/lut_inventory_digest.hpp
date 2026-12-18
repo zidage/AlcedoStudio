@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// One LUT of an official package: stable ID, root-relative `/` path, size, and content hash.
 struct LutInventoryRecord {
@@ -86,4 +86,4 @@ struct LutPackageInventoryParseResult {
 [[nodiscard]] auto ParseLutPackageInventory(std::string_view json_bytes)
     -> LutPackageInventoryParseResult;
 
-}  // namespace alcedo
+}  // namespace altraw

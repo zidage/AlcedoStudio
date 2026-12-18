@@ -11,7 +11,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "type/album_scope.hpp"
 
-namespace alcedo::album_stack_query {
+namespace altraw::album_stack_query {
 
 /// Read the exact no-membership precondition on the caller's locked transaction connection.
 bool HasMemberships(duckorm::Connection connection);
@@ -60,4 +60,4 @@ auto ReadFragmentKeys(duckorm::Connection connection, const AlbumScope& scope,
                       const AlbumQueryOptions& options, const std::string& model, bool relevance)
     -> std::vector<AlbumStackFragmentKey>;
 
-}  // namespace alcedo::album_stack_query
+}  // namespace altraw::album_stack_query

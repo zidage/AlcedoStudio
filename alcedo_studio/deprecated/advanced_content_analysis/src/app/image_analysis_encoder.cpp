@@ -17,7 +17,7 @@
 #include <string>
 #include <thread>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 OIIO_NAMESPACE_USING
@@ -202,4 +202,4 @@ auto EncodeThumbnailForRemoteAnalysis(const ThumbnailGuard&        guard,
   return out;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

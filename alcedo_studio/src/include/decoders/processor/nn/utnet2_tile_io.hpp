@@ -16,7 +16,7 @@
 // run, convert the float32 tile input to the float16 input of the graph, and write the float16
 // output rectangle of a run into the float32 output image with the same code.
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// "UtNet2 tile at (x, y) of w x h packed px", the start of each run error text.
 [[nodiscard]] auto UtNet2TileText(const PackedTileRect& tile) -> std::string;
@@ -52,4 +52,4 @@ struct UtNet2Float16OutputRows {
 void WriteUtNet2OutputCrop(const UtNet2Float16OutputRows& source, const PackedTileRect& tile,
                            const TileOutputCrop& crop, float output_scale);
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

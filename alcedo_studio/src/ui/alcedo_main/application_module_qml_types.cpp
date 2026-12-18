@@ -20,7 +20,7 @@
 #include "ui/alcedo_main/album_backend/project_maintenance_model.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 void RegisterApplicationModuleTypes() {
   RegisterShortcutRegistryQmlType();
@@ -56,11 +56,11 @@ void RegisterApplicationModuleTypes() {
                                                 "Owned by ApplicationModuleHost");
   qmlRegisterUncreatableType<ModelDownloadController>(
       "Alcedo.Main", 1, 0, "ModelDownloadController", "Owned by ApplicationModuleHost");
-  qmlRegisterUncreatableType<alcedo::UpdateService>(
+  qmlRegisterUncreatableType<altraw::UpdateService>(
       "Alcedo.Main", 1, 0, "UpdateService", "Owned by ApplicationModuleHost");
   qmlRegisterUncreatableType<SemanticGenerationController>(
       "Alcedo.Main", 1, 0, "SemanticGenerationController", "Owned by ApplicationModuleHost");
-  qmlRegisterUncreatableType<alcedo::AiProviderProfileController>(
+  qmlRegisterUncreatableType<altraw::AiProviderProfileController>(
       "Alcedo.Main", 1, 0, "AiProviderProfileController", "Owned by ApplicationModuleHost");
   qmlRegisterUncreatableType<AdjustmentTransferController>(
       "Alcedo.Main", 1, 0, "AdjustmentTransferController", "Owned by ApplicationModuleHost");
@@ -103,4 +103,4 @@ void RegisterApplicationModuleTypes() {
       "Alcedo.Main", 1, 0, "LibraryViewPreferences", "Owned by ApplicationModuleHost");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

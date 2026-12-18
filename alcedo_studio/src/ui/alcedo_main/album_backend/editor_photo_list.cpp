@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 
@@ -159,7 +159,7 @@ void EditorPhotoList::PublishRead(std::shared_ptr<const LibraryQueryInput> query
   ++read_count_;
   if (!output.error_.isEmpty()) {
     // The rows of the previous read stay; the next accepted Library result reads again.
-    qCWarning(alcedo::diag::libraryLog).noquote()
+    qCWarning(altraw::diag::libraryLog).noquote()
         << "Editor photo list read failed:" << output.error_;
     ChangeState([&] { read_in_flight_ = false; });
     FlushPendingPosition();
@@ -251,7 +251,7 @@ void EditorPhotoList::PublishPage(LibraryQueryOutput output) {
   page_in_flight_ = false;
   model_.setLoading(false);
   if (!output.error_.isEmpty()) {
-    qCWarning(alcedo::diag::libraryLog).noquote()
+    qCWarning(altraw::diag::libraryLog).noquote()
         << "Editor photo list page read failed:" << output.error_;
     return;
   }
@@ -341,7 +341,7 @@ void EditorPhotoList::SubmitPosition(PendingPosition request) {
                 return;
               }
               if (!error.isEmpty()) {
-                qCWarning(alcedo::diag::libraryLog).noquote()
+                qCWarning(altraw::diag::libraryLog).noquote()
                     << "Editor list position read failed:" << error;
                 emit editorListPositionReady(request.request_id_, request.file_id_, -2);
                 return;
@@ -360,4 +360,4 @@ void EditorPhotoList::SubmitPosition(PendingPosition request) {
       });
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

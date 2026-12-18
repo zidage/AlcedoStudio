@@ -17,7 +17,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/drt_node_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ExtentText(std::uint32_t width, std::uint32_t height) -> std::string {
@@ -151,4 +151,4 @@ auto ConvertAiMaskAnalysisImage(const RenderedPipelineImage& rendered) -> Segmen
   return image;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

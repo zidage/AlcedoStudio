@@ -18,7 +18,7 @@
 #include "ui/editor_rhi/editor_backend_start_override.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 class BackendStartServiceTest : public ::testing::Test {
@@ -142,4 +142,4 @@ TEST_F(BackendStartServiceTest, UnknownCategoryShowsTheOriginalText) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

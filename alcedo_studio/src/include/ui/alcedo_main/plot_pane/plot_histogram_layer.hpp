@@ -10,7 +10,7 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Owner of a histogram that a @ref PlotHistogramLayer draws.
@@ -25,7 +25,7 @@ class PlotHistogramSource : public QObject {
   using QObject::QObject;
 
   /// Display heights of the histogram; `valid` is false when there is none.
-  [[nodiscard]] virtual auto histogram() const -> const alcedo::ScopeHistogramRenderData& = 0;
+  [[nodiscard]] virtual auto histogram() const -> const altraw::ScopeHistogramRenderData& = 0;
 
  signals:
   void HistogramChanged();
@@ -42,7 +42,7 @@ class PlotHistogramSource : public QObject {
 class PlotHistogramLayer : public PlotLayer {
   Q_OBJECT
   Q_PROPERTY(
-      alcedo::ui::PlotHistogramSource* source READ source WRITE set_source NOTIFY sourceChanged)
+      altraw::ui::PlotHistogramSource* source READ source WRITE set_source NOTIFY sourceChanged)
   Q_PROPERTY(Channels channels READ channels WRITE set_channels NOTIFY channelsChanged)
   Q_PROPERTY(qreal dataMinimum READ data_minimum WRITE set_data_minimum NOTIFY dataRangeChanged)
   Q_PROPERTY(qreal dataMaximum READ data_maximum WRITE set_data_maximum NOTIFY dataRangeChanged)
@@ -103,10 +103,10 @@ class PlotHistogramLayer : public PlotLayer {
 
  private:
   void                    AppendChannel(const PlotViewTransform&                view,
-                                        const alcedo::ScopeHistogramRenderData& histogram, int channel,
+                                        const altraw::ScopeHistogramRenderData& histogram, int channel,
                                         const QColor& fill, const QColor& edge, PlotLayerGeometry& geometry) const;
   void                    AppendPeakCuts(const PlotViewTransform&                view,
-                                         const alcedo::ScopeHistogramRenderData& histogram,
+                                         const altraw::ScopeHistogramRenderData& histogram,
                                          PlotLayerGeometry&                      geometry) const;
 
   PlotHistogramSource*    source_ = nullptr;
@@ -125,4 +125,4 @@ class PlotHistogramLayer : public PlotLayer {
   qreal                   edge_opacity_ = 1.0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

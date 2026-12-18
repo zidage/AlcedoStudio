@@ -888,7 +888,7 @@ Alcedo Studio (headers under `include/decoders/processor/nn/`, sources under
 
 | File (proposed) | Responsibility |
 | --- | --- |
-| `cmake/OnnxRuntimeDirectMl.cmake` | Downloads the NuGet packages `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 and `Microsoft.AI.DirectML` 1.15.4 at configure time with `file(DOWNLOAD ... EXPECTED_HASH SHA256=...)` into the build tree, extracts them, and defines the imported target `alcedo::onnxruntime_directml` (headers, `onnxruntime.lib`, `onnxruntime.dll`). Windows x64 only |
+| `cmake/OnnxRuntimeDirectMl.cmake` | Downloads the NuGet packages `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4 and `Microsoft.AI.DirectML` 1.15.4 at configure time with `file(DOWNLOAD ... EXPECTED_HASH SHA256=...)` into the build tree, extracts them, and defines the imported target `altraw::onnxruntime_directml` (headers, `onnxruntime.lib`, `onnxruntime.dll`). Windows x64 only |
 | `ui/alcedo_main/CMakeLists.txt` | Copies `onnxruntime.dll` and `onnxruntime_providers_shared.dll` beside `alcedo_main` in the build and the install. DirectML.dll comes from the DirectML package; the build fails when the DirectML.dll that the AI Mask sidecar build copies has a different file version |
 | `utnet2_specs.hpp` | Input and output names, the alignment of 16, the tile sizes, the metadata keys and values that the sessions check |
 | `utnet2_directml_session.hpp`, `utnet2_directml_session.cpp` | `UtNet2DirectMlSession`: one `Ort::Env` for the process, one session with free height and width on the DirectML adapter of high performance, memory arena on, CPU fallback refused (`session.disable_cpu_ep_fallback`), graph optimization level all, `ORT_SEQUENTIAL`, memory pattern off. `Run(tile)`: float32 host input (4, h, w) converted to float16, the float16 output (3, 2h, 2w) checked for values that are not finite and converted to float32 times `output_scale` (F16C). `Release()` ends the session and frees its memory arena |
@@ -2847,7 +2847,7 @@ DepthToSpace.
 
 | File | Responsibility |
 | --- | --- |
-| `scripts/cmake/fetch_onnxruntime_macos.cmake` (new) | The NuGet package `Microsoft.ML.OnnxRuntime` 1.24.4: SHA-256, headers, `libonnxruntime.1.24.4.dylib` (its install name); the target `alcedo::onnxruntime_macos`; the install into the bundle |
+| `scripts/cmake/fetch_onnxruntime_macos.cmake` (new) | The NuGet package `Microsoft.ML.OnnxRuntime` 1.24.4: SHA-256, headers, `libonnxruntime.1.24.4.dylib` (its install name); the target `altraw::onnxruntime_macos`; the install into the bundle |
 | `include/decoders/processor/nn/utnet2_onnx_graph.hpp`, `decoders/processor/nn/utnet2_onnx_graph.cpp` (new) | What both platform sessions share: the graph check against `UtNet2Spec`, the tile and crop checks, the float32 to float16 tile input, the float16 output rectangle to float32 times `output_scale` with the check for values that are not finite. Moved out of `utnet2_directml_session.cpp` |
 | `include/decoders/processor/nn/utnet2_coreml_session.hpp`, `decoders/processor/nn/utnet2_coreml_session.cpp` (new) | `UtNet2CoreMlSession`, `LoadCoreMlRuntime`, `CoreMlDeviceKey` |
 | `include/decoders/processor/nn/utnet2_tile_loop.hpp`, `utnet2_tile_loop.cpp`, `utnet2_specs.hpp` | `UtNet2TileSession::TileMemory`; `UtNet2TileLoopOptions::tile_memory` empty selects the table of the session; `kCoreMlTileMemory` |

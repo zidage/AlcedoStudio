@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/library_selection.hpp"
 #include "ui/alcedo_main/album_backend/workspace_router.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The library delete and rating rules that the image context menu and automation share. Owned
 /// by ApplicationModuleHost. GUI thread only.
@@ -110,4 +110,4 @@ class LibraryMutationOperations final : public QObject {
   InteractionPolicyController*      interaction_policy_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

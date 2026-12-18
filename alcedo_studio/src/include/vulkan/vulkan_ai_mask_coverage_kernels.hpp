@@ -18,7 +18,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::ai_mask_coverage_kernels {
+namespace altraw::vulkan::ai_mask_coverage_kernels {
 
 /// One 3 x 3 dilate or erode step on the R8 values.
 inline constexpr std::string_view kMorphology     = "ai_mask_morphology_r8";
@@ -83,4 +83,4 @@ template <class PushConstants>
   return {MorphologyDescriptor(), FeatherRowsDescriptor(), FeatherColumnsDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::ai_mask_coverage_kernels
+}  // namespace altraw::vulkan::ai_mask_coverage_kernels

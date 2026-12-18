@@ -10,7 +10,7 @@
 
 #include "edit/operators/models/i_operator_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using OperatorModelFactory = std::function<std::unique_ptr<IOperatorModel>()>;
 
@@ -49,4 +49,4 @@ class BuiltinAdjustmentCatalog {
   std::vector<AdjustmentDefinition> definitions_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

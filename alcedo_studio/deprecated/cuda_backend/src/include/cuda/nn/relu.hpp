@@ -11,7 +11,7 @@
 
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Element-wise ReLU: y = max(x, 0), f32 only.
 //
@@ -37,4 +37,4 @@ void Relu(const cv::cuda::GpuMat& input, cv::cuda::GpuMat& output,
           cv::cuda::Stream* stream = nullptr);
 void ReluInplace(cv::cuda::GpuMat& image, cv::cuda::Stream* stream = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

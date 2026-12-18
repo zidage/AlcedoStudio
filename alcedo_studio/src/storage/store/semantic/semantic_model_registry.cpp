@@ -12,7 +12,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace expr = duckorm::expr;
 using semantic_tables::Column;
@@ -291,4 +291,4 @@ auto SemanticModelRegistry::PurgeModel(const std::string& model_key, std::string
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

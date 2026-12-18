@@ -21,14 +21,14 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 #include <lcms2.h>
 
 #include <algorithm>
 #include <fstream>
 
-using namespace alcedo;
+using namespace altraw;
 void SetPipelineStages(std::shared_ptr<PipelineExecutor> executor) {
   auto&          raw_stage = executor->GetStage(PipelineStageName::Image_Loading);
   nlohmann::json decode_params;

@@ -14,7 +14,7 @@
 #include "type/source_file_record.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /// One SourceFile row (see `mount_schema_query` in database.hpp), in table order.
 struct SourceFileMapperParams {
   sl_element_id_t element_id  = 0;
@@ -66,4 +66,4 @@ class SourceFileMapper
   friend struct FieldReflectable<SourceFileMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

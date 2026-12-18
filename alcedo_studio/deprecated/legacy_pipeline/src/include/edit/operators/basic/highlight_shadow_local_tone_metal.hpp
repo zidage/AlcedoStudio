@@ -14,11 +14,11 @@
 #include "edit/pipeline/metal_kernel_dispatch.hpp"
 #include "edit/pipeline/metal_pipeline_stats.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 class MetalImage;
 }
 
-namespace alcedo::highlight_shadow_local_tone {
+namespace altraw::highlight_shadow_local_tone {
 
 class MetalStage final : public metal_detail::MetalKernelStage<MetalStage> {
  public:
@@ -92,6 +92,6 @@ class MetalStage final : public metal_detail::MetalKernelStage<MetalStage> {
   bool                                               cached_reference_base_ = false;
 };
 
-}  // namespace alcedo::highlight_shadow_local_tone
+}  // namespace altraw::highlight_shadow_local_tone
 
 #endif  // HAVE_METAL

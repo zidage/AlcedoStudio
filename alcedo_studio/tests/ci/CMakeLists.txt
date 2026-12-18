@@ -342,7 +342,7 @@ file(WRITE "${_g10_10_fixture_src}/app/raw_user.cpp"
 file(WRITE "${_g10_10_fixture_src}/decoders/decoder.cpp"
   "#include \"decoders/raw_decoder.hpp\"\n")
 file(WRITE "${_g10_10_fixture_src}/decoders/encode.cpp"
-  "using OpenCL::RawProcessor::kCoreProgramName;\n#include \"decoders/processor/raw_processor_pattern.hpp\"\nnamespace alcedo::OpenCL::RawProcessor {\nRawProcessorOp op;\n")
+  "using OpenCL::RawProcessor::kCoreProgramName;\n#include \"decoders/processor/raw_processor_pattern.hpp\"\nnamespace altraw::OpenCL::RawProcessor {\nRawProcessorOp op;\n")
 file(WRITE "${_g10_10_fixture_src}/decoders/CMakeLists.txt"
   "def_library(RawProcessorOp SOURCES op.cpp)\n")
 file(WRITE "${_g10_10_fixture_tests}/raw/CMakeLists.txt"

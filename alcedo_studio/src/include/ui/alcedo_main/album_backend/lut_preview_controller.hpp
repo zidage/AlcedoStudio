@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/album_backend/browser_preview_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The open photo and the LUT library, as the LUT previews read them.
@@ -63,9 +63,9 @@ class LutPreviewSource {
  */
 class LutPreviewController : public BrowserPreviewController {
   Q_OBJECT
-  Q_PROPERTY(alcedo::ui::EditorSessionController* editorSession READ editorSession WRITE
+  Q_PROPERTY(altraw::ui::EditorSessionController* editorSession READ editorSession WRITE
                  setEditorSession NOTIFY editorSessionChanged)
-  Q_PROPERTY(alcedo::LutLibraryService* library READ library WRITE setLibrary NOTIFY libraryChanged)
+  Q_PROPERTY(altraw::LutLibraryService* library READ library WRITE setLibrary NOTIFY libraryChanged)
 
  public:
   explicit LutPreviewController(QObject* parent = nullptr);
@@ -75,8 +75,8 @@ class LutPreviewController : public BrowserPreviewController {
   /// Follow the open photo of @p session. Together with @ref setLibrary, builds the production
   /// source.
   void               setEditorSession(EditorSessionController* session);
-  [[nodiscard]] auto library() const -> alcedo::LutLibraryService* { return library_; }
-  void               setLibrary(alcedo::LutLibraryService* library);
+  [[nodiscard]] auto library() const -> altraw::LutLibraryService* { return library_; }
+  void               setLibrary(altraw::LutLibraryService* library);
   /// Use @p source (not owned; must outlive this object or be replaced) instead of the session
   /// and library. The caller calls @ref Refresh when the source changes.
   void               SetSource(LutPreviewSource* source);
@@ -97,9 +97,9 @@ class LutPreviewController : public BrowserPreviewController {
   void                                RebuildSessionSource();
 
   QPointer<EditorSessionController>   session_;
-  QPointer<alcedo::LutLibraryService> library_;
+  QPointer<altraw::LutLibraryService> library_;
   std::unique_ptr<LutPreviewSource>   session_source_;
   LutPreviewSource*                   source_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

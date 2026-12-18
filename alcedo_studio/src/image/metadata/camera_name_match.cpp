@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 auto NormalizeCameraName(const std::string& input) -> std::string {
   std::string normalized;
@@ -124,4 +124,4 @@ auto HasMeaningfulCameraModelToken(const std::string& camera_model) -> bool {
   return normalized.find(' ') != std::string::npos;
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

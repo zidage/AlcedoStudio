@@ -24,7 +24,7 @@
 #include "concurrency/thread_pool.hpp"
 #include "edit/operators/models/lut_reference.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Number of parsed packages that the preset library keeps in memory (edit presets plan 6.2).
 inline constexpr std::size_t kPresetPackageCacheCapacity = 64;
@@ -226,8 +226,8 @@ class PresetLibraryService final : public QObject {
   void RootChanged();
   void OperationStateChanged();
   /// An operation completed; details are in LastResult().
-  void OperationFinished(alcedo::PresetLibraryService::Operation operation,
-                         alcedo::PresetLibraryService::Status    status);
+  void OperationFinished(altraw::PresetLibraryService::Operation operation,
+                         altraw::PresetLibraryService::Status    status);
 
  private:
   using Completion = std::function<void()>;
@@ -286,4 +286,4 @@ class PresetLibraryService final : public QObject {
   ThreadPool                  worker_{1};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

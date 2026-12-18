@@ -19,7 +19,7 @@
 #include "storage/store/duckdb_extension.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace expr = duckorm::expr;
@@ -334,4 +334,4 @@ void StorageMaintenance::WriteSnapshot(const std::filesystem::path& snapshot_pat
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

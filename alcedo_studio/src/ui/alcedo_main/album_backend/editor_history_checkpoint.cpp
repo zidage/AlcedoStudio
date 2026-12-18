@@ -14,12 +14,12 @@
 #include "json.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_state_detail.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 EditorHistoryCheckpoint::EditorHistoryCheckpoint(EditorHistoryState& state) : state_(state) {}
 
 auto EditorHistoryCheckpoint::CaptureSaveCheckpoint(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string* error)
-    -> std::shared_ptr<const alcedo::EditorMiniGitSaveCapture> {
+    const altraw::EditorHistoryGuardHandle& guard, std::string* error)
+    -> std::shared_ptr<const altraw::EditorMiniGitSaveCapture> {
   auto journal_path = state_.JournalPathResolver();
   if (!journal_path) {
     if (error) *error = "Mini-Git journal path is unavailable";
@@ -45,11 +45,11 @@ auto EditorHistoryCheckpoint::CaptureSaveCheckpoint(
   auto&      graph         = *state->graph;
   const auto logical_head  = graph.GetActiveVersionRef().head_commit_hash;
   const auto logical_chain = graph.ChainHashForHead(logical_head);
-  const auto serialized    = alcedo::MakeEditorSerializedPipelineState(
+  const auto serialized    = altraw::MakeEditorSerializedPipelineState(
       graph.GetRootId(), logical_head, logical_chain, state->document->Document());
   const auto journal_snapshot = state->journal->Snapshot();
 
-  alcedo::EditorMiniGitSaveCapture capture;
+  altraw::EditorMiniGitSaveCapture capture;
   capture.journal_records        = journal_snapshot.records;
   capture.journal_path           = state->journal->path();
   capture.first_journal_sequence = journal_snapshot.first_sequence;
@@ -68,11 +68,11 @@ auto EditorHistoryCheckpoint::CaptureSaveCheckpoint(
   capture.working_head           = capture.materialization.image_state.materialized_head_commit_hash;
   capture.transaction_chain_hash =
       capture.materialization.image_state.materialized_transaction_chain_hash;
-  return std::make_shared<const alcedo::EditorMiniGitSaveCapture>(std::move(capture));
+  return std::make_shared<const altraw::EditorMiniGitSaveCapture>(std::move(capture));
 }
 
 auto EditorHistoryCheckpoint::DiscardMaterializedJournalThrough(
-    const alcedo::EditorHistoryGuardHandle& guard, std::uint64_t last_sequence,
+    const altraw::EditorHistoryGuardHandle& guard, std::uint64_t last_sequence,
     std::string* error) -> bool {
   if (last_sequence == 0) {
     if (error) *error = "DiscardMaterializedJournalThrough requires a non-zero sequence";
@@ -88,7 +88,7 @@ auto EditorHistoryCheckpoint::DiscardMaterializedJournalThrough(
 }
 
 auto EditorHistoryCheckpoint::SyncMaterializedStateAfterCheckpoint(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
   auto state = state_.EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
   try {
@@ -100,4 +100,4 @@ auto EditorHistoryCheckpoint::SyncMaterializedStateAfterCheckpoint(
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

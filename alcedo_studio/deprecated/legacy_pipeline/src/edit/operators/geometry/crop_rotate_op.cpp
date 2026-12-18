@@ -21,7 +21,7 @@
 #include "opencl/opencl_geometry_utils.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr float kAngleEpsilon = 1e-4f;
 constexpr float kCropEpsilon  = 1e-4f;
@@ -607,4 +607,4 @@ void CropRotateOp::SetGlobalParams(OperatorParams&) const {
 void CropRotateOp::EnableGlobalParams(OperatorParams&, bool) {
   // Geometry operators are executed directly and do not populate stream global params.
 }
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo::tests {
+namespace altraw::tests {
 
 enum class EditorJournalCrashPoint {
   None,
@@ -52,4 +52,4 @@ struct EditorJournalFuzzResult {
 [[nodiscard]] auto RunEditorJournalFuzz(const EditorJournalFuzzConfig& config)
     -> EditorJournalFuzzResult;
 
-}  // namespace alcedo::tests
+}  // namespace altraw::tests

@@ -20,7 +20,7 @@
 #include "cuda/nn/tensor.hpp"
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -306,4 +306,4 @@ TEST_F(MlOpsStructuralComposeTest, LayoutCropLayoutRoundTripSpatial) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

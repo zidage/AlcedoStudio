@@ -15,7 +15,7 @@
 #include "ui/alcedo_main/album_backend/editor_tone_curve_model.hpp"
 #include "ui/alcedo_main/editor_support/modules/curve.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // Tight plot insets — the previous 22/12/14/24 left too much dead chrome and
@@ -500,4 +500,4 @@ void EditorToneCurveItem::mouseDoubleClickEvent(QMouseEvent* event) {
   QQuickItem::mouseDoubleClickEvent(event);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

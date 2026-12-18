@@ -9,7 +9,7 @@
 
 #include "sidecar_client/dto/model_manager.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 class ModelManagerClient {
  public:
@@ -27,4 +27,4 @@ class ModelManagerClient {
                            std::chrono::milliseconds timeout) -> SemanticModelManagerResult = 0;
 };
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

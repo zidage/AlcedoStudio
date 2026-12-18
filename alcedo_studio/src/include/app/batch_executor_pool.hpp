@@ -18,7 +18,7 @@
 #include "edit/runtime/lut_resource_resolver.hpp"
 #include "edit/runtime/mask_asset_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Fixed set of batch executors that one service owns for its render workers.
@@ -114,4 +114,4 @@ class BatchExecutorPool {
   std::vector<bool>                              idle_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

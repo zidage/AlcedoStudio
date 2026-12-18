@@ -13,7 +13,7 @@
 #include "type/source_file_record.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The source measurements and path lookup for one ordinary import. The submission thread owns
 /// the lookup. Workers publish measurements only after writing a file's history root. At the end
@@ -69,4 +69,4 @@ class OrdinaryImportSources {
   std::unordered_map<sl_element_id_t, SourceFileRecord>                             records_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

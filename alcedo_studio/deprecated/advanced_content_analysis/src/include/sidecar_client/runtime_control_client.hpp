@@ -9,7 +9,7 @@
 
 #include "sidecar_client/dto/runtime.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 
 class RuntimeControlClient {
  public:
@@ -26,4 +26,4 @@ class RuntimeControlClient {
                           bool* cancelled, std::string* error) -> bool = 0;
 };
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

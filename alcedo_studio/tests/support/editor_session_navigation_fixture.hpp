@@ -24,7 +24,7 @@
 #include "app/editor_session_render_controller.hpp"
 #include "support/editor_session_test_ports.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Navigation fixture with fixed image identities A and B.
 class EditorSessionNavigationFixture {
@@ -162,4 +162,4 @@ class EditorSessionNavigationFixture {
   std::vector<std::string>                            events_;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

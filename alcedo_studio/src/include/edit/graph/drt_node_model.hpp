@@ -24,7 +24,7 @@
 #include "edit/operators/models/operator_model_base.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class DrtMethod : int {
   Aces20    = 0,
@@ -184,7 +184,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
   [[nodiscard]] auto PeakLuminance() const -> float;
   [[nodiscard]] auto DiffusionStrength() const -> float;
   [[nodiscard]] auto FilmPrint() const -> FilmPrintParams;
-  [[nodiscard]] auto FilmFormat() const -> alcedo::FilmFormat;
+  [[nodiscard]] auto FilmFormat() const -> altraw::FilmFormat;
   [[nodiscard]] auto Aldrt() const -> AldrtParams;
 
   /**
@@ -211,7 +211,7 @@ class DrtParamsModel final : public OperatorModelBase<DrtParamsModel, DrtPayload
    * @throws std::invalid_argument that names the field `film_format` for a value outside the enum.
    *         No field changes.
    */
-  void               ApplyFilmFormat(alcedo::FilmFormat format);
+  void               ApplyFilmFormat(altraw::FilmFormat format);
 
   /**
    * @brief Set one ALDRT value. A change marks @ref DrtDirty::Aldrt; an equal value changes
@@ -333,4 +333,4 @@ class DrtNodeModel final : public INodeModel {
  */
 [[nodiscard]] auto IsHdrExportEncoding(const DrtNodeModel& drt) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

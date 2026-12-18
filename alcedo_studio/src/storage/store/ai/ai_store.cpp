@@ -17,7 +17,7 @@
 #include "utils/string/search_text.hpp"
 
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // ---- understanding (AiImageUnderstanding) field descriptors ----
@@ -526,4 +526,4 @@ void DeleteAiAnnotationRowsForFiles(duckorm::Connection              conn,
   RebuildFtsIndex(conn);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

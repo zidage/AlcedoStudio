@@ -12,7 +12,7 @@
 #include "json.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Named branch/ref over the immutable commit graph.
@@ -64,4 +64,4 @@ auto CreateImageEditStateWithRoot(sl_element_id_t element_id, root_id_t root_id,
 /// Move a Version ref head without changing its stable version_id.
 void MoveVersionRefHead(VersionRef& version_ref, head_commit_hash_t new_head, std::time_t updated_at);
 
-}  // namespace alcedo
+}  // namespace altraw

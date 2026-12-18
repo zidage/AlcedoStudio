@@ -23,7 +23,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "../../support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeExposureBatch(float before, float after) -> PipelineEditBatch {
@@ -323,4 +323,4 @@ TEST_F(EditorMiniGitJournalRecoveryTest, NormalSaveCaptureDoesNotRequireJournalF
   EXPECT_EQ(graph_service.CountCommitsForRoot(graph_->GetRootId()), 1u);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

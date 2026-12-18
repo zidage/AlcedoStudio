@@ -16,7 +16,7 @@
 //   Gamma:  t = 0.5 (middle grey).   t' = t^p, p = ln(0.5 + K / R) / ln(0.5), only for 0 < t < 1
 //   Gain:   t = 1, none at t <= 0.   t' = t + (K / R) * max(t, 0)
 // R is the tone range in stops. The operations run in the order Offset, Lift, Gamma, Gain.
-namespace alcedo::color_wheel {
+namespace altraw::color_wheel {
 
 // kDiscMaxStops and kMasterMaxStops are in color_wheel_model.hpp.
 constexpr float kToneBlackEv = -6.0f;
@@ -73,4 +73,4 @@ struct LegacyColorWheelValues {
 /// per-channel change in stops from kToneBlackEv to kToneWhiteEv.
 auto ConvertLegacyColorWheel(const LegacyColorWheelValues& legacy) -> ColorWheelPayload;
 
-}  // namespace alcedo::color_wheel
+}  // namespace altraw::color_wheel

@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Backend work items produced by GraphCompiler. Not serialized.
@@ -75,4 +75,4 @@ enum class GpuPassKind : std::uint8_t {
   return "Unknown";
 }
 
-}  // namespace alcedo
+}  // namespace altraw

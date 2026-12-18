@@ -18,7 +18,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/album_backend/semantic_generation_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace std::chrono_literals;
@@ -132,8 +132,8 @@ class AlbumImageAnalysisEnvironment final : public IImageAnalysisEnvironment {
  public:
   AlbumImageAnalysisEnvironment(
       ProjectModule* project, SemanticGenerationController* semantic,
-      alcedo::AiProviderProfileController*                   profiles,
-      std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit)
+      altraw::AiProviderProfileController*                   profiles,
+      std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit)
       : project_(project),
         semantic_(semantic),
         profiles_(profiles),
@@ -286,17 +286,17 @@ class AlbumImageAnalysisEnvironment final : public IImageAnalysisEnvironment {
 
   ProjectModule*                                   project_  = nullptr;
   SemanticGenerationController*                    semantic_ = nullptr;
-  alcedo::AiProviderProfileController*             profiles_ = nullptr;
-  std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit_;
+  altraw::AiProviderProfileController*             profiles_ = nullptr;
+  std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit_;
   std::shared_ptr<IAnalysisRenditionProvider>        thumbnail_provider_;
 };
 
 std::shared_ptr<IImageAnalysisEnvironment> MakeAlbumImageAnalysisEnvironment(
     ProjectModule* project, SemanticGenerationController* semantic,
-    alcedo::AiProviderProfileController*                   profiles,
-    std::shared_ptr<alcedo::ImageAnalysisConcurrencyLimit> concurrency_limit) {
+    altraw::AiProviderProfileController*                   profiles,
+    std::shared_ptr<altraw::ImageAnalysisConcurrencyLimit> concurrency_limit) {
   return std::make_shared<AlbumImageAnalysisEnvironment>(project, semantic, profiles,
                                                          std::move(concurrency_limit));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -9,7 +9,7 @@
 #include "ui/alcedo_main/album_backend/agent_control_owner.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// The control state that `control.*`, `state.get`, and `control.changed` report: `held`,
 /// `revoked_by_user`, and `holder_name`. A null @p owner is the headless host, where the agent
@@ -28,4 +28,4 @@ auto MakeAgentStateChangeControl(ui::AgentControlOwner* owner) -> AutomationStat
                                                      ui::AgentControlOwner*     owner,
                                                      QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

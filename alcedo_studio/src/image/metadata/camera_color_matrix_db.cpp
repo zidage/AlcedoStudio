@@ -12,7 +12,7 @@
 #include "camera_name_match.hpp"
 #include "edit/operators/basic/camera_matrices.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 // ---------------------------------------------------------------------------
 //  Adobe DNG camera colour-matrix database lookup
@@ -283,4 +283,4 @@ void MarkAdobeCameraMatrixDatabaseIlluminants(RawRuntimeColorContext& ctx) {
   ctx.color_matrix_2_cct_            = 6504.0;
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

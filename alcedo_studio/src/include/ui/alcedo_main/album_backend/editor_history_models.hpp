@@ -14,7 +14,7 @@
 #include "app/editor_history_types.hpp"
 #include "ui/alcedo_main/album_backend/editor_history_commit_presentation.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorSessionController;
 
@@ -42,8 +42,8 @@ class EditorVersionListModel : public QAbstractListModel {
       -> QVariant override;
   [[nodiscard]] auto roleNames() const -> QHash<int, QByteArray> override;
 
-  void               SetRows(std::vector<alcedo::EditorHistoryVersion> rows);
-  [[nodiscard]] auto Rows() const -> const std::vector<alcedo::EditorHistoryVersion>& {
+  void               SetRows(std::vector<altraw::EditorHistoryVersion> rows);
+  [[nodiscard]] auto Rows() const -> const std::vector<altraw::EditorHistoryVersion>& {
     return rows_;
   }
 
@@ -51,7 +51,7 @@ class EditorVersionListModel : public QAbstractListModel {
   void CountChanged();
 
  private:
-  std::vector<alcedo::EditorHistoryVersion> rows_;
+  std::vector<altraw::EditorHistoryVersion> rows_;
 };
 
 /// QML-facing projection of the active Version's immutable first-parent
@@ -135,25 +135,25 @@ class EditorHistoryModel : public QAbstractListModel {
   void StateChanged();
 
  private:
-  void                                     SetSnapshot(alcedo::EditorHistorySnapshot snapshot);
+  void                                     SetSnapshot(altraw::EditorHistorySnapshot snapshot);
   void                                     DisconnectSession();
   /// Resolve the presentation for one commit, reusing a cached entry when the
   /// immutable commit hash matches. Avoids re-parsing commit JSON on every
   /// projection for unchanged rows.
-  auto                                     PresentationFor(const alcedo::EditorHistoryCommit& commit)
+  auto                                     PresentationFor(const altraw::EditorHistoryCommit& commit)
       -> EditorHistoryCommitPresentation;
   /// Apply a new commit list with incremental row operations: insert/remove
   /// only the changed rows and emit targeted dataChanged for position/role
   /// changes instead of resetting or repainting the whole list.
-  void                                     ApplyCommits(std::vector<alcedo::EditorHistoryCommit> commits);
+  void                                     ApplyCommits(std::vector<altraw::EditorHistoryCommit> commits);
 
   QObject*                                 editor_session_object_ = nullptr;
   EditorSessionController*                 editor_session_        = nullptr;
   QMetaObject::Connection                  history_connection_;
   EditorVersionListModel*                  versions_ = nullptr;
-  std::vector<alcedo::EditorHistoryCommit>             commits_;
+  std::vector<altraw::EditorHistoryCommit>             commits_;
   std::vector<EditorHistoryCommitPresentation>         presentations_;
-  std::unordered_map<alcedo::commit_hash_t, EditorHistoryCommitPresentation>
+  std::unordered_map<altraw::commit_hash_t, EditorHistoryCommitPresentation>
                                                       presentation_cache_;
   bool                                     can_undo_       = false;
   bool                                     can_redo_       = false;
@@ -165,4 +165,4 @@ class EditorHistoryModel : public QAbstractListModel {
 
 void RegisterEditorHistoryQmlTypes();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

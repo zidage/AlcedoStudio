@@ -17,7 +17,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::primary_grade_neighbor_kernels {
+namespace altraw::vulkan::primary_grade_neighbor_kernels {
 
 /// The horizontal blur of a scene image into the RGBA32F scratch image.
 inline constexpr std::string_view kBlurHorizontal = "primary_grade_neighbor_blur_h_scene_rgba32f";
@@ -84,4 +84,4 @@ static_assert(sizeof(ApplyPushConstants) == 64);
           {}};
 }
 
-}  // namespace alcedo::vulkan::primary_grade_neighbor_kernels
+}  // namespace altraw::vulkan::primary_grade_neighbor_kernels

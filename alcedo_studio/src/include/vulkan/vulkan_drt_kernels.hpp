@@ -15,7 +15,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::drt_kernels {
+namespace altraw::vulkan::drt_kernels {
 
 /// Linear AP1 of a scene to the encoded display values (`drt_display_scene_rgba32f`).
 inline constexpr std::string_view kDisplayScene       = "drt_display_scene_rgba32f";
@@ -50,4 +50,4 @@ static_assert(sizeof(DisplayPushConstants) == 32);
   return {DisplaySceneDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::drt_kernels
+}  // namespace altraw::vulkan::drt_kernels

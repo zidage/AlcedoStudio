@@ -23,7 +23,7 @@
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Indices of the files whose category is in @p allowed, in file order. O(n): a checkbox change
 /// rebuilds the list view with this and never rescans (raster_image_input_plan.md, section 9.2).
@@ -198,4 +198,4 @@ class FolderImportScanModel final : public QAbstractListModel {
   std::uint64_t                   scan_serial_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

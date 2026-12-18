@@ -9,7 +9,7 @@
 #include "edit/runtime/cuda/cuda_product_renderer.hpp"
 #include "nm2_qualification_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -69,4 +69,4 @@ TEST_F(CudaNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion) {
                                                                *source_, image_);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

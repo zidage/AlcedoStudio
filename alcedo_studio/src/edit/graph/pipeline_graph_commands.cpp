@@ -12,7 +12,7 @@
 #include "edit/graph/port.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 const PortId kImagePort{"image"};
 
@@ -309,4 +309,4 @@ auto InsertColorGradeFromJson(PipelineDocument& document, nlohmann::json node_js
                                   {previous}, {incoming, outgoing}, std::move(node)));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

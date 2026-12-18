@@ -12,7 +12,7 @@
 #include "edit/operators/models/color_wheel_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kAcesccB    = 17.52f;
@@ -261,4 +261,4 @@ TEST(ColorWheelModelJson, VersionOneValuesRenderWithinFiveHundredthsOfAStopAfter
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

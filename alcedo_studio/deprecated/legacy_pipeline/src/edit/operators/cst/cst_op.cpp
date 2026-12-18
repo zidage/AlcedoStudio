@@ -18,7 +18,7 @@
 #include "type/size.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 OCIO_ACES_Transform_Op::OCIO_ACES_Transform_Op(const std::string& input, const std::string& output)
     : input_transform_(input), output_transform_(output) {
@@ -210,4 +210,4 @@ void OCIO_ACES_Transform_Op::EnableGlobalParams(OperatorParams& params, bool ena
       break;
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

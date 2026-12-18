@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 inline void CheckCuda(cudaError_t status, const char* what) {
   if (status != cudaSuccess) {
@@ -33,4 +33,4 @@ inline auto ResolveStream(cudaStream_t stream) -> cudaStream_t {
   return stream;
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

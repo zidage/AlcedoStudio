@@ -13,7 +13,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/album_backend/stats_engine.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class AlbumImageAnalysisSink final : public IImageAnalysisSink {
  public:
@@ -157,4 +157,4 @@ std::shared_ptr<IImageAnalysisSink> MakeAlbumImageAnalysisSink(ProjectModule* pr
   return std::make_shared<AlbumImageAnalysisSink>(project, images, stats, barrier);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

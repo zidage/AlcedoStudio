@@ -6,7 +6,7 @@
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief How to sample a texture from RenderSpace. No GPU types.
@@ -40,4 +40,4 @@ struct TextureSamplingPlan {
                                        Extent2D                      reference_texture_extent)
     -> TextureSamplingPlan;
 
-}  // namespace alcedo
+}  // namespace altraw

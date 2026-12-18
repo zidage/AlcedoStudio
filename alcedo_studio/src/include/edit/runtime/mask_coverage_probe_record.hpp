@@ -8,7 +8,7 @@
 #include "edit/runtime/mask_coverage_probe.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The probe of one render and the display target that the plan executor wrote for it.
@@ -56,4 +56,4 @@ auto PublishMaskCoverageProbe(Device& device, const MaskCoverageProbeRecord<Back
              : MaskCoverageProbeOutcome::DiscardedForImageChange;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

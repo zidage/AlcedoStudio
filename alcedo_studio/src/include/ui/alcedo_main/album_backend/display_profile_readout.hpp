@@ -14,7 +14,7 @@
 
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Reads the display destination of one window for QML.
@@ -79,4 +79,4 @@ class DisplayProfileReadout : public QObject {
 /// Register DisplayProfileReadout as `Alcedo.Main` 1.0 `DisplayProfileReadout`.
 void RegisterDisplayProfileReadoutQmlType();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

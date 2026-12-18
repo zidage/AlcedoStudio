@@ -25,10 +25,10 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/render_e2e_timing.hpp"
 
-using alcedo::diag::editorLog;
-using alcedo::diag::editorPresentLog;
+using altraw::diag::editorLog;
+using altraw::diag::editorPresentLog;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 EditorViewportItem::EditorViewportItem(QQuickItem* parent)
     : QQuickRhiItem(parent),
@@ -753,4 +753,4 @@ void EditorViewportItem::notifyDiagnosticsChanged() {
   QMetaObject::invokeMethod(this, [this] { emit DiagnosticsChanged(); }, Qt::QueuedConnection);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

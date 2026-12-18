@@ -25,7 +25,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::tests {
+namespace altraw::tests {
 namespace {
 
 auto LoadRegressionSeeds() -> std::vector<std::uint64_t> {
@@ -214,4 +214,4 @@ TEST(EditorJournalFuzzFrameworkTest, CompactionNeverRestoresDiscardedRedoTail) {
   EXPECT_EQ(recovered.transactions()[2].GetTransactionID(), 4u);
 }
 
-}  // namespace alcedo::tests
+}  // namespace altraw::tests

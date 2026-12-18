@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/editor_rhi/editor_interaction_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief AI Mask tool of the editor (SM9 MVP, issue #513; tool controls, issue #519).
@@ -357,4 +357,4 @@ class EditorAiMaskTool final : public QObject {
   QMetaObject::Connection                           coverage_again_connection_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

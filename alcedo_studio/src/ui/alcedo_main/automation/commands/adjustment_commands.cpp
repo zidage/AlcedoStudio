@@ -22,7 +22,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using ItemKind = AdjustmentTransferItemKind;
@@ -587,4 +587,4 @@ auto RegisterAutomationAdjustmentCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

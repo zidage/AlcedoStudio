@@ -17,7 +17,7 @@
 #include "app/editor_session_request_ids.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Opaque ticket identifying one in-flight save checkpoint. The navigation
 /// controller uses this to correlate async completions with the save that
@@ -182,4 +182,4 @@ class EditorSaveCheckpointService final {
   std::uint64_t                      next_request_id_ = 1;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

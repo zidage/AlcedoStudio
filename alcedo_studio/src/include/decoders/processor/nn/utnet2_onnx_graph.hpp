@@ -10,10 +10,10 @@
 
 // The check of the FP16 UtNet2 graph that both platform sessions run after they load it
 // (integration plan, DN2 and DN10). Only the platform session libraries include this header: it
-// needs the ONNX Runtime headers of their dependency (alcedo::onnxruntime_directml on Windows,
-// alcedo::onnxruntime_macos on macOS).
+// needs the ONNX Runtime headers of their dependency (altraw::onnxruntime_directml on Windows,
+// altraw::onnxruntime_macos on macOS).
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// The UTF-8 text of `path`, for error texts.
 [[nodiscard]] auto UtNet2PathText(const std::filesystem::path& path) -> std::string;
@@ -27,4 +27,4 @@ namespace alcedo::nn {
 [[nodiscard]] auto CheckUtNet2Graph(Ort::Session& session, const std::filesystem::path& path)
     -> float;
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

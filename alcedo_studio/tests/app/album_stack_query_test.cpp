@@ -13,7 +13,7 @@
 
 #include "support/album_stack_test_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 class AlbumStackQueryTest : public test::AlbumStackTestLibrary {};
 
@@ -318,4 +318,4 @@ TEST_F(AlbumStackQueryTest, PageRowsCarryTheCardValuesOfTheirImageAndLabel) {
   }
 }
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

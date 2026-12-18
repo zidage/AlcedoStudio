@@ -48,7 +48,7 @@
 #include "opencl/opencl_kernel_cache.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class OpenClDevelopFixture : public ::testing::Test {
@@ -780,4 +780,4 @@ TEST_F(OpenClDevelopFixture, OpenClMissingRawProgramReturnsItsBuildOrLookupError
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include "edit/runtime/mask_coverage_display.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The editor display and the host download of the Vulkan backend (#1036, phases VK17 and
@@ -58,6 +58,6 @@ struct FramePresenter<VulkanBackend> {
       -> std::shared_ptr<ImageBuffer>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

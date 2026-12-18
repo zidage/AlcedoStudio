@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_library_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 auto FindAutomationFolder(const AlbumBrowseService& browse, sl_element_id_t folder_id)
     -> std::optional<AutomationFolderLocation> {
@@ -400,4 +400,4 @@ auto RegisterAutomationFolderCommands(AutomationCommandRegistry& registry,
   return ok;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

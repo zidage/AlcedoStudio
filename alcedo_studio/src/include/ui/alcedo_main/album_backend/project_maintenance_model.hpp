@@ -10,7 +10,7 @@
 
 #include "app/project_maintenance_service.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 /// Bounded review page over service-owned findings. Selection survives filters and pages.
 /// UI thread only. Protected or incomplete findings cannot be selected through any API.
 class ProjectMaintenanceModel final : public QAbstractListModel {
@@ -85,4 +85,4 @@ class ProjectMaintenanceModel final : public QAbstractListModel {
   QString                             search_;
   static constexpr int                kPageSize = 100;
 };
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

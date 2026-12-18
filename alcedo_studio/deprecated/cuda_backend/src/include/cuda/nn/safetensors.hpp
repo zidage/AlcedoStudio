@@ -4,22 +4,22 @@
 #pragma once
 
 // CUDA compatibility façade over backend-neutral host safetensors DTOs.
-// Host parsing lives in alcedo::nn; this header re-exports those types under
-// alcedo::cuda::nn and adds CUDA H2D upload helpers.
+// Host parsing lives in altraw::nn; this header re-exports those types under
+// altraw::cuda::nn and adds CUDA H2D upload helpers.
 
 #include <cuda_runtime.h>
 
 #include "cuda/nn/device_buffer.hpp"
 #include "nn/safetensors.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
-using SafetensorsTensor    = ::alcedo::nn::SafetensorsTensor;
-using SafetensorsTensorMap = ::alcedo::nn::SafetensorsTensorMap;
+using SafetensorsTensor    = ::altraw::nn::SafetensorsTensor;
+using SafetensorsTensorMap = ::altraw::nn::SafetensorsTensorMap;
 
-using ::alcedo::nn::LoadSafetensors;
-using ::alcedo::nn::RequireF32Tensor;
-using ::alcedo::nn::ShapesEqual;
+using ::altraw::nn::LoadSafetensors;
+using ::altraw::nn::RequireF32Tensor;
+using ::altraw::nn::ShapesEqual;
 
 // Thin H2D helpers for LoadWeightsImpl (stream-aware).
 [[nodiscard]] auto UploadToDevice(const SafetensorsTensor& tensor, cudaStream_t stream = nullptr)
@@ -28,4 +28,4 @@ using ::alcedo::nn::ShapesEqual;
 void UploadTo(DeviceBufferF32& dst, const SafetensorsTensor& tensor,
               cudaStream_t stream = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

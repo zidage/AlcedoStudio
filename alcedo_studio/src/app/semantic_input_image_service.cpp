@@ -21,7 +21,7 @@
 #include "io/image/image_loader.hpp"
 #include "renderer/pipeline_task.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Render workers and batch executors of one service: edited images are a small share of a
@@ -308,4 +308,4 @@ void SemanticInputImageService::ScheduleRender(
   render_scheduler_.ScheduleTask(std::move(task));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -125,11 +125,11 @@ class QanHarness final {
                      });
 
     SetBasicStyle();
-    alcedo::ui::AppTheme::Instance().setReduceMotion(true);
+    altraw::ui::AppTheme::Instance().setReduceMotion(true);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     engine_.addImportPath(SrcQmlDir());
     engine_.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                              &alcedo::ui::AppTheme::Instance());
+                                              &altraw::ui::AppTheme::Instance());
     QuickQanava::initialize(&engine_);
     engine_.loadData(QByteArray{kGraphHarnessQml},
                      QUrl(QStringLiteral("file:///AlcedoQanGraphHarness.qml")));
@@ -159,7 +159,7 @@ auto WarningText(const QStringList& warnings) -> std::string {
   return warnings.join(QLatin1Char('\n')).toStdString();
 }
 
-void AttachAlcedoDelegates(alcedo::ui::AlcedoQanGraph& adapter, qan::Graph* graph) {
+void AttachAlcedoDelegates(altraw::ui::AlcedoQanGraph& adapter, qan::Graph* graph) {
   adapter.set_color_grade_delegate_url(QmlFileUrl("EditorNodeDelegate.qml"));
   adapter.set_endpoint_delegate_url(QmlFileUrl("EditorEndpointNodeDelegate.qml"));
   adapter.set_port_delegate_url(QmlFileUrl("EditorNodePortDelegate.qml"));
@@ -168,20 +168,20 @@ void AttachAlcedoDelegates(alcedo::ui::AlcedoQanGraph& adapter, qan::Graph* grap
   adapter.set_graph(graph);
 }
 
-auto MakeMask(alcedo::MaskId id, alcedo::MaskSource source) -> alcedo::MaskModel {
-  alcedo::MaskModel mask;
+auto MakeMask(altraw::MaskId id, altraw::MaskSource source) -> altraw::MaskModel {
+  altraw::MaskModel mask;
   mask.id           = std::move(id);
   mask.display_name = "Mask";
   mask.source       = std::move(source);
   return mask;
 }
 
-class FailAfterInsertsGraph final : public alcedo::ui::AlcedoQanGraph {
+class FailAfterInsertsGraph final : public altraw::ui::AlcedoQanGraph {
  public:
   void FailAfterSuccessfulInserts(int count) { remaining_success_ = count; }
 
  protected:
-  auto InsertQanNode(qan::Graph& graph, const alcedo::EditorNodeProjection& node)
+  auto InsertQanNode(qan::Graph& graph, const altraw::EditorNodeProjection& node)
       -> qan::Node* override {
     if (remaining_success_.has_value()) {
       if (*remaining_success_ == 0) {
@@ -207,7 +207,7 @@ enum class QanOperation : std::size_t {
   RemoveNode,
 };
 
-class FailureInjectingQanGraph final : public alcedo::ui::AlcedoQanGraph {
+class FailureInjectingQanGraph final : public altraw::ui::AlcedoQanGraph {
  public:
   void FailOnNext(QanOperation operation) { FailOnCall(operation, 1); }
 
@@ -226,7 +226,7 @@ class FailureInjectingQanGraph final : public alcedo::ui::AlcedoQanGraph {
   }
 
  protected:
-  auto InsertQanNode(qan::Graph& graph, const alcedo::EditorNodeProjection& node)
+  auto InsertQanNode(qan::Graph& graph, const altraw::EditorNodeProjection& node)
       -> qan::Node* override {
     if (ShouldFail(QanOperation::InsertNode)) {
       return nullptr;
@@ -296,7 +296,7 @@ class FailureInjectingQanGraph final : public alcedo::ui::AlcedoQanGraph {
 
 }  // namespace
 
-namespace alcedo {
+namespace altraw {
 
 constexpr auto kImagePort = [] { return PortId{"image"}; };
 
@@ -962,8 +962,8 @@ TEST_F(AlcedoQanGraph, EnablesRequestOnlyConnectorWithThemeColorsAndRoleConnecta
   EXPECT_TRUE(graph->getConnectorEnabled());
   EXPECT_FALSE(graph->getConnectorCreateDefaultEdge());
   EXPECT_EQ(graph->getConnectorEdgeColor(),
-            alcedo::ui::AppTheme::Instance().graphCandidateEdgeColor());
-  EXPECT_EQ(graph->getConnectorColor(), alcedo::ui::AppTheme::Instance().graphPortBorderColor());
+            altraw::ui::AppTheme::Instance().graphCandidateEdgeColor());
+  EXPECT_EQ(graph->getConnectorColor(), altraw::ui::AppTheme::Instance().graphPortBorderColor());
   EXPECT_EQ(adapter.NodeFor(NodeId{"develop"})->getItem()->getConnectable(),
             qan::NodeItem::Connectable::OutConnectable);
   EXPECT_EQ(adapter.NodeFor(NodeId{"drt"})->getItem()->getConnectable(),
@@ -1234,4 +1234,4 @@ TEST_F(AlcedoQanGraph, OneBatchMutationRemovesAllRequestedQanNodes) {
   EXPECT_EQ(harness_->Graph()->getSelectedNodes().size(), 0u);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

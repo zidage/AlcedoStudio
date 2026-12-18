@@ -5,7 +5,7 @@
 
 #include "edit/operators/models/operator_type_id.hpp"
 
-namespace alcedo::type_ids {
+namespace altraw::type_ids {
 
 inline auto Exposure() -> const OperatorTypeId& {
   static const OperatorTypeId id{"alcedo.adjustment.exposure"};
@@ -113,4 +113,4 @@ inline auto RasterMaskNode() -> const OperatorTypeId& {
   return id;
 }
 
-}  // namespace alcedo::type_ids
+}  // namespace altraw::type_ids

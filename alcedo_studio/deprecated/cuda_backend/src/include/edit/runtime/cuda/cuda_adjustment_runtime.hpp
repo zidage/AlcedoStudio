@@ -5,7 +5,7 @@
 
 #include "edit/runtime/adjustment_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using CudaAdjustmentBehavior = AdjustmentBehavior;
 
@@ -23,4 +23,4 @@ using CudaAdjustmentBehavior = AdjustmentBehavior;
   return IsLocalToneBehavior(behavior);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

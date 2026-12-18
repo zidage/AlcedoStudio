@@ -8,7 +8,7 @@
 
 #include "gpu/transient_buffer_arena.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief RAII nested bump scope.
@@ -112,4 +112,4 @@ class TransientAllocationPolicyScope {
   TransientAllocationPolicy      previous_ = TransientAllocationPolicy::SessionPacked;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

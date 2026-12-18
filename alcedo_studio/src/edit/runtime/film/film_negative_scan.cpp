@@ -13,7 +13,7 @@
 #include "edit/runtime/film/film_scene_tint.hpp"
 #include "edit/runtime/film/film_tables.hpp"
 
-namespace alcedo::film_negative_scan {
+namespace altraw::film_negative_scan {
 namespace {
 
 #define FILM_KERNEL_DOUBLE
@@ -776,4 +776,4 @@ auto AutoColourShift(const Frame& prescan, const std::array<double, 3>& light_ax
   return result;
 }
 
-}  // namespace alcedo::film_negative_scan
+}  // namespace altraw::film_negative_scan

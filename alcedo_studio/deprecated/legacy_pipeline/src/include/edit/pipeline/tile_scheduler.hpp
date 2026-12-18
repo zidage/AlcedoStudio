@@ -10,7 +10,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 template <typename KernelStreamT>
 class StaticTileScheduler {
  private:
@@ -93,4 +93,4 @@ class StaticTileScheduler {
   }
   auto HasOps() const -> bool { return true; }
 };
-};  // namespace alcedo
+};  // namespace altraw

@@ -37,7 +37,7 @@
 #include "edit/operators/models/sharpen_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 const NodeId kPrimary{"grade.primary"};
@@ -668,4 +668,4 @@ TEST(EditorDetailFieldsTest, DocumentWrittenBeforeTheGradeValuesOpensEditsAndReo
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

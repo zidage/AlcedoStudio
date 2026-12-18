@@ -12,7 +12,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/opencl/opencl_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct OpenClLocalToneResult {
   std::uint64_t reference_resource_id       = 0;
@@ -36,6 +36,6 @@ struct OpenClLocalToneResult {
                                           const ResolvedRenderGeometry& geometry, float mix,
                                           const GraphValueId* mask_id) -> OpenClLocalToneResult;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

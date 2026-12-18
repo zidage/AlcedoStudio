@@ -10,7 +10,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/store/semantic/semantic_records.hpp"
 
-namespace alcedo::semantic_tables {
+namespace altraw::semantic_tables {
 
 auto IsSupportedEmbeddingDim(int dim) -> bool {
   return dim == kSemanticEmbeddingDim || dim == kSemanticEmbeddingDim768;
@@ -82,4 +82,4 @@ auto ValidateEmbedding(std::span<const float> embedding, int expected_dim, std::
   return true;
 }
 
-}  // namespace alcedo::semantic_tables
+}  // namespace altraw::semantic_tables

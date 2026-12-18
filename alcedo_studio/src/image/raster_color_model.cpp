@@ -13,7 +13,7 @@
 #include "color/color_encoding_math.h"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using json = nlohmann::json;
@@ -325,4 +325,4 @@ auto RasterColorDescriptionFromJson(const json& value) -> RasterColorDescription
   return description;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

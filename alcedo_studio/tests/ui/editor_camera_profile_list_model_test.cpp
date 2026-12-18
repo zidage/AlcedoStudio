@@ -30,11 +30,11 @@
 #include "image/dcp_test_file_writer.hpp"
 #include "support/recording_adjustment_submitter.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs = std::filesystem;
-using alcedo::test::MinimalDcpProfile;
+using altraw::test::MinimalDcpProfile;
 
 struct StoredValue {
   bool        raster           = false;
@@ -446,4 +446,4 @@ TEST_F(EditorCameraProfileListModelTest, SelectionKeepsTheToneCurveSwitchOfTheSt
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

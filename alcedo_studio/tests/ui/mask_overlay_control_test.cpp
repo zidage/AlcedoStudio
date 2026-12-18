@@ -28,7 +28,7 @@
 #include "ui/edit_viewer/mask_overlay_layout.hpp"
 #include "ui/editor_rhi/editor_overlay_item.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[nodiscard]] auto MakeMapping(int widget_w, int widget_h, int image_w, int image_h, float zoom,
@@ -820,4 +820,4 @@ TEST(MaskOverlayControlTest, PaintAndEraseCursorsStayDistinctFromMoveFrame) {
 }
 #endif
 
-}  // namespace alcedo
+}  // namespace altraw

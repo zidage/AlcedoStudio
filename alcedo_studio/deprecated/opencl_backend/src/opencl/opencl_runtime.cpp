@@ -8,7 +8,7 @@
 #include "opencl/opencl_backend_program_registry.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void PrepareOpenClRuntime(const OpenClInitializationOptions& options) {
   InitializeOpenClRuntime(options);
@@ -51,6 +51,6 @@ auto TryPrepareOpenClRuntime(const OpenClInitializationOptions& options) -> bool
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

@@ -6,9 +6,9 @@
 
 #include "../support/project_maintenance_fixture.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
-using ProjectMaintenanceModelTest = alcedo::test::MaintenanceStorageFixture;
+using ProjectMaintenanceModelTest = altraw::test::MaintenanceStorageFixture;
 TEST_F(ProjectMaintenanceModelTest, ReviewCannotSelectRatedOrEditedRows) {
   Add(1);
   Add(2);
@@ -107,4 +107,4 @@ TEST_F(ProjectMaintenanceModelTest, CommandPagesDoNotChangeVisibleReviewOrSelect
   EXPECT_THROW(model.ReadFindingsPage(2, -1, {}, count), std::out_of_range);
 }
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

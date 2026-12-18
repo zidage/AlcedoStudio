@@ -9,7 +9,7 @@
 #include "edit/pipeline/pipeline_cpu.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo::ui::controllers {
+namespace altraw::ui::controllers {
 
 void EnsureLoadingOperatorDefaults(const std::shared_ptr<CPUPipelineExecutor>& exec);
 void RebuildBaselinePipelineForImage(const std::shared_ptr<CPUPipelineExecutor>& exec,
@@ -18,4 +18,4 @@ void RebuildBaselinePipelineForImage(const std::shared_ptr<CPUPipelineExecutor>&
 void AttachExecutionStages(const std::shared_ptr<CPUPipelineExecutor>& exec,
                            IFrameSink*                                 frame_sink);
 
-}  // namespace alcedo::ui::controllers
+}  // namespace altraw::ui::controllers

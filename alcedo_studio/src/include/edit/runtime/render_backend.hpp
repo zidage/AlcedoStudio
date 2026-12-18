@@ -9,7 +9,7 @@
 
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief GPU resource factory used by workspace, PlanExecutor, and Renderer.
@@ -28,4 +28,4 @@ concept RenderBackend = requires(Backend backend, typename Backend::CommandConte
   backend.Wait(commands);
 };
 
-}  // namespace alcedo
+}  // namespace altraw

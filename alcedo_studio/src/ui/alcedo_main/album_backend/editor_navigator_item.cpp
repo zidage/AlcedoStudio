@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // The live sample's crosshair over the Overview: 1 px dashes, 2 px on and 3 px off.
@@ -137,7 +137,7 @@ void EditorNavigatorItem::bind_controller(EditorScopeController* controller) {
 void EditorNavigatorItem::sync_snapshot() {
   QImage next;
   if (scope_controller_ != nullptr &&
-      scope_controller_->has_plot(alcedo::ScopeType::Overview,
+      scope_controller_->has_plot(altraw::ScopeType::Overview,
                                   EditorScopeController::kPrimarySlot)) {
     const auto& overview =
         scope_controller_->snapshot_view(EditorScopeController::kPrimarySlot).overview;
@@ -233,4 +233,4 @@ void EditorNavigatorItem::refresh_probe_overlay() {
   probe_overlay_->SetShapes(std::move(shapes));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

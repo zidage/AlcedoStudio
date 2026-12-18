@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// Routes a user search query can take. Exposed to QML and tests as a stable
 /// string via SearchQueryRouteName. Label and Traditional both execute the
@@ -50,4 +50,4 @@ std::string_view SearchQueryRouteName(SearchQueryRoute route);
 /// conservative; it is only a guard, not a tokenizer replacement.
 std::size_t EstimatePromptTokens(const std::wstring& query);
 
-}  // namespace alcedo
+}  // namespace altraw

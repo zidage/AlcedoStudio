@@ -22,7 +22,7 @@
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -176,4 +176,4 @@ TEST_F(RawImportLookSettingsTest, ResetRemovesOneKeyAndResetAllRemovesEveryKey) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

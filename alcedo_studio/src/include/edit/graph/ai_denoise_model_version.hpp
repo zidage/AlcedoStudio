@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief True when @p text is an AI Denoise model version: the SHA-256 of the FP16 graph in 64
@@ -18,4 +18,4 @@ namespace alcedo {
          });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

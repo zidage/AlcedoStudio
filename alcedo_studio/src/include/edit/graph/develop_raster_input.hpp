@@ -14,7 +14,7 @@
 
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct DevelopRasterInput {
   /// Description resolved from the file at import. Never edited.
@@ -45,4 +45,4 @@ inline constexpr std::array<std::string_view, 7> kRasterInputProfileOverrides = 
 /// @throws std::invalid_argument when the object is not a valid raster input.
 [[nodiscard]] auto DevelopRasterInputFromJson(const nlohmann::json& value) -> DevelopRasterInput;
 
-}  // namespace alcedo
+}  // namespace altraw

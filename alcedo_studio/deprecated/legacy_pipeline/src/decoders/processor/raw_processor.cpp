@@ -25,7 +25,7 @@
 #include "edit/pipeline/pipeline_accelerator.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DecodeResToDownsamplePasses(const DecodeRes decode_res) -> int {
@@ -568,4 +568,4 @@ auto RawProcessor::Process() -> ImageBuffer {
   return {std::move(process_buffer_)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

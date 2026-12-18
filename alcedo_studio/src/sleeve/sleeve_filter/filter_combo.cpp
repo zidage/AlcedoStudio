@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 auto ParseStatsBucketDay(std::string_view text) -> std::chrono::year_month_day {
   int                year = 0, month = 0, day = 0;
@@ -55,4 +55,4 @@ auto MergeFilterNodes(const std::optional<FilterNode>& left, const std::optional
       FilterNode::Type::Logical, FilterOp::AND, {*left, *right}, std::nullopt, std::nullopt};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

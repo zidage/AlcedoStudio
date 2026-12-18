@@ -14,7 +14,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// The direction of the bytes in a staging buffer.
 enum class VulkanStagingDirection : std::uint8_t {
@@ -101,6 +101,6 @@ class VulkanStagingBuffers {
   std::uint64_t          created_count_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

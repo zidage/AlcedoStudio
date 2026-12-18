@@ -7,7 +7,7 @@
 #include <memory>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Get write access to a copy-on-write part of a pipeline document.
@@ -42,4 +42,4 @@ auto UnshareForWrite(std::shared_ptr<const T>& part, Clone&& clone) -> T& {
   return const_cast<T&>(*part);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

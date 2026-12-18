@@ -14,7 +14,7 @@
 #include "type/supported_file_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ImageWriter {
  public:
   static auto ShouldWriteUltraHdr(const ExportFormatOptions&                     options,
@@ -36,4 +36,4 @@ class ImageWriter {
                                std::optional<ExportColorProfileConfig> color_profile = std::nullopt,
                                std::optional<ExifDisplayMetaData> export_metadata = std::nullopt);
 };
-};  // namespace alcedo
+};  // namespace altraw

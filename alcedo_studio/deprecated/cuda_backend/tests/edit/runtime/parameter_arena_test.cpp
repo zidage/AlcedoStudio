@@ -9,7 +9,7 @@
 
 #include "edit/operators/models/scalar_operator_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using cuda_workspace_test::BindSharpen;
@@ -212,4 +212,4 @@ TEST_F(CudaWorkspaceFixture, RepeatedNodeRemovalReclaimsUnusedResources) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

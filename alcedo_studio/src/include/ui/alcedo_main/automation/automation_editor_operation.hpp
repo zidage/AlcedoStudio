@@ -15,11 +15,11 @@
 #include "app/editor_session_types.hpp"
 #include "automation/automation_protocol.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 class EditorSessionController;
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// A failed session command: the error code of the response and the owner message.
 struct OperationFailure {
@@ -83,4 +83,4 @@ class OperationWait final {
 /// now: the session publishes a result before the change that updates the snapshots.
 void AfterQueuedChanges(QObject* context, std::function<void()> task);
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

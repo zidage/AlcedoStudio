@@ -10,7 +10,7 @@
 
 #include "opencl/nn/device_buffer.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 // Two dedicated grow-only ping-pong activation buffers for fixed DemosaicNet
 // forwards. Prefer this over WorkspacePool + SubBuffer on the Neural hot path:
@@ -50,6 +50,6 @@ class ActivationSlots {
   std::uint64_t allocation_generation_ = 0;
 };
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

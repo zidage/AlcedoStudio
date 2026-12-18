@@ -11,7 +11,7 @@
 
 #include "opencl/nn/common.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 // Non-owning view of a buffer-backed NHWC4 activation tensor.
 //
@@ -90,6 +90,6 @@ struct Nhwc4TensorView {
                                   lane);
 }
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

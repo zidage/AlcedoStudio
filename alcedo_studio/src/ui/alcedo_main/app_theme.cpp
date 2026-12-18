@@ -27,7 +27,7 @@
 // Q_INIT_RESOURCE must sit outside any namespace.
 static void InitAlcedoBundledResources() { Q_INIT_RESOURCE(resource); }
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr char kThemeFontRoleProperty[] = "puerhlabFontRole";
@@ -1583,4 +1583,4 @@ auto AppTheme::ResolveRole(QWidget* widget) -> FontRole {
   return FontRole::UiBody;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

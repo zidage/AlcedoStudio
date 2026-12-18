@@ -10,7 +10,7 @@
 
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto Cat02WhiteBalanceModel::IsDefault() const -> bool {
   return Read([](const Cat02WhiteBalancePayload& payload) {
@@ -89,4 +89,4 @@ void Cat02WhiteBalanceModel::LoadJson(const nlohmann::json& json) {
       json_util::ReadFloat(json, "tint", kCat02DefaultTint)});
 }
 
-}  // namespace alcedo
+}  // namespace altraw

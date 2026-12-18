@@ -29,7 +29,7 @@
 #include "gpu/gpu_device_memory.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ExecutionPlan;
 struct OpenClNeuralSessionWorkspace;
@@ -603,6 +603,6 @@ class OpenClBackend {
 using OpenClRenderDevice    = BasicRenderDevice<OpenClBackend>;
 using OpenClRenderWorkspace = BasicRenderWorkspace<OpenClBackend>;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -15,7 +15,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/history/version_ref.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// A comparison side resolved against the held history.
@@ -135,4 +135,4 @@ auto BuildEditorComparisonInputs(const CommitGraph& graph, const LoadedRootState
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

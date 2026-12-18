@@ -42,7 +42,7 @@
  *   reject an empty crop.
  * - Not thread-safe: the command context belongs to one render thread.
  */
-namespace alcedo::vulkan::raw {
+namespace altraw::vulkan::raw {
 
 /// Bytes of the parameter view of @ref EncodeToLinearRef.
 inline constexpr std::size_t kToLinearRefParameterBytes =
@@ -145,6 +145,6 @@ void EncodeCopyRgbaCropInverseOrient(VulkanBackend& backend, VulkanCommandContex
                                      std::uint32_t source_height, std::span<const float, 4> cam_mul,
                                      int flip);
 
-}  // namespace alcedo::vulkan::raw
+}  // namespace altraw::vulkan::raw
 
 #endif  // HAVE_VULKAN

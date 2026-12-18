@@ -31,7 +31,7 @@
 
 #include <libraw/libraw.h>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadBytes(const std::filesystem::path& path) -> std::vector<std::byte> {
@@ -592,4 +592,4 @@ TEST(GpuDagRawInput, EncodedRawLoadCompletesOnProductWorkerStack) {
 #endif
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

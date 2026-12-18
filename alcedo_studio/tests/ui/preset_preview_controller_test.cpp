@@ -26,7 +26,7 @@
 #include "image/image_buffer.hpp"
 #include "support/document_transfer_test_support.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// The working document of the current Version with the demosaic method @p method.
@@ -36,7 +36,7 @@ auto DocumentWithDemosaic(const std::string& method) -> PipelineDocument {
   target.owner_kind = EditorParameterOwnerKind::Develop;
   target.node_id    = document.Develop()->Id();
   target.field_key  = "raw_decode";
-  alcedo::test::PatchDocumentField(&document, target, {{"raw", {{"method", method}}}});
+  altraw::test::PatchDocumentField(&document, target, {{"raw", {{"method", method}}}});
   return document;
 }
 
@@ -74,7 +74,7 @@ class FakePresetPreviewSource final : public PresetPreviewSource {
       return result;
     }
     result.package = std::make_shared<const AdjustmentTransferPackage>(
-        alcedo::test::MakeExposureTransferPackage(0.5));
+        altraw::test::MakeExposureTransferPackage(0.5));
     return result;
   }
   auto RenderPresetPreview(EditorPresetPreviewRequest     request,
@@ -164,8 +164,8 @@ TEST_F(PresetPreviewControllerTest, PreviewKeyChangesWithFingerprintImageAndSens
   ASSERT_TRUE(first_url.startsWith(QStringLiteral("image://alcedo-preset-preview/")));
 
   // A Color Grade or white balance edit of the current Version: the preview stays.
-  alcedo::test::PatchDocumentField(&source_.document,
-                                   alcedo::test::ColorGradeFieldTarget("exposure"),
+  altraw::test::PatchDocumentField(&source_.document,
+                                   altraw::test::ColorGradeFieldTarget("exposure"),
                                    nlohmann::json{{"exposure_ev", 1.0}});
   RefreshAll();
   EXPECT_EQ(Url(warm_), first_url);
@@ -286,4 +286,4 @@ TEST_F(PresetPreviewControllerTest, PresetWithoutFingerprintOrPhotoHasNoPreview)
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

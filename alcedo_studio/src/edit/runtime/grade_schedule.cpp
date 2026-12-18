@@ -5,7 +5,7 @@
 
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 
 auto CompactGradeOps(std::vector<GradeScheduledOp> ops, bool local_tone_active)
     -> std::vector<GradeScheduledOp> {
@@ -142,4 +142,4 @@ auto MakeGradeDecisionTrace(const GradeSchedule& schedule) -> GradeDecisionTrace
   return trace;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

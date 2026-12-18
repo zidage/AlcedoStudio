@@ -6,7 +6,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace alcedo::tone_curve {
+namespace altraw::tone_curve {
 
 auto FindToneCurvePointsError(std::span<const CurvePoint> points) -> std::optional<std::string> {
   if (points.size() < kMinControlPoints || points.size() > kMaxControlPoints) {
@@ -85,4 +85,4 @@ auto EvaluateToneCurveSpline(const ToneCurveSpline& spline, float x) -> float {
          h * t * u * (u * (spline.slope[i] - d) - t * (spline.slope[i + 1] - d));
 }
 
-}  // namespace alcedo::tone_curve
+}  // namespace altraw::tone_curve

@@ -5,7 +5,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_project_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 auto Summary(ui::ProjectMaintenanceController& controller, int page = 0, int filter = -1,
              const QString& search = {}) -> QJsonObject {
@@ -145,4 +145,4 @@ auto RegisterAutomationMaintenanceCommands(AutomationCommandRegistry& registry,
   };
   return registry.Register(std::move(remove), error);
 }
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

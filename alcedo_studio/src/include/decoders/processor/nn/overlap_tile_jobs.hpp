@@ -10,7 +10,7 @@
 // one-pass output. It is the planner of the lab (alcedo-denoise-lab,
 // scripts/export/measurement_common.py, `plan_axis` with `last_tile = "shrunk"`).
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// A rectangle in the packed image of a photo, in packed px. As a tile input, `x` and `y` are the
 /// origin of the tile in the photo, and the rectangle can extend past the bottom and the right
@@ -62,4 +62,4 @@ struct OverlapTile {
 [[nodiscard]] auto PlanOverlapTiles(int width, int height, int tile, int overlap, int alignment)
     -> std::vector<OverlapTile>;
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

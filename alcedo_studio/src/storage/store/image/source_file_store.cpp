@@ -12,7 +12,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/image/source_file_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct ChangedEntryRow {
@@ -121,4 +121,4 @@ auto SourceFileStore::UpdateChangeMarks(std::span<const SourceChangeMark> change
   return inserted != 0 || removed != 0;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

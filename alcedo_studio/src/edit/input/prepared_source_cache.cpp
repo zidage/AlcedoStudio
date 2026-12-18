@@ -8,7 +8,7 @@
 
 #include "edit/input/raster_input_loader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DefaultUnpack(std::span<const std::byte> encoded, DecodeRes decode_res) -> PreparedRawInput {
@@ -194,4 +194,4 @@ void PreparedSourceCache::Clear() {
   memo_hash_  = 0;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

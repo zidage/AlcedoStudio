@@ -11,7 +11,7 @@
 #include <QUrl>
 #include <functional>
 
-namespace alcedo {
+namespace altraw {
 
 /// Upper bound of a signed feed manifest (software update, LUT, and AI model feeds).
 inline constexpr qint64 kMaximumSignedFeedManifestBytes  = 256 * 1024;
@@ -65,4 +65,4 @@ void FetchSignedFeed(
     const FeedFileFetch& fetch, const QUrl& manifest_url,
     std::function<void(QByteArray manifest, QByteArray signature, QString error)> done);
 
-}  // namespace alcedo
+}  // namespace altraw

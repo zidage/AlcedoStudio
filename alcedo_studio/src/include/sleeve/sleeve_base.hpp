@@ -19,7 +19,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // TODO: Implement access guard
 class ElementAccessGuard {
@@ -94,4 +94,4 @@ class SleeveBase {
   auto IsSubFolder(const std::shared_ptr<SleeveFolder> folder_a, const sl_path_t& path_b) const
       -> bool;
 };
-};  // namespace alcedo
+};  // namespace altraw

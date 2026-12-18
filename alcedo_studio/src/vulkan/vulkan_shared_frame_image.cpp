@@ -24,7 +24,7 @@
 #include <vulkan/vulkan_metal.h>
 #endif
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 // The handle of the frame image memory that the pipeline device exports and the display device
@@ -290,4 +290,4 @@ void DestroyVulkanSharedFrameImage(VulkanContext& context, VulkanSharedFrameImag
   image = {};
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

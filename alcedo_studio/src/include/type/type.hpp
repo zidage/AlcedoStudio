@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 // Wide character path c string
 #define image_path_t    std::filesystem::path
@@ -53,4 +53,4 @@ enum class DecodeRes {
 };
 
 
-};  // namespace alcedo
+};  // namespace altraw

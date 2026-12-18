@@ -20,7 +20,7 @@
 #define ALCEDO_UPDATE_PUBLIC_KEY_BASE64 ""
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                               = std::filesystem;
@@ -707,4 +707,4 @@ void AiModelPackageService::FinishRemoval(const QString& package_id, QString err
   emit PackageChanged(package_id);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

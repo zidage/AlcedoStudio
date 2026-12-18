@@ -16,7 +16,7 @@
 #include "type/hash_type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto JsonHash(const nlohmann::json& j) -> Hash128 {
   const std::string text = j.dump();
@@ -409,4 +409,4 @@ void WorkingVersion::FromJSON(const nlohmann::json& j) {
   }
   cursor_ = std::min(cursor_, transactions_.size());
 }
-}  // namespace alcedo
+}  // namespace altraw

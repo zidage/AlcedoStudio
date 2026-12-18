@@ -11,7 +11,7 @@
 #include <QUrl>
 #include <memory>
 
-namespace alcedo {
+namespace altraw {
 
 /// One file in an aria2c-backed download job.
 struct DownloadItem {
@@ -60,7 +60,7 @@ class DownloadService final : public QObject {
   [[nodiscard]] auto ActiveRequestId() const -> QString;
 
  signals:
-  void ProgressChanged(const alcedo::DownloadProgress& progress);
+  void ProgressChanged(const altraw::DownloadProgress& progress);
   void Finished(const QString& id, bool ok, bool canceled, const QString& error);
 
  private:
@@ -68,8 +68,8 @@ class DownloadService final : public QObject {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
-Q_DECLARE_METATYPE(alcedo::DownloadItem)
-Q_DECLARE_METATYPE(alcedo::DownloadRequest)
-Q_DECLARE_METATYPE(alcedo::DownloadProgress)
+Q_DECLARE_METATYPE(altraw::DownloadItem)
+Q_DECLARE_METATYPE(altraw::DownloadRequest)
+Q_DECLARE_METATYPE(altraw::DownloadProgress)

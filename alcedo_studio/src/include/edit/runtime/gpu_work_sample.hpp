@@ -5,7 +5,7 @@
 
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Records a native GPU timestamp pair for the current preview pass or sub-stage.
@@ -48,4 +48,4 @@ class GpuWorkSample {
   bool    active_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

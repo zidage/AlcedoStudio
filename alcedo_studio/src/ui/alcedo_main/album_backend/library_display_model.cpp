@@ -14,7 +14,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 auto ModelRowCount(int64_t count) -> int {
   return static_cast<int>(std::min<int64_t>(count, std::numeric_limits<int>::max()));
@@ -474,4 +474,4 @@ void LibraryDisplayModel::PublishPages() {
   ++page_revision_;
   emit PagesChanged();
 }
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

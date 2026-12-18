@@ -12,7 +12,7 @@
 #include "edit/input/prepared_raw_input.hpp"
 #include "edit/runtime/develop_compile_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The `linearize_rgb` parameters that the Develop passes use for @p input.
@@ -62,4 +62,4 @@ inline void RequireDevelopInputForAiDenoise(const DevelopPayload&       params,
                        "AI Denoise supports Bayer sensors only");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

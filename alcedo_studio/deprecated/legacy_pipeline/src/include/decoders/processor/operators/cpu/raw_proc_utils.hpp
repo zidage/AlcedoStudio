@@ -18,7 +18,7 @@
 
 #include "hwy/highway.h"
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 enum class LightSourceType : uint8_t {
   UNKNOWN      = 0,
@@ -211,4 +211,4 @@ inline static void DebuggingPreview(cv::Mat& src) {
   cv::waitKey(0);
 }
 };  // namespace CPU
-};  // namespace alcedo
+};  // namespace altraw

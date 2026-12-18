@@ -13,7 +13,7 @@
 #include "ui/editor_rhi/harness_fixtures.hpp"
 #include "ui/editor_rhi/native_resource_counters.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 // Vulkan is the only editor backend (#1408): each build with Vulkan on Windows, Linux, or macOS
@@ -105,4 +105,4 @@ TEST(HarnessFixturesTest, SmallRealRawFixturePathIsStable) {
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

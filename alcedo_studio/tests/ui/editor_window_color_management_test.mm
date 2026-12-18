@@ -14,7 +14,7 @@
 #include "io/image/export_icc_profile_resolver.hpp"
 #include "ui/edit_viewer/color_manager.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeMetalView() -> NSView* {
@@ -148,4 +148,4 @@ TEST(EditorWindowColorManagementTest, FindsMetalLayerBelowTheUnifiedContentView)
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

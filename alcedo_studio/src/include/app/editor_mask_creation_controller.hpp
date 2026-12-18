@@ -20,7 +20,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Master Mask-creation states. One controller owns the current state.
@@ -419,4 +419,4 @@ class EditorMaskCreationController {
   std::optional<OpenRangeEdit> range_edit_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

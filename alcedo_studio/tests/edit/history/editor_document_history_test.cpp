@@ -41,7 +41,7 @@
 #include "ui/alcedo_main/album_backend/editor_history_commit_presentation.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using test::ColorGradeFieldTarget;
@@ -120,20 +120,20 @@ class EditorDocumentHistoryTest : public ::testing::Test {
   EditorSessionHistoryPort                   history_;
 };
 
-auto DocumentExposureEv(const alcedo::PipelineDocument& document, const std::string& node_id)
+auto DocumentExposureEv(const altraw::PipelineDocument& document, const std::string& node_id)
     -> float {
   nlohmann::json json;
   std::string    error;
-  EXPECT_TRUE(alcedo::ReadEditorParameterJson(document, ColorGradeFieldTarget("exposure", node_id),
+  EXPECT_TRUE(altraw::ReadEditorParameterJson(document, ColorGradeFieldTarget("exposure", node_id),
                                               &json, &error))
       << error;
   return json.at("exposure_ev").get<float>();
 }
 
-auto DocumentClarity(const alcedo::PipelineDocument& document) -> float {
+auto DocumentClarity(const altraw::PipelineDocument& document) -> float {
   nlohmann::json json;
   std::string    error;
-  EXPECT_TRUE(alcedo::ReadEditorParameterJson(document, DrtPostFieldTarget("clarity"), &json, &error))
+  EXPECT_TRUE(altraw::ReadEditorParameterJson(document, DrtPostFieldTarget("clarity"), &json, &error))
       << error;
   return json.at("clarity").get<float>();
 }
@@ -145,8 +145,8 @@ TEST_F(EditorDocumentHistoryTest, ProtectedGradeBatchRemovalKeepsDocumentAndHist
   const auto before = Working()->Document().ToJson();
   const auto count  = Graph()->CommitCount();
   const auto head   = Head();
-  auto       batch  = alcedo::MakeRemoveColorGradeBatch(
-      alcedo::CaptureRemoveColorGradeChange(Working()->Document(), NodeId{"grade.primary"}));
+  auto       batch  = altraw::MakeRemoveColorGradeBatch(
+      altraw::CaptureRemoveColorGradeChange(Working()->Document(), NodeId{"grade.primary"}));
   EXPECT_FALSE(history_.CommitPipelineEditBatch(handle, std::move(batch), &error));
   EXPECT_NE(error.find("grade.primary"), std::string::npos);
   EXPECT_EQ(Working()->Document().ToJson(), before);
@@ -159,12 +159,12 @@ TEST_F(EditorDocumentHistoryTest, SettledExposurePatchWritesPrimaryGradeDocument
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_NE(Working(), nullptr);
-  const auto before_hash = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto before_hash = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   auto       settled     = WithColorGradeTarget({"exposure", R"({"exposure_ev":2.25})", true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, settled, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, settled, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.25f);
-  EXPECT_NE(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
+  EXPECT_NE(altraw::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
 }
 
 TEST_F(EditorDocumentHistoryTest,
@@ -172,19 +172,19 @@ TEST_F(EditorDocumentHistoryTest,
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto before_hash      = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto before_hash      = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   auto       missing_node = WithColorGradeTarget({"exposure", R"({"exposure_ev":3.0})", false});
-  missing_node.target.node_id = alcedo::NodeId{};
+  missing_node.target.node_id = altraw::NodeId{};
   EXPECT_FALSE(history_.CaptureAdjustmentBeforePreview(handle, missing_node, &error));
   EXPECT_EQ(error, "Editor parameter target requires node_id");
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
   EXPECT_FALSE(Head().has_value());
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"),
-                  alcedo::kDefaultPipelineExposureEv);
+                  altraw::kDefaultPipelineExposureEv);
 }
 
 TEST_F(EditorDocumentHistoryTest, ProvisionalSequenceReusesTargetResolvedAtFirstPatch) {
-  AddColorGradeToRoot(alcedo::NodeId{"grade.extra"});
+  AddColorGradeToRoot(altraw::NodeId{"grade.extra"});
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
@@ -205,11 +205,11 @@ TEST_F(EditorDocumentHistoryTest, UnknownFieldRejectedLeavesDocumentHashAndHisto
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto before_hash = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto before_hash = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   auto       patch       = WithColorGradeTarget({"not_a_supported_adjustment", R"({})", false});
   EXPECT_FALSE(history_.CaptureAdjustmentBeforePreview(handle, patch, &error));
   EXPECT_EQ(error, "Unknown editor adjustment field: not_a_supported_adjustment");
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
   EXPECT_FALSE(Head().has_value());
 }
 
@@ -223,16 +223,16 @@ TEST_F(EditorDocumentHistoryTest, UndoSettledExposureRestoresDocumentValue) {
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.5f);
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"),
-                  alcedo::kDefaultPipelineExposureEv);
+                  altraw::kDefaultPipelineExposureEv);
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.5f);
 }
 
-auto DocumentHlsJson(const alcedo::PipelineDocument& document) -> nlohmann::json {
+auto DocumentHlsJson(const altraw::PipelineDocument& document) -> nlohmann::json {
   const auto* grade = document.PrimaryGrade();
   EXPECT_NE(grade, nullptr);
   const auto* hls =
-      grade != nullptr ? grade->FindAdjustmentByType(alcedo::type_ids::Hls()) : nullptr;
+      grade != nullptr ? grade->FindAdjustmentByType(altraw::type_ids::Hls()) : nullptr;
   EXPECT_NE(hls, nullptr);
   return hls != nullptr ? hls->ToJson() : nlohmann::json{};
 }
@@ -241,11 +241,11 @@ TEST_F(EditorDocumentHistoryTest, UndoOfFirstHlsEditRestoresStoredUniformJson) {
   // The root holds the unchanged HLS of the layout before EY4 (#1460). The first panel write
   // stores the named bands; its undo gives back the stored bytes.
   auto  root_document = CreateDefaultPipelineDocument();
-  auto* hls           = root_document.PrimaryGrade()->FindAdjustmentByType(alcedo::type_ids::Hls());
+  auto* hls           = root_document.PrimaryGrade()->FindAdjustmentByType(altraw::type_ids::Hls());
   ASSERT_NE(hls, nullptr);
   auto stored             = hls->ToJson();
-  stored["hue_bins"]      = alcedo::kHlsUniformBandHues;
-  stored["h_range_table"] = alcedo::kHlsUniformBandWidths;
+  stored["hue_bins"]      = altraw::kHlsUniformBandHues;
+  stored["h_range_table"] = altraw::kHlsUniformBandWidths;
   stored["target_hls"][0] = 0.0;
   stored["h_range"]       = 45.0;
   hls->LoadJson(stored);
@@ -258,14 +258,14 @@ TEST_F(EditorDocumentHistoryTest, UndoOfFirstHlsEditRestoresStoredUniformJson) {
   EXPECT_EQ(DocumentHlsJson(Working()->Document()).dump(), stored_bytes);
 
   nlohmann::json table = nlohmann::json::array();
-  for (int i = 0; i < alcedo::kHlsHueBinCount; ++i) {
+  for (int i = 0; i < altraw::kHlsHueBinCount; ++i) {
     table.push_back(i == 1 ? nlohmann::json::array({0.0, 0.0, -0.03})
                            : nlohmann::json::array({0.0, 0.0, 0.0}));
   }
   const nlohmann::json write   = {{"HLS",
-                                   {{"hue_bins", alcedo::kHlsNamedBandHues},
+                                   {{"hue_bins", altraw::kHlsNamedBandHues},
                                     {"hls_adj_table", table},
-                                    {"h_range_table", alcedo::kHlsNamedBandWidths},
+                                    {"h_range_table", altraw::kHlsNamedBandWidths},
                                     {"target_hls", {40.0, 0.5, 0.5}},
                                     {"hls_adj", {0.0, 0.0, -0.03}},
                                     {"h_range", 21.0},
@@ -275,25 +275,25 @@ TEST_F(EditorDocumentHistoryTest, UndoOfFirstHlsEditRestoresStoredUniformJson) {
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, settled, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, settled, &error)) << error;
   EXPECT_EQ(DocumentHlsJson(Working()->Document()).at("hue_bins"),
-            nlohmann::json(alcedo::kHlsNamedBandHues));
+            nlohmann::json(altraw::kHlsNamedBandHues));
 
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   EXPECT_EQ(DocumentHlsJson(Working()->Document()).dump(), stored_bytes);
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
   EXPECT_EQ(DocumentHlsJson(Working()->Document()).at("hue_bins"),
-            nlohmann::json(alcedo::kHlsNamedBandHues));
+            nlohmann::json(altraw::kHlsNamedBandHues));
 }
 
-auto DocumentSaturation(const alcedo::PipelineDocument& document) -> float {
+auto DocumentSaturation(const altraw::PipelineDocument& document) -> float {
   nlohmann::json json;
   std::string    error;
-  EXPECT_TRUE(alcedo::ReadEditorParameterJson(
+  EXPECT_TRUE(altraw::ReadEditorParameterJson(
       document, ColorGradeFieldTarget("saturation", "grade.primary"), &json, &error))
       << error;
   return json.at("saturation").get<float>();
 }
 
-auto DocumentOdtMethod(const alcedo::PipelineDocument& document) -> std::string {
+auto DocumentOdtMethod(const altraw::PipelineDocument& document) -> std::string {
   return document.Drt()->Params().OutputTransformJson().at("method").get<std::string>();
 }
 
@@ -303,22 +303,22 @@ TEST_F(EditorDocumentHistoryTest, FilmPrintEntryResetsImportSaturationInOneUndoS
   ASSERT_TRUE(handle.valid) << error;
   const auto method_before = DocumentOdtMethod(Working()->Document());
   ASSERT_NE(method_before, "film_print");
-  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), alcedo::kDefaultPipelineSaturation);
+  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), altraw::kDefaultPipelineSaturation);
 
   auto film = WithDrtPostTarget({"odt", R"({"method":"film_print"})", true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, film, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, film, &error)) << error;
   EXPECT_EQ(DocumentOdtMethod(Working()->Document()), "film_print");
-  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), alcedo::kFilmPrintEntrySaturation);
+  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), altraw::kFilmPrintEntrySaturation);
 
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   EXPECT_EQ(DocumentOdtMethod(Working()->Document()), method_before);
-  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), alcedo::kDefaultPipelineSaturation);
+  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), altraw::kDefaultPipelineSaturation);
   EXPECT_FALSE(Head().has_value());
 
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
   EXPECT_EQ(DocumentOdtMethod(Working()->Document()), "film_print");
-  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), alcedo::kFilmPrintEntrySaturation);
+  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), altraw::kFilmPrintEntrySaturation);
 }
 
 TEST_F(EditorDocumentHistoryTest, FilmPrintEntryKeepsSaturationThatTheUserSelected) {
@@ -342,7 +342,7 @@ TEST_F(EditorDocumentHistoryTest, FilmPrintControlsAndOtherMethodsLeaveSaturatio
   auto aces = WithDrtPostTarget({"odt", R"({"method":"aces_2_0"})", true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, aces, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, aces, &error)) << error;
-  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), alcedo::kDefaultPipelineSaturation);
+  EXPECT_FLOAT_EQ(DocumentSaturation(Working()->Document()), altraw::kDefaultPipelineSaturation);
 
   auto film = WithDrtPostTarget({"odt", R"({"method":"film_print"})", true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, film, &error)) << error;
@@ -370,7 +370,7 @@ TEST_F(EditorDocumentHistoryTest, IncompleteLaterPatchRejectedLeavesLockedDocume
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.0f);
 
   auto missing_node = WithColorGradeTarget({"contrast", R"({"contrast":40.0})", false});
-  missing_node.target.node_id = alcedo::NodeId{};
+  missing_node.target.node_id = altraw::NodeId{};
   EXPECT_FALSE(history_.CaptureAdjustmentBeforePreview(handle, missing_node, &error));
   EXPECT_EQ(error, "Editor parameter target requires node_id");
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.0f);
@@ -396,7 +396,7 @@ TEST_F(EditorDocumentHistoryTest, JournalAppendFailureRestoresDocumentExposureEv
   EXPECT_FALSE(error.empty());
   EXPECT_FALSE(Head().has_value());
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"),
-                  alcedo::kDefaultPipelineExposureEv);
+                  altraw::kDefaultPipelineExposureEv);
   std::error_code ec;
   std::filesystem::remove(journal_path_.parent_path() / "not-a-directory", ec);
 }
@@ -422,23 +422,23 @@ TEST_F(EditorDocumentHistoryTest, DiscardUncommittedPreviewRestoresDocumentExpos
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"), 2.25f);
   ASSERT_TRUE(history_.DiscardUnmaterializedChanges(handle, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentExposureEv(Working()->Document(), "grade.primary"),
-                  alcedo::kDefaultPipelineExposureEv);
+                  altraw::kDefaultPipelineExposureEv);
 }
 
 TEST_F(EditorDocumentHistoryTest, MaskTargetWriteIsRejected) {
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto before_hash = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
-  alcedo::EditorAdjustmentPatch patch = test::ScalarPatch("exposure", 3.0f);
-  patch.target.owner_kind             = alcedo::EditorParameterOwnerKind::ColorGradeMask;
-  patch.target.node_id                = alcedo::NodeId{"grade.primary"};
-  patch.target.adjustment_instance_id = alcedo::AdjustmentInstanceId{"grade.primary.exposure"};
+  const auto before_hash = altraw::CanonicalPipelineDocumentJson(Working()->Document());
+  altraw::EditorAdjustmentPatch patch = test::ScalarPatch("exposure", 3.0f);
+  patch.target.owner_kind             = altraw::EditorParameterOwnerKind::ColorGradeMask;
+  patch.target.node_id                = altraw::NodeId{"grade.primary"};
+  patch.target.adjustment_instance_id = altraw::AdjustmentInstanceId{"grade.primary.exposure"};
   patch.target.mask_id                = "mask.1";
   patch.target.field_key              = "exposure";
   EXPECT_FALSE(history_.CaptureAdjustmentBeforePreview(handle, patch, &error));
   EXPECT_EQ(error, "Mask parameter targets are rejected until NM3");
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
   EXPECT_FALSE(Head().has_value());
 }
 
@@ -490,7 +490,7 @@ TEST_F(EditorDocumentHistoryTest,
   EXPECT_EQ(parameter->before_value.at("exposure_ev"), 0.0);
   EXPECT_EQ(parameter->after_value.at("exposure_ev"), 16.0);
   // A different raw request normalizes to the same value, so it cannot produce another commit.
-  valid.write = alcedo::EditorScalarWrite{20.0f};
+  valid.write = altraw::EditorScalarWrite{20.0f};
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, valid, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, valid, &error)) << error;
   EXPECT_EQ(Head(), head);
@@ -549,10 +549,10 @@ TEST_F(EditorDocumentHistoryTest, TypedUndoAfterHistoryReleaseRestoresDocumentFr
   EXPECT_NE(Head(), head);
 }
 
-auto DocumentDevelopPayload(const alcedo::PipelineDocument& document) -> alcedo::DevelopPayload {
+auto DocumentDevelopPayload(const altraw::PipelineDocument& document) -> altraw::DevelopPayload {
   const auto* develop = document.Develop();
   EXPECT_NE(develop, nullptr);
-  return develop == nullptr ? alcedo::DevelopPayload{} : develop->Params().Params();
+  return develop == nullptr ? altraw::DevelopPayload{} : develop->Params().Params();
 }
 
 /// Regression: RAW import re-binds the Develop camera profile and as-shot white
@@ -643,14 +643,14 @@ TEST_F(EditorDocumentHistoryTest, PostControlTargetsDrtAndRestoresOnUndo) {
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_NE(Working(), nullptr);
   const auto filled =
-      alcedo::CompleteCurrentPanelParameterTarget(Working()->Document(), "clarity", &error);
+      altraw::CompleteCurrentPanelParameterTarget(Working()->Document(), "clarity", &error);
   ASSERT_TRUE(filled.has_value()) << error;
-  EXPECT_EQ(filled->owner_kind, alcedo::EditorParameterOwnerKind::DrtPost);
-  EXPECT_EQ(filled->node_id, alcedo::NodeId{"drt"});
-  EXPECT_EQ(filled->adjustment_instance_id, alcedo::AdjustmentInstanceId{"drt.clarity"});
+  EXPECT_EQ(filled->owner_kind, altraw::EditorParameterOwnerKind::DrtPost);
+  EXPECT_EQ(filled->node_id, altraw::NodeId{"drt"});
+  EXPECT_EQ(filled->adjustment_instance_id, altraw::AdjustmentInstanceId{"drt.clarity"});
   EXPECT_FLOAT_EQ(DocumentClarity(Working()->Document()), 0.0f);
 
-  alcedo::EditorAdjustmentPatch unspecified = test::ScalarPatch("clarity", 25.0f);
+  altraw::EditorAdjustmentPatch unspecified = test::ScalarPatch("clarity", 25.0f);
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, unspecified, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentClarity(Working()->Document()), 25.0f);
 
@@ -666,17 +666,17 @@ TEST_F(EditorDocumentHistoryTest, PostControlTargetsDrtAndRestoresOnUndo) {
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
   EXPECT_FLOAT_EQ(DocumentClarity(Working()->Document()), 40.0f);
 
-  const auto restored = alcedo::PipelineDocument::FromJson(Working()->Document().ToJson());
+  const auto restored = altraw::PipelineDocument::FromJson(Working()->Document().ToJson());
   EXPECT_FLOAT_EQ(DocumentClarity(restored), 40.0f);
-  EXPECT_EQ(restored.PrimaryGrade()->FindAdjustmentByType(alcedo::type_ids::Clarity()), nullptr);
+  EXPECT_EQ(restored.PrimaryGrade()->FindAdjustmentByType(altraw::type_ids::Clarity()), nullptr);
 }
 
-auto BackboneNodeIds(const alcedo::PipelineDocument& document) -> std::vector<std::string> {
+auto BackboneNodeIds(const altraw::PipelineDocument& document) -> std::vector<std::string> {
   std::vector<std::string> ids;
-  const auto*              node = static_cast<const alcedo::INodeModel*>(document.Develop());
+  const auto*              node = static_cast<const altraw::INodeModel*>(document.Develop());
   while (node != nullptr) {
     ids.emplace_back(node->Id().Value());
-    const auto* edge = alcedo::FindSceneImageSuccessor(document.Graph(), node->Id());
+    const auto* edge = altraw::FindSceneImageSuccessor(document.Graph(), node->Id());
     if (edge == nullptr) {
       break;
     }
@@ -686,13 +686,13 @@ auto BackboneNodeIds(const alcedo::PipelineDocument& document) -> std::vector<st
 }
 
 auto CommitCapturedAddColorGrade(EditorSessionHistoryPort&               history,
-                                 const alcedo::EditorHistoryGuardHandle& handle,
-                                 const alcedo::PipelineDocument&         document,
-                                 const alcedo::NodeId& before_node_id, const alcedo::NodeId& new_id,
+                                 const altraw::EditorHistoryGuardHandle& handle,
+                                 const altraw::PipelineDocument&         document,
+                                 const altraw::NodeId& before_node_id, const altraw::NodeId& new_id,
                                  std::string* error) -> bool {
   try {
-    auto change = alcedo::CaptureAddColorGradeChange(document, before_node_id, new_id);
-    return history.CommitPipelineEditBatch(handle, alcedo::MakeAddColorGradeBatch(std::move(change)),
+    auto change = altraw::CaptureAddColorGradeChange(document, before_node_id, new_id);
+    return history.CommitPipelineEditBatch(handle, altraw::MakeAddColorGradeBatch(std::move(change)),
                                            error);
   } catch (const std::exception& ex) {
     if (error != nullptr) {
@@ -703,13 +703,13 @@ auto CommitCapturedAddColorGrade(EditorSessionHistoryPort&               history
 }
 
 auto CommitCapturedRemoveColorGrade(EditorSessionHistoryPort&               history,
-                                    const alcedo::EditorHistoryGuardHandle& handle,
-                                    const alcedo::PipelineDocument&         document,
-                                    const alcedo::NodeId& node_id, std::string* error) -> bool {
+                                    const altraw::EditorHistoryGuardHandle& handle,
+                                    const altraw::PipelineDocument&         document,
+                                    const altraw::NodeId& node_id, std::string* error) -> bool {
   try {
-    auto change = alcedo::CaptureRemoveColorGradeChange(document, node_id);
+    auto change = altraw::CaptureRemoveColorGradeChange(document, node_id);
     return history.CommitPipelineEditBatch(
-        handle, alcedo::MakeRemoveColorGradeBatch(std::move(change)), error);
+        handle, altraw::MakeRemoveColorGradeBatch(std::move(change)), error);
   } catch (const std::exception& ex) {
     if (error != nullptr) {
       *error = ex.what();
@@ -719,17 +719,17 @@ auto CommitCapturedRemoveColorGrade(EditorSessionHistoryPort&               hist
 }
 
 auto CommitCapturedReconnectColorGrade(EditorSessionHistoryPort&               history,
-                                       const alcedo::EditorHistoryGuardHandle& handle,
-                                       const alcedo::PipelineDocument&         document,
-                                       const alcedo::NodeId&                   node_id,
-                                       const alcedo::NodeId&                   new_predecessor_id,
-                                       const alcedo::NodeId& new_successor_id, std::string* error)
+                                       const altraw::EditorHistoryGuardHandle& handle,
+                                       const altraw::PipelineDocument&         document,
+                                       const altraw::NodeId&                   node_id,
+                                       const altraw::NodeId&                   new_predecessor_id,
+                                       const altraw::NodeId& new_successor_id, std::string* error)
     -> bool {
   try {
-    auto change = alcedo::CaptureReconnectColorGradeChange(document, node_id, new_predecessor_id,
+    auto change = altraw::CaptureReconnectColorGradeChange(document, node_id, new_predecessor_id,
                                                            new_successor_id);
     return history.CommitPipelineEditBatch(
-        handle, alcedo::MakeReconnectColorGradeBatch(std::move(change)), error);
+        handle, altraw::MakeReconnectColorGradeBatch(std::move(change)), error);
   } catch (const std::exception& ex) {
     if (error != nullptr) {
       *error = ex.what();
@@ -743,10 +743,10 @@ TEST_F(EditorDocumentHistoryTest, AddGradeUndoRedoPreservesStableIdsAndCleanValu
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.extra"},
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.extra"},
                                           &error))
       << error;
-  const auto* extra = WorkingGrade(alcedo::NodeId{"grade.extra"});
+  const auto* extra = WorkingGrade(altraw::NodeId{"grade.extra"});
   ASSERT_NE(extra, nullptr);
   const auto stored = extra->ToJson();
   EXPECT_TRUE(extra->Enabled());
@@ -754,10 +754,10 @@ TEST_F(EditorDocumentHistoryTest, AddGradeUndoRedoPreservesStableIdsAndCleanValu
   EXPECT_EQ(extra->DisplayName(), "Color Grade 2");
   EXPECT_EQ(Working()->Document().NextColorGradeNameNumber(), 3u);
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
-  EXPECT_EQ(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.extra"}), nullptr);
+  EXPECT_EQ(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.extra"}), nullptr);
   EXPECT_EQ(Working()->Document().NextColorGradeNameNumber(), 2u);
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
-  const auto* restored = WorkingGrade(alcedo::NodeId{"grade.extra"});
+  const auto* restored = WorkingGrade(altraw::NodeId{"grade.extra"});
   ASSERT_NE(restored, nullptr);
   EXPECT_EQ(restored->ToJson(), stored);
   EXPECT_EQ(restored->DisplayName(), "Color Grade 2");
@@ -769,43 +769,43 @@ TEST_F(EditorDocumentHistoryTest, DeleteGradeUndoRestoresNodeMasksAndExactEdges)
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.extra"},
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.extra"},
                                           &error))
       << error;
   ASSERT_TRUE(history_.AddMask(
-      handle, alcedo::NodeId{"grade.extra"},
-      alcedo::grade_mask_test::MakeRadialMask(alcedo::MaskId{"mask.radial"}), 0, &error))
+      handle, altraw::NodeId{"grade.extra"},
+      altraw::grade_mask_test::MakeRadialMask(altraw::MaskId{"mask.radial"}), 0, &error))
       << error;
   ASSERT_TRUE(history_.AddMask(
-      handle, alcedo::NodeId{"grade.extra"},
-      alcedo::grade_mask_test::MakeLinearGradientMask(alcedo::MaskId{"mask.linear"}), 1, &error))
+      handle, altraw::NodeId{"grade.extra"},
+      altraw::grade_mask_test::MakeLinearGradientMask(altraw::MaskId{"mask.linear"}), 1, &error))
       << error;
-  const auto* extra = WorkingGrade(alcedo::NodeId{"grade.extra"});
+  const auto* extra = WorkingGrade(altraw::NodeId{"grade.extra"});
   ASSERT_NE(extra, nullptr);
   ASSERT_EQ(extra->MaskCount(), 2u);
   const auto node_json = extra->ToJson();
-  const auto incoming  = *alcedo::FindSceneImagePredecessor(Working()->Document().Graph(),
-                                                            alcedo::NodeId{"grade.extra"});
-  const auto outgoing  = *alcedo::FindSceneImageSuccessor(Working()->Document().Graph(),
-                                                          alcedo::NodeId{"grade.extra"});
+  const auto incoming  = *altraw::FindSceneImagePredecessor(Working()->Document().Graph(),
+                                                            altraw::NodeId{"grade.extra"});
+  const auto outgoing  = *altraw::FindSceneImageSuccessor(Working()->Document().Graph(),
+                                                          altraw::NodeId{"grade.extra"});
   ASSERT_TRUE(CommitCapturedRemoveColorGrade(history_, handle, Working()->Document(),
-                                             alcedo::NodeId{"grade.extra"}, &error))
+                                             altraw::NodeId{"grade.extra"}, &error))
       << error;
-  EXPECT_EQ(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.extra"}), nullptr);
+  EXPECT_EQ(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.extra"}), nullptr);
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
-  const auto* restored = WorkingGrade(alcedo::NodeId{"grade.extra"});
+  const auto* restored = WorkingGrade(altraw::NodeId{"grade.extra"});
   ASSERT_NE(restored, nullptr);
   EXPECT_EQ(restored->ToJson().dump(), node_json.dump());
-  EXPECT_EQ(alcedo::FindSceneImagePredecessor(Working()->Document().Graph(),
-                                              alcedo::NodeId{"grade.extra"})
+  EXPECT_EQ(altraw::FindSceneImagePredecessor(Working()->Document().Graph(),
+                                              altraw::NodeId{"grade.extra"})
                 ->from_node,
             incoming.from_node);
-  EXPECT_EQ(alcedo::FindSceneImagePredecessor(Working()->Document().Graph(),
-                                              alcedo::NodeId{"grade.extra"})
+  EXPECT_EQ(altraw::FindSceneImagePredecessor(Working()->Document().Graph(),
+                                              altraw::NodeId{"grade.extra"})
                 ->to_node,
             incoming.to_node);
   EXPECT_EQ(
-      alcedo::FindSceneImageSuccessor(Working()->Document().Graph(), alcedo::NodeId{"grade.extra"})
+      altraw::FindSceneImageSuccessor(Working()->Document().Graph(), altraw::NodeId{"grade.extra"})
           ->to_node,
       outgoing.to_node);
 }
@@ -815,15 +815,15 @@ TEST_F(EditorDocumentHistoryTest, ReconnectUndoRedoRestoresBackboneOrder) {
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.a"}, &error))
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.a"}, &error))
       << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.b"}, &error))
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.b"}, &error))
       << error;
   const auto before = BackboneNodeIds(Working()->Document());
   ASSERT_TRUE(CommitCapturedReconnectColorGrade(
-      history_, handle, Working()->Document(), alcedo::NodeId{"grade.b"}, alcedo::NodeId{"develop"},
-      alcedo::NodeId{"grade.primary"}, &error))
+      history_, handle, Working()->Document(), altraw::NodeId{"grade.b"}, altraw::NodeId{"develop"},
+      altraw::NodeId{"grade.primary"}, &error))
       << error;
   const auto moved = BackboneNodeIds(Working()->Document());
   EXPECT_NE(moved, before);
@@ -838,16 +838,16 @@ TEST_F(EditorDocumentHistoryTest, InvalidReconnectLeavesDocumentHashAndHistoryHe
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.b"}, &error))
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.b"}, &error))
       << error;
-  const auto before_hash  = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto before_hash  = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   const auto before_count = Graph()->CommitCount();
   const auto before_head  = Head();
   EXPECT_FALSE(CommitCapturedReconnectColorGrade(
-      history_, handle, Working()->Document(), alcedo::NodeId{"grade.primary"},
-      alcedo::NodeId{"develop"}, alcedo::NodeId{"drt"}, &error));
+      history_, handle, Working()->Document(), altraw::NodeId{"grade.primary"},
+      altraw::NodeId{"develop"}, altraw::NodeId{"drt"}, &error));
   EXPECT_FALSE(error.empty());
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), before_hash);
   EXPECT_EQ(Graph()->CommitCount(), before_count);
   EXPECT_EQ(Head(), before_head);
 }
@@ -857,10 +857,10 @@ TEST_F(EditorDocumentHistoryTest, RenameCreatesHistoryWithoutRenderIntent) {
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   const auto count = Graph()->CommitCount();
-  ASSERT_TRUE(history_.RenameColorGrade(handle, alcedo::NodeId{"grade.primary"}, "Look A", &error))
+  ASSERT_TRUE(history_.RenameColorGrade(handle, altraw::NodeId{"grade.primary"}, "Look A", &error))
       << error;
   EXPECT_EQ(Graph()->CommitCount(), count + 1);
-  const auto* grade = WorkingGrade(alcedo::NodeId{"grade.primary"});
+  const auto* grade = WorkingGrade(altraw::NodeId{"grade.primary"});
   ASSERT_NE(grade, nullptr);
   EXPECT_EQ(grade->DisplayName(), "Look A");
   EXPECT_FALSE(history_.LastPublishedRenderReason().has_value());
@@ -871,7 +871,7 @@ TEST_F(EditorDocumentHistoryTest, NodeDeletionLockHistoryRoundTripHasNoRenderInt
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   const auto count    = Graph()->CommitCount();
-  const auto grade_id = alcedo::NodeId{"grade.primary"};
+  const auto grade_id = altraw::NodeId{"grade.primary"};
   ASSERT_TRUE(history_.SetColorGradeDeletionProtected(handle, grade_id, false, &error)) << error;
   const auto* grade = WorkingGrade(grade_id);
   ASSERT_NE(grade, nullptr);
@@ -903,7 +903,7 @@ TEST_F(EditorDocumentHistoryTest, SameValueNodeLockPreservesHistoryAndClearsStal
   const auto before_head  = Head();
   bool       changed      = true;
   ASSERT_TRUE(history_.SetColorGradeDeletionProtected(
-      handle, alcedo::NodeId{"grade.primary"}, true, &error, &changed)) << error;
+      handle, altraw::NodeId{"grade.primary"}, true, &error, &changed)) << error;
   EXPECT_FALSE(changed);
   EXPECT_EQ(Graph()->CommitCount(), count);
   EXPECT_EQ(Head(), before_head);
@@ -917,7 +917,7 @@ TEST_F(EditorDocumentHistoryTest, NodeVisibilityHistoryRoundTripRendersAndSkipsE
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   const auto count       = Graph()->CommitCount();
-  const auto grade_id    = alcedo::NodeId{"grade.primary"};
+  const auto grade_id    = altraw::NodeId{"grade.primary"};
   const auto before_head = Head();
   bool       changed     = true;
   ASSERT_TRUE(history_.SetColorGradeEnabled(handle, grade_id, true, &error, &changed)) << error;
@@ -935,7 +935,7 @@ TEST_F(EditorDocumentHistoryTest, NodeVisibilityHistoryRoundTripRendersAndSkipsE
   const auto backbone = Working()->Document().Graph().ImageBackboneNodeIds();
   EXPECT_NE(std::find(backbone.begin(), backbone.end(), grade_id), backbone.end());
   ASSERT_TRUE(history_.LastPublishedRenderReason().has_value());
-  EXPECT_EQ(*history_.LastPublishedRenderReason(), alcedo::EditorRenderReason::SettledAdjustment);
+  EXPECT_EQ(*history_.LastPublishedRenderReason(), altraw::EditorRenderReason::SettledAdjustment);
 
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   grade = WorkingGrade(grade_id);
@@ -1024,10 +1024,10 @@ TEST_F(EditorDocumentHistoryTest, MaskProtectionFlagRoundTripsAcrossUndoAndRedo)
   std::string error;
   const auto handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto grade_id = alcedo::NodeId{"grade.primary"};
-  const auto mask_id = alcedo::MaskId{"mask.radial"};
+  const auto grade_id = altraw::NodeId{"grade.primary"};
+  const auto mask_id = altraw::MaskId{"mask.radial"};
   ASSERT_TRUE(history_.AddMask(handle, grade_id,
-                               alcedo::grade_mask_test::MakeRadialMask(mask_id), 0, &error)) << error;
+                               altraw::grade_mask_test::MakeRadialMask(mask_id), 0, &error)) << error;
   const auto* grade = WorkingGrade(grade_id);
   ASSERT_NE(grade, nullptr);
   const auto revision = grade->MaskContentRevision(mask_id);
@@ -1080,9 +1080,9 @@ TEST_F(EditorDocumentHistoryTest, MaskRangeFieldsCommitRenderAndRoundTripAcrossU
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto grade_id = alcedo::NodeId{"grade.primary"};
-  const auto mask_id  = alcedo::MaskId{"mask.radial"};
-  ASSERT_TRUE(history_.AddMask(handle, grade_id, alcedo::grade_mask_test::MakeRadialMask(mask_id),
+  const auto grade_id = altraw::NodeId{"grade.primary"};
+  const auto mask_id  = altraw::MaskId{"mask.radial"};
+  ASSERT_TRUE(history_.AddMask(handle, grade_id, altraw::grade_mask_test::MakeRadialMask(mask_id),
                                0, &error))
       << error;
   const auto* grade = WorkingGrade(grade_id);
@@ -1090,14 +1090,14 @@ TEST_F(EditorDocumentHistoryTest, MaskRangeFieldsCommitRenderAndRoundTripAcrossU
   const auto                        revision = grade->MaskContentRevision(mask_id);
   const auto                        count    = Graph()->CommitCount();
 
-  const alcedo::LuminanceRangeModel luminance{0.25f, 0.75f, 0.05f};
-  const alcedo::ColorRangeModel     hue{330.0f, 30.0f, 12.0f};
+  const altraw::LuminanceRangeModel luminance{0.25f, 0.75f, 0.05f};
+  const altraw::ColorRangeModel     hue{330.0f, 30.0f, 12.0f};
   ASSERT_TRUE(history_.SetMaskField(handle, grade_id, mask_id, "luminance_range",
-                                    alcedo::LuminanceRangeToJson(luminance), &error))
+                                    altraw::LuminanceRangeToJson(luminance), &error))
       << error;
-  EXPECT_EQ(history_.LastPublishedRenderReason(), alcedo::EditorRenderReason::SettledMaskEdit);
+  EXPECT_EQ(history_.LastPublishedRenderReason(), altraw::EditorRenderReason::SettledMaskEdit);
   ASSERT_TRUE(history_.SetMaskField(handle, grade_id, mask_id, "color_range",
-                                    alcedo::ColorRangeToJson(hue), &error))
+                                    altraw::ColorRangeToJson(hue), &error))
       << error;
   grade = WorkingGrade(grade_id);
   ASSERT_NE(grade, nullptr);
@@ -1111,7 +1111,7 @@ TEST_F(EditorDocumentHistoryTest, MaskRangeFieldsCommitRenderAndRoundTripAcrossU
   EXPECT_FALSE(history_.SetMaskField(handle, grade_id, mask_id, "luminance_range",
                                      {{"low", 0.75}, {"high", 0.25}, {"softness", 0.05}}, &error));
   ASSERT_TRUE(history_.SetMaskField(handle, grade_id, mask_id, "color_range",
-                                    alcedo::ColorRangeToJson(hue), &error))
+                                    altraw::ColorRangeToJson(hue), &error))
       << error;
   EXPECT_EQ(Head(), head);
   EXPECT_EQ(Graph()->CommitCount(), count + 2);
@@ -1149,10 +1149,10 @@ TEST_F(EditorDocumentHistoryTest, AddRenameAndDeleteSnapshotsPresentTypedHistory
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
   ASSERT_TRUE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                          alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.extra"},
+                                          altraw::NodeId{"drt"}, altraw::NodeId{"grade.extra"},
                                           &error))
       << error;
-  alcedo::EditorHistorySnapshot added;
+  altraw::EditorHistorySnapshot added;
   ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &added, &error)) << error;
   ASSERT_FALSE(added.commits.empty());
   const auto add_pres = PresentEditorHistoryCommit(added.commits.front());
@@ -1160,9 +1160,9 @@ TEST_F(EditorDocumentHistoryTest, AddRenameAndDeleteSnapshotsPresentTypedHistory
   EXPECT_EQ(add_pres.display_name.toStdString(), "Add Color Grade");
   EXPECT_EQ(add_pres.after_text.toStdString(), "Color Grade 2");
 
-  ASSERT_TRUE(history_.RenameColorGrade(handle, alcedo::NodeId{"grade.extra"}, "Sky", &error))
+  ASSERT_TRUE(history_.RenameColorGrade(handle, altraw::NodeId{"grade.extra"}, "Sky", &error))
       << error;
-  alcedo::EditorHistorySnapshot renamed;
+  altraw::EditorHistorySnapshot renamed;
   ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &renamed, &error)) << error;
   ASSERT_FALSE(renamed.commits.empty());
   const auto rename_pres = PresentEditorHistoryCommit(renamed.commits.front());
@@ -1171,9 +1171,9 @@ TEST_F(EditorDocumentHistoryTest, AddRenameAndDeleteSnapshotsPresentTypedHistory
   EXPECT_EQ(rename_pres.after_text.toStdString(), "Sky");
 
   ASSERT_TRUE(CommitCapturedRemoveColorGrade(history_, handle, Working()->Document(),
-                                             alcedo::NodeId{"grade.extra"}, &error))
+                                             altraw::NodeId{"grade.extra"}, &error))
       << error;
-  alcedo::EditorHistorySnapshot removed;
+  altraw::EditorHistorySnapshot removed;
   ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &removed, &error)) << error;
   ASSERT_FALSE(removed.commits.empty());
   const auto remove_pres = PresentEditorHistoryCommit(removed.commits.front());
@@ -1187,7 +1187,7 @@ TEST_F(EditorDocumentHistoryTest,
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto before_document = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto before_document = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   const auto before_head     = Head();
   const auto before_count    = Graph()->CommitCount();
   const auto before_counter  = Working()->Document().NextColorGradeNameNumber();
@@ -1195,14 +1195,14 @@ TEST_F(EditorDocumentHistoryTest,
   ASSERT_TRUE(std::filesystem::create_directory(journal_path_));
 
   EXPECT_FALSE(CommitCapturedAddColorGrade(history_, handle, Working()->Document(),
-                                           alcedo::NodeId{"drt"}, alcedo::NodeId{"grade.failed"},
+                                           altraw::NodeId{"drt"}, altraw::NodeId{"grade.failed"},
                                            &error));
   EXPECT_EQ(error, "mini-Git journal file could not be opened for append");
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), before_document);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), before_document);
   EXPECT_EQ(Head(), before_head);
   EXPECT_EQ(Graph()->CommitCount(), before_count);
   EXPECT_EQ(Working()->Document().NextColorGradeNameNumber(), before_counter);
-  EXPECT_EQ(Working()->Document().Graph().FindNode(alcedo::NodeId{"grade.failed"}), nullptr);
+  EXPECT_EQ(Working()->Document().Graph().FindNode(altraw::NodeId{"grade.failed"}), nullptr);
   EXPECT_EQ(history_.LastPublishedRenderReason(), before_reason);
 }
 
@@ -1210,66 +1210,66 @@ TEST_F(EditorDocumentHistoryTest, MaskAddRemoveUndoRestoresValueAndDisplayIndex)
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto grade_id = alcedo::NodeId{"grade.primary"};
+  const auto grade_id = altraw::NodeId{"grade.primary"};
   ASSERT_TRUE(history_.AddMask(handle, grade_id,
-                               alcedo::grade_mask_test::MakeRadialMask(
-                                   alcedo::MaskId{"mask.first"}),
+                               altraw::grade_mask_test::MakeRadialMask(
+                                   altraw::MaskId{"mask.first"}),
                                0, &error))
       << error;
   ASSERT_TRUE(history_.AddMask(handle, grade_id,
-                               alcedo::grade_mask_test::MakeRadialMask(alcedo::MaskId{"mask.radial"}),
+                               altraw::grade_mask_test::MakeRadialMask(altraw::MaskId{"mask.radial"}),
                                1, &error))
       << error;
   ASSERT_TRUE(history_.AddMask(
-      handle, grade_id, alcedo::grade_mask_test::MakeLinearGradientMask(alcedo::MaskId{"mask.linear"}),
+      handle, grade_id, altraw::grade_mask_test::MakeLinearGradientMask(altraw::MaskId{"mask.linear"}),
       2, &error))
       << error;
   const auto* grade = WorkingGrade(grade_id);
   ASSERT_NE(grade, nullptr);
   ASSERT_EQ(grade->MaskCount(), 3u);
-  EXPECT_EQ(grade->MaskAt(1).id, alcedo::MaskId{"mask.radial"});
-  const auto radial_json = alcedo::MaskModelToJson(grade->MaskAt(1));
-  ASSERT_TRUE(history_.RemoveMask(handle, grade_id, alcedo::MaskId{"mask.radial"}, &error)) << error;
+  EXPECT_EQ(grade->MaskAt(1).id, altraw::MaskId{"mask.radial"});
+  const auto radial_json = altraw::MaskModelToJson(grade->MaskAt(1));
+  ASSERT_TRUE(history_.RemoveMask(handle, grade_id, altraw::MaskId{"mask.radial"}, &error)) << error;
   grade = WorkingGrade(grade_id);
   ASSERT_NE(grade, nullptr);
   EXPECT_EQ(grade->MaskCount(), 2u);
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   grade = WorkingGrade(grade_id);
   ASSERT_EQ(grade->MaskCount(), 3u);
-  EXPECT_EQ(grade->MaskAt(1).id, alcedo::MaskId{"mask.radial"});
-  EXPECT_EQ(alcedo::MaskModelToJson(grade->MaskAt(1)).dump(), radial_json.dump());
+  EXPECT_EQ(grade->MaskAt(1).id, altraw::MaskId{"mask.radial"});
+  EXPECT_EQ(altraw::MaskModelToJson(grade->MaskAt(1)).dump(), radial_json.dump());
 }
 
 TEST_F(EditorDocumentHistoryTest, MaskSourceUndoRestoresExactVariantValues) {
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto grade_id = alcedo::NodeId{"grade.primary"};
-  alcedo::RadialMaskSource radial;
+  const auto grade_id = altraw::NodeId{"grade.primary"};
+  altraw::RadialMaskSource radial;
   radial.center_x     = 0.25f;
   radial.major_radius = 0.4f;
   ASSERT_TRUE(history_.AddMask(handle, grade_id,
-                               alcedo::grade_mask_test::MakeRadialMask(alcedo::MaskId{"mask.geo"},
+                               altraw::grade_mask_test::MakeRadialMask(altraw::MaskId{"mask.geo"},
                                                                       radial),
                                0, &error))
       << error;
   const auto* grade         = WorkingGrade(grade_id);
-  const auto before_source = alcedo::MaskModelToJson(grade->MaskAt(0)).at("source");
-  alcedo::LinearGradientMaskSource linear;
+  const auto before_source = altraw::MaskModelToJson(grade->MaskAt(0)).at("source");
+  altraw::LinearGradientMaskSource linear;
   linear.origin_x            = 0.1f;
   linear.transition_distance = 0.35f;
-  auto linear_mask = alcedo::grade_mask_test::MakeLinearGradientMask(
-      alcedo::MaskId{"mask.geo"}, linear);
-  const auto after_source = alcedo::MaskModelToJson(linear_mask).at("source");
-  ASSERT_TRUE(history_.ReplaceMaskSource(handle, grade_id, alcedo::MaskId{"mask.geo"}, after_source,
+  auto linear_mask = altraw::grade_mask_test::MakeLinearGradientMask(
+      altraw::MaskId{"mask.geo"}, linear);
+  const auto after_source = altraw::MaskModelToJson(linear_mask).at("source");
+  ASSERT_TRUE(history_.ReplaceMaskSource(handle, grade_id, altraw::MaskId{"mask.geo"}, after_source,
                                          &error))
       << error;
   grade = WorkingGrade(grade_id);
   ASSERT_NE(grade, nullptr);
-  EXPECT_EQ(alcedo::MaskModelToJson(grade->MaskAt(0)).at("source").dump(), after_source.dump());
+  EXPECT_EQ(altraw::MaskModelToJson(grade->MaskAt(0)).at("source").dump(), after_source.dump());
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   grade = WorkingGrade(grade_id);
-  EXPECT_EQ(alcedo::MaskModelToJson(grade->MaskAt(0)).at("source").dump(), before_source.dump());
+  EXPECT_EQ(altraw::MaskModelToJson(grade->MaskAt(0)).at("source").dump(), before_source.dump());
 }
 
 TEST_F(EditorDocumentHistoryTest, MultiChangeActionCreatesOneCommitAndOneChainFold) {
@@ -1280,29 +1280,29 @@ TEST_F(EditorDocumentHistoryTest, MultiChangeActionCreatesOneCommitAndOneChainFo
   const auto     before_chain = Chain();
   nlohmann::json exposure;
   nlohmann::json contrast;
-  ASSERT_TRUE(alcedo::ReadEditorParameterJson(Working()->Document(),
+  ASSERT_TRUE(altraw::ReadEditorParameterJson(Working()->Document(),
                                               ColorGradeFieldTarget("exposure"), &exposure, &error))
       << error;
-  ASSERT_TRUE(alcedo::ReadEditorParameterJson(Working()->Document(),
+  ASSERT_TRUE(altraw::ReadEditorParameterJson(Working()->Document(),
                                               ColorGradeFieldTarget("contrast"), &contrast, &error))
       << error;
-  alcedo::SetParameterChange first;
-  first.target         = alcedo::ToPipelineParameterTarget(ColorGradeFieldTarget("exposure"));
+  altraw::SetParameterChange first;
+  first.target         = altraw::ToPipelineParameterTarget(ColorGradeFieldTarget("exposure"));
   first.before_value   = exposure;
   first.after_value    = exposure;
   first.after_value["exposure_ev"] = 3.0;
   first.before_enabled = true;
   first.after_enabled  = true;
-  alcedo::SetParameterChange second;
-  second.target         = alcedo::ToPipelineParameterTarget(ColorGradeFieldTarget("contrast"));
+  altraw::SetParameterChange second;
+  second.target         = altraw::ToPipelineParameterTarget(ColorGradeFieldTarget("contrast"));
   second.before_value   = contrast;
   second.after_value    = contrast;
   second.after_value["contrast"] = 0.3;
   second.before_enabled = true;
   second.after_enabled  = true;
-  auto batch = alcedo::PipelineEditBatch::Make(
-      alcedo::PipelineEditOperationKind::Paste, {first, second},
-      alcedo::PresentationKeyForOperation(alcedo::PipelineEditOperationKind::Paste));
+  auto batch = altraw::PipelineEditBatch::Make(
+      altraw::PipelineEditOperationKind::Paste, {first, second},
+      altraw::PresentationKeyForOperation(altraw::PipelineEditOperationKind::Paste));
   ASSERT_TRUE(history_.CommitPipelineEditBatch(handle, batch, &error)) << error;
   EXPECT_EQ(Graph()->CommitCount(), before_count + 1);
   EXPECT_NE(Chain(), before_chain);
@@ -1334,23 +1334,23 @@ TEST_F(EditorDocumentHistoryTest, MoveToAncestorAndRedoChildUsesStoredDirections
   std::string error;
   const auto  handle = history_.Acquire(42, &error);
   ASSERT_TRUE(handle.valid) << error;
-  const auto root_hash = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto root_hash = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   auto first = WithColorGradeTarget({"exposure", R"({"exposure_ev":2.0})", true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, first, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, first, &error)) << error;
   const auto first_head = *Head();
-  const auto first_hash = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto first_hash = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   auto second = WithColorGradeTarget({"exposure", R"({"exposure_ev":3.0})", true});
   ASSERT_TRUE(history_.CaptureAdjustmentBeforePreview(handle, second, &error)) << error;
   ASSERT_TRUE(history_.CommitAdjustment(handle, second, &error)) << error;
-  const auto second_hash = alcedo::CanonicalPipelineDocumentJson(Working()->Document());
+  const auto second_hash = altraw::CanonicalPipelineDocumentJson(Working()->Document());
   ASSERT_TRUE(history_.MoveHeadToCommit(handle, first_head, &error)) << error;
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), first_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), first_hash);
   ASSERT_TRUE(history_.Redo(handle, &error)) << error;
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), second_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), second_hash);
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
   ASSERT_TRUE(history_.Undo(handle, &error)) << error;
-  EXPECT_EQ(alcedo::CanonicalPipelineDocumentJson(Working()->Document()), root_hash);
+  EXPECT_EQ(altraw::CanonicalPipelineDocumentJson(Working()->Document()), root_hash);
 }
 
 // L4: one encoding selection is one commit. Undo restores the previous encoding and the LUT table
@@ -1490,4 +1490,4 @@ TEST_F(EditorDocumentHistoryTest, LutApplyWithEncodingsIsOneCommitAndUndoRestore
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

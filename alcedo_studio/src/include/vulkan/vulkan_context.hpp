@@ -23,7 +23,7 @@
 #include "vulkan/vulkan_kernel_inventory.hpp"
 #include "vulkan/vulkan_shader_module_registry.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The options of `VulkanContext::Create`.
 struct VulkanInitializationOptions {
@@ -352,4 +352,4 @@ class VulkanContext {
   bool                     loader_initialized_ = false;
 };
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

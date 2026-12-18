@@ -18,7 +18,7 @@
 #include "edit/operators/models/sharpen_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto GradeSharpenOf(ColorGradeNodeModel& grade) -> GradeSharpenModel* {
@@ -165,4 +165,4 @@ TEST(GpuDagModelGraph, OnlyGradeSharpenTakesANegativeAmount) {
   EXPECT_EQ(ReadSharpenPayload(post)->amount, 0.0f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

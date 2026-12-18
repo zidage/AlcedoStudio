@@ -48,7 +48,7 @@
 #include "opencl/opencl_kernel_cache.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 OpenClDemosaicNetModelCache* g_opencl_neural_cache_for_test = nullptr;
@@ -818,6 +818,6 @@ void ExecuteOpenClDisplayToAp1(OpenClRenderDevice& device, const ExecutionPlan& 
   workspace.Device().TrackKernelEvent(device.CommandContext(), event);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

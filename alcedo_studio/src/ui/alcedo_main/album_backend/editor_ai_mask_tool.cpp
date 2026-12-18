@@ -25,7 +25,7 @@
 #include "ui/edit_viewer/ai_mask_prompt_geometry.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace std::chrono_literals;
@@ -222,7 +222,7 @@ void EditorAiMaskTool::OpenFor(std::optional<MaskId> mask_id) {
       services_.model_set ? services_.model_set() : AiMaskModelSetReadiness{};
   if (model_set.availability != AiMaskModelSetAvailability::kReady) {
     model_set_availability_ = model_set.availability;
-    qCInfo(alcedo::diag::maskLog).noquote()
+    qCInfo(altraw::diag::maskLog).noquote()
         << "[AI Mask] no usable model set:" << model_set_state();
     emit toolChanged();
     return;
@@ -327,7 +327,7 @@ void EditorAiMaskTool::OnAnalysisRendered(std::uint64_t serial, EditorAiMaskAnal
 void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartRequest request) {
   const auto serial = request.serial;
   const auto fail   = [this, serial](QString message, ErrorCategory category) {
-    qCWarning(alcedo::diag::maskLog).noquote() << "[AI Mask]" << message;
+    qCWarning(altraw::diag::maskLog).noquote() << "[AI Mask]" << message;
     QMetaObject::invokeMethod(
         this,
         [this, serial, message, category] {
@@ -416,7 +416,7 @@ void EditorAiMaskTool::StartOnWorker(EditorAiMaskAnalysisResult analysis, StartR
   }
   worker_.service = std::move(service);
 
-  qCInfo(alcedo::diag::maskLog).noquote()
+  qCInfo(altraw::diag::maskLog).noquote()
       << QStringLiteral(
              "[AI Mask] session started: %1 x %2, %3 on %4 (%5), sidecar %6 ms, "
              "load %7 ms, image %8 ms (encoder %9 ms%10)")
@@ -573,7 +573,7 @@ void EditorAiMaskTool::RunStep(AiMaskToolStage stage, SessionOperation operation
       }
       view = ReadView(*worker.session);
     }
-    qCInfo(alcedo::diag::maskLog).noquote()
+    qCInfo(altraw::diag::maskLog).noquote()
         << "[AI Mask] step" << StepResultText(result) << "in" << ElapsedMs(start) << "ms";
     QMetaObject::invokeMethod(
         this,
@@ -733,7 +733,7 @@ void EditorAiMaskTool::OnCoveragePresented(EditorMaskCoverageResult result) {
     ReportRecord(ErrorRecordFromMessageOr(preview_.error, ErrorCategory::AiMaskFailed));
   }
   if (result.outcome == EditorMaskCoverageOutcome::Failed) {
-    qCWarning(alcedo::diag::maskLog).noquote()
+    qCWarning(altraw::diag::maskLog).noquote()
         << "[AI Mask] coverage presentation failed:" << ToQString(result.message);
   }
   emit previewChanged();
@@ -830,7 +830,7 @@ void EditorAiMaskTool::OnSessionResult(const EditorSessionResult& result) {
   if (backend != nullptr && !backend->ai_mask_edit_open()) {
     commit_operation_id_ = 0;
     lease_open_          = false;
-    qCInfo(alcedo::diag::maskLog).noquote() << "[AI Mask] committed:" << ToQString(result.message);
+    qCInfo(altraw::diag::maskLog).noquote() << "[AI Mask] committed:" << ToQString(result.message);
     Close();
   }
 }
@@ -843,7 +843,7 @@ void EditorAiMaskTool::OnSessionStateChanged() {
   if (backend != nullptr && !backend->ai_mask_edit_open()) {
     // The editor ended the edit (image change or close) and released the lease.
     lease_open_ = false;
-    qCInfo(alcedo::diag::maskLog).noquote() << "[AI Mask] the editor ended the AI Mask edit";
+    qCInfo(altraw::diag::maskLog).noquote() << "[AI Mask] the editor ended the AI Mask edit";
     Close();
   }
 }
@@ -866,7 +866,7 @@ void EditorAiMaskTool::Close() {
     if (worker.service) {
       const auto closed = worker.service->Close();
       if (!closed.ok) {
-        qCWarning(alcedo::diag::maskLog).noquote()
+        qCWarning(altraw::diag::maskLog).noquote()
             << "[AI Mask] closing the segmentation service failed:" << ToQString(closed.error);
       }
       worker.service.reset();
@@ -898,7 +898,7 @@ void EditorAiMaskTool::Close() {
 }
 
 void EditorAiMaskTool::Fail(ErrorCategory fallback, QString detail) {
-  qCWarning(alcedo::diag::maskLog).noquote() << "[AI Mask]" << detail;
+  qCWarning(altraw::diag::maskLog).noquote() << "[AI Mask]" << detail;
   error_ = ErrorRecordFromMessageOr(detail.toStdString(), fallback);
   ReportRecord(*error_);
   ClearPending();
@@ -907,7 +907,7 @@ void EditorAiMaskTool::Fail(ErrorCategory fallback, QString detail) {
 }
 
 void EditorAiMaskTool::Refuse(QString notice) {
-  qCInfo(alcedo::diag::maskLog).noquote() << "[AI Mask]" << notice;
+  qCInfo(altraw::diag::maskLog).noquote() << "[AI Mask]" << notice;
   notice_text_ = std::move(notice);
   ClearPending();
   emit messageChanged();
@@ -1231,4 +1231,4 @@ auto EditorAiMaskTool::SelectedGradeId() const -> NodeId {
   return nodes->selected_node_id();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

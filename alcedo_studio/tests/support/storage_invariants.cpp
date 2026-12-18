@@ -19,7 +19,7 @@
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "storage_test_access.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 /// One violating row of a rule query: its key columns as text.
@@ -227,4 +227,4 @@ auto FormatStorageInvariantViolations(const std::vector<StorageInvariantViolatio
   return text;
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

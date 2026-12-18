@@ -15,7 +15,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 class PipelineScheduler {
  private:
   IncrID::IDGenerator<uint32_t> id_generator_{0};
@@ -81,4 +81,4 @@ class PipelineScheduler {
    */
   void Shutdown();
 };
-};  // namespace alcedo
+};  // namespace altraw

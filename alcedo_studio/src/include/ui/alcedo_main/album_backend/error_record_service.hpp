@@ -15,7 +15,7 @@
 #include "ui/alcedo_main/i18n.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The translated title of @p record: one sentence that names the condition. An unclassified
 /// record has no title of its own; its title is empty and the caller shows the detail.
@@ -135,4 +135,4 @@ class ErrorRecordService final : public QObject {
   QElapsedTimer                last_function_notice_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -6,7 +6,7 @@
 
 #include "sleeve/sleeve_manager.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 TEST_F(OperationTests, SaturationAdjustmentTest) {
   {
     SleeveManager manager{db_path_};

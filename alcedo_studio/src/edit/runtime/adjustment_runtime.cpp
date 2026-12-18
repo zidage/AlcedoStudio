@@ -26,7 +26,7 @@
 #include "edit/operators/models/tone_curve_spline.hpp"
 #include "edit/runtime/clarity_pyramid_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t   kCurvePointCapacity       = tone_curve::kMaxControlPoints;
@@ -383,4 +383,4 @@ auto NeighborhoodGridAlignment(const GradeNeighborParams& params) -> std::uint32
   return 1U;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

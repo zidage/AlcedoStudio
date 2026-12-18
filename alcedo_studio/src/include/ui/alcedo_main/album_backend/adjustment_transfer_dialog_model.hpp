@@ -19,7 +19,7 @@
 #include "edit/history/commit_types.hpp"
 #include "ui/alcedo_main/album_backend/adjustment_transfer_list_models.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Qt-facing owner of the Adjustment Transfer Copy dialog state.
@@ -32,9 +32,9 @@ namespace alcedo::ui {
  */
 class AdjustmentTransferDialogModel final : public QObject {
   Q_OBJECT
-  Q_PROPERTY(alcedo::ui::AdjustmentTransferVersionListModel* versions READ versions CONSTANT)
-  Q_PROPERTY(alcedo::ui::AdjustmentTransferNodeListModel* nodes READ nodes CONSTANT)
-  Q_PROPERTY(alcedo::ui::AdjustmentTransferItemListModel* items READ items CONSTANT)
+  Q_PROPERTY(altraw::ui::AdjustmentTransferVersionListModel* versions READ versions CONSTANT)
+  Q_PROPERTY(altraw::ui::AdjustmentTransferNodeListModel* nodes READ nodes CONSTANT)
+  Q_PROPERTY(altraw::ui::AdjustmentTransferItemListModel* items READ items CONSTANT)
   Q_PROPERTY(QString selectedVersionId READ selected_version_id NOTIFY StateChanged)
   Q_PROPERTY(QString selectedVersionName READ selected_version_name NOTIFY StateChanged)
   Q_PROPERTY(QString focusedNodeId READ focused_node_id NOTIFY StateChanged)
@@ -63,8 +63,8 @@ class AdjustmentTransferDialogModel final : public QObject {
    * opens with an empty node column and @p error_text_ set so the user can
    * pick another Version. Returns false only when no source catalog exists.
    */
-  auto OpenSource(std::shared_ptr<const alcedo::CommitGraph>      graph,
-                  std::shared_ptr<const alcedo::PipelineDocument> root_document, std::string* error)
+  auto OpenSource(std::shared_ptr<const altraw::CommitGraph>      graph,
+                  std::shared_ptr<const altraw::PipelineDocument> root_document, std::string* error)
       -> bool;
 
   // Commands invoked by QML delegates with stable identities.
@@ -95,11 +95,11 @@ class AdjustmentTransferDialogModel final : public QObject {
   [[nodiscard]] auto has_source() const -> bool { return read_.has_value(); }
 
   /// Stable typed selection of every checked, enabled item.
-  [[nodiscard]] auto BuildSelection() const -> alcedo::AdjustmentTransferSelection;
+  [[nodiscard]] auto BuildSelection() const -> altraw::AdjustmentTransferSelection;
   /// Validated v6 package for the current selection. A failed build leaves the
   /// caller's prior package untouched; @p error receives the exact reason.
   [[nodiscard]] auto BuildPackage(std::string* error) const
-      -> std::optional<alcedo::AdjustmentTransferPackage>;
+      -> std::optional<altraw::AdjustmentTransferPackage>;
   /// Read-only paste-summary rows: one row per selected item, tagged with its
   /// node's display name (`section`), node group index (`node`), item section
   /// (`itemSection`), and item kind (`itemKind`) so the paste pane can rebuild
@@ -107,32 +107,32 @@ class AdjustmentTransferDialogModel final : public QObject {
   [[nodiscard]] auto SelectionSummary() const -> QVariantList;
 
   /// Test-only read of one node's derived Qt::CheckState value.
-  [[nodiscard]] auto NodeCheckStateForTesting(const alcedo::NodeId& node_id) const -> int;
+  [[nodiscard]] auto NodeCheckStateForTesting(const altraw::NodeId& node_id) const -> int;
 
  signals:
   void StateChanged();
 
  private:
   struct ItemState {
-    alcedo::AdjustmentTransferItemDescriptor descriptor;
+    altraw::AdjustmentTransferItemDescriptor descriptor;
     /// Opaque identity QML hands back to SetItemChecked.
     QString                                  key;
     bool                                     checked = true;
   };
   struct NodeState {
-    alcedo::AdjustmentTransferNodeDescriptor descriptor;
+    altraw::AdjustmentTransferNodeDescriptor descriptor;
     std::vector<ItemState>                   items;
   };
 
-  void                      ApplyRead(alcedo::AdjustmentTransferCatalogRead read);
+  void                      ApplyRead(altraw::AdjustmentTransferCatalogRead read);
   void                      PublishNodeRows();
   void                      PublishFocusedItems();
   void                      PublishDerivedStates();
   void                      SetNodeItemsChecked(std::size_t node_index, bool checked);
   void                      SetError(const QString& text);
 
-  [[nodiscard]] auto        FindNode(const alcedo::NodeId& id) const -> std::optional<std::size_t>;
-  [[nodiscard]] static auto ItemKeyFor(const alcedo::AdjustmentTransferItemDescriptor& descriptor)
+  [[nodiscard]] auto        FindNode(const altraw::NodeId& id) const -> std::optional<std::size_t>;
+  [[nodiscard]] static auto ItemKeyFor(const altraw::AdjustmentTransferItemDescriptor& descriptor)
       -> QString;
   [[nodiscard]] static auto NodeCheckState(const NodeState& node) -> int;
   [[nodiscard]] static auto NodeRowFor(const NodeState& node, bool focused)
@@ -142,12 +142,12 @@ class AdjustmentTransferDialogModel final : public QObject {
   AdjustmentTransferNodeListModel*                     nodes_    = nullptr;
   AdjustmentTransferItemListModel*                     items_    = nullptr;
 
-  std::shared_ptr<const alcedo::CommitGraph>           graph_;
-  std::shared_ptr<const alcedo::PipelineDocument>      root_document_;
-  std::optional<alcedo::AdjustmentTransferCatalogRead> read_;
+  std::shared_ptr<const altraw::CommitGraph>           graph_;
+  std::shared_ptr<const altraw::PipelineDocument>      root_document_;
+  std::optional<altraw::AdjustmentTransferCatalogRead> read_;
   std::vector<NodeState>                               node_states_;
   std::size_t                                          focused_node_ = 0;
   QString                                              error_text_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

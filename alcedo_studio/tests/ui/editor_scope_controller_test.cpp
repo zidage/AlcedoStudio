@@ -21,7 +21,7 @@
 
 #include "edit/scope/final_display_frame_tap.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class RecordingScopeAnalyzer final : public IScopeAnalyzer {
@@ -227,8 +227,8 @@ auto MarkerValue(const std::shared_ptr<void>& resource) -> int {
 
 auto MakeValidSnapshot(std::uint64_t generation, std::uint64_t image_identity,
                        std::uint64_t session_epoch, std::uint64_t display_generation)
-    -> alcedo::ScopeRenderSnapshot {
-  alcedo::ScopeRenderSnapshot snapshot;
+    -> altraw::ScopeRenderSnapshot {
+  altraw::ScopeRenderSnapshot snapshot;
   snapshot.generation         = generation;
   snapshot.image_identity     = image_identity;
   snapshot.session_epoch   = session_epoch;
@@ -505,7 +505,7 @@ class EditorScopeControllerTestPeer {
   explicit EditorScopeControllerTestPeer(EditorScopeController& controller)
       : controller_(controller) {}
 
-  auto PublishSnapshot(const alcedo::ScopeRenderSnapshot& snapshot, std::uint64_t image_identity,
+  auto PublishSnapshot(const altraw::ScopeRenderSnapshot& snapshot, std::uint64_t image_identity,
                        std::uint64_t session_epoch, std::uint64_t request_revision,
                        int slot = EditorScopeController::kPrimarySlot) -> bool {
     return controller_.publishSnapshot(slot, snapshot, image_identity, session_epoch,
@@ -782,7 +782,7 @@ constexpr auto kOverviewBit  = static_cast<uint>(ScopeType::Overview);
 constexpr auto kParadeBit    = static_cast<uint>(ScopeType::RgbParade);
 constexpr auto kVectorscopeBit = static_cast<uint>(ScopeType::Vectorscope);
 
-auto MakeHistogramAndWaveformSnapshot(std::uint64_t generation) -> alcedo::ScopeRenderSnapshot {
+auto MakeHistogramAndWaveformSnapshot(std::uint64_t generation) -> altraw::ScopeRenderSnapshot {
   auto snapshot            = MakeValidSnapshot(generation, 42, 3, 30);
   snapshot.waveform.width  = 2;
   snapshot.waveform.height = 2;
@@ -928,7 +928,7 @@ TEST(EditorScopeControllerTest, OverviewAloneIsAPlotOfTheMask) {
   ASSERT_NE(timer, nullptr);
   EXPECT_TRUE(timer->isActive());
 
-  alcedo::ScopeRenderSnapshot overview;
+  altraw::ScopeRenderSnapshot overview;
   overview.generation      = 9;
   overview.image_identity  = 42;
   overview.session_epoch   = 3;
@@ -1620,4 +1620,4 @@ TEST(ScopeProbePixelTest, EmptyFrameOrRegionHasNoPixel) {
       ScopeProbePixelOfImageUv(0.5f, 0.5f, 100, 100, {0.0f, 0.0f, 0.0f, 1.0f}).has_value());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

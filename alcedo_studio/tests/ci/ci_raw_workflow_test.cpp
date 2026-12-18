@@ -31,7 +31,7 @@
 #include "type/supported_file_type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 
@@ -292,4 +292,4 @@ TEST_F(CiRawWorkflowTest, SchedulerProducesThumbnailAndFastPreview) {
   ASSERT_NE(fast_preview, nullptr);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

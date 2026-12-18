@@ -52,7 +52,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 using raw_import_test::ImportLinearDng;
@@ -495,4 +495,4 @@ TEST_F(LibraryHistoryAndExportTest, ExportOfAnImageWithoutHistoryIsRefusedAtEnqu
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

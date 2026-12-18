@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/lut_library_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Editor LUT encoding combo: the input or the output color encoding of the LMT.
@@ -34,7 +34,7 @@ namespace alcedo::ui {
 class EditorLutEncodingModel : public EditorAdjustmentEnumModel {
   Q_OBJECT
   Q_PROPERTY(
-      alcedo::ui::LutLibraryController* target READ target WRITE setTarget NOTIFY targetChanged)
+      altraw::ui::LutLibraryController* target READ target WRITE setTarget NOTIFY targetChanged)
   /// `input` or `output`: the side of the LUT this combo edits. Default `input`.
   Q_PROPERTY(QString side READ side WRITE setSide NOTIFY sideChanged)
   /// True when the selected encoding is display-referred. For the output side this means the
@@ -59,7 +59,7 @@ class EditorLutEncodingModel : public EditorAdjustmentEnumModel {
  protected:
   /// LMT update that sets this side's encoding to @p value only.
   [[nodiscard]] auto selectionWrite(const QString& value) const
-      -> alcedo::EditorParameterWrite override;
+      -> altraw::EditorParameterWrite override;
   /// Pass the accepted selection to the target's remembered pair.
   void               onSettledWriteAccepted() override;
 
@@ -70,4 +70,4 @@ class EditorLutEncodingModel : public EditorAdjustmentEnumModel {
   bool                           output_side_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

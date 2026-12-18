@@ -15,7 +15,7 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostLifecycleTests = ApplicationModuleHostTestFixture;
@@ -126,41 +126,41 @@ TEST_F(ApplicationModuleHostLifecycleTests,
 
     const auto*                                            meta           = host.metaObject();
     const std::vector<std::pair<const char*, const char*>> property_types = {
-        {"project", "alcedo::ui::ProjectModule*"},
-        {"library", "alcedo::ui::LibraryModule*"},
-        {"folders", "alcedo::ui::FolderController*"},
-        {"images", "alcedo::ui::ImageController*"},
-        {"stats", "alcedo::ui::StatsEngine*"},
-        {"search", "alcedo::ui::SearchController*"},
-        {"importExport", "alcedo::ui::ImportExportHandler*"},
-        {"nikonHeRecovery", "alcedo::ui::NikonHeRecoveryController*"},
-        {"backgroundTasks", "alcedo::ui::BackgroundTaskController*"},
-        {"interactionPolicy", "alcedo::ui::InteractionPolicyController*"},
-        {"agentControl", "alcedo::ui::AgentControlOwner*"},
-        {"modelDownload", "alcedo::ui::ModelDownloadController*"},
-        {"updates", "alcedo::UpdateService*"},
-        {"lutLibrary", "alcedo::LutLibraryService*"},
-        {"lutPackages", "alcedo::LutPackageService*"},
-        {"cameraProfiles", "alcedo::CameraProfileLibraryService*"},
-        {"aiModelPackages", "alcedo::AiModelPackageService*"},
-        {"lutBrowser", "alcedo::ui::LutLibraryModel*"},
-        {"lutTarget", "alcedo::ui::LutLibraryController*"},
-        {"lutPreview", "alcedo::ui::LutPreviewController*"},
-        {"semanticGeneration", "alcedo::ui::SemanticGenerationController*"},
-        {"aiProviderProfiles", "alcedo::AiProviderProfileController*"},
-        {"adjustmentTransfer", "alcedo::ui::AdjustmentTransferController*"},
-        {"workspaceRouter", "alcedo::ui::WorkspaceRouter*"},
-        {"editorSession", "alcedo::ui::EditorSessionController*"},
-        {"editorComparison", "alcedo::ui::EditorComparisonController*"},
-        {"editorBehavior", "alcedo::ui::EditorBehaviorPreferences*"},
-        {"libraryBehavior", "alcedo::ui::LibraryBehaviorPreferences*"},
-        {"libraryView", "alcedo::ui::LibraryViewPreferences*"},
-        {"rawImportLook", "alcedo::ui::RawImportLookSettingsModel*"},
-        {"projectLaunch", "alcedo::ui::ProjectLaunchCoordinator*"},
-        {"applicationClose", "alcedo::ui::ApplicationCloseCoordinator*"},
-        {"libraryMutations", "alcedo::ui::LibraryMutationOperations*"},
-        {"exportQueue", "alcedo::ui::ExportQueue*"},
-        {"exportRecipe", "alcedo::ui::ExportRecipeBuilder*"},
+        {"project", "altraw::ui::ProjectModule*"},
+        {"library", "altraw::ui::LibraryModule*"},
+        {"folders", "altraw::ui::FolderController*"},
+        {"images", "altraw::ui::ImageController*"},
+        {"stats", "altraw::ui::StatsEngine*"},
+        {"search", "altraw::ui::SearchController*"},
+        {"importExport", "altraw::ui::ImportExportHandler*"},
+        {"nikonHeRecovery", "altraw::ui::NikonHeRecoveryController*"},
+        {"backgroundTasks", "altraw::ui::BackgroundTaskController*"},
+        {"interactionPolicy", "altraw::ui::InteractionPolicyController*"},
+        {"agentControl", "altraw::ui::AgentControlOwner*"},
+        {"modelDownload", "altraw::ui::ModelDownloadController*"},
+        {"updates", "altraw::UpdateService*"},
+        {"lutLibrary", "altraw::LutLibraryService*"},
+        {"lutPackages", "altraw::LutPackageService*"},
+        {"cameraProfiles", "altraw::CameraProfileLibraryService*"},
+        {"aiModelPackages", "altraw::AiModelPackageService*"},
+        {"lutBrowser", "altraw::ui::LutLibraryModel*"},
+        {"lutTarget", "altraw::ui::LutLibraryController*"},
+        {"lutPreview", "altraw::ui::LutPreviewController*"},
+        {"semanticGeneration", "altraw::ui::SemanticGenerationController*"},
+        {"aiProviderProfiles", "altraw::AiProviderProfileController*"},
+        {"adjustmentTransfer", "altraw::ui::AdjustmentTransferController*"},
+        {"workspaceRouter", "altraw::ui::WorkspaceRouter*"},
+        {"editorSession", "altraw::ui::EditorSessionController*"},
+        {"editorComparison", "altraw::ui::EditorComparisonController*"},
+        {"editorBehavior", "altraw::ui::EditorBehaviorPreferences*"},
+        {"libraryBehavior", "altraw::ui::LibraryBehaviorPreferences*"},
+        {"libraryView", "altraw::ui::LibraryViewPreferences*"},
+        {"rawImportLook", "altraw::ui::RawImportLookSettingsModel*"},
+        {"projectLaunch", "altraw::ui::ProjectLaunchCoordinator*"},
+        {"applicationClose", "altraw::ui::ApplicationCloseCoordinator*"},
+        {"libraryMutations", "altraw::ui::LibraryMutationOperations*"},
+        {"exportQueue", "altraw::ui::ExportQueue*"},
+        {"exportRecipe", "altraw::ui::ExportRecipeBuilder*"},
     };
     for (const auto& [name, type_name] : property_types) {
       const int index = meta->indexOfProperty(name);
@@ -197,4 +197,4 @@ TEST_F(ApplicationModuleHostLifecycleTests, ModulesCanBeConstructedWithoutTheCom
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

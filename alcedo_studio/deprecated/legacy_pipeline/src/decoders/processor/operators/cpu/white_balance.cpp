@@ -10,7 +10,7 @@
 
 #include "decoders/processor/raw_normalization.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 static auto GetWBCoeff(const libraw_rawdata_t& raw_data) -> const float* {
   return raw_data.color.cam_mul;
@@ -46,4 +46,4 @@ void ToLinearRef(cv::Mat& img, LibRaw& raw_processor) {
 }
 
 };  // namespace CPU
-};  // namespace alcedo
+};  // namespace altraw

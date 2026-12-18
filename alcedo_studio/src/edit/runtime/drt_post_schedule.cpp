@@ -3,7 +3,7 @@
 
 #include "edit/runtime/drt_post_schedule.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto DrtPostNeighborhoodRuns(DrtMethod method, const GradeNeighborParams& neighbor) -> bool {
   if (neighbor.enabled == 0U) {
@@ -49,4 +49,4 @@ auto DrtWriteSequence(std::size_t neighborhood_count) -> std::vector<DrtWriteTar
   return sequence;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

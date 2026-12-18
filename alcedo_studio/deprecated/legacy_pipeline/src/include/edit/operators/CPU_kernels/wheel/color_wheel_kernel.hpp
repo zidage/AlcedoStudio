@@ -7,7 +7,7 @@
 #include <cmath>
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct ColorWheelOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
     if (!params.color_wheel_enabled_) return;
@@ -37,4 +37,4 @@ struct ColorWheelOpKernel : PointOpTag {
     p.b_               = std::clamp(std::pow(base_b, power_b), 0.0f, 1.0f);
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

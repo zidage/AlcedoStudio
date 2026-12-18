@@ -5,7 +5,7 @@
 
 #include <sstream>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 auto DescribeLease(const WritableTargetLease& lease) -> std::string {
   std::ostringstream oss;
@@ -23,4 +23,4 @@ auto DescribeLease(const WritableTargetLease& lease) -> std::string {
   return oss.str();
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -8,13 +8,13 @@
 
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr qreal kPeakCutGapOffset = 4.0;
 constexpr qreal kPeakCutGapHeight = 2.0;
 
-auto            HasHistogram(const alcedo::ScopeHistogramRenderData& histogram) -> bool {
+auto            HasHistogram(const altraw::ScopeHistogramRenderData& histogram) -> bool {
   return histogram.valid && histogram.bins > 1 &&
          histogram.rgb.size() >= static_cast<size_t>(histogram.bins) * 3U;
 }
@@ -149,7 +149,7 @@ void PlotHistogramLayer::AppendGeometry(const PlotViewTransform& view,
 }
 
 void PlotHistogramLayer::AppendChannel(const PlotViewTransform&                view,
-                                       const alcedo::ScopeHistogramRenderData& histogram,
+                                       const altraw::ScopeHistogramRenderData& histogram,
                                        int channel, const QColor& fill, const QColor& edge,
                                        PlotLayerGeometry& geometry) const {
   const QRectF& plot   = view.item_rect();
@@ -216,7 +216,7 @@ void PlotHistogramLayer::AppendChannel(const PlotViewTransform&                v
 }
 
 void PlotHistogramLayer::AppendPeakCuts(const PlotViewTransform&                view,
-                                        const alcedo::ScopeHistogramRenderData& histogram,
+                                        const altraw::ScopeHistogramRenderData& histogram,
                                         PlotLayerGeometry&                      geometry) const {
   const int bins = histogram.bins;
   if (cut_color_.alpha() == 0 || histogram.peak_cut.size() < static_cast<size_t>(bins) * 3U) {
@@ -257,4 +257,4 @@ void PlotHistogramLayer::AppendPeakCuts(const PlotViewTransform&                
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

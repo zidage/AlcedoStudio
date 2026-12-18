@@ -10,7 +10,7 @@
 #include "edit/geometry/source_geometry.hpp"
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Interprets crop, rotation, view ROI, and dynamic resolution into matrices and rects.
@@ -70,4 +70,4 @@ struct PaddedRenderGeometry {
                                      const SamplingFootprint& footprint,
                                      std::uint32_t alignment = 1) -> PaddedRenderGeometry;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -18,7 +18,7 @@
 #include "edit/runtime/mask_coverage_selection.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The source that the coverage preview of the editor shows (SM8 C8): one at a time.
 enum class EditorMaskCoveragePreviewSource : std::uint8_t {
@@ -283,4 +283,4 @@ class EditorMaskCoveragePreview {
   EditorMaskCoveragePreviewState           published_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

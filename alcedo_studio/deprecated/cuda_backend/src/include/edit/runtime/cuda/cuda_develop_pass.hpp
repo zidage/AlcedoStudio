@@ -8,7 +8,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/execution_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Encode SensorDevelop into `develop.sensor_linear` for the current submission.
@@ -52,4 +52,4 @@ void ExecuteCudaCameraColor(CudaRenderDevice& device, const ExecutionPlan& plan,
 void ExecuteCudaDisplayToAp1(CudaRenderDevice& device, const ExecutionPlan& plan,
                              const PreparedRawInput& input, const PipelineDocument& document);
 
-}  // namespace alcedo
+}  // namespace altraw

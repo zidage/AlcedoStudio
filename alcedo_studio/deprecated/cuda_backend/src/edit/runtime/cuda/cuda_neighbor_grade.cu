@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::cuda_neighbor_grade {
+namespace altraw::cuda_neighbor_grade {
 namespace {
 
 /// Film Grain has its own passes (RecordCudaFilmGrainPost), so these kernels do not take it.
@@ -45,4 +45,4 @@ void LaunchApplyVertical(cudaStream_t stream, const float4* original,
                                                  mask, width, height, params);
 }
 
-}  // namespace alcedo::cuda_neighbor_grade
+}  // namespace altraw::cuda_neighbor_grade

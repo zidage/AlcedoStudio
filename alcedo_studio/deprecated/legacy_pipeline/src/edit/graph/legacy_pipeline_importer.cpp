@@ -12,7 +12,7 @@
 #include "edit/operators/models/json_read.hpp"
 #include "edit/operators/models/scalar_operator_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -394,4 +394,4 @@ auto LegacyPipelineImporter::ApplyOnto(PipelineDocument&     document,
   return ApplyOperators(document, operators);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

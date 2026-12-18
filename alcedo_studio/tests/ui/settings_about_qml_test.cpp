@@ -42,7 +42,7 @@
 #include "ui/alcedo_main/shortcut_registry.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr int kSettingsCategoryCount = 12;
@@ -280,8 +280,8 @@ TEST(SettingsAboutQmlTest, OpenLogFolderButtonOpensTheLogDirectory) {
   ProcessEvents();
 
   // Without an open log file the directory is the one InitializeApplicationLogging would use.
-  const QString log_directory = alcedo::diag::LogDirectory();
-  if (alcedo::diag::CurrentLogFilePath().isEmpty()) {
+  const QString log_directory = altraw::diag::LogDirectory();
+  if (altraw::diag::CurrentLogFilePath().isEmpty()) {
     EXPECT_EQ(log_directory, QDir(expected_dir).absolutePath());
   }
   ASSERT_EQ(opened.size(), 1u);
@@ -339,4 +339,4 @@ TEST(SettingsAboutQmlTest, AcknowledgementsListEveryReadmeLink) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -19,7 +19,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Film Grain has its own pass (RecordOpenClFilmGrainPost), so these kernels do not take it.
 inline void RequireOpenClNeighborhoodKernelBehavior(const GradeNeighborParams& params,
@@ -167,6 +167,6 @@ inline void EnqueueOpenClNeighborVerticalScene(
   EnqueueOpenClNeighborRange(device, kernel, width, height, kLocal);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

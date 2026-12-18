@@ -18,7 +18,7 @@
 /// values of a selection for a scanner, the terms of one render, and lab rule 'frame_auto_colour'
 /// on a host prescan. The lab source is `scripts/poc/p14_negative_scan/negative_scan.py` of
 /// alcedo-film-lab.
-namespace alcedo::film_negative_scan {
+namespace altraw::film_negative_scan {
 
 /// The point form of the lab for the grey records of the stored values: INHIBITION_STEPS_POINT of
 /// `film_preview.py`. The kernels use rule 'inhibition_two_steps' instead.
@@ -350,4 +350,4 @@ struct AutoColourResult {
                                               const FilmNegativeScanParams& params)
     -> AutoColourResult;
 
-}  // namespace alcedo::film_negative_scan
+}  // namespace altraw::film_negative_scan

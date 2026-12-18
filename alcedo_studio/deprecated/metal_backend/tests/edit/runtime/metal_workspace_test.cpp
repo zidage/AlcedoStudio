@@ -14,7 +14,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "metal_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using metal_workspace_test::BindSharpen;
@@ -331,4 +331,4 @@ TEST_F(MetalWorkspaceFixture, RepeatedNodeRemovalReclaimsUnusedResources) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

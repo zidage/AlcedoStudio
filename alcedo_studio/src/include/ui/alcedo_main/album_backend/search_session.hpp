@@ -9,7 +9,7 @@
 #include <QVariantMap>
 #include <functional>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Calls of SearchSession into its owner (SearchController). Tests give fakes.
 struct SearchSessionPort {
@@ -127,4 +127,4 @@ class SearchSession final : public QObject {
   qulonglong        active_request_id_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -13,7 +13,7 @@
 #include <cstdint>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 static_assert(ALCEDO_VK_DRT_TABLE_SIZE == TOTAL_TABLE_SIZE);
@@ -152,6 +152,6 @@ auto PackVulkanDrtParams(const ColorUtils::TO_OUTPUT_Params& resolved) -> Vulkan
   return block;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

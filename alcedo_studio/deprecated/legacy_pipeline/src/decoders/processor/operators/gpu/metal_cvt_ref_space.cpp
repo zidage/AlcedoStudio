@@ -12,7 +12,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 namespace {
 
@@ -89,6 +89,6 @@ void ApplyInverseCamMul(MetalImage& img, const float* cam_mul) {
 }
 
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

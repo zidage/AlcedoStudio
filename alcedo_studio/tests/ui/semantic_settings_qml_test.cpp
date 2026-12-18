@@ -29,7 +29,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs = std::filesystem;
@@ -436,6 +436,6 @@ TEST(SemanticSettingsQmlTest, LabelDialogPromptsWithTheCountAndShowsProgress) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "semantic_settings_qml_test.moc"

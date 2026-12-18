@@ -16,7 +16,7 @@
 #error "ALCEDO_MAIN_PATH must name the alcedo_main program"
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 struct HostRun {
@@ -152,4 +152,4 @@ TEST(HeadlessHostTest, ProjectLoadFailureExitsWithLoadCode) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

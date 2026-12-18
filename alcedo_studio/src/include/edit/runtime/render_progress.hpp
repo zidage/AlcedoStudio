@@ -7,7 +7,7 @@
 #include <functional>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 /// The steps of a render that the editor shows (AI Denoise integration plan, DN14).
 enum class RenderStep : std::uint8_t {
@@ -127,4 +127,4 @@ class RenderProgressReporter {
 /// geometry, Color, one for each Color Grade, Display.
 [[nodiscard]] constexpr auto DevelopGroupCount(int grade_count) -> int { return 4 + grade_count; }
 
-}  // namespace alcedo
+}  // namespace altraw

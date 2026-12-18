@@ -26,7 +26,7 @@
 #include <windows.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr size_t kLogTailBytes              = 16 * 1024;
@@ -1033,4 +1033,4 @@ void AiSidecarRuntimeService::ReleaseChildTreeCleanup() {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

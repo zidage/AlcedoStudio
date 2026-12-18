@@ -29,7 +29,7 @@
 #include "edit/runtime/pipeline_point_sample.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Shared Grade encode outcome used by CUDA, OpenCL, and Metal wrappers.
@@ -434,4 +434,4 @@ class GradeExecutor {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

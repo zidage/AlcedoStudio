@@ -27,7 +27,7 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/automation/automation_host_session.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto ReadJsonFile(const QString& path) -> std::optional<QJsonDocument> {
@@ -141,4 +141,4 @@ TEST_F(AutomationReferenceDocsTest, CommittedCatalogMatchesEditorCatalog) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

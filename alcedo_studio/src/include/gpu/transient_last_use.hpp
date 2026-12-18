@@ -5,7 +5,7 @@
 
 #include <initializer_list>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Wait for recorded GPU work, then destroy the slabs of @p pointers.
@@ -34,4 +34,4 @@ void ReleaseTransientSlabsAfterGpuLastUse(Device& device, std::initializer_list<
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

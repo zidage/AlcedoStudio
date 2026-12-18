@@ -11,7 +11,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CudaDrtResult {
   GraphValueId  output{NodeId{"drt"}, PortId{"display"}};
@@ -31,4 +31,4 @@ struct CudaDrtResult {
                                   const PipelineDocument& document, const FrameSceneBinding& scene)
     -> CudaDrtResult;
 
-}  // namespace alcedo
+}  // namespace altraw

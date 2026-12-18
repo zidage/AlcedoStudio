@@ -7,7 +7,7 @@
 #include <cmath>
 #include <format>
 
-namespace alcedo::ui::curve {
+namespace altraw::ui::curve {
 
 auto Clamp01(float v) -> float { return std::clamp(v, 0.0f, 1.0f); }
 
@@ -190,4 +190,4 @@ auto ParseCurveControlPointsFromParams(const nlohmann::json& params)
   return NormalizeCurveControlPoints(points);
 }
 
-}  // namespace alcedo::ui::curve
+}  // namespace altraw::ui::curve

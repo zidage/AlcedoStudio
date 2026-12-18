@@ -5,7 +5,7 @@
 
 #include <gtest/gtest.h>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(EditorInteractivePacingTest, FiveMillisecondCycleWaitsRemainingBudget) {
@@ -47,4 +47,4 @@ TEST(EditorInteractivePacingTest, IdleHasNoWaitAndDoesNotInventTicks) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

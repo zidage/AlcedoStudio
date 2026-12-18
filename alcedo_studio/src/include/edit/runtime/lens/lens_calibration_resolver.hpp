@@ -13,7 +13,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Camera and lens identity plus shooting values that select and interpolate one Lensfun
@@ -167,4 +167,4 @@ class LensCalibrationResolver {
   [[nodiscard]] static auto DefaultDatabasePath() -> std::filesystem::path;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

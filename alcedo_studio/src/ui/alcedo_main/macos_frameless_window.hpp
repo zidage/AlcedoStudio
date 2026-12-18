@@ -7,7 +7,7 @@
 
 class QQuickWindow;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Keeps the native macOS traffic lights while the Qt Quick scene occupies the
 /// full window. Complements `Qt.ExpandedClientAreaHint` and
@@ -31,4 +31,4 @@ class MacosFramelessWindow {
   bool                   installed_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

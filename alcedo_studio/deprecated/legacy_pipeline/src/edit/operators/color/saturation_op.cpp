@@ -9,7 +9,7 @@
 #include "edit/operators/operator_factory.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 SaturationOp::SaturationOp() : saturation_offset_(0) { ComputeScale(); }
 
@@ -54,4 +54,4 @@ void SaturationOp::SetGlobalParams(OperatorParams& params) const {
 void SaturationOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.saturation_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

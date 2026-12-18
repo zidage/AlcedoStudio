@@ -14,7 +14,7 @@
 #include "edit/graph/copy_on_write.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void PipelineGraph::AddNode(std::unique_ptr<INodeModel> node) {
   if (node == nullptr) {
@@ -638,4 +638,4 @@ auto PipelineGraph::TopologicalOrder() const -> std::vector<NodeId> {
   return order;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

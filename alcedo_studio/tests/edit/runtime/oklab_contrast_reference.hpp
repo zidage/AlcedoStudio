@@ -28,7 +28,7 @@
  *      sqrt(k); fixed chroma there would push noisy near-black colors out of gamut. Hue is
  *      unchanged.
  */
-namespace alcedo::oklab_contrast_reference {
+namespace altraw::oklab_contrast_reference {
 
 /// ACEScc-encoded or linear AP1 RGB, depending on the function.
 using Rgb                               = std::array<float, 3>;
@@ -130,4 +130,4 @@ inline auto RelativeLinearError(const Rgb& actual_acescc, const Rgb& expected_ac
   return error / scale;
 }
 
-}  // namespace alcedo::oklab_contrast_reference
+}  // namespace altraw::oklab_contrast_reference

@@ -9,7 +9,7 @@
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 #include "ui/alcedo_main/automation/automation_task_tracker.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `tasks.list`, `tasks.wait`, and `tasks.cancel`. `tasks.wait` waits on the owner
 /// signals (ImportStateChanged, ExportStateChanged, TasksChanged), never on a sleep loop.
@@ -22,4 +22,4 @@ namespace alcedo::automation {
                                                   AutomationTaskTracker*     tracker,
                                                   QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

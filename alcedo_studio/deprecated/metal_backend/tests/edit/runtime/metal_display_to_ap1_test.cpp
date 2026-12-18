@@ -19,7 +19,7 @@
 #include "edit/runtime/metal/metal_renderer.hpp"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasMetalDevice() -> bool {
@@ -142,4 +142,4 @@ TEST_F(MetalDisplayToAp1Test, AcesccOutputMatchesHostEvaluationForBothBranches) 
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

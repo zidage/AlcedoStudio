@@ -10,7 +10,7 @@
 
 #include <array>
 
-namespace alcedo::cie1931 {
+namespace altraw::cie1931 {
 
 /// The x, y, and z colour matching functions at one wavelength.
 struct CmfEntry {
@@ -496,4 +496,4 @@ inline constexpr std::array<CmfEntry, 471> kCmf = {{
     CmfEntry{1.251141000000e-06, 4.518100000000e-07, 0.000000000000e+00},
 }};
 
-}  // namespace alcedo::cie1931
+}  // namespace altraw::cie1931

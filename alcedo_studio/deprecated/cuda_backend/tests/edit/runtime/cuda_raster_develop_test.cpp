@@ -31,7 +31,7 @@
 #include "raster_render_test_support.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using raster_render_test::Rgba;
@@ -308,4 +308,4 @@ TEST_F(CudaRasterDevelopTest, DisplayToAp1PassTimeIsMeasuredAgainstTheForwardDrt
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

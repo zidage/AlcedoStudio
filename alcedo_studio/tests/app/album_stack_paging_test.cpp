@@ -21,7 +21,7 @@
 #include "support/album_stack_test_library.hpp"
 #include "type/album_scope.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 class AlbumStackPagingTest : public test::AlbumStackTestLibrary {
  protected:
@@ -534,4 +534,4 @@ TEST_F(AlbumStackPagingTest,
     EXPECT_TRUE(result.rows_.empty());
   });
 }
-}  // namespace alcedo
+}  // namespace altraw

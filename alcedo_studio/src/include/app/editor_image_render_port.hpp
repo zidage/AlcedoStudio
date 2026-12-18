@@ -28,7 +28,7 @@
  * the editor's own executor and worker; callers never see the executor, the GPU backend, or the
  * viewport sink.
  */
-namespace alcedo {
+namespace altraw {
 
 /// Most documents that one image job renders: a single image, or a pair rendered consecutively.
 inline constexpr std::size_t kMaxEditorImagesPerJob = 2;
@@ -116,4 +116,4 @@ class IEditorImageRenderPort {
   [[nodiscard]] virtual auto HasImageJob() const -> bool        = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

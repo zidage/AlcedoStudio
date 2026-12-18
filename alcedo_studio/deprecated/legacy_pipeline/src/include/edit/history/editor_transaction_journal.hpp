@@ -13,7 +13,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Phase 5F redo-only editor transaction journal.
 ///
@@ -348,4 +348,4 @@ class WorkingVersionJournalRecorder final {
   EditorJournalIdentity     identity_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

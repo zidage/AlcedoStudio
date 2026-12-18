@@ -3,7 +3,7 @@
 
 #include "edit/operators/cst/cv_cvt_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 CVCvtColorOp::CVCvtColorOp(int code, std::optional<size_t> channel_index)
     : code_(code), channel_index_(channel_index) {}
 
@@ -28,4 +28,4 @@ void CVCvtColorOp::Apply(std::shared_ptr<ImageBuffer> input) {
     img = channels.at(channel_index_.value());
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

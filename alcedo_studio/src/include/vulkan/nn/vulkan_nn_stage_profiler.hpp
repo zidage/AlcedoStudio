@@ -15,7 +15,7 @@
 
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 
 /// The device time of one named stage, summed over its calls.
 struct NnStageTiming {
@@ -104,6 +104,6 @@ void BeginNnStage(std::string_view name, VulkanBackend& backend,
                   VulkanCommandContext& command_context);
 void EndNnStage(VulkanBackend& backend, VulkanCommandContext& command_context);
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn
 
 #endif  // HAVE_VULKAN

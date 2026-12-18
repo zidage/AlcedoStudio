@@ -10,7 +10,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // CREATE TABLE Filter (combo_id BIGINT, type INTEGER, data JSON);
 struct FilterMapperParams {
   uint32_t    combo_id;
@@ -52,4 +52,4 @@ class ComboMapper : Mapper<ComboMapper, ComboMapperParams, ComboMapperParams, sl
   friend struct FieldReflectable<ComboMapper>;
   using Mapper::Mapper;
 };
-};  // namespace alcedo
+};  // namespace altraw

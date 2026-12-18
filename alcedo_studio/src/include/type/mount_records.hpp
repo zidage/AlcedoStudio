@@ -10,7 +10,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One mounted folder: the binding of one collection to one disk directory.
@@ -34,4 +34,4 @@ struct MountRootRecord {
   auto                       operator==(const MountRootRecord&) const -> bool = default;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

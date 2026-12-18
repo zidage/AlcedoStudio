@@ -9,7 +9,7 @@
 #include "ui/album_backend_populated_project_fixture.hpp"
 #include "ui/alcedo_main/album_backend/photo_stack_controller.hpp"
 #include "ui/saved_project_invariants.hpp"
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 class PhotoStackProjectFixture : public ApplicationModuleHostTestFixture {
  protected:
   std::unique_ptr<ApplicationModuleHost> host;
@@ -50,4 +50,4 @@ class PhotoStackProjectFixture : public ApplicationModuleHostTestFixture {
   }
 };
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

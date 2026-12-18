@@ -8,7 +8,7 @@
 
 #include "ui/edit_viewer/overlay_triangle_primitives.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using namespace overlay_triangles;
 
@@ -214,4 +214,4 @@ auto BuildMaskOverlaySceneGeometry(const MaskOverlayDisplay& display, const Mask
   return scene;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

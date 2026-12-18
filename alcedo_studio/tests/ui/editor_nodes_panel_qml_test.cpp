@@ -37,7 +37,7 @@
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using rail_harness::Click;
@@ -371,7 +371,7 @@ TEST_F(EditorNodesPanelQmlTest,
     const QString display_name = QStringLiteral("Cycle %1").arg(cycle);
     const auto    result =
         backend_.RenameColorGrade(NodeId{"grade.primary"}, display_name.toStdString());
-    ASSERT_FALSE(alcedo::EditorSessionResultIsFailure(result.kind));
+    ASSERT_FALSE(altraw::EditorSessionResultIsFailure(result.kind));
     controller_.set_editor_tool_panel_page(QString());
     ProcessEvents();
     QTRY_COMPARE_WITH_TIMEOUT(LiveQanNodeItemCount(), 0, 2000);
@@ -1154,7 +1154,7 @@ TEST_F(EditorNodesPanelQmlTest, CloseWithQueuedApplyThenReopenRestoresOnce) {
   const auto queued_before = nodes->queued_projection_apply_count();
   ASSERT_NE(backend_.pipeline_document(), nullptr);
   const auto result = backend_.RenameColorGrade(NodeId{"grade.primary"}, "Queued update");
-  ASSERT_FALSE(alcedo::EditorSessionResultIsFailure(result.kind));
+  ASSERT_FALSE(altraw::EditorSessionResultIsFailure(result.kind));
   EXPECT_GT(nodes->queued_projection_apply_count(), queued_before);
 
   controller_.set_editor_tool_panel_page(QString());
@@ -1178,7 +1178,7 @@ TEST_F(EditorNodesPanelQmlTest, NoImageShowsLocalizedEmptyCopyAndHidesTheGraph) 
   QTRY_VERIFY_WITH_TIMEOUT(Find(QStringLiteral("editorNodesGraphView")) != nullptr, 2000);
   QTRY_COMPARE_WITH_TIMEOUT(LiveQanNodeItemCount(), 3, 2000);
 
-  backend_.SetSessionState(alcedo::EditorSessionState::NoImage, false);
+  backend_.SetSessionState(altraw::EditorSessionState::NoImage, false);
   ProcessEvents();
 
   auto* nodes = Controller();
@@ -1209,7 +1209,7 @@ TEST_F(EditorNodesPanelQmlTest, LoadingHidesThePreviousGraphAndShowsLocalizedCop
   ASSERT_NE(nodes, nullptr);
   ASSERT_TRUE(nodes->has_snapshot());
 
-  backend_.SetSessionState(alcedo::EditorSessionState::Loading, true);
+  backend_.SetSessionState(altraw::EditorSessionState::Loading, true);
   ProcessEvents();
 
   QTRY_VERIFY_WITH_TIMEOUT(!nodes->has_snapshot(), 2000);
@@ -1225,7 +1225,7 @@ TEST_F(EditorNodesPanelQmlTest, LoadingHidesThePreviousGraphAndShowsLocalizedCop
   EXPECT_FALSE(view->isVisible());
   EXPECT_EQ(AttachedName(loading), QStringLiteral("Loading node graph"));
 
-  backend_.SetSessionState(alcedo::EditorSessionState::Interactive, true);
+  backend_.SetSessionState(altraw::EditorSessionState::Interactive, true);
   ProcessEvents();
   QTRY_VERIFY_WITH_TIMEOUT(nodes->has_snapshot(), 2000);
   QTRY_VERIFY_WITH_TIMEOUT(view->isVisible(), 2000);
@@ -3357,4 +3357,4 @@ TEST_F(EditorNodesPanelQmlTest, CanvasBorderStaysConstantWhenGraphViewGainsFocus
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

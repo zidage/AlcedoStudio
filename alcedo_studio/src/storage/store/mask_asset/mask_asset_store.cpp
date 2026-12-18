@@ -20,7 +20,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kPutSql =
@@ -182,4 +182,4 @@ auto MaskAssetStore::DeleteKeysNotIn(const std::set<MaskAssetKey>& keep) -> std:
   return remove.size();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

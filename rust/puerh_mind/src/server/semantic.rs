@@ -7,7 +7,7 @@ use tracing::info;
 
 use tonic::{Request, Response, Status};
 
-use crate::proto::alcedo::ai::{AiErrorCode, AiRequestHeader, AiResponseHeader, AiResponseStatus};
+use crate::proto::altraw::ai::{AiErrorCode, AiRequestHeader, AiResponseHeader, AiResponseStatus};
 use crate::proto::semantic::{
     EmbedImageBatchRequest, EmbedImageBatchRequestV2, EmbedImageRequest, EmbedImageRequestV2,
     EmbedTextBatchRequest, EmbedTextBatchRequestV2, EmbedTextRequest, EmbedTextRequestV2,

@@ -33,7 +33,7 @@
 #include "../support/storage_test_access.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto DngFixturePath() -> std::filesystem::path {
@@ -243,4 +243,4 @@ TEST_F(PipelineDngProfileBindingTest, SourceFileWithAnotherProfileWinsOnLoad) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

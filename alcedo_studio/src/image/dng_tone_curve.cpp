@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void FailPoint(std::size_t index, const std::string& reason) {
@@ -197,4 +197,4 @@ void ApplyDngBaselineRgbTone(const DngToneCurve& curve, std::span<float, 3> rgb)
   rgb[2] = bb;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kPxEps = 1e-4f;
@@ -338,4 +338,4 @@ TEST(GpuDagGeometry, PaddedRegionStartsOnTheAlignmentGrid) {
   EXPECT_EQ(plain.output_region.y, 128);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

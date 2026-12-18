@@ -22,7 +22,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/source_file_fingerprint.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // gtest output of a change list that differs from the expected list.
 void PrintTo(const MountScanChangeList& changes, std::ostream* out) {
@@ -577,4 +577,4 @@ TEST(MountScanChangeListTest, FileMatchesOneRuleOnlyAndListsAreSortedByPath) {
   EXPECT_EQ(Scan(records, disk), expected);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

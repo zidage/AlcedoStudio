@@ -9,7 +9,7 @@
 #include "vulkan/vulkan_api_counters.hpp"
 #include "vulkan/vulkan_result.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto AlignUp(VkDeviceSize value, VkDeviceSize alignment) -> VkDeviceSize {
@@ -132,4 +132,4 @@ void VulkanStagingBuffers::ReturnToFreeList(Chunk chunk) noexcept {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

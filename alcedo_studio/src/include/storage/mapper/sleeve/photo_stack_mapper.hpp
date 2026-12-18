@@ -11,7 +11,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Typed, single-table writes to PhotoStack. Owns no transaction or connection.
@@ -47,4 +47,4 @@ class PhotoStackMemberMapper {
   duckdb_connection& connection_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

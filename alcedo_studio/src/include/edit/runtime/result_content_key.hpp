@@ -13,7 +13,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/runtime_revision.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Content keys and extents for one product frame's GPU result cache lookups.
@@ -162,4 +162,4 @@ struct FrameResultContentKeys {
     const ExecutionPlan& plan, const PreparedRawInput& input, const PipelineDocument& document)
     -> FrameResultContentKeys;
 
-}  // namespace alcedo
+}  // namespace altraw

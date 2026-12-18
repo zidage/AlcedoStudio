@@ -11,7 +11,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/mask/radial_mask_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Evaluator epsilon shared with host Mix / native analytic shaders.
 inline constexpr float kAnalyticMaskEpsilon = 1.0e-6f;
@@ -192,4 +192,4 @@ enum class AnalyticMaskHandle : std::uint8_t {
                                            Vector2 normalized, float aspect,
                                            float& unwrapped_rotation) -> std::optional<MaskSource>;
 
-}  // namespace alcedo
+}  // namespace altraw

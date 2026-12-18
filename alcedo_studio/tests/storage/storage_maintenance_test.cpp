@@ -27,7 +27,7 @@
 #include "storage/store/duckdb_extension.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void RunSql(Storage& storage, const std::string& sql) {
@@ -445,4 +445,4 @@ TEST_F(StorageMaintenanceTest, HnswDropWithoutAnIndexChangesNothing) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

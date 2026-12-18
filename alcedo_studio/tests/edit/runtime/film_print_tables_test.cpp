@@ -36,7 +36,7 @@
 #include "film_print_reference.hpp"
 #include "utils/hash/sha256.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                        = std::filesystem;
@@ -3295,4 +3295,4 @@ TEST(FilmPrintTablesLabTest, LabValuesAreConfigured) {
 #endif
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

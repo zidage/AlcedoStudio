@@ -14,7 +14,7 @@
 #include "utils/cache/lru_cache.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class ImagePoolManager {
  public:
@@ -104,4 +104,4 @@ class ImagePoolManager {
   void Flush();
   void Clear();
 };
-};  // namespace alcedo
+};  // namespace altraw

@@ -5,7 +5,7 @@
 
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Where an import reads the RAW import look (#918).
@@ -31,4 +31,4 @@ class ProductDefaultRawImportLookSource final : public RawImportLookSource {
   [[nodiscard]] auto Read() const -> RawImportLook override { return RawImportLook{}; }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

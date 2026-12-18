@@ -46,7 +46,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using BenchClock = std::chrono::steady_clock;
@@ -289,4 +289,4 @@ TEST(LibraryPageReadBenchmark, ReadsEachPhotoPageWithinTheLimit) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

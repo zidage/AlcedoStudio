@@ -11,7 +11,7 @@
 
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto PathText(const std::filesystem::path& path) -> std::string {
@@ -50,4 +50,4 @@ auto ReadRawSensorLayout(const std::filesystem::path& path) -> RawSensorLayout {
   return layout;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

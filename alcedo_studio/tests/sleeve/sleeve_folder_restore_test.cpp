@@ -15,7 +15,7 @@
 #include "sleeve/sleeve_element/sleeve_file.hpp"
 #include "sleeve/sleeve_element/sleeve_folder.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(SleeveFolderRestoreTest, RestoresOrderNamesAndFlagsWithoutChangingChildReferences) {
@@ -128,4 +128,4 @@ TEST(SleeveFolderRestoreTest, LargeFoldersResolveEachInputOnceAndKeepExactMember
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

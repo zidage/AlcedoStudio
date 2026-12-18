@@ -27,7 +27,7 @@
 #include <windows.h>
 #endif
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using namespace std::chrono_literals;
@@ -337,4 +337,4 @@ TEST(ChildProcessRunTest, MissingProgramDoesNotStart) {
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

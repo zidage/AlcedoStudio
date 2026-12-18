@@ -10,7 +10,7 @@
 
 #include "json.hpp"
 
-namespace alcedo::json_util {
+namespace altraw::json_util {
 
 /**
  * @brief @p number as a float.
@@ -95,4 +95,4 @@ inline auto ReadString(const nlohmann::json& json, const char* key, std::string 
   return json[key].get<std::string>();
 }
 
-}  // namespace alcedo::json_util
+}  // namespace altraw::json_util

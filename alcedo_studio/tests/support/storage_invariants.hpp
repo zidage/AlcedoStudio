@@ -15,7 +15,7 @@
 
 #include "sleeve/storage.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// One row that breaks one storage invariant.
 struct StorageInvariantViolation {
@@ -66,4 +66,4 @@ inline void ExpectStorageInvariants(Storage& storage) {
  */
 void ExpectStoredStorageInvariants(const std::filesystem::path& db_path);
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

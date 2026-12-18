@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * @brief Writes synthetic DCP files (TIFF container, one IFD) for reader tests.
@@ -229,4 +229,4 @@ inline auto MinimalDcpProfile(const std::string& unique_camera_model,
   return writer;
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

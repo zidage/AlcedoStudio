@@ -15,7 +15,7 @@
 #include "decoders/processor/raw_processor_pattern.hpp"
 #include "image/metal_image.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 
 // Product-path Metal Neural Engine entry (RAW domain). Hard-fail only: every failure
 // throws std::runtime_error with stage= and variant=. Never falls back to Legacy,
@@ -89,6 +89,6 @@ void ResetMetalNeuralPathCountersForTest();
 [[nodiscard]] auto MetalNeuralLegacyFallbackCountForTest() noexcept -> std::uint64_t;
 [[nodiscard]] auto LastMetalNeuralTelemetryForTest() -> NeuralDemosaicTelemetry;
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif  // HAVE_METAL

@@ -15,7 +15,7 @@
 #include "type/type.hpp"
 #include "utils/intrusive_list.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The in-memory nodes of one sleeve file system (Sleeve Node Cache Plan, SN2).
@@ -159,4 +159,4 @@ class NodeCache {
   std::unordered_set<sl_element_id_t> folder_ids_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

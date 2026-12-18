@@ -46,7 +46,7 @@
 #include "metal/metal_utils/geometry_utils.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 MetalDemosaicNetModelCache* g_metal_neural_cache_for_test = nullptr;
@@ -645,4 +645,4 @@ void ExecuteMetalDisplayToAp1(MetalRenderDevice& device, const ExecutionPlan& pl
                           arena.Binding(key).offset);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

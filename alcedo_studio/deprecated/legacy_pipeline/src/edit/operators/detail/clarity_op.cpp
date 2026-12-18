@@ -18,7 +18,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "edit/operators/operator_factory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void BuildGaussianKernel(float sigma, int max_radius, int& tap_count,
@@ -184,4 +184,4 @@ void ClarityOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.clarity_enabled_               = enable;
   params.tone_mapping_.clarity_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

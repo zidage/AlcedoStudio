@@ -11,7 +11,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "edit/runtime/vulkan/vulkan_drt_layout.h"
 
-namespace alcedo {
+namespace altraw {
 
 /// The DRT parameter block of the Vulkan display transform: the words of `vulkan_drt_layout.h`.
 /// Floats are stored by their bits, ints as two's complement.
@@ -31,6 +31,6 @@ static_assert(ALCEDO_VK_DRT_WORDS * 4 == 10972, "the DRT parameter block has 10 
 [[nodiscard]] auto PackVulkanDrtParams(const ColorUtils::TO_OUTPUT_Params& resolved)
     -> VulkanDrtParamBlock;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

@@ -6,7 +6,7 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostI18nTests = ApplicationModuleHostTestFixture;
@@ -39,4 +39,4 @@ TEST_F(ApplicationModuleHostI18nTests, TranslationNotifier_RefreshesObservableSt
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

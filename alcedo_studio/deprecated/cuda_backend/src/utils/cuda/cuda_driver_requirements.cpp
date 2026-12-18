@@ -100,7 +100,7 @@ class ScopedModule final {
 
 }  // namespace
 
-namespace alcedo::cuda {
+namespace altraw::cuda {
 
 auto IsCudaDriverVersionSupported(int detected_cuda_driver_version,
                                   int minimum_cuda_driver_version) -> bool {
@@ -205,4 +205,4 @@ auto CheckDriverSupport(int minimum_cuda_driver_version) -> DriverSupportInfo {
 #endif
 }
 
-}  // namespace alcedo::cuda
+}  // namespace altraw::cuda

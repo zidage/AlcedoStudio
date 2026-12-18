@@ -8,12 +8,12 @@
 #include "decoders/processor/raw_processor_pattern.hpp"
 #include "image/metal_image.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 
 void XTransToRGB_Ref(MetalImage& image, const XTransPattern6x6& pattern, int passes);
 
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

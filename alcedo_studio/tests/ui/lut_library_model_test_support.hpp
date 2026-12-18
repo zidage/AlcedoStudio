@@ -25,7 +25,7 @@
 #include "app/lut_library_service.hpp"
 #include "ui/alcedo_main/album_backend/lut_library_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 inline constexpr const char* kLutNumericTable =
     "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
@@ -153,4 +153,4 @@ inline auto SortedRowEntryIds(const LutLibraryModel& model) -> QStringList {
   return ids;
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

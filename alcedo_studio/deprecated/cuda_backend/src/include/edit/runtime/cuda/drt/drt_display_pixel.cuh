@@ -11,7 +11,7 @@
 #include "edit/runtime/cuda/drt/odt_funcs.cuh"
 #include "edit/runtime/cuda/drt/open_drt_funcs.cuh"
 
-namespace alcedo::CUDA {
+namespace altraw::CUDA {
 
 /**
  * @brief The display transform of one pixel of linear AP1, with the encoding of the output.
@@ -35,4 +35,4 @@ GPU_FUNC float3 DrtDisplayPixel(float3 ap1, const CudaDrtGpuParams& runtime) {
                          runtime.eotf, runtime.display_linear_scale_);
 }
 
-}  // namespace alcedo::CUDA
+}  // namespace altraw::CUDA

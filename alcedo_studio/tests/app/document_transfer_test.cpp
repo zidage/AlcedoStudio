@@ -49,7 +49,7 @@
 #include "support/stored_open_drt_params.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto CollectIds(const TransferColorGradeValue& grade) -> std::set<std::string> {
@@ -1216,4 +1216,4 @@ TEST(DocumentTransferTest, LutTransferCopiesEncodingsAndTargetSamplesTheSourceTa
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

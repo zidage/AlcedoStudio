@@ -19,7 +19,7 @@
 #include "edit/runtime/parameter_binding.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo::vulkan_workspace_test {
+namespace altraw::vulkan_workspace_test {
 
 /**
  * @brief Creates the Vulkan context of the run before each test; the base class destroys it and
@@ -79,4 +79,4 @@ inline auto RampRgba32f(std::uint32_t width, std::uint32_t height, float scale)
   return pixels;
 }
 
-}  // namespace alcedo::vulkan_workspace_test
+}  // namespace altraw::vulkan_workspace_test

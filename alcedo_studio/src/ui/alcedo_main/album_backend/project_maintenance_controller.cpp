@@ -11,7 +11,7 @@
 #include <optional>
 #include <stdexcept>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ReadSourceChangedEntries(const ProjectService& project) -> QVariantMap {
@@ -550,4 +550,4 @@ QString ProjectMaintenanceController::ProjectSwitchBlockReason() const {
              ? tr("Wait for Project Maintenance to finish.")
              : QString{};
 }
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

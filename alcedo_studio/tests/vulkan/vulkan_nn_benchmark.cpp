@@ -35,7 +35,7 @@
 #include "vulkan_nn_test_support.hpp"
 #include "vulkan_test_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace vulkan_nn_test;  // NOLINT(google-build-using-namespace)
@@ -266,4 +266,4 @@ TEST_F(VulkanNnBenchmark, LayersOfOneTile) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

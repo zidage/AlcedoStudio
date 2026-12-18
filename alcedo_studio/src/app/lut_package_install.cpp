@@ -14,7 +14,7 @@
 #include "app/package_archive.hpp"
 #include "utils/lut/lut_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                                      = std::filesystem;
@@ -323,4 +323,4 @@ auto RetireInactiveLutPackageContent(const fs::path& root) -> LutPackageContentR
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -10,7 +10,7 @@
 #include "cuda/nn/tensor.hpp"
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // 2-D transposed convolution (f32, NCHW) for demosaicnet Bayer unpack.
 //
@@ -76,4 +76,4 @@ void ConvTranspose2d(const DeviceTensor& input, DeviceTensor& output,
                      const ConvTranspose2dParams& params, cudaStream_t stream = nullptr,
                      WorkspacePool* workspace = nullptr);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

@@ -8,7 +8,7 @@
 
 #include "ui/alcedo_main/album_backend/justified_row_layout.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// View values of the classic Library grid. All values are in view pixels.
 struct ClassicGridGeometry {
@@ -70,4 +70,4 @@ class ClassicGridLayout {
   int                 count_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

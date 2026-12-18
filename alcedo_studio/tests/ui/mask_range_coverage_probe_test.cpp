@@ -30,7 +30,7 @@
 #include "edit/runtime/mask_coverage_probe_record.hpp"
 #include "viewport_coverage_composite_test_support.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using namespace coverage_test;
@@ -354,8 +354,8 @@ TEST_F(MaskRangeCoverageProbeTest, ProbeOfAMaskThatTheRenderSkipsClearsTheCovera
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 int main(int argc, char** argv) {
-  return alcedo::editor_rhi::coverage_test::RunCoverageChannelTests(argc, argv);
+  return altraw::editor_rhi::coverage_test::RunCoverageChannelTests(argc, argv);
 }

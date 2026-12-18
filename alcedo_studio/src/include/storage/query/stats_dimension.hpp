@@ -14,7 +14,7 @@
 #include "sleeve/sleeve_filter/filter_combo.hpp"
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 
-namespace alcedo::stats_dimension {
+namespace altraw::stats_dimension {
 
 /**
  * @brief The rows that an expression reads.
@@ -82,4 +82,4 @@ enum class ColumnSource : bool { kLiveTables, kMatchSet };
 [[nodiscard]] auto SemanticLabelRowCondition(const std::string& semantic_model_key)
     -> duckorm::SqlFragment;
 
-}  // namespace alcedo::stats_dimension
+}  // namespace altraw::stats_dimension

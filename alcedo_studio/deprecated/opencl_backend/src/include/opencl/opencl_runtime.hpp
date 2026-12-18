@@ -7,7 +7,7 @@
 
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Use for an explicit user selection of OpenCL. Failure should surface.
 void PrepareOpenClRuntime(const OpenClInitializationOptions& options = {});
@@ -27,6 +27,6 @@ void WarmUpOpenClRuntime();
 // attempt to continue with another backend.
 auto TryPrepareOpenClRuntime(const OpenClInitializationOptions& options = {}) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

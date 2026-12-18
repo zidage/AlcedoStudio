@@ -1387,7 +1387,7 @@ Implemented behavior:
   - EditorAdjustmentEnumModel: selectIndex and reset call the protected virtual
     submitSelection(); the default keeps the two earlier branches (paramsBuilder or
     selectionWrite).
-  - i18n: contexts EditorCameraProfileSection and alcedo::ui::EditorCameraProfileListModel in
+  - i18n: contexts EditorCameraProfileSection and altraw::ui::EditorCameraProfileListModel in
     alcedo_main_en.ts and alcedo_main_zh_CN.ts, written by hand (no lupdate run).
 Detail decisions made in this phase:
   - The model derives from EditorAdjustmentEnumModel, not QAbstractListModel. AdjustmentCombo and

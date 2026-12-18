@@ -15,7 +15,7 @@
 #include "decoders/processor/nn/demosaicnet_module.hpp"
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Hard-coded X-Trans student DemosaicNet (`xtrans_p2_s32_d4`). Topology matches
 // student_handoff/xtrans_architecture.md and bundled xtrans.safetensors — not a
@@ -113,4 +113,4 @@ class XTransDemosaicNet : public NnWeightModule<XTransDemosaicNet> {
   cuda::nn::DeviceBufferF32 output_b_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

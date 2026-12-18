@@ -23,7 +23,7 @@
 #include "image/metal_image.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MetalRuntimeAvailable() -> bool {
@@ -550,4 +550,4 @@ TEST(MetalRawNeuralTest, MultiTileDecodePerformsSingleHostWait) {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

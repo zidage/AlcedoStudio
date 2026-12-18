@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QString>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief User-level Library defaults.
@@ -57,4 +57,4 @@ class LibraryBehaviorPreferences final : public QObject {
   QString import_folder_action_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

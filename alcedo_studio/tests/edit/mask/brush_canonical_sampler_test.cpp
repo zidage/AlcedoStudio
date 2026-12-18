@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SamplePath(const std::vector<Vector2>& points, Vector2 translation, float radius)
@@ -92,4 +92,4 @@ TEST(BrushCanonicalSampler, CancelAndInvalidInputLeaveNoOpenStroke) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

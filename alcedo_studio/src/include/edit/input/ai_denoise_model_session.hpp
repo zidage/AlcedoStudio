@@ -19,7 +19,7 @@
 #include "edit/input/ai_denoise_platform.hpp"
 #include "edit/input/prepared_raw_input.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Where the FP16 graph of the installed AI Denoise model is (integration plan, DN12).
 struct AiDenoiseGraphLookup {
@@ -170,4 +170,4 @@ class DenoiseModelSession {
  */
 [[nodiscard]] auto ProcessDenoiseModelSession() -> const std::shared_ptr<DenoiseModelSession>&;
 
-}  // namespace alcedo
+}  // namespace altraw

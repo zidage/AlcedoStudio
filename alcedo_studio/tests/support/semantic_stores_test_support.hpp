@@ -12,7 +12,7 @@
 #include "storage/store/semantic/semantic_model_registry.hpp"
 #include "storage/store/semantic/semantic_vector_search.hpp"
 
-namespace alcedo::semantic_test {
+namespace altraw::semantic_test {
 
 /// References to the semantic stores owned by one Storage; valid while the Storage lives.
 struct SemanticStores {
@@ -29,4 +29,4 @@ inline auto StoresOf(Storage& storage) -> SemanticStores {
                         .search_     = storage.GetSemanticVectorSearch()};
 }
 
-}  // namespace alcedo::semantic_test
+}  // namespace altraw::semantic_test

@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The film format of the frame: it sets the frame size, and with the image size the pixel
@@ -69,4 +69,4 @@ enum class FilmFormat : std::uint8_t {
                               " is not a film format");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

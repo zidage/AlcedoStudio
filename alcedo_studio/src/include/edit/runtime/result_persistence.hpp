@@ -8,7 +8,7 @@
 #include "edit/frame_presentation_types.hpp"
 #include "edit/graph/graph_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Output port of the canonical prescan of print material Negative Scan
@@ -67,4 +67,4 @@ enum class ResultPersistenceScope : std::uint8_t {
   return true;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

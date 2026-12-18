@@ -16,7 +16,7 @@
 
 #include "edit/operators/models/hls_band_display.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Stored HLS JSON of the versions before EY4: the eight bands 45 degrees apart.
@@ -229,4 +229,4 @@ TEST(HlsBandDisplayTest, AcesccOfDisplayHueConvertsBackToTheDisplayColor) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

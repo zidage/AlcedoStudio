@@ -8,7 +8,7 @@
 #include <span>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr std::uint64_t kContentHashOffset                  = 14695981039346656037ull;
 inline constexpr std::uint64_t kContentHashPrime                   = 1099511628211ull;
@@ -125,4 +125,4 @@ class ContentHash {
   std::uint64_t hash_ = kContentHashOffset;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -44,7 +44,7 @@
 #include "ui/editor_rhi/editor_backend.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ProjectTests = ApplicationModuleHostTestFixture;
@@ -1232,4 +1232,4 @@ TEST_F(WelcomePreviewTests, PreviewPopulatesFirstThumbnailRowsInLibraryOrder) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

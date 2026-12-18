@@ -11,7 +11,7 @@
 
 #include "edit/graph/film_print_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// List of the film print browser that shows a film or a print material.
 enum class FilmBrowserList {
@@ -217,4 +217,4 @@ inline constexpr std::string_view kFilmDefaultReversal = "fuji_provia_100f";
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The result of @ref WriteAiDenoiseSwitchToStoredHistory.
 struct AiDenoiseHistoryWrite {
@@ -47,4 +47,4 @@ auto WriteAiDenoiseSwitchToStoredHistory(PipelineMgmtService& pipelines, sl_elem
                                          const std::optional<DevelopAiDenoise>& denoise)
     -> AiDenoiseHistoryWrite;
 
-}  // namespace alcedo
+}  // namespace altraw

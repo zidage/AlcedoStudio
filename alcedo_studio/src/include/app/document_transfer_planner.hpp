@@ -15,7 +15,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "edit/operators/models/operator_type_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Supplies new node, adjustment, Mask, and Stroke identities during Paste remap.
@@ -143,4 +143,4 @@ class DocumentTransferPlanner {
  */
 void SetDocumentTransferIdentitySourceForTesting(TransferIdentitySource* source);
 
-}  // namespace alcedo
+}  // namespace altraw

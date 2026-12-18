@@ -5,7 +5,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/plan_executor.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto CudaRenderDevice::Execute(const ExecutionPlan& plan, const PreparedRawInput& input,
                                const PipelineDocument& document, bool publish_on_success,
@@ -19,4 +19,4 @@ auto CudaRenderDevice::Execute(const ExecutionPlan& plan, const PreparedRawInput
                                             progress);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

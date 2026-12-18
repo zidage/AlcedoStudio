@@ -11,7 +11,7 @@
 #include "edit/operators/models/json_read.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ScalarFloatPayload {
   float value = 0.0f;
@@ -219,4 +219,4 @@ using HalationModel   = ScalarOperatorModel<HalationTraits>;
 using FilmGrainModel  = ScalarOperatorModel<FilmGrainTraits>;
 using TintModel       = ScalarOperatorModel<TintTraits>;
 
-}  // namespace alcedo
+}  // namespace altraw

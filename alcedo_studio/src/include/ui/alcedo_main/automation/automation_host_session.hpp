@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/automation/automation_server.hpp"
 #include "ui/alcedo_main/automation/automation_task_tracker.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// The settings key that turns the automation server of the GUI host on or off (Settings >
 /// Agent control). The default is on. The value applies at the next start.
@@ -89,4 +89,4 @@ class AutomationHostSession final : public QObject {
   bool                         stopped_              = false;
 };
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

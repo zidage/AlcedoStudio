@@ -13,7 +13,7 @@
 #include <thread>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Verify that the project-owned save lock admits exactly one concurrent owner.
@@ -179,4 +179,4 @@ TEST(EditorSaveCheckpointCoordinatorTest, WaitingSaveStopsCleanlyWhenProjectShut
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

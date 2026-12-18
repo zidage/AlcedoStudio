@@ -154,24 +154,24 @@ auto PathToUtf8(const std::filesystem::path& path) -> std::string {
   return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
 }
 
-auto ReadExifStringTag(const alcedo::ExifData& exif_data, alcedo::ExifIfd ifd, uint16_t tag)
+auto ReadExifStringTag(const altraw::ExifData& exif_data, altraw::ExifIfd ifd, uint16_t tag)
     -> std::string {
-  const alcedo::ExifEntry* entry = exif_data.Find(ifd, tag);
+  const altraw::ExifEntry* entry = exif_data.Find(ifd, tag);
   return entry == nullptr ? std::string{} : TrimAscii(entry->Text());
 }
 
-auto ReadExifNumber(const alcedo::ExifData& exif_data, alcedo::ExifIfd ifd, uint16_t tag)
+auto ReadExifNumber(const altraw::ExifData& exif_data, altraw::ExifIfd ifd, uint16_t tag)
     -> std::optional<double> {
-  const alcedo::ExifEntry* entry = exif_data.Find(ifd, tag);
+  const altraw::ExifEntry* entry = exif_data.Find(ifd, tag);
   return entry == nullptr ? std::nullopt : entry->Number();
 }
 
-auto ReadExifNumericArrayTag(const alcedo::ExifData& exif_data, uint16_t tag, const int count,
+auto ReadExifNumericArrayTag(const altraw::ExifData& exif_data, uint16_t tag, const int count,
                              double* values_out) -> bool {
   if (!values_out || count <= 0) {
     return false;
   }
-  const alcedo::ExifEntry* entry = exif_data.Find(alcedo::ExifIfd::Ifd0, tag);
+  const altraw::ExifEntry* entry = exif_data.Find(altraw::ExifIfd::Ifd0, tag);
   if (entry == nullptr || entry->Count() < static_cast<uint32_t>(count)) {
     return false;
   }
@@ -185,9 +185,9 @@ auto ReadExifNumericArrayTag(const alcedo::ExifData& exif_data, uint16_t tag, co
   return true;
 }
 
-auto ReadExifUnsignedTag(const alcedo::ExifData& exif_data, alcedo::ExifIfd ifd, uint16_t tag,
+auto ReadExifUnsignedTag(const altraw::ExifData& exif_data, altraw::ExifIfd ifd, uint16_t tag,
                          uint32_t& out) -> bool {
-  const alcedo::ExifEntry* entry = exif_data.Find(ifd, tag);
+  const altraw::ExifEntry* entry = exif_data.Find(ifd, tag);
   if (entry == nullptr) {
     return false;
   }
@@ -265,8 +265,8 @@ auto ReadOiioUnsignedTag(const ImageSpec& spec, const std::initializer_list<std:
   return true;
 }
 
-void PopulateDngFieldsFromExif(const alcedo::ExifData& exif_data, MetadataSnapshot& out) {
-  using alcedo::ExifIfd;
+void PopulateDngFieldsFromExif(const altraw::ExifData& exif_data, MetadataSnapshot& out) {
+  using altraw::ExifIfd;
   out.unique_camera_model = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0xC614);
   out.has_color_matrix1   = ReadExifNumericArrayTag(exif_data, 0xC621, 9, out.color_matrix1);
   out.has_color_matrix2   = ReadExifNumericArrayTag(exif_data, 0xC622, 9, out.color_matrix2);
@@ -279,8 +279,8 @@ void PopulateDngFieldsFromExif(const alcedo::ExifData& exif_data, MetadataSnapsh
       ReadExifUnsignedTag(exif_data, ExifIfd::Ifd0, 0xC65B, out.calibration_illuminant2);
 }
 
-void PopulateCommonFieldsFromExif(const alcedo::ExifData& exif_data, MetadataSnapshot& out) {
-  using alcedo::ExifIfd;
+void PopulateCommonFieldsFromExif(const altraw::ExifData& exif_data, MetadataSnapshot& out) {
+  using altraw::ExifIfd;
   out.make       = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0x010F);
   out.model      = ReadExifStringTag(exif_data, ExifIfd::Ifd0, 0x0110);
   out.lens_model = ReadExifStringTag(exif_data, ExifIfd::Exif, 0xA434);
@@ -323,8 +323,8 @@ void PopulateCommonFieldsFromExif(const alcedo::ExifData& exif_data, MetadataSna
 }
 
 /// EXIF of the file at @p path.
-auto ReadExif(const std::filesystem::path& path) -> alcedo::ExifData {
-  auto metadata = alcedo::ReadFileMetadataFromFile(path);
+auto ReadExif(const std::filesystem::path& path) -> altraw::ExifData {
+  auto metadata = altraw::ReadFileMetadataFromFile(path);
   if (!metadata.has_value()) {
     throw std::runtime_error("the file has no known metadata container");
   }
@@ -396,7 +396,7 @@ auto ExtractWithLibRawOpenAndExif(const std::filesystem::path& path) -> Metadata
   out.exposure_seconds = raw->imgdata.other.shutter;
   raw->recycle();
 
-  const alcedo::ExifData exif = ReadExif(path);
+  const altraw::ExifData exif = ReadExif(path);
   PopulateCommonFieldsFromExif(exif, out);
   PopulateDngFieldsFromExif(exif, out);
   return out;
@@ -404,7 +404,7 @@ auto ExtractWithLibRawOpenAndExif(const std::filesystem::path& path) -> Metadata
 
 auto ExtractWithExifOnly(const std::filesystem::path& path) -> MetadataSnapshot {
   MetadataSnapshot       out;
-  const alcedo::ExifData exif = ReadExif(path);
+  const altraw::ExifData exif = ReadExif(path);
   PopulateCommonFieldsFromExif(exif, out);
   PopulateDngFieldsFromExif(exif, out);
   return out;

@@ -20,7 +20,7 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/result_content_key.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 const std::string kVersionA(64, 'a');
@@ -248,4 +248,4 @@ TEST(DevelopAiDenoiseInputTest, InputCheckRejectsAFullSizeInputThatIsNotDenoised
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

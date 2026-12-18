@@ -3,7 +3,7 @@
 
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ImageDetailsTests = ApplicationModuleHostTestFixture;
@@ -93,4 +93,4 @@ TEST_F(ImageDetailsTests, GetImageDetails_FailsWithoutLoadedProject) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -21,7 +21,7 @@
 #include "json.hpp"
 #include "test_camera_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr double kLowCct  = 2856.0;
@@ -697,4 +697,4 @@ TEST(GradeCat02WhiteBalanceTest, JsonWithoutTemperatureTintLoadsAcesWhiteDefault
   EXPECT_FLOAT_EQ(copy.Tint(), -12.0f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

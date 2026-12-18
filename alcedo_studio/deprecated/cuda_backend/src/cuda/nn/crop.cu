@@ -11,7 +11,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -157,4 +157,4 @@ void CenterCropLike(const DeviceTensor& input, const DeviceTensor& spatial_ref, 
                     static_cast<int>(spatial_ref.shape[3]), stream);
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

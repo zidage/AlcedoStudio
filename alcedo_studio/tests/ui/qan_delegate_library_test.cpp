@@ -83,7 +83,7 @@ class QanHarness final {
   QQuickWindow*         window_ = nullptr;
 };
 
-void Configure(alcedo::ui::QanDelegateLibrary& library) {
+void Configure(altraw::ui::QanDelegateLibrary& library) {
   library.Configure(QmlFileUrl("EditorNodeDelegate.qml"),
                     QmlFileUrl("EditorEndpointNodeDelegate.qml"),
                     QmlFileUrl("EditorNodePortDelegate.qml"), QmlFileUrl("EditorNodePortDock.qml"),
@@ -92,7 +92,7 @@ void Configure(alcedo::ui::QanDelegateLibrary& library) {
 
 }  // namespace
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 TEST(QanDelegateLibraryTest, LoadsAllDelegatesAndInstallsGraphOwnedComponentsWithoutController) {
   QanHarness harness;
@@ -139,4 +139,4 @@ TEST(QanDelegateLibraryTest, ResetDropsEngineCacheAndReloadsForARecreatedEngine)
   EXPECT_NE(second.graph()->property("selectionDelegate").value<QQmlComponent*>(), nullptr);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

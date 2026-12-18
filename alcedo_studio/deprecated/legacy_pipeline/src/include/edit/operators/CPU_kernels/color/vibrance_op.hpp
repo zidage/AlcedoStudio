@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct VibranceOpKernel : PointOpTag {
   inline void operator()(Pixel& in, OperatorParams& params) const {
     if (!params.vibrance_enabled_) return;
@@ -43,4 +43,4 @@ struct VibranceOpKernel : PointOpTag {
     in.b_ = b;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 
 #include "ui/edit_viewer/viewer_state.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Shared viewer state consumed by the legacy surface and the unified
 // QQuickRhiItem renderer. It contains no surface or widget ownership.
@@ -20,4 +20,4 @@ struct ViewerViewState {
   std::uint64_t       expected_detail_serial     = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

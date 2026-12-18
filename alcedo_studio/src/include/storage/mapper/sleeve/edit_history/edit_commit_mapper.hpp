@@ -11,7 +11,7 @@
 #include "storage/mapper/duckorm/duckdb_types.hpp"
 #include "storage/mapper/mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // CREATE TABLE EditCommit (
 //   commit_hash VARCHAR PRIMARY KEY,
@@ -53,4 +53,4 @@ class EditCommitMapper
   using Mapper::Mapper;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

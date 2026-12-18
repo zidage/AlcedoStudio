@@ -7,7 +7,7 @@
 #include <initializer_list>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct CategoryRow {
@@ -325,4 +325,4 @@ auto ErrorRecordLogLine(const ErrorRecord& record) -> std::string {
   return line;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

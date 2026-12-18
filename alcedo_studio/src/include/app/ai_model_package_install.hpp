@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// Package ID of the AI Mask model set in the AI model feed.
 inline constexpr std::string_view kAiMaskModelPackageId            = "alcedo-ai-mask";
@@ -188,4 +188,4 @@ auto RecoverAiModelPackageDirectory(const std::filesystem::path& model_directory
                                         std::string_view             package_id,
                                         std::uint64_t model_set_version) -> std::string;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include "edit/geometry/crop_frame.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -319,4 +319,4 @@ auto CropGeometry::HitTestWidgetGeometry(const std::array<QPointF, 4>& corners_w
   return hit;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

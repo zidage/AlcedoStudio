@@ -17,7 +17,7 @@
 #include <QTemporaryDir>
 #include <QVariantMap>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using Builder = ExportRecipeBuilder;
@@ -355,4 +355,4 @@ TEST_F(ExportRecipePresetSettingsTest, LastUsedOptionsAreRestoredWithoutTheDesti
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

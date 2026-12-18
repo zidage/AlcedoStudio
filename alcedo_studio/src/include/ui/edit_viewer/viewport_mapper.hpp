@@ -11,7 +11,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ViewportWidgetInfo {
   int   widget_width       = 0;
@@ -71,4 +71,4 @@ class ViewportMapper {
       -> std::optional<ViewportRenderRegion>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

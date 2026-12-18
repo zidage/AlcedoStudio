@@ -15,7 +15,7 @@
 #include "app/source_dng_profile_binding.hpp"
 #include "edit/graph/develop_color_transform.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void ValidateProductDocument(const PipelineDocument& document, sl_element_id_t id) {
   const auto graph_errors = document.Graph().Validate();
@@ -149,4 +149,4 @@ auto BuildDocumentFromCheckpoint(const PipelineDocumentCheckpoint& checkpoint,
   return document;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

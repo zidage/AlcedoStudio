@@ -14,7 +14,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto BindFromSample(const std::filesystem::path& path, ImageType type)
@@ -90,4 +90,4 @@ TEST(DevelopCameraProfileImport, BindDevelopCameraProfileCopiesNonDngCameraMatri
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

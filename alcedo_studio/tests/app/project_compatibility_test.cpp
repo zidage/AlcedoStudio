@@ -54,7 +54,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto CompatDir() -> std::filesystem::path { return ALCEDO_COMPAT_FIXTURE_DIR; }
@@ -696,4 +696,4 @@ TEST(ProjectCompatibilityTest, Version011ProjectGainsMountColumnAndKeepsRootIds)
   std::filesystem::remove_all(workspace, ec);
 }
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

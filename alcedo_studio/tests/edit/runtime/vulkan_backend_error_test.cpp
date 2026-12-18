@@ -35,7 +35,7 @@
 #include "vulkan/vulkan_test_fault.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadBytes(const std::filesystem::path& path) -> std::vector<std::uint8_t> {
@@ -195,4 +195,4 @@ TEST_F(VulkanMissingKernelTest, RenderGivesTheKernelMissingBackendRecord) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

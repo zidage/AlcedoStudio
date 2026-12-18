@@ -8,7 +8,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Decode the ACEScc AP1 @p scene to linear AP1 and apply the diffusion filter.
@@ -30,4 +30,4 @@ namespace alcedo {
                                               const PipelineDocument&  document,
                                               const FrameSceneBinding& scene) -> FrameSceneBinding;
 
-}  // namespace alcedo
+}  // namespace altraw

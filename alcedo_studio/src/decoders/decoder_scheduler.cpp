@@ -21,7 +21,7 @@
 #include "type/type.hpp"
 #include "utils/queue/queue.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief Construct a new Image Decoder::Image Decoder object
  *
@@ -140,4 +140,4 @@ void DecoderScheduler::ScheduleDecode(std::shared_ptr<Image> source_img, DecodeT
         decoder->Decode(std::move(buffer), source_img, decoded_buffer, decode_promise);
       });
 }
-};  // namespace alcedo
+};  // namespace altraw

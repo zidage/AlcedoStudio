@@ -29,7 +29,7 @@
 // with nikon_lens_id_table), EXIF and XMP display values (exif_display_mapper) and HDR markers
 // (hdr_marker_probe). ReadFileMetadata (image/file_metadata.hpp) reads the EXIF and XMP.
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using metadata_detail::CollectLibRawCaptureTimeText;
 using metadata_detail::DetectHdrMetadata;
@@ -172,4 +172,4 @@ auto MetadataExtractor::ExtractRawMetadata_ToImage(const image_path_t& image_pat
   image.SetRawColorContext(std::move(ctx));
   return true;
 }
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,7 +15,7 @@
 #include "image/image_buffer.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr int kHlsProfileCount = OperatorParams::kHlsProfileCount;
 constexpr float kDefaultHueSmoothness = 45.0f;
@@ -477,4 +477,4 @@ void HLSOp::SetGlobalParams(OperatorParams& params) const {
 void HLSOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.hls_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

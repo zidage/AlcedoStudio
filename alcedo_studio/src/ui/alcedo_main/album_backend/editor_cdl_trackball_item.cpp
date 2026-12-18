@@ -17,7 +17,7 @@
 
 #include "ui/alcedo_main/editor_support/modules/color_wheel.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr qreal kDiscInset  = 3.0;
@@ -415,4 +415,4 @@ void EditorCdlTrackballItem::mouseDoubleClickEvent(QMouseEvent* event) {
   event->accept();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

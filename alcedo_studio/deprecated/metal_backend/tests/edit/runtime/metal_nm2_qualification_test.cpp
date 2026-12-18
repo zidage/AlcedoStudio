@@ -11,7 +11,7 @@
 #include "nm2_qualification_support.hpp"
 #include "support/render_snapshot_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasMetalDevice() -> bool {
@@ -68,7 +68,7 @@ TEST_F(MetalNm2QualificationFixture, BackgroundMultiGradeRenderPreservesEditorCa
 
 TEST_F(MetalNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion) {
   document_ = std::make_shared<PipelineDocument>(
-      ::alcedo::test::CreateDefaultPipelineDocumentWithMethod(::alcedo::DrtMethod::Aces20));
+      ::altraw::test::CreateDefaultPipelineDocumentWithMethod(::altraw::DrtMethod::Aces20));
   gpu_dag_test::EnsureTestCameraProfile(*document_);
   multi_grade_test::ResetGradeLookToIdentity(*document_->PrimaryGrade());
   ResetRenderers();
@@ -76,4 +76,4 @@ TEST_F(MetalNm2QualificationFixture, MultiGradeResourceBytesAfterGpuCompletion) 
                                                                *source_, image_);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

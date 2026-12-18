@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Owner references of the session commands that read or end the application session.
 struct AutomationHostCommandContext {
@@ -34,4 +34,4 @@ auto ReadAutomationSessionState(ui::ApplicationModuleHost& host, const QString& 
                                                   AutomationHostCommandContext context,
                                                   QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -16,7 +16,7 @@
 
 #include "json.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 /// Stops that the drag adds to the exposure of the opened image.
@@ -130,4 +130,4 @@ TEST_F(EditorSliderToDisplayFixtureTest, MeasurementCoversTheFramesOfTheDrag) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -19,7 +19,7 @@
 #include "cuda/nn/relu.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -385,4 +385,4 @@ TEST_F(MlOpsReluTest, RejectsShapeMismatch) {
   EXPECT_THROW(cuda::nn::Relu(t_a, t_b), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

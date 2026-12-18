@@ -21,7 +21,7 @@
  *
  * The coverage of the Mask is not drawn here: the viewport composite shows it (SM8).
  */
-namespace alcedo {
+namespace altraw {
 
 /// The cursor of the selected AI Mask prompt tool.
 enum class AiMaskInputCursorKind : std::uint8_t { None, Point, Box, Path };
@@ -105,4 +105,4 @@ struct AiMaskInputOverlayStyle {
                                                     const AiMaskInputOverlayStyle&   style)
     -> std::vector<MaskOverlayVertex>;
 
-}  // namespace alcedo
+}  // namespace altraw

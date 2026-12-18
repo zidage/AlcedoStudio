@@ -10,7 +10,7 @@
 
 #include "decoders/processor/nn/utnet2_tile_loop.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The platform part of AI Denoise for @ref DenoiseModelSession (integration plan, DN6):
@@ -57,4 +57,4 @@ class AiDenoisePlatform {
  */
 [[nodiscard]] auto CreateProductAiDenoisePlatform() -> std::unique_ptr<AiDenoisePlatform>;
 
-}  // namespace alcedo
+}  // namespace altraw

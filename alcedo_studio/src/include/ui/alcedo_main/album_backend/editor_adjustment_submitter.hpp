@@ -7,7 +7,7 @@
 
 #include "app/editor_parameter_write.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Narrow QML-facing seam used by typed adjustment models to enqueue one
 /// adjustment field write at a time. `EditorSessionController` implements
@@ -24,7 +24,7 @@ class IEditorAdjustmentSubmitter {
   /// Enqueue one typed field operation. `settled=false` continues the current
   /// input sequence; `settled=true` also seals it with Release. Returns false
   /// when the session cannot accept input (no image, or not Interactive).
-  virtual auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  virtual auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool = 0;
 
   /// QML collection boundary: parse one field JSON object into a typed write
@@ -37,4 +37,4 @@ class IEditorAdjustmentSubmitter {
   virtual auto canEdit() const -> bool = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

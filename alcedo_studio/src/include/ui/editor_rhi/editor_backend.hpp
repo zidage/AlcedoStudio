@@ -3,7 +3,7 @@
 
 #pragma once
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // The editor has one backend: the Vulkan pipeline (#1408). Qt Quick displays its frames with
 // Vulkan on Windows and Linux and with Metal on macOS (MoltenVK, phase VK24). Each start uses it;
@@ -15,4 +15,4 @@ namespace alcedo::editor_rhi {
 // True in a build with Vulkan on Windows, Linux, or macOS.
 [[nodiscard]] auto IsVulkanEditorAvailableInThisBuild() -> bool;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

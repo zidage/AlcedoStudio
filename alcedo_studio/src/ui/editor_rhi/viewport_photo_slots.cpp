@@ -9,7 +9,7 @@
 
 #include "ui/editor_rhi/viewport_composite_pass.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 auto ComputeViewportSlotRegions(QSize target_size, const ViewportSlotLayout& layout)
     -> std::vector<ViewportSlotRegion> {
@@ -117,4 +117,4 @@ auto MapPhotoSlotViewState(const ViewerViewState& source_state, const ResolvedRe
   return mapped;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

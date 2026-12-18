@@ -9,25 +9,25 @@
 #include "edit/operators/models/cat02_white_balance_model.hpp"
 #include "ui/alcedo_main/editor_support/modules/color_temp.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ClampTemperature(double kelvin) -> double {
-  return std::clamp(kelvin, static_cast<double>(alcedo::kCat02TemperatureMin),
-                    static_cast<double>(alcedo::kCat02TemperatureMax));
+  return std::clamp(kelvin, static_cast<double>(altraw::kCat02TemperatureMin),
+                    static_cast<double>(altraw::kCat02TemperatureMax));
 }
 
 auto ClampTint(double value) -> double {
-  return std::clamp(value, static_cast<double>(alcedo::kCat02TintMin),
-                    static_cast<double>(alcedo::kCat02TintMax));
+  return std::clamp(value, static_cast<double>(altraw::kCat02TintMin),
+                    static_cast<double>(altraw::kCat02TintMax));
 }
 
 }  // namespace
 
 EditorGradeWhiteBalanceModel::EditorGradeWhiteBalanceModel(QObject* parent)
     : EditorAdjustmentModelBase(parent),
-      temperature_(alcedo::kCat02DefaultTemperature),
-      tint_(alcedo::kCat02DefaultTint) {
+      temperature_(altraw::kCat02DefaultTemperature),
+      tint_(altraw::kCat02DefaultTint) {
   setFieldKey(QStringLiteral("grade_white_balance"));
   setLabel(QStringLiteral("Grade White Balance"));
 }
@@ -55,11 +55,11 @@ auto EditorGradeWhiteBalanceModel::temperatureSliderPos() const -> int {
 }
 
 auto EditorGradeWhiteBalanceModel::defaultTemperature() const -> double {
-  return alcedo::kCat02DefaultTemperature;
+  return altraw::kCat02DefaultTemperature;
 }
 
 auto EditorGradeWhiteBalanceModel::defaultTint() const -> double {
-  return alcedo::kCat02DefaultTint;
+  return altraw::kCat02DefaultTint;
 }
 
 void EditorGradeWhiteBalanceModel::beginTemperatureDrag() {
@@ -131,10 +131,10 @@ void EditorGradeWhiteBalanceModel::finishTintDrag() {
 void EditorGradeWhiteBalanceModel::resetTemperature() {
   dragMoved_ = false;
   setDragActive(false, DragTarget::None);
-  if (temperature_ == static_cast<double>(alcedo::kCat02DefaultTemperature)) {
+  if (temperature_ == static_cast<double>(altraw::kCat02DefaultTemperature)) {
     return;
   }
-  temperature_ = alcedo::kCat02DefaultTemperature;
+  temperature_ = altraw::kCat02DefaultTemperature;
   emit temperatureChanged();
   submitCurrent(true);
   emit settledCommitted();
@@ -143,10 +143,10 @@ void EditorGradeWhiteBalanceModel::resetTemperature() {
 void EditorGradeWhiteBalanceModel::resetTint() {
   dragMoved_ = false;
   setDragActive(false, DragTarget::None);
-  if (tint_ == static_cast<double>(alcedo::kCat02DefaultTint)) {
+  if (tint_ == static_cast<double>(altraw::kCat02DefaultTint)) {
     return;
   }
-  tint_ = alcedo::kCat02DefaultTint;
+  tint_ = altraw::kCat02DefaultTint;
   emit tintChanged();
   submitCurrent(true);
   emit settledCommitted();
@@ -178,7 +178,7 @@ void EditorGradeWhiteBalanceModel::loadFromSnapshot(const QVariantMap& snapshot)
 }
 
 void EditorGradeWhiteBalanceModel::submitCurrent(bool settled) {
-  alcedo::Cat02WhiteBalanceUpdate update;
+  altraw::Cat02WhiteBalanceUpdate update;
   update.temperature = static_cast<float>(temperature_);
   update.tint        = static_cast<float>(tint_);
   submitNow(update, settled);
@@ -193,4 +193,4 @@ void EditorGradeWhiteBalanceModel::setDragActive(bool active, DragTarget target)
   emit dragActiveChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

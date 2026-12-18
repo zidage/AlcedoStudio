@@ -6,7 +6,7 @@
 #include "app/editor_adjustment_types.hpp"
 #include "support/editor_parameter_write_test.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// Complete Color Grade target for tests. Production callers must fill the same fields.
 inline auto ColorGradeFieldTarget(std::string field, std::string node_id = "grade.primary")
@@ -61,4 +61,4 @@ inline auto WithDrtPostTarget(EditorPatchJsonInit init, std::string node_id = "d
   return WithDrtPostTarget(PatchFromJson(std::move(init)), std::move(node_id));
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

@@ -12,7 +12,7 @@
 
 #include "vulkan/vulkan_requirements.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 auto ToLower(std::string_view text) -> std::string {
@@ -89,4 +89,4 @@ auto SelectVulkanDevice(std::span<const VulkanDeviceCapabilities> devices,
   return passing.front();
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

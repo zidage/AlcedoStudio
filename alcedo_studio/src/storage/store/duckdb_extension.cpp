@@ -28,7 +28,7 @@
 #include <unistd.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ExecutableDirectory() -> std::filesystem::path {
@@ -151,4 +151,4 @@ auto LoadPackagedDuckDbExtension(duckdb_connection conn, std::string_view name,
   return false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

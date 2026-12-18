@@ -17,7 +17,7 @@
 #endif
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo::grade_mask_test {
+namespace altraw::grade_mask_test {
 
 #ifdef ALCEDO_ENABLE_BRUSH_MASK
 inline auto MakePaintStroke(std::string_view id, float local_x = 8.0f, float local_y = 12.0f,
@@ -171,4 +171,4 @@ inline auto AddLinearGradientMask(PipelineDocument& document, MaskId id,
   return mask;
 }
 
-}  // namespace alcedo::grade_mask_test
+}  // namespace altraw::grade_mask_test

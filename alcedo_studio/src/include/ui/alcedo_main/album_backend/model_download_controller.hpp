@@ -17,7 +17,7 @@
 #include "sidecar_client/dto/model_manager.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class BackgroundTaskController;
 
@@ -49,7 +49,7 @@ class ModelDownloadController final : public QObject {
   Q_PROPERTY(QString effectiveModelEndpoint READ EffectiveModelEndpoint NOTIFY StateChanged)
 
  public:
-  ModelDownloadController(alcedo::ModelDownloadService& service,
+  ModelDownloadController(altraw::ModelDownloadService& service,
                           BackgroundTaskController* background_tasks, QObject* parent = nullptr);
 
   QVariantList       Models() const;
@@ -132,11 +132,11 @@ class ModelDownloadController final : public QObject {
   // Updates the EMA download speed + ETA labels from a progress tick. Only
   // advances the average while phase == "downloading"; clears the labels (but
   // keeps the EMA) otherwise so inter-asset gaps don't flicker.
-  void UpdateDownloadSpeed(const alcedo::ModelDownloadProgress& progress);
+  void UpdateDownloadSpeed(const altraw::ModelDownloadProgress& progress);
   // Registers the download of @p profileId as a cancelable background task and returns its id.
   auto RegisterBackgroundTask(const QString& profileId) -> QString;
 
-  alcedo::ModelDownloadService& service_;
+  altraw::ModelDownloadService& service_;
   BackgroundTaskController*     background_tasks_ = nullptr;
   DownloadStatementCheck                download_statement_check_;
   QString                               background_task_id_;
@@ -168,4 +168,4 @@ class ModelDownloadController final : public QObject {
   bool                                  download_speed_primed_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

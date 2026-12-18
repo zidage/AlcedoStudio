@@ -12,7 +12,7 @@
 
 #include "decoders/processor/operators/cpu/raw_proc_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 namespace {
 // -----------------------------------------------------------------------------
@@ -335,4 +335,4 @@ void ApplyColorMatrix(cv::Mat& img, const float rgb_cam[][4], const float* pre_m
   apply_gain(interpolated_gain);
 }
 };  // namespace CPU
-};  // namespace alcedo
+};  // namespace altraw

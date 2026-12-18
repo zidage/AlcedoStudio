@@ -19,7 +19,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void SetEnvironment(const char* name, const std::string& value) {
@@ -100,4 +100,4 @@ TEST_F(DuckDbExtensionTest, MissingExtensionReportsEachFailedAttemptWithoutDownl
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

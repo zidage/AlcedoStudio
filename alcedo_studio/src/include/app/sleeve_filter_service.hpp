@@ -23,7 +23,7 @@
 #include "utils/cache/lru_cache.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct StatsBucket {
   std::string label_{};
@@ -205,4 +205,4 @@ class SleeveFilterService {
  private:
   void NotifyQueryThreadObserver(std::string_view operation) const;
 };
-}  // namespace alcedo
+}  // namespace altraw

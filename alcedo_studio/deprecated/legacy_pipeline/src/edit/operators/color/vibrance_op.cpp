@@ -11,7 +11,7 @@
 #include "edit/operators/operator_factory.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 VibranceOp::VibranceOp() : vibrance_offset_(0) {}
 
@@ -94,4 +94,4 @@ void VibranceOp::SetGlobalParams(OperatorParams& params) const {
 void VibranceOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.vibrance_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

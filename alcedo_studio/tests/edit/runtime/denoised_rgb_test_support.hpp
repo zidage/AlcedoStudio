@@ -31,7 +31,7 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "nn/safetensors.hpp"
 
-namespace alcedo::gpu_dag_test {
+namespace altraw::gpu_dag_test {
 
 inline const std::string kDenoiseTestModelVersion(64, 'd');
 /// The camera matrix of the gain match of the test inputs (only their key reads it).
@@ -305,4 +305,4 @@ void VerifyDenoisedExpectedCropKeepsTheLevelsAndLowersTheNoiseOfTheCfaRender() {
       << "CFA " << cfa_noise << ", denoised " << denoised_noise;
 }
 
-}  // namespace alcedo::gpu_dag_test
+}  // namespace altraw::gpu_dag_test

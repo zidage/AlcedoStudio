@@ -14,7 +14,7 @@
 #include "vulkan/vulkan_context.hpp"
 #endif
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr std::size_t kChannels = 4;
@@ -55,7 +55,7 @@ auto HeadlessFrameSink::MapResourceForWrite(FrameMemoryDomain preferred_domain)
                                                                static_cast<std::uint32_t>(width_),
                                                                static_cast<std::uint32_t>(height_));
       } catch (const std::exception& error) {
-        qCWarning(alcedo::diag::gpuLog, "HeadlessFrameSink: Vulkan frame image %dx%d: %s", width_,
+        qCWarning(altraw::diag::gpuLog, "HeadlessFrameSink: Vulkan frame image %dx%d: %s", width_,
                   height_, error.what());
         return mapping;
       }
@@ -111,4 +111,4 @@ void HeadlessFrameSink::ReleaseVulkanImage() {
 #endif
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

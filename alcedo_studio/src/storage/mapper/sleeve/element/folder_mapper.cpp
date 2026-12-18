@@ -16,7 +16,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace expr = duckorm::expr;
@@ -139,4 +139,4 @@ void FolderMapper::UpdateFolderContent(const std::vector<sl_element_id_t>& conte
     Insert(std::pair<sl_element_id_t, sl_element_id_t>{folder_id, element_id});
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

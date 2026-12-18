@@ -9,7 +9,7 @@
 #include <limits>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ToInt(std::size_t value) -> int {
@@ -94,4 +94,4 @@ void CameraProfileLibraryService::PublishScanResult(const DcpLibraryScanResult& 
   emit ScanFinished();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

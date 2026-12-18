@@ -22,7 +22,7 @@
 #include "opencl/opencl_geometry_utils.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kScaleEpsilon = 1e-4f;
@@ -384,4 +384,4 @@ void ResizeOp::EnableGlobalParams(OperatorParams&, bool) {
   // Still DO NOTHING
   // ResizeOp is not a streamable operator
 }
-};  // namespace alcedo
+};  // namespace altraw

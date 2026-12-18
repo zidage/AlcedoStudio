@@ -10,7 +10,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 enum class NikonHeRecoveryPhase : uint8_t {
   IDLE = 0,
@@ -34,4 +34,4 @@ struct NikonHeRecoveryItem {
 
 using NikonHeRecoveryItemList = std::vector<NikonHeRecoveryItem>;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

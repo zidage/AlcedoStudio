@@ -21,7 +21,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureCudaDevice() -> bool {
@@ -178,4 +178,4 @@ TEST(OpenClCudaCompare, ToLinearRefProducesIdenticalResults) {
   RunToLinearRefComparison(fuji_xt5, "Fuji-XT5");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

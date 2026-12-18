@@ -20,7 +20,7 @@
 
 #include "app/package_archive.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                                      = std::filesystem;
@@ -581,4 +581,4 @@ auto RemoveAiModelPackage(const fs::path& model_directory, std::string_view pack
   return {};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

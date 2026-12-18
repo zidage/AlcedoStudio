@@ -19,12 +19,12 @@
 #include "ui/alcedo_main/editor_support/modules/curve.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-using alcedo::RawImportLookField;
+using altraw::RawImportLookField;
 
-constexpr auto kTranslationContext = "alcedo::ui::RawImportLookSettingsModel";
+constexpr auto kTranslationContext = "altraw::ui::RawImportLookSettingsModel";
 
 struct TranslatedName {
   std::string_view value;
@@ -33,37 +33,37 @@ struct TranslatedName {
 
 // Display names of the Tone Curve presets by id: the names of the Tone Curve section menu.
 constexpr std::array kToneCurvePresetNames = {
-    TranslatedName{"linear", QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Linear")},
+    TranslatedName{"linear", QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Linear")},
     TranslatedName{"soft_contrast",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Soft Contrast")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Soft Contrast")},
     TranslatedName{"medium_contrast",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Medium Contrast")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Medium Contrast")},
     TranslatedName{"strong_contrast",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Strong Contrast")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Strong Contrast")},
     TranslatedName{"cl_digital",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Cl. Digit")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Cl. Digit")},
     TranslatedName{"kodak_2383",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Kodak 2383")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Kodak 2383")},
     TranslatedName{"fuji_velvia_50",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Velvia 50")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Velvia 50")},
     TranslatedName{"kodak_ektachrome_e100",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Ektachrome E100")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Ektachrome E100")},
 };
 
 // Menu groups of the Tone Curve presets (ToneCurvePreset::group).
 constexpr std::array kToneCurveGroupNames = {
     TranslatedName{"Contrast",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Contrast")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Contrast")},
     TranslatedName{"Rendering",
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Rendering")},
-    TranslatedName{"Film", QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "Film")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Rendering")},
+    TranslatedName{"Film", QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "Film")},
 };
 
 constexpr std::array kDrtMethodNames = {
     TranslatedName{RawImportLookSettingsModel::kAldrtMethodValue,
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "ALDRT")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "ALDRT")},
     TranslatedName{RawImportLookSettingsModel::kAces20MethodValue,
-                   QT_TRANSLATE_NOOP("alcedo::ui::RawImportLookSettingsModel", "ACES 2.0")},
+                   QT_TRANSLATE_NOOP("altraw::ui::RawImportLookSettingsModel", "ACES 2.0")},
 };
 
 constexpr RawImportLookField kAllFields[] = {
@@ -113,7 +113,7 @@ RawImportLookSettingsModel::RawImportLookSettingsModel(QString settings_file, QO
                    &RawImportLookSettingsModel::labelsChanged);
 }
 
-auto RawImportLookSettingsModel::RowValuesOf(const alcedo::RawImportLook& look) -> RowValues {
+auto RawImportLookSettingsModel::RowValuesOf(const altraw::RawImportLook& look) -> RowValues {
   return RowValues{
       .exposure_ev       = RoundExposure(static_cast<double>(look.exposure_ev)),
       // The multiplier 1 + value / 100 back to the editor value at the page step of 1.
@@ -125,7 +125,7 @@ auto RawImportLookSettingsModel::RowValuesOf(const alcedo::RawImportLook& look) 
 }
 
 auto RawImportLookSettingsModel::AppDefaults() -> const RowValues& {
-  static const RowValues defaults = RowValuesOf(alcedo::RawImportLook{});
+  static const RowValues defaults = RowValuesOf(altraw::RawImportLook{});
   return defaults;
 }
 
@@ -192,7 +192,7 @@ auto RawImportLookSettingsModel::saturation_default() -> double {
 
 auto RawImportLookSettingsModel::tone_curve_presets() -> QVariantList {
   QVariantList list;
-  for (const auto& preset : alcedo::ToneCurvePresets()) {
+  for (const auto& preset : altraw::ToneCurvePresets()) {
     auto entry =
         Entry(preset.id, TranslatedNameOf(kToneCurvePresetNames, preset.id, preset.display_name));
     entry.insert(QStringLiteral("group"),
@@ -245,7 +245,7 @@ auto RawImportLookSettingsModel::setSaturation(double saturation) -> bool {
 
 auto RawImportLookSettingsModel::setToneCurvePreset(const QString& preset_id) -> bool {
   const auto id = preset_id.toStdString();
-  if (alcedo::FindToneCurvePreset(id) == nullptr) {
+  if (altraw::FindToneCurvePreset(id) == nullptr) {
     return Reject(tr("No Tone Curve preset has the id %1.").arg(preset_id));
   }
   pending_.tone_curve_preset = id;
@@ -352,7 +352,7 @@ auto RawImportLookSettingsModel::apply() -> bool {
 }
 
 void RawImportLookSettingsModel::RebuildCurve() {
-  const auto&          preset = alcedo::ResolveToneCurvePreset(pending_.tone_curve_preset);
+  const auto&          preset = altraw::ResolveToneCurvePreset(pending_.tone_curve_preset);
   std::vector<QPointF> points;
   points.reserve(preset.points.size());
   for (const auto& point : preset.points) points.emplace_back(point.x, point.y);
@@ -380,4 +380,4 @@ void RawImportLookSettingsModel::Accepted(bool curve_changed) {
   emit pendingChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -17,7 +17,7 @@
 //   // MemoryLeakDetector leakDetector;
 //   //  Test decode only one image
 
-//   alcedo::DecoderScheduler scheduler(8, std::make_shared<alcedo::ConcurrentBlockingQueue<std::shared_ptr<alcedo::Image>>>(64));
+//   altraw::DecoderScheduler scheduler(8, std::make_shared<altraw::ConcurrentBlockingQueue<std::shared_ptr<altraw::Image>>>(64));
 
 //   std::shared_ptr<std::promise<uint32_t>> decode_promise_1 =
 //       std::make_shared<std::promise<uint32_t>>();

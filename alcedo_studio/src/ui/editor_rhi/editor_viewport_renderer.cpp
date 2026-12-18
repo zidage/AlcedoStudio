@@ -18,8 +18,8 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/render_e2e_timing.hpp"
 
-using alcedo::diag::editorPresentLog;
-namespace alcedo::editor_rhi {
+using altraw::diag::editorPresentLog;
+namespace altraw::editor_rhi {
 namespace {
 
 auto BuildNormalizedRoi(const std::optional<ViewportRenderRegion>& region)
@@ -910,4 +910,4 @@ void EditorViewportRenderer::render(QRhiCommandBuffer* command_buffer) {
   (void)content_dirty_;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -20,7 +20,7 @@
 #include "vulkan/nn/vulkan_nn_workspace.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // The DemosaicNet modules of the Vulkan backend (plan #1036, phase VK16): the Vulkan form of
 // OpenClBayerDemosaicNet, OpenClXTransDemosaicNet, OpenClDemosaicNetTiledExecutor, and
@@ -214,6 +214,6 @@ auto RecordVulkanDemosaicNetTiles(VulkanBackend& backend, VulkanCommandContext& 
                                   const VulkanDemosaicNetFrame& frame)
     -> VulkanDemosaicNetTiledResult;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

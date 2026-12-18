@@ -11,7 +11,7 @@
 
 #include "utils/diagnostics/preview_performance_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Prebuilt CUDA timing events for preview pass and sub-stage samples.
@@ -78,4 +78,4 @@ class CudaGpuTimestampPool {
   std::vector<std::size_t> open_stack_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

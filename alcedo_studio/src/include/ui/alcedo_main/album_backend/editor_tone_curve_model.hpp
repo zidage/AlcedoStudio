@@ -14,7 +14,7 @@
 #include "edit/operators/models/curve_model.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Panel model of the Tone Curve section: the four curves of the Curve adjustment.
@@ -65,7 +65,7 @@ class EditorToneCurveModel : public EditorAdjustmentModelBase {
   Q_PROPERTY(double axisStop READ axisStop CONSTANT)
 
  public:
-  static constexpr int    kChannelCount = static_cast<int>(alcedo::kCurveChannelCount);
+  static constexpr int    kChannelCount = static_cast<int>(altraw::kCurveChannelCount);
   /// Arrow key step on the curve axis; with Shift ten times larger.
   static constexpr double kKeyStep      = 0.001;
   static constexpr double kKeyStepLarge = 0.01;
@@ -145,7 +145,7 @@ class EditorToneCurveModel : public EditorAdjustmentModelBase {
   /// Sets the selected curve to the identity. One settled write when it changed.
   Q_INVOKABLE void reset();
   /// Replaces the points of the selected curve with the points of preset @p id; an id that names
-  /// no preset gives Cl. Digit (alcedo::ResolveToneCurvePreset). One settled write when they
+  /// no preset gives Cl. Digit (altraw::ResolveToneCurvePreset). One settled write when they
   /// changed. Returns false during a drag.
   Q_INVOKABLE bool          applyPreset(const QString& id);
   /// Writes the settled entry of a pending key move sequence now.
@@ -181,10 +181,10 @@ class EditorToneCurveModel : public EditorAdjustmentModelBase {
   void               SetDragActive(bool active);
   void               SubmitSelected(bool settled);
   void               CommitSettled();
-  [[nodiscard]] auto SelectedCurveWrite() const -> alcedo::EditorCurveWrite;
+  [[nodiscard]] auto SelectedCurveWrite() const -> altraw::EditorCurveWrite;
 
-  std::array<std::vector<QPointF>, alcedo::kCurveChannelCount> curves_{};
-  std::array<QList<QPointF>, alcedo::kCurveChannelCount>       lines_{};
+  std::array<std::vector<QPointF>, altraw::kCurveChannelCount> curves_{};
+  std::array<QList<QPointF>, altraw::kCurveChannelCount>       lines_{};
   int                                                          channel_       = 0;
   int                                                          selectedIndex_ = -1;
   bool                                                         dragActive_    = false;
@@ -194,4 +194,4 @@ class EditorToneCurveModel : public EditorAdjustmentModelBase {
   QTimer*                                                      keySettleTimer_  = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

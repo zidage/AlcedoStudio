@@ -15,13 +15,13 @@
 #include "app/editor_session_ports.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class EditorMiniGitMaterializer;
 class EditorSaveCheckpointCoordinator;
 class Storage;
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Runs the Mini-Git materialization of editor save checkpoints. It accepts an
 /// immutable capture and owns only its worker lifetime; history, journal writers,
@@ -31,15 +31,15 @@ namespace alcedo::ui {
 /// so each call builds its materializer from the Storage that storage_service returns
 /// at that call and releases it on return. A project switch or close therefore closes
 /// the database of the previous project (issue #1175).
-class EditorSessionCheckpointStore final : public alcedo::IEditorCheckpointStore {
+class EditorSessionCheckpointStore final : public altraw::IEditorCheckpointStore {
  public:
   struct Services {
     /// Resolve the storage service used for durable graph writes.
-    std::function<std::shared_ptr<alcedo::Storage>()> storage_service;
+    std::function<std::shared_ptr<altraw::Storage>()> storage_service;
     /// Resolve the per-image journal path used during recovery.
     std::function<std::filesystem::path(sl_element_id_t)>    mini_git_journal_path;
     /// Project-owned global save lock shared with EditorSaveCheckpointService.
-    std::shared_ptr<alcedo::EditorSaveCheckpointCoordinator> save_coordinator;
+    std::shared_ptr<altraw::EditorSaveCheckpointCoordinator> save_coordinator;
   };
 
   /// Construct an unconfigured checkpoint store.
@@ -53,20 +53,20 @@ class EditorSessionCheckpointStore final : public alcedo::IEditorCheckpointStore
   /// Replace storage and recovery path dependencies.
   void                          SetServices(Services services);
   /// Materialize one immutable history capture synchronously.
-  auto Materialize(std::shared_ptr<const alcedo::EditorMiniGitSaveCapture> capture,
-                   std::string* error) -> alcedo::EditorMaterializeOutcome override;
+  auto Materialize(std::shared_ptr<const altraw::EditorMiniGitSaveCapture> capture,
+                   std::string* error) -> altraw::EditorMaterializeOutcome override;
   /// Materialize one immutable history capture on a worker.
-  auto MaterializeAsync(std::shared_ptr<const alcedo::EditorMiniGitSaveCapture> capture,
-                        alcedo::EditorMaterializeCallback callback) -> bool override;
+  auto MaterializeAsync(std::shared_ptr<const altraw::EditorMiniGitSaveCapture> capture,
+                        altraw::EditorMaterializeCallback callback) -> bool override;
   /// Recover a durable journal prefix for one image.
   auto RecoverAndMaterialize(sl_element_id_t element_id, std::uint64_t session_generation,
-                             std::string* error) -> alcedo::EditorMaterializeOutcome override;
+                             std::string* error) -> altraw::EditorMaterializeOutcome override;
   auto RecoverAndMaterializeAsync(sl_element_id_t element_id, std::uint64_t session_generation,
-                                  alcedo::EditorMaterializeCallback callback) -> bool override;
+                                  altraw::EditorMaterializeCallback callback) -> bool override;
 
  private:
   /// Materializer on the Storage of the open project; null when no project is open.
-  auto MakeMaterializer() -> std::unique_ptr<alcedo::EditorMiniGitMaterializer>;
+  auto MakeMaterializer() -> std::unique_ptr<altraw::EditorMiniGitMaterializer>;
   auto ResolveJournalPath(sl_element_id_t element_id, std::string* error) -> std::filesystem::path;
 
   Services                                           services_{};
@@ -77,4 +77,4 @@ class EditorSessionCheckpointStore final : public alcedo::IEditorCheckpointStore
   bool                                               shutting_down_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

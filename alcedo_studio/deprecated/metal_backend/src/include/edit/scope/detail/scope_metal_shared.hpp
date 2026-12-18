@@ -12,7 +12,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo::scope::metal_detail {
+namespace altraw::scope::metal_detail {
 
 enum class MetalLinearImageStorage : uint32_t {
   Float32RGBA,
@@ -45,6 +45,6 @@ struct MetalLinearImageResource {
   MetalLinearImageStorage      storage      = MetalLinearImageStorage::Float32RGBA;
 };
 
-}  // namespace alcedo::scope::metal_detail
+}  // namespace altraw::scope::metal_detail
 
 #endif

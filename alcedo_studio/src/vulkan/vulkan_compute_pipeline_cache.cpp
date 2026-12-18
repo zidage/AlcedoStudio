@@ -15,7 +15,7 @@
 #include "vulkan/vulkan_result.hpp"
 #include "vulkan/vulkan_test_fault.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 auto IsImageDescriptorType(VkDescriptorType type) -> bool {
@@ -243,4 +243,4 @@ auto VulkanComputePipelineCache::StoreToDisk() -> bool {
   return true;
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

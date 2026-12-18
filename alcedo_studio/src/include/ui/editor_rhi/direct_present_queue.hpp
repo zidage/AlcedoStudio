@@ -17,7 +17,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/editor_rhi/frame_presentation_lease.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // Fixed four-slot direct-present queue restored from the pre-unified-QML
 // The direct-presentation path owns each slot exclusively; there is no
@@ -307,4 +307,4 @@ struct DirectPresentWriteSelection {
                                                        int width, int height)
     -> DirectPresentWriteSelection;
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

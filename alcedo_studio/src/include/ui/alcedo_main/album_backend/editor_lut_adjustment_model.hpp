@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/album_backend/lut_library_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Small Editor LUT control: the LUT strength and the target's association summary.
@@ -25,7 +25,7 @@ namespace alcedo::ui {
  */
 class EditorLutAdjustmentModel : public EditorAdjustmentValueModel {
   Q_OBJECT
-  Q_PROPERTY(alcedo::ui::LutLibraryController* target READ target WRITE setTarget NOTIFY
+  Q_PROPERTY(altraw::ui::LutLibraryController* target READ target WRITE setTarget NOTIFY
                  targetChanged)
   Q_PROPERTY(bool hasAssociation READ hasAssociation NOTIFY associationChanged)
   Q_PROPERTY(QString associationName READ associationName NOTIFY associationChanged)
@@ -51,7 +51,7 @@ class EditorLutAdjustmentModel : public EditorAdjustmentValueModel {
 
  protected:
   /// A strength-only LMT update; the reference and name stay unchanged.
-  [[nodiscard]] auto valueWrite(double v) const -> alcedo::EditorParameterWrite override;
+  [[nodiscard]] auto valueWrite(double v) const -> altraw::EditorParameterWrite override;
 
  private:
   void                           loadFromTarget();
@@ -59,4 +59,4 @@ class EditorLutAdjustmentModel : public EditorAdjustmentValueModel {
   QPointer<LutLibraryController> target_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

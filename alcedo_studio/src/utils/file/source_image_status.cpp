@@ -6,7 +6,7 @@
 
 #include "utils/file/source_file.hpp"
 
-namespace alcedo {
+namespace altraw {
 auto ReadMaintenanceFingerprint(const image_path_t& path) -> std::optional<SourceFileFingerprint> {
   const auto before = ReadSourceFileAttributes(path);
   if (!before) return std::nullopt;
@@ -50,4 +50,4 @@ auto CheckSourceImageStatus(const image_path_t& path) -> SourceImageStatusResult
   if (stream.bad()) return {SourceImageStatus::Error, "Source read failed"};
   return {SourceImageStatus::Readable, "Source can be read"};
 }
-}  // namespace alcedo
+}  // namespace altraw

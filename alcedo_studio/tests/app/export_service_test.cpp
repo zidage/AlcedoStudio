@@ -44,7 +44,7 @@
 #include "utils/profiler/profiler.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 
@@ -945,4 +945,4 @@ TEST_F(ExportServiceTests, ExportPixelsAndIccUseTheSameRecipeColorConfiguration)
   EXPECT_LE(cv::norm(p3_pixels, omit_pixels, cv::NORM_INF), 1.0);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <unordered_set>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto UnitsPerInch(ExportPhysicalUnit unit) -> double {
@@ -420,4 +420,4 @@ auto ParseExportFileNamePattern(const std::wstring& pattern, std::wstring fallba
   return {.success_ = true, .name_template_ = std::move(name_template)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

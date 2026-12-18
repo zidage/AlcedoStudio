@@ -33,7 +33,7 @@
 #include "vulkan_pass_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Texels whose bilinear footprint is inside the source: a position difference of 1e-5 times the
@@ -235,4 +235,4 @@ TEST_F(VulkanDngWarpTest, InvalidRequestIsRejectedBeforeACommand) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -7,7 +7,7 @@
 #include <variant>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 auto ElementIdMapper::FromRawData(std::vector<duckorm::VarTypes>&& data) -> ElementIdMapperParams {
   if (data.size() != FieldCount()) {
     throw std::runtime_error("Invalid DuckFieldDesc for ElementIdMapper");
@@ -33,4 +33,4 @@ auto ElementIdMapper::GetElementIdsByQuery(const duckorm::SqlFragment& query)
     -> std::vector<sl_element_id_t> {
   return GetByQuery(query);
 }
-}  // namespace alcedo
+}  // namespace altraw

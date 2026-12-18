@@ -13,7 +13,7 @@
 
 #include "edit/runtime/lens/cuda/cuda_geometry_ops.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -539,4 +539,4 @@ void Downsample2xBox(const cv::cuda::GpuMat& src, cv::cuda::GpuMat& dst) {
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

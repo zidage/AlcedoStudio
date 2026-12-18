@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/album_backend/editor_cdl_trackball_item.hpp"
 #include "ui/alcedo_main/editor_support/modules/color_wheel.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto Nearly(double a, double b, double eps = 1e-6) -> bool { return std::abs(a - b) <= eps; }
@@ -69,4 +69,4 @@ TEST(EditorCdlTrackballGeometryTest, DiscToChannelStopsProducesChromaticOffsetOf
   EXPECT_GT(abs_sum, 1e-4f);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

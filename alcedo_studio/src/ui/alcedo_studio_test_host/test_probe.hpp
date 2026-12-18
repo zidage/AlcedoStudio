@@ -20,7 +20,7 @@
 class QQmlApplicationEngine;
 class QQuickWindow;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// GUI-thread JSON Lines probe facade for the automation test host.
 ///
@@ -73,4 +73,4 @@ class TestProbe final : public QObject {
   bool                   ready_             = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

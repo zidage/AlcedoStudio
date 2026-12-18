@@ -22,7 +22,7 @@
  * coordinates are normalized ReferenceSpace coordinates. The functions compose
  * @ref MaskEditGeometry with that rule. GUI-thread geometry only.
  */
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Normalized analysis image coordinates of the pointer at @p item (SM4 plan S6).
@@ -81,4 +81,4 @@ inline constexpr qreal       kAiMaskStrokePromptSpacingItemPx = 24.0;
 [[nodiscard]] auto AiMaskAnalysisToItemTransform(const MaskEditViewMapping& mapping)
     -> std::optional<QTransform>;
 
-}  // namespace alcedo
+}  // namespace altraw

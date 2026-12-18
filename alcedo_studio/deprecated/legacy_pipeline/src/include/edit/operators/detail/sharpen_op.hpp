@@ -8,7 +8,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 class SharpenOp : public OperatorBase<SharpenOp> {
  private:
   /**
@@ -54,4 +54,4 @@ class SharpenOp : public OperatorBase<SharpenOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

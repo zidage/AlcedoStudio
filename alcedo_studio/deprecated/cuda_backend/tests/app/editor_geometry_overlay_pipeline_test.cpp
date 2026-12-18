@@ -8,7 +8,7 @@
 
 #include "edit/runtime/lens/cuda/cuda_geometry_ops.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureCudaDevice() -> bool {
@@ -44,4 +44,4 @@ TEST(CudaGeometryOpsOverlayCases, ResizeLinearHandlesRoiAndEmptyWithoutAbort) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -40,7 +40,7 @@
 #include "multi_grade_runtime_test_support.hpp"
 #include "support/render_snapshot_source.hpp"
 
-namespace alcedo::nm2_qualification {
+namespace altraw::nm2_qualification {
 
 inline constexpr float kEditorMatchTol = 2.0e-5f;
 inline constexpr float kExportDiffMin  = 1.0e-3f;
@@ -414,4 +414,4 @@ void MultiGradeResourceBytesAfterGpuCompletion(Renderer& renderer, Renderer& bat
   EXPECT_FALSE(renderer.Binding().has_value());
 }
 
-}  // namespace alcedo::nm2_qualification
+}  // namespace altraw::nm2_qualification

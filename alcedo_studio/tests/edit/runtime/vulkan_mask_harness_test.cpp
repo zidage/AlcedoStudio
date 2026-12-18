@@ -24,7 +24,7 @@
 #include "vulkan_mask_test_support.hpp"
 #include "vulkan_workspace_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using mask_range_reference::ScenePixel;
@@ -378,4 +378,4 @@ TEST_F(VulkanMaskHarnessTest, InvalidRequestsFailAndRecordNothing) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

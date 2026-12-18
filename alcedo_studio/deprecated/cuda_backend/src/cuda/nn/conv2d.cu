@@ -10,7 +10,7 @@
 #include "cuda/nn/common.hpp"
 #include "cuda/nn/conv2d.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -835,4 +835,4 @@ auto QueryConv2d3x3KernelInfo(const int cin, const int cout, Conv2d3x3KernelInfo
   return true;
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

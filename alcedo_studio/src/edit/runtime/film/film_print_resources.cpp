@@ -20,7 +20,7 @@
 #include <cstdint>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ExecutableDirectory() -> std::filesystem::path {
@@ -75,4 +75,4 @@ auto SharedFilmPrintTables() -> FilmPrintTables& {
   return *tables;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

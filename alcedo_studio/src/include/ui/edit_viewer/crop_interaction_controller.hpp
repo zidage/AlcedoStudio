@@ -14,7 +14,7 @@
 #include "ui/edit_viewer/mask_edit_geometry.hpp"
 #include "ui/edit_viewer/viewer_state.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class CropDragMode {
   None,
@@ -107,4 +107,4 @@ class CropInteractionController {
   bool         drag_changed_            = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

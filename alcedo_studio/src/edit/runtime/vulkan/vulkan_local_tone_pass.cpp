@@ -22,7 +22,7 @@
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 #include "vulkan/vulkan_local_tone_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels                      = vulkan::local_tone_kernels;
@@ -484,6 +484,6 @@ auto ExecuteVulkanLocalTone(VulkanRenderDevice& device, const FrameSceneBinding&
   return tone;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

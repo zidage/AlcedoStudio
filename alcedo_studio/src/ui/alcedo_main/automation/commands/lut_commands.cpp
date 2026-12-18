@@ -25,7 +25,7 @@
 #include "utils/lut/lut_library_scan.hpp"
 #include "utils/lut/lut_metadata.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr int kDefaultLutPageSize = 50;
@@ -276,4 +276,4 @@ auto RegisterAutomationLutCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(list), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

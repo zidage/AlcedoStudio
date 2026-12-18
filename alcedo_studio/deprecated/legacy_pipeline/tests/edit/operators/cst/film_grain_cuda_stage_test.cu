@@ -17,7 +17,7 @@
 #include "edit/pipeline/kernel_stream_gpu.cuh"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using OutputOnlyStream =
@@ -480,4 +480,4 @@ TEST(FilmGrainCudaStageTest, EdgeProbabilitiesAndHdrInputsStayFinite) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

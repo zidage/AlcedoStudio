@@ -25,7 +25,7 @@
 
 #include "automation_e2e_session.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::CliRun;
@@ -544,4 +544,4 @@ TEST_F(AutomationLibraryE2ETest, ColorLabelNamesRenameAndRestore) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

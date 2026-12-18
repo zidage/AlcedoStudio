@@ -10,7 +10,7 @@
 #include "cuda/nn/tensor.hpp"
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // 2-D convolution parameters for demosaicnet-style CNNs (f32, NCHW).
 //
@@ -103,4 +103,4 @@ struct Conv2d3x3KernelInfo {
 
 [[nodiscard]] auto QueryConv2d3x3KernelInfo(int cin, int cout, Conv2d3x3KernelInfo* out) -> bool;
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

@@ -8,7 +8,7 @@
 #include <opencv2/core/cuda.hpp>
 #include <opencv2/core/mat.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 __constant__ int   remap_d[4] = {0, 1, 3, 2};
@@ -137,4 +137,4 @@ void BayerRGGB2RGB_AHD(cv::cuda::GpuMat& image) {
   MergeRGB(R_final, G_final, B_final, image);
 }
 };
-};  // namespace alcedo
+};  // namespace altraw

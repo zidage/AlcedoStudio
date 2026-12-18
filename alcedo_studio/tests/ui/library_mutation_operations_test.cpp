@@ -23,16 +23,16 @@
 #include "ui/album_backend_test_fixture.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
-using alcedo::EditorSessionIdentity;
-using alcedo::EditorSessionResult;
-using alcedo::EditorSessionResultKind;
-using alcedo::EditorSessionState;
+using altraw::EditorSessionIdentity;
+using altraw::EditorSessionResult;
+using altraw::EditorSessionResultKind;
+using altraw::EditorSessionState;
 
 /// Editor session backend whose Open and Close finish at once.
-class ImmediateSessionBackend final : public alcedo::IEditorSessionBackend {
+class ImmediateSessionBackend final : public altraw::IEditorSessionBackend {
  public:
   [[nodiscard]] auto state() const -> EditorSessionState override { return state_; }
   [[nodiscard]] auto identity() const -> EditorSessionIdentity override { return identity_; }
@@ -40,10 +40,10 @@ class ImmediateSessionBackend final : public alcedo::IEditorSessionBackend {
     return state_ != EditorSessionState::NoImage && state_ != EditorSessionState::ShuttingDown;
   }
   [[nodiscard]] auto has_image() const -> bool override {
-    return identity_.element_id > 0 && alcedo::EditorSessionHasImage(state_);
+    return identity_.element_id > 0 && altraw::EditorSessionHasImage(state_);
   }
   [[nodiscard]] auto last_error() const -> std::string override { return {}; }
-  void               SetPresentationSinkId(alcedo::PresentationSinkId) override {}
+  void               SetPresentationSinkId(altraw::PresentationSinkId) override {}
   void               SetPresentationSize(int, int) override {}
   auto Open(sl_element_id_t element_id, image_id_t image_id) -> EditorSessionResult override {
     identity_.element_id = element_id;
@@ -273,4 +273,4 @@ TEST_F(LibraryMutationOperationsTest, ResolveTargetsUsesSelectionWhenItHoldsClic
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

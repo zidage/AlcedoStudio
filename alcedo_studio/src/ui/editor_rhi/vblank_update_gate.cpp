@@ -18,7 +18,7 @@
 #include <mutex>
 #include <thread>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using Microsoft::WRL::ComPtr;
@@ -154,16 +154,16 @@ void InstallVblankUpdateGate(QQuickWindow* window) {
   new VblankUpdateGate(window);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 #else
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 void PrepareVblankUpdateGate() {}
 
 void InstallVblankUpdateGate(QQuickWindow* /*window*/) {}
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 #endif

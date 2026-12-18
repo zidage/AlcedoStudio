@@ -7,7 +7,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kMaxBaseLevel = 12;
@@ -118,4 +118,4 @@ auto MakeDiffusionScatterMapping(const ResolvedRenderGeometry& geometry, ImageEx
   return mapping;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 #include "storage/store/semantic/semantic_label_config.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 inline constexpr int kSemanticEmbeddingDim    = 512;
 inline constexpr int kSemanticEmbeddingDim768 = 768;
 
@@ -118,4 +118,4 @@ struct SemanticRelevanceScore {
   std::optional<double> relevance_z_{};
   bool                  kept_ = false;  ///< True when the keep rule keeps the file.
 };
-}  // namespace alcedo
+}  // namespace altraw

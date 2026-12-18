@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo::test {
+namespace altraw::test {
 
 void EditorSessionNavigationFixture::SetUp() {
   events_.clear();
@@ -226,4 +226,4 @@ void EditorSessionNavigationFixture::TrackingThumbnailPort::RefreshAfterMaterial
   inner.RefreshAfterMaterialization(element_id);
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

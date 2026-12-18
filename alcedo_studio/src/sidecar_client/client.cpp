@@ -18,7 +18,7 @@
 #include "semantic.grpc.pb.h"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 namespace {
 
 auto DeadlineFromNow(std::chrono::milliseconds timeout) -> std::chrono::system_clock::time_point {
@@ -36,7 +36,7 @@ auto GrpcErrorMessage(const grpc::Status& status) -> std::string {
   return "gRPC call failed with code " + std::to_string(static_cast<int>(status.error_code()));
 }
 
-auto FillAiRequestHeader(alcedo::ai::AiRequestHeader* header, const std::string& request_id,
+auto FillAiRequestHeader(altraw::ai::AiRequestHeader* header, const std::string& request_id,
                          const std::string& task_id, std::chrono::milliseconds timeout,
                          const std::string& trace_id = {}) -> void {
   header->set_request_id(request_id);
@@ -162,7 +162,7 @@ auto ToEmbeddingResult(const semantic::EmbeddingResponseV2& response) -> Semanti
   result.dimension  = response.dimension();
   result.model_name = response.model_name();
   result.elapsed_ms = response.elapsed_ms();
-  result.ok         = response.header().status() == alcedo::ai::AI_STATUS_OK;
+  result.ok         = response.header().status() == altraw::ai::AI_STATUS_OK;
   result.error      = response.header().error_message();
   return result;
 }
@@ -350,7 +350,7 @@ class GrpcSemanticEmbeddingClient final : public SemanticEmbeddingClient {
     }
     semantic::EmbeddingBatchResponseV2 response;
     const auto status = stub->EmbedTextBatchV2(&context, request, &response);
-    if (status.ok() && response.header().status() == alcedo::ai::AI_STATUS_OK) {
+    if (status.ok() && response.header().status() == altraw::ai::AI_STATUS_OK) {
       std::vector<SemanticEmbeddingResult> results;
       results.reserve(static_cast<size_t>(response.items_size()));
       for (const auto& item : response.items()) {
@@ -410,7 +410,7 @@ class GrpcSemanticEmbeddingClient final : public SemanticEmbeddingClient {
     }
     semantic::EmbeddingBatchResponseV2 response;
     const auto status = stub->EmbedImageBatchV2(&context, request, &response);
-    if (status.ok() && response.header().status() == alcedo::ai::AI_STATUS_OK) {
+    if (status.ok() && response.header().status() == altraw::ai::AI_STATUS_OK) {
       std::vector<SemanticEmbeddingResult> results;
       results.reserve(static_cast<size_t>(response.items_size()));
       for (const auto& item : response.items()) {
@@ -457,4 +457,4 @@ auto MakeGrpcClient(std::string endpoint) -> std::shared_ptr<Client> {
   return std::make_shared<GrpcClient>(std::move(endpoint));
 }
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

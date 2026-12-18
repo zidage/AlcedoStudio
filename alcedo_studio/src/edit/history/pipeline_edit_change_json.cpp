@@ -10,7 +10,7 @@
 #include "edit/history/pipeline_edit_change.hpp"
 #include "edit/history/pipeline_edit_json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using pipeline_edit_json::CanonicalColorGradeNodeJson;
 using pipeline_edit_json::CanonicalMaskJson;
@@ -496,4 +496,4 @@ auto DecodePipelineEditChange(const nlohmann::json& json) -> PipelineEditChange 
   }
   Fail("PipelineEditChange: unhandled kind");
 }
-}  // namespace alcedo
+}  // namespace altraw

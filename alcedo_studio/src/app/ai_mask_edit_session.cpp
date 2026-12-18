@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <variant>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto Rejected(std::string message) -> AiMaskStepResult {
@@ -345,4 +345,4 @@ auto AiMaskEditSession::UsesStoredCoverage(const AiMaskRecipe& recipe) const -> 
   return stored_.has_value() && recipe == stored_->source.recipe;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

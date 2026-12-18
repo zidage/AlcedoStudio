@@ -21,7 +21,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeRendered(int width, int height, const cv::Vec4f& fill) -> RenderedPipelineImage {
@@ -149,4 +149,4 @@ TEST(AiMaskAnalysisImageTest, GeometryFingerprintTracksLensAndRawDecodeOnly) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

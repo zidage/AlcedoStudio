@@ -14,7 +14,7 @@
 #include <algorithm>
 #include <system_error>
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -477,4 +477,4 @@ auto PromoteStagingRoot(const std::filesystem::path& staging, const std::filesys
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -20,7 +20,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Convert a complete editor parameter target into a stored typed target.
@@ -192,4 +192,4 @@ void AppendSetParameterChange(PipelineEditBatch& batch, const EditorParameterTar
 auto PublishTypedPipelineEdit(MiniGitWorkingHistory& history, const PipelineEditBatch& batch)
     -> MiniGitEditAppendResult;
 
-}  // namespace alcedo
+}  // namespace altraw

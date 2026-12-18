@@ -23,7 +23,7 @@
 #include "app/package_error_records.hpp"
 #include "app/signed_feed_fetch.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Persistent LUT feed trust state, separate from the software-update sequence.
 class LutPackagePreferences {
@@ -233,4 +233,4 @@ class LutPackageService final : public QObject {
   bool                      shut_down_          = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

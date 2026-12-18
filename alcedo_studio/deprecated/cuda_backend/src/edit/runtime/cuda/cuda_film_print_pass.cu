@@ -35,7 +35,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/texture_pool.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::uint32_t kBlock      = 256;
@@ -1250,4 +1250,4 @@ void RecordCudaFilmPrint(CudaRenderDevice& device, const ExecutionPlan& plan,
   clock.Finish();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

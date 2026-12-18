@@ -15,7 +15,7 @@
 #include "sleeve/sleeve_manager.hpp"
 
 
-namespace alcedo {
+namespace altraw {
 
 TEST_F(OperationTests, DISABLED_AdjustmentTest1) {
   {
@@ -92,4 +92,4 @@ TEST_F(OperationTests, AdjustmentTest2) {
     cv::waitKey(0);
   }
 }
-}  // namespace alcedo
+}  // namespace altraw

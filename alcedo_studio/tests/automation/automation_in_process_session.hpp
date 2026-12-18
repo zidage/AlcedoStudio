@@ -33,7 +33,7 @@
 #include "ui/alcedo_main/automation/automation_task_commands.hpp"
 #include "ui/alcedo_main/automation/automation_task_tracker.hpp"
 
-namespace alcedo::automation::test {
+namespace altraw::automation::test {
 
 /// An application module host and the command registry of a headless session in the test
 /// process. Commands go through AutomationCommandRegistry::Dispatch, the path that the server
@@ -114,4 +114,4 @@ class InProcessAutomationSession {
   int                       next_id_ = 0;
 };
 
-}  // namespace alcedo::automation::test
+}  // namespace altraw::automation::test

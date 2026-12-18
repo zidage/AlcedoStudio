@@ -8,7 +8,7 @@
 #include "decoders/processor/operators/gpu/cuda_demosaicnet.hpp"
 #include "edit/runtime/cuda/cuda_drt_runtime_state.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 CudaRenderDevice::CudaRenderDevice() : drt_runtime_(std::make_unique<CudaDrtRuntimeState>()) {}
 
@@ -37,4 +37,4 @@ auto CudaRenderDevice::NeuralDemosaicWorkspace() -> CUDA::NeuralDemosaicWorkspac
 
 void CudaRenderDevice::ReleaseNeuralDemosaicWorkspace() { neural_workspace_.reset(); }
 
-}  // namespace alcedo
+}  // namespace altraw

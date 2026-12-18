@@ -9,7 +9,7 @@
 
 #include "cuda/nn/workspace.hpp"
 
-namespace alcedo::demosaicnet_slots {
+namespace altraw::demosaicnet_slots {
 namespace detail {
 
 [[nodiscard]] inline auto AlignUp(std::size_t value, std::size_t alignment) -> std::size_t {
@@ -128,4 +128,4 @@ inline constexpr std::size_t kScratchHeadroomBytes = 256 * 1024;
   return out;
 }
 
-}  // namespace alcedo::demosaicnet_slots
+}  // namespace altraw::demosaicnet_slots

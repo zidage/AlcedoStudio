@@ -9,7 +9,7 @@
 
 #include "image_decoder.hpp"
 
-namespace alcedo {
+namespace altraw {
 class DataDecoder : public ImageDecoder {
  public:
   virtual void Decode(std::vector<char> buffer, std::filesystem::path file_path,
@@ -21,4 +21,4 @@ class DataDecoder : public ImageDecoder {
                       std::shared_ptr<std::promise<image_id_t>> promise) = 0;
 };
 
-};  // namespace alcedo
+};  // namespace altraw

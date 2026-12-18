@@ -17,7 +17,7 @@
 #include "support/storage_test_access.hpp"
 #include "ui/photo_stack_project_fixture.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 class PhotoStackControllerTest : public PhotoStackProjectFixture {
  protected:
@@ -51,7 +51,7 @@ TEST_F(PhotoStackControllerTest, CommandUsesWorkerAndRefusesConflictingDeleteOrP
                    });
   {
     auto connection =
-        alcedo::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
+        altraw::StorageTestAccess::GetDatabase(*host->project()->handler().project()->GetStorage())
             .GetConnectionGuard();
     auto lock = connection.Lock();
     ASSERT_TRUE(host->photo_stacks()->Start(Create()).isEmpty());
@@ -385,4 +385,4 @@ TEST_F(PhotoStackControllerTest, SplitCollapsedFilteredFragmentExpandsSurvivingN
             (std::vector{files[1], files[2], files[3]}));
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

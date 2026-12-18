@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto kWaitTimeout = std::chrono::seconds(10);
@@ -196,4 +196,4 @@ TEST(SearchRequestWorkerTest, DestructorDropsPendingRequestsAndWaitsForTheRunnin
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

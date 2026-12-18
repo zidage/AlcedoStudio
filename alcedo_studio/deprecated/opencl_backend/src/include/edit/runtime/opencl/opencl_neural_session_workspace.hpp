@@ -9,7 +9,7 @@
 #include "opencl/nn/activation_slots.hpp"
 #include "opencl/nn/device_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Per-backend Neural tile executor, activation slots, and CFA table.
@@ -30,6 +30,6 @@ struct OpenClNeuralSessionWorkspace {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

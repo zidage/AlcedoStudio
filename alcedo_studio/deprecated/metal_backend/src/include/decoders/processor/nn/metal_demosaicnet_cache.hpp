@@ -14,7 +14,7 @@
 
 #include "decoders/processor/nn/metal_demosaicnet_module.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Lazy cache of fixed Metal MPSGraph DemosaicNet modules (RAW domain only).
 //
@@ -94,6 +94,6 @@ class MetalDemosaicNetModelCache {
   double                                     last_compile_ms_             = 0.0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

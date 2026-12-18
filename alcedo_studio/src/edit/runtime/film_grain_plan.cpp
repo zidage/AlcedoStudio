@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Bisection of rule 'grain_kernel', as the lab evaluator: 60 steps of sigma_b in [1e-3, 8].
@@ -362,4 +362,4 @@ auto MakeFilmGrainNegativeParams(const FilmGrainPlan&    plan,
   return params;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

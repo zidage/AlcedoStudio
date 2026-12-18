@@ -11,7 +11,7 @@
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 #include "vulkan/nn/vulkan_nn_tensor.hpp"
 
-namespace alcedo::vulkan::nn {
+namespace altraw::vulkan::nn {
 
 /// A range of a backend buffer: the weights of a layer.
 struct NnBufferRange {
@@ -138,6 +138,6 @@ struct PostOutputDispatch {
 void RecordPostOutputNhwc4(VulkanBackend& backend, VulkanCommandContext& command_context,
                            const PostOutputDispatch& dispatch);
 
-}  // namespace alcedo::vulkan::nn
+}  // namespace altraw::vulkan::nn
 
 #endif  // HAVE_VULKAN

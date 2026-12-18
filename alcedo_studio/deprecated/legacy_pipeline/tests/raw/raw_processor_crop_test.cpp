@@ -11,7 +11,7 @@
 
 #include "decoders/processor/raw_processor_internal.hpp"
 
-namespace alcedo::detail {
+namespace altraw::detail {
 namespace {
 
 TEST(RawProcessorRgbTest, UnmarkedDecodedRgbNormalizesBeforeCpuOutput) {
@@ -298,4 +298,4 @@ TEST(RawProcessorCropTest, NaturalShrinkNeuralGeometrySubtractsBorderOnce) {
 }
 
 }  // namespace
-}  // namespace alcedo::detail
+}  // namespace altraw::detail

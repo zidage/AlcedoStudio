@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <unordered_set>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ElementKey(sl_element_id_t element_id) -> QString {
@@ -184,4 +184,4 @@ bool ExportQueue::ReturnToQueued(sl_element_id_t element_id) {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

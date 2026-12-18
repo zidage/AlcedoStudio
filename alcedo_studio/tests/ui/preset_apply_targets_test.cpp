@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs = std::filesystem;
@@ -71,8 +71,8 @@ class PresetApplyTargetsTest : public ApplicationModuleHostTestFixture {
     ApplicationModuleHostTestFixture::SetUp();
     preset_root_ = temp_dir_ / "presets";
     fs::create_directories(preset_root_);
-    alcedo::test::WritePresetBytes(preset_root_ / "Warm.alcpreset",
-                                   alcedo::test::ExposurePresetText(0.5));
+    altraw::test::WritePresetBytes(preset_root_ / "Warm.alcpreset",
+                                   altraw::test::ExposurePresetText(0.5));
   }
 
   /// Closes the host, then checks the storage invariants of each saved project package (#805).
@@ -87,7 +87,7 @@ class PresetApplyTargetsTest : public ApplicationModuleHostTestFixture {
   auto StartHost(std::size_t image_count, const std::vector<fs::path>& sources = {}) -> bool {
     ApplicationModuleHost::PackageServiceFactories factories;
     factories.preset_library_options = [root = preset_root_] {
-      return alcedo::test::PresetLibraryOptionsOn(root);
+      return altraw::test::PresetLibraryOptionsOn(root);
     };
     host_ = std::make_unique<ApplicationModuleHost>(
         nullptr, ApplicationModuleHost::LifecycleObserver{}, std::move(factories));
@@ -167,7 +167,7 @@ TEST_F(PresetApplyTargetsTest, ApplyToTargetsReadsPresetFileOnce) {
 TEST_F(PresetApplyTargetsTest, ApplyToTargetsRoutesOpenPhotoThroughEditorSession) {
   ASSERT_TRUE(StartHost(3));
   const auto                          open_id = project_.images_.at(0).file_id_;
-  alcedo::test::HistorySessionBackend backend(open_id);
+  altraw::test::HistorySessionBackend backend(open_id);
   EditorSessionController             session(&backend);
   session.Open(open_id, project_.images_.at(0).image_id_);
   host_->adjustment_transfer()->SetEditorSession(&session);
@@ -247,7 +247,7 @@ TEST_F(PresetApplyTargetsTest, OneFailedTargetIsReportedAndOtherTargetsApply) {
 
 TEST_F(PresetApplyTargetsTest, ApplyFileToTargetsLeavesLibraryUnchanged) {
   const fs::path outside = temp_dir_ / "downloads" / "Cool.alcpreset";
-  alcedo::test::WritePresetBytes(outside, alcedo::test::ExposurePresetText(-1.0));
+  altraw::test::WritePresetBytes(outside, altraw::test::ExposurePresetText(-1.0));
   ASSERT_TRUE(StartHost(2));
   auto*      library        = host_->preset_library();
   const auto listing_before = FolderListing(preset_root_);
@@ -272,7 +272,7 @@ TEST_F(PresetApplyTargetsTest, ApplyFileToTargetsLeavesLibraryUnchanged) {
 }
 
 TEST_F(PresetApplyTargetsTest, ApplyOfUnavailablePresetStartsNoPaste) {
-  alcedo::test::WritePresetBytes(preset_root_ / "Broken.alcpreset", "{\"schema\":1}");
+  altraw::test::WritePresetBytes(preset_root_ / "Broken.alcpreset", "{\"schema\":1}");
   ASSERT_TRUE(StartHost(1));
   const auto before = StoredVersionNames(*Pipelines(), project_.images_.at(0).file_id_);
 
@@ -363,4 +363,4 @@ TEST_F(PresetApplyTargetsTest, DialogPreviewRendersPresetOnLibraryPhoto) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -11,7 +11,7 @@
 #include "decoders/processor/nn/opencl_demosaicnet_module.hpp"
 #include "opencl/nn/activation_slots.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Device-side product execution for the fixed OpenCL student modules.
 //
@@ -74,6 +74,6 @@ class OpenClDemosaicNetTiledExecutor {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 constexpr std::array<VkFormat, 3> kPipelineImageFormats = {
@@ -252,4 +252,4 @@ auto ReadVulkanDeviceCapabilities(VkPhysicalDevice physical_device) -> VulkanDev
   return capabilities;
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

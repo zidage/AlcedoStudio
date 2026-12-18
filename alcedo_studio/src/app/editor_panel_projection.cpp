@@ -23,7 +23,7 @@
 #include "edit/operators/models/sharpen_model.hpp"
 #include "image/dcp_camera_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -694,4 +694,4 @@ auto ProjectCurrentPanelFields(const PipelineDocument& document, std::uint64_t s
   return ProjectEditorPanelFields(document, *targets, session_generation, out, error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

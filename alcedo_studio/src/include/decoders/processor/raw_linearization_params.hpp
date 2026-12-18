@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Black/white and as-shot cam_mul used by GPU linearization. No LibRaw types.
@@ -28,4 +28,4 @@ struct RawLinearizationParams {
   float         libraw_maximum     = 0.0f;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

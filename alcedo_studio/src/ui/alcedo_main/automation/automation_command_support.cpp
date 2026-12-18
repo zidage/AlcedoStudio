@@ -13,7 +13,7 @@
 #include "edit/input/ai_denoise_error.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 auto AutomationObjectSchema(QJsonObject properties, QJsonArray required) -> QJsonObject {
   QJsonObject schema{{"type", "object"}, {"properties", properties}};
@@ -261,4 +261,4 @@ void AutomationCommandWait::Finish() {
   deleteLater();
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -14,21 +14,21 @@
 #include "edit/runtime/rendered_pipeline_image.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /**
  * The RGBA8 pixels of a preview render as the RGBA32F image of a browser preview result. The
  * reference and render extents are the pixel size: a browser tile uses the image only.
  */
-auto BrowserPreviewImageOf(const alcedo::ThumbnailPreviewResult& result)
-    -> std::optional<alcedo::RenderedPipelineImage> {
+auto BrowserPreviewImageOf(const altraw::ThumbnailPreviewResult& result)
+    -> std::optional<altraw::RenderedPipelineImage> {
   if (!result.pixels || !result.pixels->cpu_data_valid_) return std::nullopt;
   const cv::Mat& rgba8 = result.pixels->GetCPUData();
   if (rgba8.empty() || rgba8.type() != CV_8UC4) return std::nullopt;
   cv::Mat rgba32f;
   rgba8.convertTo(rgba32f, CV_32FC4, 1.0 / 255.0);
-  alcedo::RenderedPipelineImage image;
+  altraw::RenderedPipelineImage image;
   image.pixels = std::make_shared<ImageBuffer>(std::move(rgba32f));
   const Extent2D extent{static_cast<std::uint32_t>(rgba8.cols),
                         static_cast<std::uint32_t>(rgba8.rows)};
@@ -40,7 +40,7 @@ auto BrowserPreviewImageOf(const alcedo::ThumbnailPreviewResult& result)
 
 }  // namespace
 
-LibraryPresetPreviewSource::LibraryPresetPreviewSource(alcedo::PresetLibraryService* library,
+LibraryPresetPreviewSource::LibraryPresetPreviewSource(altraw::PresetLibraryService* library,
                                                        PipelineServiceLookup         pipelines,
                                                        ThumbnailServiceLookup        thumbnails)
     : library_(library), pipelines_(std::move(pipelines)), thumbnails_(std::move(thumbnails)) {}
@@ -106,26 +106,26 @@ auto LibraryPresetPreviewSource::RenderPresetPreview(EditorPresetPreviewRequest 
   // Written by the document builder on the lookup worker, read by the completion after the
   // render on a later stage of the same request.
   auto                            sensor_key = std::make_shared<std::string>();
-  alcedo::ThumbnailPreviewRequest preview;
+  altraw::ThumbnailPreviewRequest preview;
   preview.element_id = element_id_;
   preview.image_id   = image_id_;
-  preview.resolution = alcedo::ThumbnailResolution::k256;
+  preview.resolution = altraw::ThumbnailResolution::k256;
   preview.build_document =
       [pipelines, element_id = element_id_, package = std::move(request.package),
-       sensor_key](const std::shared_ptr<const alcedo::PipelineGraphSnapshot>& committed) {
+       sensor_key](const std::shared_ptr<const altraw::PipelineGraphSnapshot>& committed) {
         // The stored history of the photo; the editor session does not hold the photo.
         const auto history = pipelines->LoadHistorySnapshot(element_id);
         *sensor_key        = PresetPreviewSensorKey(committed->Document());
-        auto document      = alcedo::BuildPresetPreviewDocument(*history.graph_, *history.root_,
+        auto document      = altraw::BuildPresetPreviewDocument(*history.graph_, *history.root_,
                                                                 committed, element_id, *package);
-        auto output_color  = alcedo::BrowserPreviewOutputColor(document->Document());
-        return alcedo::ThumbnailPreviewDocument{std::move(document), std::move(output_color)};
+        auto output_color  = altraw::BrowserPreviewOutputColor(document->Document());
+        return altraw::ThumbnailPreviewDocument{std::move(document), std::move(output_color)};
       };
   preview.on_complete =
-      [sensor_key, on_complete = std::move(on_complete)](alcedo::ThumbnailPreviewResult done) {
+      [sensor_key, on_complete = std::move(on_complete)](altraw::ThumbnailPreviewResult done) {
         EditorBrowserPreviewResult result;
         result.sensor_key = *sensor_key;
-        if (done.status == alcedo::ThumbnailRequestStatus::kReady) {
+        if (done.status == altraw::ThumbnailRequestStatus::kReady) {
           if (auto image = BrowserPreviewImageOf(done)) {
             result.status = EditorBrowserPreviewStatus::Completed;
             result.image  = std::move(*image);
@@ -147,4 +147,4 @@ auto LibraryPresetPreviewSource::RenderPresetPreview(EditorPresetPreviewRequest 
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

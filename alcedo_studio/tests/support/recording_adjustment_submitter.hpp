@@ -14,13 +14,13 @@
 #include "json.hpp"
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 struct RecordedAdjustmentCall {
   QString                      fieldKey;
   QString                      params;
   bool                         settled = false;
-  alcedo::EditorParameterWrite write   = alcedo::EditorScalarWrite{};
+  altraw::EditorParameterWrite write   = altraw::EditorScalarWrite{};
 };
 
 class RecordingSubmitter : public QObject, public IEditorAdjustmentSubmitter {
@@ -31,7 +31,7 @@ class RecordingSubmitter : public QObject, public IEditorAdjustmentSubmitter {
   bool                                reentered    = false;
   int                                 submitCount  = 0;
 
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     if (inSubmit) {
       reentered = true;
@@ -86,25 +86,25 @@ class RecordingSubmitter : public QObject, public IEditorAdjustmentSubmitter {
     }
     return nullptr;
   }
-  auto lastSettledWrite() const -> const alcedo::EditorParameterWrite* {
+  auto lastSettledWrite() const -> const altraw::EditorParameterWrite* {
     const auto* call = lastSettled();
     if (call == nullptr) {
       return nullptr;
     }
     return &call->write;
   }
-  static auto scalarValue(const alcedo::EditorParameterWrite& write) -> float {
-    const auto* scalar = std::get_if<alcedo::EditorScalarWrite>(&write);
+  static auto scalarValue(const altraw::EditorParameterWrite& write) -> float {
+    const auto* scalar = std::get_if<altraw::EditorScalarWrite>(&write);
     return scalar == nullptr ? 0.0f : scalar->value;
   }
-  static auto enumValue(const alcedo::EditorParameterWrite& write) -> QString {
-    const auto* value = std::get_if<alcedo::EditorEnumWrite>(&write);
+  static auto enumValue(const altraw::EditorParameterWrite& write) -> QString {
+    const auto* value = std::get_if<altraw::EditorEnumWrite>(&write);
     return value == nullptr ? QString() : QString::fromStdString(value->value);
   }
-  static auto toggleValue(const alcedo::EditorParameterWrite& write) -> bool {
-    const auto* value = std::get_if<alcedo::EditorToggleWrite>(&write);
+  static auto toggleValue(const altraw::EditorParameterWrite& write) -> bool {
+    const auto* value = std::get_if<altraw::EditorToggleWrite>(&write);
     return value != nullptr && value->value;
   }
 };
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

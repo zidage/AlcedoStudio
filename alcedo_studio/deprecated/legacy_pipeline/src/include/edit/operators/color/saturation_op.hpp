@@ -6,7 +6,7 @@
 #include "edit/operators/op_base.hpp"
 #include "edit/operators/op_kernel.hpp"
 
-namespace alcedo {
+namespace altraw {
 class SaturationOp : public OperatorBase<SaturationOp> {
  private:
   /**
@@ -41,4 +41,4 @@ class SaturationOp : public OperatorBase<SaturationOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

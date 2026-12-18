@@ -12,7 +12,7 @@
 
 #include "app/editor_session_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Correlates one user-initiated history/Version action with its start and
 /// terminal events at the QML boundary.
@@ -50,7 +50,7 @@ class EditorHistoryOperationPublisher final {
   /// Preconditions: `operation_id` was allocated for this action. Clears any
   /// previous pending state for a new terminal, or replaces pending on start.
   [[nodiscard]] auto PublishInvokableReturn(std::uint64_t operation_id, const QString& action,
-                                            const alcedo::EditorSessionResult& result,
+                                            const altraw::EditorSessionResult& result,
                                             const QString& selected_id = {}) -> Published;
 
   /// Correlate an asynchronous backend result with the pending operation.
@@ -59,7 +59,7 @@ class EditorHistoryOperationPublisher final {
   /// `SaveStarted`, the checkpoint task id does not match a known pending task,
   /// or a terminal event was already published for the pending id. On success
   /// publishes exactly one terminal event and clears pending.
-  [[nodiscard]] auto CorrelateObservedResult(const alcedo::EditorSessionResult& result)
+  [[nodiscard]] auto CorrelateObservedResult(const altraw::EditorSessionResult& result)
       -> std::optional<Published>;
 
   [[nodiscard]] auto last_published() const -> const Published& { return last_; }
@@ -80,7 +80,7 @@ class EditorHistoryOperationPublisher final {
   };
 
   [[nodiscard]] static auto BuildEvent(std::uint64_t operation_id, const QString& action,
-                                       const alcedo::EditorSessionResult& result, bool terminal,
+                                       const altraw::EditorSessionResult& result, bool terminal,
                                        const QString& selected_id) -> HistoryOperationEvent;
   [[nodiscard]] static auto ToVariantMap(const HistoryOperationEvent& event) -> QVariantMap;
   [[nodiscard]] auto        Store(Published published) -> Published;
@@ -90,4 +90,4 @@ class EditorHistoryOperationPublisher final {
   Published             last_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

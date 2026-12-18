@@ -21,7 +21,7 @@
 #include "edit/runtime/parameter_binding.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeGpuParams(const DevelopColorTransform& transform) -> CameraColorGpuParams {
@@ -105,4 +105,4 @@ void ExecuteCudaCameraColor(CudaRenderDevice& device, const ExecutionPlan& plan,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

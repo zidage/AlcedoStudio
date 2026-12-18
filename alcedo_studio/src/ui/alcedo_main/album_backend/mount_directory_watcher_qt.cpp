@@ -17,7 +17,7 @@
 #include "utils/file/mount_directory_listing.hpp"
 #include "utils/file/volume_identity.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// QFileSystemWatcher on the root directory and on each listed directory of each mount, and a
@@ -231,4 +231,4 @@ auto CreatePlatformMountDirectoryWatcher() -> std::unique_ptr<MountDirectoryWatc
 }
 #endif
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

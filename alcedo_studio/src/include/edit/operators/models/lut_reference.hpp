@@ -8,7 +8,7 @@
 
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// An official package LUT, resolved to the package's currently installed content.
 /// Package updates keep this reference valid; the bytes it renders may change.
@@ -70,4 +70,4 @@ using LutReference =
 ///         invalid value. Nothing is returned for an invalid object.
 [[nodiscard]] auto TaggedLutReferenceFromJson(const nlohmann::json& json) -> LutReference;
 
-}  // namespace alcedo
+}  // namespace altraw

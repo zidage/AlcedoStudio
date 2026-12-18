@@ -3,7 +3,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief How a TransientBufferArena sizes slabs and what it keeps after last use.
@@ -22,4 +22,4 @@ enum class TransientAllocationPolicy {
   ExactRelease,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

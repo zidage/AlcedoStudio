@@ -10,7 +10,7 @@
 
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 AutomationServer::AutomationServer(const AutomationCommandRegistry& registry, QObject* parent)
     : QObject(parent), registry_(registry) {
@@ -143,7 +143,7 @@ void AutomationServer::HandleLine(QLocalSocket* socket, const QByteArray& line) 
 }
 
 void AutomationServer::RejectOversizedLine(QLocalSocket* socket) {
-  qCWarning(alcedo::diag::automationLog).noquote()
+  qCWarning(altraw::diag::automationLog).noquote()
       << "automation connection sent a line longer than" << kMaxAutomationLineBytes
       << "bytes; closing it";
   // The connection reads no more input. It is deleted when the close completes.
@@ -162,4 +162,4 @@ void AutomationServer::WriteMessage(QLocalSocket* socket, const AutomationMessag
   socket->write(SerializeAutomationMessage(message));
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

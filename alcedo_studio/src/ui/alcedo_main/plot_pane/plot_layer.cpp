@@ -3,7 +3,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 PlotLayer::PlotLayer(QObject* parent) : QObject(parent) {}
 
@@ -57,4 +57,4 @@ auto PlotLayer::Cursor() const -> Qt::CursorShape { return Qt::ArrowCursor; }
 
 auto PlotLayer::Key(const PlotKeyEvent&) -> bool { return false; }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

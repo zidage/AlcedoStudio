@@ -5,7 +5,7 @@
 
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 ConnectionGuard::ConnectionGuard(duckdb_connection                     conn,
                                  std::shared_ptr<std::recursive_mutex> db_lock)
     : conn_(conn), db_lock_(std::move(db_lock)) {}
@@ -27,4 +27,4 @@ auto ConnectionGuard::Lock() const -> std::unique_lock<std::recursive_mutex> {
   }
   return std::unique_lock<std::recursive_mutex>(*db_lock_);
 }
-};  // namespace alcedo
+};  // namespace altraw

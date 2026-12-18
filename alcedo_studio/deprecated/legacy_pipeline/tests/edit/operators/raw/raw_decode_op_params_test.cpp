@@ -7,7 +7,7 @@
 #include "edit/operators/raw/raw_decode_op.hpp"
 #include "edit/pipeline/default_pipeline_params.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeSampleRawContext() -> RawRuntimeColorContext {
@@ -89,4 +89,4 @@ TEST(RawDecodeOpParamsTest, SetGlobalParamsUsesInherentContextWithoutInject) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

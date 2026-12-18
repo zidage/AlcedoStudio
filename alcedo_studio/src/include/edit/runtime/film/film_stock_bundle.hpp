@@ -16,7 +16,7 @@
 #include "edit/runtime/film/film_array_file.hpp"
 #include "edit/runtime/film/film_scene_tint.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One film or print material in a list for the user.
 struct FilmStockName {
@@ -509,4 +509,4 @@ class FilmStockBundle {
   FilmCctGrid                cct_grid_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

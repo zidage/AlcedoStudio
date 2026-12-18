@@ -10,7 +10,7 @@
 
 #include "io/image/export_color_profile_config.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The ICC profile that an export embeds for its encoding space and EOTF.
@@ -53,4 +53,4 @@ class ExportIccProfileResolver {
       -> std::vector<uint8_t>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -18,7 +18,7 @@
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 #include "storage/mapper/duckorm/duckdb_types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Key types a Mapper binds as one prepared-statement value.
@@ -283,4 +283,4 @@ struct FieldReflectable {
 template <typename Derived, typename RowParams, typename Id>
 using MapperInterface = Mapper<Derived, RowParams, RowParams, Id>;
 
-}  // namespace alcedo
+}  // namespace altraw

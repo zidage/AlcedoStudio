@@ -23,7 +23,7 @@
 #include <variant>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto TestRoot(std::string_view name) -> std::filesystem::path {
@@ -334,4 +334,4 @@ TEST(BrushSourceFormatBoundary, PlannedParameterizedBrushTestsAreCatalogued) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class ContrastOp : public OperatorBase<ContrastOp> {
  private:
@@ -41,4 +41,4 @@ class ContrastOp : public OperatorBase<ContrastOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

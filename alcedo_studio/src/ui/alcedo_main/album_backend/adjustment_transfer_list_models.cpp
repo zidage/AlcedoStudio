@@ -3,7 +3,7 @@
 
 #include "ui/alcedo_main/album_backend/adjustment_transfer_list_models.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 // ============================================================================
 // AdjustmentTransferVersionListModel
@@ -51,8 +51,8 @@ auto AdjustmentTransferVersionListModel::roleNames() const -> QHash<int, QByteAr
 }
 
 void AdjustmentTransferVersionListModel::SetRows(
-    std::vector<alcedo::AdjustmentTransferVersionDescriptor> rows,
-    const alcedo::version_ref_id_t&                          selected_id) {
+    std::vector<altraw::AdjustmentTransferVersionDescriptor> rows,
+    const altraw::version_ref_id_t&                          selected_id) {
   beginResetModel();
   rows_        = std::move(rows);
   selected_id_ = selected_id;
@@ -60,7 +60,7 @@ void AdjustmentTransferVersionListModel::SetRows(
   emit CountChanged();
 }
 
-void AdjustmentTransferVersionListModel::SetSelected(const alcedo::version_ref_id_t& selected_id) {
+void AdjustmentTransferVersionListModel::SetSelected(const altraw::version_ref_id_t& selected_id) {
   if (selected_id == selected_id_) {
     return;
   }
@@ -75,7 +75,7 @@ void AdjustmentTransferVersionListModel::SetSelected(const alcedo::version_ref_i
   }
 }
 
-auto AdjustmentTransferVersionListModel::IndexOf(const alcedo::version_ref_id_t& id) const -> int {
+auto AdjustmentTransferVersionListModel::IndexOf(const altraw::version_ref_id_t& id) const -> int {
   for (std::size_t row = 0; row < rows_.size(); ++row) {
     if (rows_[row].version_id == id) {
       return static_cast<int>(row);
@@ -157,7 +157,7 @@ void AdjustmentTransferNodeListModel::SetAllCheckStates(int check_state) {
   emit dataChanged(index(0), index(static_cast<int>(rows_.size()) - 1), {CheckStateRole});
 }
 
-auto AdjustmentTransferNodeListModel::IndexOfNode(const alcedo::NodeId& id) const -> int {
+auto AdjustmentTransferNodeListModel::IndexOfNode(const altraw::NodeId& id) const -> int {
   for (std::size_t row = 0; row < rows_.size(); ++row) {
     if (rows_[row].node_id == id) {
       return static_cast<int>(row);
@@ -252,4 +252,4 @@ auto AdjustmentTransferItemListModel::IndexOfKey(const QString& key) const -> in
   return -1;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

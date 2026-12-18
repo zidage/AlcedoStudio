@@ -29,7 +29,7 @@
 #include "support/document_transfer_test_support.hpp"
 #include "support/editor_history_port_test_reads.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr sl_element_id_t    kElementId = 42;
@@ -198,4 +198,4 @@ TEST_F(PresetPreviewImageTest, SensorKeyFollowsSensorSettingsAndIgnoresWhiteBala
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

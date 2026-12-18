@@ -29,21 +29,21 @@
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "../../support/storage_test_access.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-auto MakeExposureBatch(float before, float after) -> alcedo::PipelineEditBatch {
-  alcedo::PipelineEditBatch batch;
-  alcedo::SetParameterChange change;
-  change.target.owner_kind             = alcedo::PipelineParameterOwnerKind::ColorGrade;
-  change.target.node_id                = alcedo::NodeId{"grade.primary"};
-  change.target.adjustment_instance_id = alcedo::AdjustmentInstanceId{"grade.primary.exposure"};
+auto MakeExposureBatch(float before, float after) -> altraw::PipelineEditBatch {
+  altraw::PipelineEditBatch batch;
+  altraw::SetParameterChange change;
+  change.target.owner_kind             = altraw::PipelineParameterOwnerKind::ColorGrade;
+  change.target.node_id                = altraw::NodeId{"grade.primary"};
+  change.target.adjustment_instance_id = altraw::AdjustmentInstanceId{"grade.primary.exposure"};
   change.target.field_key              = "exposure";
   change.before_value                  = nlohmann::json{{"exposure_ev", before}};
   change.after_value                   = nlohmann::json{{"exposure_ev", after}};
   change.before_enabled                = true;
   change.after_enabled                 = true;
-  batch.operation_kind                 = alcedo::PipelineEditOperationKind::SetParameter;
+  batch.operation_kind                 = altraw::PipelineEditOperationKind::SetParameter;
   batch.presentation_key               = "history.operation.set_parameter";
   batch.changes.push_back(std::move(change));
   return batch;
@@ -58,14 +58,14 @@ class EditorSessionCheckpointStoreTest : public ::testing::Test {
     db_path_        = temp / ("session_checkpoint_" + stamp + ".db");
     meta_path_      = temp / ("session_checkpoint_" + stamp + ".json");
     journal_path_   = temp / ("session_checkpoint_" + stamp + ".mini-git.wal");
-    project_        = std::make_unique<alcedo::ProjectService>(db_path_, meta_path_);
+    project_        = std::make_unique<altraw::ProjectService>(db_path_, meta_path_);
     storage_        = project_->GetStorage();
     auto guard      = StorageTestAccess::GetDatabase(*storage_).GetConnectionGuard();
     auto                       lock  = guard.Lock();
-    alcedo::CommitGraphStore graph_service(guard.conn_);
-    graph_ = std::make_shared<alcedo::CommitGraph>(
+    altraw::CommitGraphStore graph_service(guard.conn_);
+    graph_ = std::make_shared<altraw::CommitGraph>(
         graph_service.CreateEmptyPersisted(element_id_, "Default"));
-    save_coordinator_ = std::make_shared<alcedo::EditorSaveCheckpointCoordinator>();
+    save_coordinator_ = std::make_shared<altraw::EditorSaveCheckpointCoordinator>();
     store_            = std::make_unique<EditorSessionCheckpointStore>();
     store_->SetServices(EditorSessionCheckpointStore::Services{
         [this] { return storage_; }, [this](sl_element_id_t) { return journal_path_; },
@@ -86,25 +86,25 @@ class EditorSessionCheckpointStoreTest : public ::testing::Test {
     std::filesystem::remove(journal_path_, ec);
   }
 
-  auto CaptureEdit() -> alcedo::EditorMiniGitSaveCapture {
-    auto                          journal = std::make_shared<alcedo::MiniGitJournal>(journal_path_);
-    alcedo::MiniGitWorkingHistory history(graph_, journal);
+  auto CaptureEdit() -> altraw::EditorMiniGitSaveCapture {
+    auto                          journal = std::make_shared<altraw::MiniGitJournal>(journal_path_);
+    altraw::MiniGitWorkingHistory history(graph_, journal);
     if (!history.AppendEdit(MakeExposureBatch(0.0f, 1.25f)).committed) {
       throw std::runtime_error("failed to append test capture");
     }
     const auto snapshot      = journal->Snapshot();
     const auto logical_head  = graph_->GetActiveVersionRef().head_commit_hash;
     const auto logical_chain = graph_->ChainHashForHead(logical_head);
-    auto document = alcedo::CreateDefaultPipelineDocument();
-    auto* exposure = dynamic_cast<alcedo::ExposureModel*>(
-        document.PrimaryGrade()->FindAdjustmentByType(alcedo::type_ids::Exposure()));
+    auto document = altraw::CreateDefaultPipelineDocument();
+    auto* exposure = dynamic_cast<altraw::ExposureModel*>(
+        document.PrimaryGrade()->FindAdjustmentByType(altraw::type_ids::Exposure()));
     if (exposure == nullptr) {
       throw std::runtime_error("default document missing exposure");
     }
     exposure->SetValue(1.25f);
-    const auto serialized    = alcedo::MakeEditorSerializedPipelineState(
+    const auto serialized    = altraw::MakeEditorSerializedPipelineState(
         graph_->GetRootId(), logical_head, logical_chain, document);
-    alcedo::EditorMiniGitSaveCapture capture;
+    altraw::EditorMiniGitSaveCapture capture;
     capture.journal_records        = snapshot.records;
     capture.journal_path           = journal_path_;
     capture.first_journal_sequence = snapshot.first_sequence;
@@ -123,10 +123,10 @@ class EditorSessionCheckpointStoreTest : public ::testing::Test {
   std::filesystem::path                                            db_path_;
   std::filesystem::path                                            meta_path_;
   std::filesystem::path                                            journal_path_;
-  std::unique_ptr<alcedo::ProjectService>                          project_;
-  std::shared_ptr<alcedo::Storage>                          storage_;
-  std::shared_ptr<alcedo::CommitGraph>                             graph_;
-  std::shared_ptr<alcedo::EditorSaveCheckpointCoordinator>         save_coordinator_;
+  std::unique_ptr<altraw::ProjectService>                          project_;
+  std::shared_ptr<altraw::Storage>                          storage_;
+  std::shared_ptr<altraw::CommitGraph>                             graph_;
+  std::shared_ptr<altraw::EditorSaveCheckpointCoordinator>         save_coordinator_;
   std::unique_ptr<EditorSessionCheckpointStore>                    store_;
 };
 
@@ -134,16 +134,16 @@ TEST_F(EditorSessionCheckpointStoreTest, MaterializePersistsCaptureBeforeTruncat
   const auto  capture = CaptureEdit();
   std::string error;
   const auto  result = store_->Materialize(
-      std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture), &error);
+      std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture), &error);
   ASSERT_TRUE(result.accepted) << error << " / " << result.error;
   ASSERT_TRUE(result.materialized);
 
-  alcedo::MiniGitJournal reopened(journal_path_);
+  altraw::MiniGitJournal reopened(journal_path_);
   ASSERT_TRUE(reopened.Load(&error)) << error;
   EXPECT_TRUE(reopened.records().empty());
   auto                       guard = StorageTestAccess::GetDatabase(*storage_).GetConnectionGuard();
   auto                       lock  = guard.Lock();
-  alcedo::CommitGraphStore graph_service(guard.conn_);
+  altraw::CommitGraphStore graph_service(guard.conn_);
   const auto                 stored = graph_service.LoadGraph(element_id_);
   ASSERT_TRUE(stored.has_value());
   EXPECT_EQ(stored->CommitCount(), 1u);
@@ -154,7 +154,7 @@ TEST_F(EditorSessionCheckpointStoreTest, MaterializePersistsCaptureBeforeTruncat
 /// store; no element-ID side map or TakeSaveCapture is involved.
 TEST_F(EditorSessionCheckpointStoreTest, ProductionCaptureValueReachesCheckpointStoreWithoutSideMap) {
   const auto capture = CaptureEdit();
-  auto owned = std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture);
+  auto owned = std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture);
   const auto* raw = owned.get();
   const auto  head = owned->working_head;
   const auto  last = *owned->last_journal_sequence;
@@ -172,7 +172,7 @@ TEST_F(EditorSessionCheckpointStoreTest, ProductionCaptureValueReachesCheckpoint
 
   auto                       guard = StorageTestAccess::GetDatabase(*storage_).GetConnectionGuard();
   auto                       lock  = guard.Lock();
-  alcedo::CommitGraphStore graph_service(guard.conn_);
+  altraw::CommitGraphStore graph_service(guard.conn_);
   const auto                 stored = graph_service.LoadGraph(element_id_);
   ASSERT_TRUE(stored.has_value());
   EXPECT_EQ(stored->GetActiveVersionRef().head_commit_hash, head);
@@ -182,17 +182,17 @@ TEST_F(EditorSessionCheckpointStoreTest, RecoveryUsesConfiguredImageJournalPathA
   const auto  capture = CaptureEdit();
   std::string error;
   ASSERT_TRUE(
-      store_->Materialize(std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture), &error)
+      store_->Materialize(std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture), &error)
           .materialized)
       << error;
-  alcedo::MiniGitJournal leftover(journal_path_);
+  altraw::MiniGitJournal leftover(journal_path_);
   for (const auto& record : capture.journal_records) {
     ASSERT_TRUE(leftover.Append(record, &error)) << error;
   }
   const auto result = store_->RecoverAndMaterialize(element_id_, 1, &error);
   EXPECT_TRUE(result.accepted) << error << " / " << result.error;
   EXPECT_FALSE(result.materialized);
-  alcedo::MiniGitJournal reopened(journal_path_);
+  altraw::MiniGitJournal reopened(journal_path_);
   ASSERT_TRUE(reopened.Load(&error)) << error;
   EXPECT_TRUE(reopened.records().empty());
 }
@@ -203,10 +203,10 @@ TEST_F(EditorSessionCheckpointStoreTest, RecoverAndMaterializeAsyncRunsOffCaller
   std::condition_variable ready;
   bool                    done = false;
   std::thread::id         callback_thread;
-  alcedo::EditorMaterializeOutcome outcome;
+  altraw::EditorMaterializeOutcome outcome;
 
   ASSERT_TRUE(store_->RecoverAndMaterializeAsync(
-      element_id_, 1, [&](alcedo::EditorMaterializeOutcome result) {
+      element_id_, 1, [&](altraw::EditorMaterializeOutcome result) {
         std::scoped_lock lock(mutex);
         callback_thread = std::this_thread::get_id();
         outcome         = std::move(result);
@@ -229,7 +229,7 @@ TEST_F(EditorSessionCheckpointStoreTest, SaveAndRecoveryKeepNoReferenceToTheStor
   const auto  capture       = CaptureEdit();
   std::string error;
   ASSERT_TRUE(
-      store_->Materialize(std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture), &error)
+      store_->Materialize(std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture), &error)
           .materialized)
       << error;
   EXPECT_EQ(storage_.use_count(), owners_before);
@@ -250,7 +250,7 @@ TEST_F(EditorSessionCheckpointStoreTest, ConfiguredProjectWithoutHistoryStoreOrS
   error.clear();
   const auto capture = CaptureEdit();
   const auto no_storage =
-      unconfigured.Materialize(std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture),
+      unconfigured.Materialize(std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture),
                                &error);
   EXPECT_FALSE(no_storage.accepted);
   EXPECT_FALSE(no_storage.materialized);
@@ -263,7 +263,7 @@ TEST_F(EditorSessionCheckpointStoreTest, MiniGitCheckpointDoesNotInvokeLegacyMat
   const auto  capture = CaptureEdit();
   std::string error;
   const auto  result = store_->Materialize(
-      std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture), &error);
+      std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture), &error);
   ASSERT_TRUE(result.accepted) << error << " / " << result.error;
   ASSERT_TRUE(result.materialized);
 
@@ -272,14 +272,14 @@ TEST_F(EditorSessionCheckpointStoreTest, MiniGitCheckpointDoesNotInvokeLegacyMat
   // write CommitGraph commit objects.
   auto                       guard = StorageTestAccess::GetDatabase(*storage_).GetConnectionGuard();
   auto                       lock  = guard.Lock();
-  alcedo::CommitGraphStore graph_service(guard.conn_);
+  altraw::CommitGraphStore graph_service(guard.conn_);
   const auto                 stored = graph_service.LoadGraph(element_id_);
   ASSERT_TRUE(stored.has_value());
   EXPECT_EQ(stored->CommitCount(), 1u);
   EXPECT_EQ(stored->GetActiveVersionRef().head_commit_hash, capture.working_head);
   EXPECT_EQ(stored->GetImageEditState().materialized_head_commit_hash, capture.working_head);
 
-  alcedo::MiniGitJournal reopened(journal_path_);
+  altraw::MiniGitJournal reopened(journal_path_);
   ASSERT_TRUE(reopened.Load(&error)) << error;
   EXPECT_TRUE(reopened.records().empty());
 }
@@ -299,7 +299,7 @@ TEST_F(EditorSessionCheckpointStoreTest, SaveDoesNotOpenLegacyImageJournal) {
   const auto  capture = CaptureEdit();
   std::string error;
   const auto  result = store_->Materialize(
-      std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture), &error);
+      std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture), &error);
   ASSERT_TRUE(result.accepted) << error << " / " << result.error;
   ASSERT_TRUE(result.materialized);
 
@@ -311,7 +311,7 @@ TEST_F(EditorSessionCheckpointStoreTest, SaveDoesNotOpenLegacyImageJournal) {
   ASSERT_EQ(files.size(), 1u);
   EXPECT_EQ(files.front(), journal_path_.filename());
 
-  alcedo::MiniGitJournal reopened(journal_path_);
+  altraw::MiniGitJournal reopened(journal_path_);
   ASSERT_TRUE(reopened.Load(&error)) << error;
   EXPECT_TRUE(reopened.records().empty());
 
@@ -326,25 +326,25 @@ TEST_F(EditorSessionCheckpointStoreTest, CaptureFailureWritesNothingAndLeavesJou
   const auto preserved_last = *capture.last_journal_sequence;
 
   // Corrupt the captured head so fold validation rejects before DuckDB commit.
-  capture.working_head = alcedo::Hash128{0xdead, 0xbeef};
+  capture.working_head = altraw::Hash128{0xdead, 0xbeef};
   std::string error;
   const auto  result = store_->Materialize(
-      std::make_shared<const alcedo::EditorMiniGitSaveCapture>(capture), &error);
+      std::make_shared<const altraw::EditorMiniGitSaveCapture>(capture), &error);
   EXPECT_FALSE(result.accepted);
   EXPECT_FALSE(result.materialized);
 
-  alcedo::MiniGitJournal remaining(journal_path_);
+  altraw::MiniGitJournal remaining(journal_path_);
   ASSERT_TRUE(remaining.Load(&error)) << error;
   EXPECT_EQ(remaining.records().size(), preserved_size);
   EXPECT_EQ(remaining.records().back().sequence, preserved_last);
 
   auto                       guard = StorageTestAccess::GetDatabase(*storage_).GetConnectionGuard();
   auto                       lock  = guard.Lock();
-  alcedo::CommitGraphStore graph_service(guard.conn_);
+  altraw::CommitGraphStore graph_service(guard.conn_);
   const auto                 stored = graph_service.LoadGraph(element_id_);
   ASSERT_TRUE(stored.has_value());
   EXPECT_EQ(stored->CommitCount(), 0u);
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

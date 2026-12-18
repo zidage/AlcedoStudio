@@ -16,7 +16,7 @@
 #include "edit/runtime/byte_range.hpp"
 #include "edit/runtime/parameter_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Grow-only host+device parameter buffer with dirty-range H2D copies.
@@ -229,4 +229,4 @@ class ParameterArena {
   std::vector<ByteRange>                       pending_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

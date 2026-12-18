@@ -8,13 +8,13 @@
 #include "edit/history/commit_graph.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
-auto CommitFieldKey(const alcedo::EditCommit& commit) -> std::string {
-  if (alcedo::IsPipelineEditBatchJson(commit.GetPayloadJSON())) {
+auto CommitFieldKey(const altraw::EditCommit& commit) -> std::string {
+  if (altraw::IsPipelineEditBatchJson(commit.GetPayloadJSON())) {
     try {
-      const auto batch = alcedo::PipelineEditBatch::FromJSON(commit.GetPayloadJSON());
-      const auto row   = alcedo::ProjectPipelineEditHistory(batch);
+      const auto batch = altraw::PipelineEditBatch::FromJSON(commit.GetPayloadJSON());
+      const auto row   = altraw::ProjectPipelineEditHistory(batch);
       return row.field_key;
     } catch (...) {
       return {};
@@ -23,19 +23,19 @@ auto CommitFieldKey(const alcedo::EditCommit& commit) -> std::string {
   return {};
 }
 
-auto CommitRowFromEdit(const alcedo::EditCommit& commit,
-                       alcedo::EditorHistoryTimelinePosition position)
-    -> alcedo::EditorHistoryCommit {
-  alcedo::EditorHistoryCommit row;
+auto CommitRowFromEdit(const altraw::EditCommit& commit,
+                       altraw::EditorHistoryTimelinePosition position)
+    -> altraw::EditorHistoryCommit {
+  altraw::EditorHistoryCommit row;
   row.commit_hash = commit.GetCommitHash();
   row.first_parent_hash = commit.GetFirstParentHash();
   row.created_at_ns = commit.GetCreatedAtNs();
   row.position = position;
-  if (alcedo::IsPipelineEditBatchJson(commit.GetPayloadJSON())) {
+  if (altraw::IsPipelineEditBatchJson(commit.GetPayloadJSON())) {
     try {
-      const auto batch = alcedo::PipelineEditBatch::FromJSON(commit.GetPayloadJSON());
-      const auto typed = alcedo::ProjectPipelineEditHistory(batch);
-      row.operation_kind = std::string{alcedo::PipelineEditOperationKindText(typed.operation_kind)};
+      const auto batch = altraw::PipelineEditBatch::FromJSON(commit.GetPayloadJSON());
+      const auto typed = altraw::ProjectPipelineEditHistory(batch);
+      row.operation_kind = std::string{altraw::PipelineEditOperationKindText(typed.operation_kind)};
       row.presentation_key = typed.presentation_key;
       row.presentation_args_json =
           typed.presentation_args.is_null() ? std::string{} : typed.presentation_args.dump();
@@ -50,7 +50,7 @@ auto CommitRowFromEdit(const alcedo::EditCommit& commit,
                                   : typed.before_display_value.dump();
       row.after_value_json =
           typed.after_display_value.is_null() ? std::string{} : typed.after_display_value.dump();
-      if (const auto* parameter = std::get_if<alcedo::SetParameterChange>(&batch.changes.front())) {
+      if (const auto* parameter = std::get_if<altraw::SetParameterChange>(&batch.changes.front())) {
         row.before_enabled = parameter->before_enabled;
         row.after_enabled  = parameter->after_enabled;
       }
@@ -61,8 +61,8 @@ auto CommitRowFromEdit(const alcedo::EditCommit& commit,
   return row;
 }
 
-auto VersionNameExists(const alcedo::CommitGraph& graph, const std::string& name,
-                       const alcedo::version_ref_id_t* ignored) -> bool {
+auto VersionNameExists(const altraw::CommitGraph& graph, const std::string& name,
+                       const altraw::version_ref_id_t* ignored) -> bool {
   for (const auto& [id, version] : graph.GetAllVersionRefs()) {
     if (ignored != nullptr && id == *ignored) continue;
     if (version.display_name == name) return true;
@@ -70,8 +70,8 @@ auto VersionNameExists(const alcedo::CommitGraph& graph, const std::string& name
   return false;
 }
 
-auto UniqueVersionName(const alcedo::CommitGraph& graph, std::string requested,
-                       const alcedo::version_ref_id_t* ignored) -> std::string {
+auto UniqueVersionName(const altraw::CommitGraph& graph, std::string requested,
+                       const altraw::version_ref_id_t* ignored) -> std::string {
   const auto first = requested.find_first_not_of(" \t\r\n");
   const auto last = requested.find_last_not_of(" \t\r\n");
   requested =
@@ -84,4 +84,4 @@ auto UniqueVersionName(const alcedo::CommitGraph& graph, std::string requested,
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

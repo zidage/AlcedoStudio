@@ -24,7 +24,7 @@
 #include "metal/metal_context.hpp"
 #include "nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -613,6 +613,6 @@ TEST_F(MetalDemosaicNetModuleTest, XTransStudentForwardMatchesExportedReference0
   ExpectNchwNear(actual, expected, Oh, Ow, kAbsTol);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

@@ -27,7 +27,7 @@
 #include "type/mount_records.hpp"
 #include "type/source_file_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// 2026-11-19 12:00:00 UTC.
@@ -380,4 +380,4 @@ TEST_F(MountStoreTest, RemoveSourceFilesRemovesOnlyTheNamedRecords) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

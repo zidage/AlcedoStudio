@@ -28,7 +28,7 @@
 #include "ui/alcedo_main/album_backend/library_view_preferences.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr double kWidth   = 1000.0;
@@ -667,7 +667,7 @@ class ColorNameTranslator final : public QTranslator {
                  int n) const -> QString override {
     Q_UNUSED(disambiguation);
     Q_UNUSED(n);
-    if (QLatin1String(context) == QLatin1String("alcedo::ui::LibraryViewPreferences") &&
+    if (QLatin1String(context) == QLatin1String("altraw::ui::LibraryViewPreferences") &&
         QLatin1String(source_text) == QLatin1String("Red")) {
       return QStringLiteral("红色");
     }
@@ -817,4 +817,4 @@ TEST_F(LibraryViewPreferencesTest, DefaultColorLabelNamesFollowTheLanguage) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

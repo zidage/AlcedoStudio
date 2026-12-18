@@ -14,7 +14,7 @@
 #include "sidecar_client/dto/segmentation.hpp"
 #include "sidecar_client/segmentation_client.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Timeouts of the segmentation calls. A cold DirectML encoder load takes about 3 s; the Core ML
 /// models can need longer on the first load after an operating system update.
@@ -120,4 +120,4 @@ class AiMaskSegmentationService final : public IAiMaskSegmentationRunner {
   bool                                                closed_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

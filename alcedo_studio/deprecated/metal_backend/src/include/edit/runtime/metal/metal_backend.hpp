@@ -20,7 +20,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "gpu/gpu_device_memory.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ExecutionPlan;
 class MetalBackendImpl;
@@ -417,4 +417,4 @@ class MetalBackend {
 using MetalRenderDevice    = BasicRenderDevice<MetalBackend>;
 using MetalRenderWorkspace = BasicRenderWorkspace<MetalBackend>;
 
-}  // namespace alcedo
+}  // namespace altraw

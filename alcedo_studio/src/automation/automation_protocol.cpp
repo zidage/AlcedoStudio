@@ -8,7 +8,7 @@
 #include <cmath>
 #include <utility>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr auto kJsonRpcVersion = "2.0";
@@ -220,4 +220,4 @@ auto MakeAutomationErrorResponse(QJsonValue id, AutomationErrorCode code, QStrin
   return response;
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

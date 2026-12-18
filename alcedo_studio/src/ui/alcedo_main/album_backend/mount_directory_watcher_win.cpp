@@ -35,7 +35,7 @@
 
 #include "ui/alcedo_main/album_backend/mount_directory_watcher.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr DWORD kNotifyFilter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME |
@@ -341,4 +341,4 @@ auto CreatePlatformMountDirectoryWatcher() -> std::unique_ptr<MountDirectoryWatc
   return std::make_unique<WinMountDirectoryWatcher>();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

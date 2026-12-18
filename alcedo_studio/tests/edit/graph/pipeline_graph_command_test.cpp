@@ -16,7 +16,7 @@
 #include "edit/runtime/graph_compiler.hpp"
 #include "edit/runtime/pass_kind.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCode(const std::vector<GraphValidationError>& errors, GraphValidationCode code) -> bool {
@@ -299,4 +299,4 @@ TEST(GpuDagModelGraph, GraphCompilerCompilesFirstBackboneGradeWhenPrimaryIdIsAbs
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

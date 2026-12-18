@@ -5,7 +5,7 @@
 
 #include <opencv2/core/cuda.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 void MergeRGB(const cv::cuda::GpuMat& red, const cv::cuda::GpuMat& green,
@@ -15,5 +15,5 @@ void MergeRGB(const cv::cuda::GpuMat& red, const cv::cuda::GpuMat& green,
 void RGBToRGBA(cv::cuda::GpuMat& img, cv::cuda::Stream* stream = nullptr);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw
 

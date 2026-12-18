@@ -37,7 +37,7 @@
 #include "edit/runtime/lut_resource_resolver.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo::lut_resource_test {
+namespace altraw::lut_resource_test {
 
 using multi_grade_test::AcesccRgb;
 
@@ -436,4 +436,4 @@ void CheckNonDefaultEncodingSamplesHostCompositeTable(Harness&           harness
   EXPECT_FALSE(PixelsMatch(rendered, [](const AcesccRgb& c) { return BlendAffineLut(c, 1.0f); }));
 }
 
-}  // namespace alcedo::lut_resource_test
+}  // namespace altraw::lut_resource_test

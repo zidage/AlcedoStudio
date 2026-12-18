@@ -3,7 +3,7 @@
 
 #include "app/version_name_rules.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// The white space and line terminators that the JavaScript String.prototype.trim removes.
@@ -113,4 +113,4 @@ auto IsUnchangedVersionName(std::string_view current, std::string_view requested
   return !name.empty() && name == Trim(current);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

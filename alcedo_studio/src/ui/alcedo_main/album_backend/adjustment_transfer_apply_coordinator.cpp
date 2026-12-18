@@ -27,7 +27,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ErrorResult(const QString& message) -> QVariantMap {
@@ -81,9 +81,9 @@ AdjustmentTransferApplyCoordinator::AdjustmentTransferApplyCoordinator(
     : QObject(parent), project_(project), library_(library), background_tasks_(background_tasks) {}
 
 auto AdjustmentTransferApplyCoordinator::ApplyToTargets(
-    const alcedo::AdjustmentTransferPackage& package,
+    const altraw::AdjustmentTransferPackage& package,
     const std::vector<sl_element_id_t>& target_ids, const QString& version_display_name,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> QVariantMap {
+    std::optional<altraw::EditCommitAttribution> attribution) -> QVariantMap {
   auto pipeline_service = project_->handler().pipeline_service();
   if (!pipeline_service) {
     return ErrorResult(Tr("Pipeline service is unavailable."));
@@ -94,9 +94,9 @@ auto AdjustmentTransferApplyCoordinator::ApplyToTargets(
 }
 
 auto AdjustmentTransferApplyCoordinator::StartApplyToTargets(
-    const alcedo::AdjustmentTransferPackage& package, std::vector<sl_element_id_t> target_ids,
+    const altraw::AdjustmentTransferPackage& package, std::vector<sl_element_id_t> target_ids,
     const QString& version_display_name, QString* error,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> bool {
+    std::optional<altraw::EditCommitAttribution> attribution) -> bool {
   if (running_) {
     if (error != nullptr) *error = Tr("Adjustments are already being pasted.");
     return false;
@@ -166,9 +166,9 @@ auto AdjustmentTransferApplyCoordinator::StartApplyToTargets(
 }
 
 auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
-    alcedo::PipelineMgmtService& pipeline_service, const alcedo::AdjustmentTransferPackage& package,
+    altraw::PipelineMgmtService& pipeline_service, const altraw::AdjustmentTransferPackage& package,
     const std::vector<sl_element_id_t>& target_ids, const std::string& version_display_name,
-    const std::optional<alcedo::EditCommitAttribution>& attribution) -> TargetApplyOutcome {
+    const std::optional<altraw::EditCommitAttribution>& attribution) -> TargetApplyOutcome {
   TargetApplyOutcome outcome;
   auto&              result = outcome.result_;
 
@@ -192,7 +192,7 @@ auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
       return pipeline_service.LoadHistorySnapshots(chunk);
     } catch (const std::exception& e) {
       // A failed storage query fails every target of the chunk.
-      std::vector<alcedo::ImageHistorySnapshotRead> reads(chunk.size());
+      std::vector<altraw::ImageHistorySnapshotRead> reads(chunk.size());
       for (std::size_t index = 0; index < chunk.size(); ++index) {
         reads[index].element_id = chunk[index];
         reads[index].error      = e.what();
@@ -202,7 +202,7 @@ auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
   };
 
   // The histories of the next chunk load while the current chunk pastes and writes.
-  std::future<std::vector<alcedo::ImageHistorySnapshotRead>> next_bases;
+  std::future<std::vector<altraw::ImageHistorySnapshotRead>> next_bases;
   if (!ids.empty()) {
     next_bases = std::async(std::launch::async, load, chunk_at(0));
   }
@@ -214,7 +214,7 @@ auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
     }
 
     struct PreparedTarget {
-      std::optional<alcedo::PreparedHistoryWrite> write;
+      std::optional<altraw::PreparedHistoryWrite> write;
       std::optional<TargetEditState>              edit_state;
       std::string                                 error;
     };
@@ -232,8 +232,8 @@ auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
       try {
         CommitGraph                          graph = *base.snapshot->graph_;
         // A root-relative Paste creates both immutable commits and a named Version.
-        alcedo::DocumentTransferPasteOptions options;
-        auto paste_result = alcedo::AdjustmentTransferService::PasteAsRootRelativeVersion(
+        altraw::DocumentTransferPasteOptions options;
+        auto paste_result = altraw::AdjustmentTransferService::PasteAsRootRelativeVersion(
             graph, base.snapshot->root_->document, package, version_display_name, options,
             attribution);
         if (!paste_result.pasted) {
@@ -248,13 +248,13 @@ auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
                                                 version.display_name};
           }
         }
-        target.write = alcedo::PipelineMgmtService::PrepareHistoryWrite(*base.snapshot, graph);
+        target.write = altraw::PipelineMgmtService::PrepareHistoryWrite(*base.snapshot, graph);
       } catch (const std::exception& e) {
         target.error = e.what();
       }
     });
 
-    std::vector<alcedo::PreparedHistoryWrite> writes;
+    std::vector<altraw::PreparedHistoryWrite> writes;
     std::vector<std::size_t>                  write_index(chunk.size(), chunk.size());
     for (std::size_t index = 0; index < chunk.size(); ++index) {
       if (prepared[index].write.has_value()) {
@@ -262,11 +262,11 @@ auto AdjustmentTransferApplyCoordinator::ApplyPackageToTargets(
         writes.push_back(std::move(*prepared[index].write));
       }
     }
-    std::vector<alcedo::HistoryWriteResult> written;
+    std::vector<altraw::HistoryWriteResult> written;
     try {
       written = pipeline_service.PersistHistoryWrites(writes);
     } catch (const std::exception& e) {
-      written.assign(writes.size(), alcedo::HistoryWriteResult{});
+      written.assign(writes.size(), altraw::HistoryWriteResult{});
       for (auto& entry : written) {
         entry.error = e.what();
       }
@@ -385,4 +385,4 @@ void AdjustmentTransferApplyCoordinator::RefreshOneTarget(sl_element_id_t elemen
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -25,7 +25,7 @@
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/diagnostics/preview_performance_format.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using namespace std::chrono_literals;
@@ -595,4 +595,4 @@ auto EditorSliderToDisplayFixture::DocumentParameter(const std::string& field_ke
   return ::testing::AssertionSuccess();
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

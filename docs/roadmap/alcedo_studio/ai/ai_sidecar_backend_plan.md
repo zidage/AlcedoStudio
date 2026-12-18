@@ -1152,10 +1152,10 @@ DTO/protobuf conversion rules:
 
   ```cpp
   struct ImageAnalysisRatingResult
-      : ProtoDto<ImageAnalysisRatingResult, alcedo::ai::ScoreImageResponse> {
-    static auto FromProto(const alcedo::ai::ScoreImageResponse& proto,
+      : ProtoDto<ImageAnalysisRatingResult, altraw::ai::ScoreImageResponse> {
+    static auto FromProto(const altraw::ai::ScoreImageResponse& proto,
                           std::string fallback_request_id = {}) -> ImageAnalysisRatingResult;
-    void ToProto(alcedo::ai::ScoreImageResponse* proto) const;
+    void ToProto(altraw::ai::ScoreImageResponse* proto) const;
   };
   ```
 
@@ -1374,9 +1374,9 @@ class IImageAnalysisSink {
  public:
   virtual ~IImageAnalysisSink() = default;
   // Describe: persist understanding (caption/tags/scene/confidence + identity).
-  virtual bool PersistUnderstanding(const alcedo::ImageAnalysisItemResult& r) = 0;
+  virtual bool PersistUnderstanding(const altraw::ImageAnalysisItemResult& r) = 0;
   // Score: persist reasons-only (rating=0 sentinel) + identity. Does NOT write the star.
-  virtual bool PersistRatingReasons(const alcedo::ImageAnalysisItemResult& r) = 0;
+  virtual bool PersistRatingReasons(const altraw::ImageAnalysisItemResult& r) = 0;
   // Score: write the 1..5 star into EXIF/metadata in-memory (Write_NoSync) + view/model patch.
   virtual bool ApplyStarRating(uint elementId, uint imageId, int rating) = 0;
   // Score job end: one SyncWithStorage + RefreshStats (durability + star-filter stats).
@@ -1804,7 +1804,7 @@ provider credentials are available.
 ## Phase 4 - Completion & Self-Review
 
 Status: complete. Semantic embedding now runs over the shared AI control surface
-(`alcedo.ai.AiRequestHeader` / `AiResponseHeader`) via additive v2 RPCs, with v1 kept as an automatic
+(`altraw.ai.AiRequestHeader` / `AiResponseHeader`) via additive v2 RPCs, with v1 kept as an automatic
 fallback. v1 RPCs, batching, request-id-to-file-id mapping, model-info validation, embedding
 dimensions, model keys, and persistence are all unchanged (Phase 0 requirement in section 2.3 is honored: v2 is
 added as new methods, v1 is frozen).
@@ -1813,12 +1813,12 @@ Implemented (file-by-file, per the plan):
 
 - `rust/puerh_mind/proto/semantic.proto` - `import "ai_common.proto";`, 4 v2 RPCs on `SemanticService`
   (`EmbedTextV2` / `EmbedImageV2` / `EmbedTextBatchV2` / `EmbedImageBatchV2`), and 9 v2 messages that
-  reference `alcedo.ai.*` fully-qualified. v1 is untouched.
+  reference `altraw.ai.*` fully-qualified. v1 is untouched.
 - `rust/puerh_mind/src/server/semantic.rs` - a `build_response_header` helper plus 4 v2 trait methods
   that delegate to the frozen v1 methods and wrap the result with an `AiResponseHeader` (single ->
   `header.model_id`; batch -> per-item `request_id` preserved). v1 methods and v1 tests are unedited. 5
-  new v2 tests were added. The cross-package `semantic` -> `alcedo.ai` prost reference resolves with no
-  `build.rs` / `proto.rs` change (the existing sibling-module layout emits `super::alcedo::ai::*`).
+  new v2 tests were added. The cross-package `semantic` -> `altraw.ai` prost reference resolves with no
+  `build.rs` / `proto.rs` change (the existing sibling-module layout emits `super::altraw::ai::*`).
 - `alcedo_studio/src/CMakeLists.txt` - the SemanticProto custom-command `DEPENDS` now includes
   `ai_common.proto`; the SemanticProto `add_library` is ordered after AiProto;
   `target_include_directories` adds the AI generated dir; `target_link_libraries` adds `AiProto`. The
@@ -2032,7 +2032,7 @@ transport-level `tonic::Status::invalid_argument`, since there is no provider ou
 
 Implemented (file-by-file, per the plan):
 
-- `rust/puerh_mind/proto/image_analysis.proto` - package `alcedo.ai` (Phase 0 single-package decision),
+- `rust/puerh_mind/proto/image_analysis.proto` - package `altraw.ai` (Phase 0 single-package decision),
   `import "ai_common.proto";`, `ImageAnalysisService { DescribeImage, ScoreImage }`; messages
   `RenditionMetadata`, `UsageMetadata`, `ImageUnderstandingResult { caption, tags, scene, confidence }`,
   `ScoredDimension { name, score }`, `ImageRatingResult { scores, rubric_id, rubric_version, reasons,
@@ -2482,7 +2482,7 @@ no cost) is the CI gate and is green.
 Status: complete. The C++ host can now drive the Rust image-analysis sidecar end to end
 over typed RPCs while keeping C++ ownership of image rendition, project state, and
 persistence. `IAiSidecarRuntimeClient` / `GrpcAiSidecarRuntimeClient` gained typed
-`DescribeImage` / `ScoreImage` RPCs (proto `alcedo.ai.ImageAnalysisService`) with inline
+`DescribeImage` / `ScoreImage` RPCs (proto `altraw.ai.ImageAnalysisService`) with inline
 `AiRequestHeader` / `AiResponseHeader`; `AiSidecarRuntimeService` exposes ready-guarded
 host wrappers. A new host `ImageAnalysisService` owns the k1024 thumbnail materialization
 → OIIO JPEG encode → credential registration → serialized typed RPC → structured-DTO
@@ -2858,7 +2858,7 @@ shipped-code bug):
 
 - (Harness) The live smoke initially crashed with 0xC0000005 inside
   `CPUPipelineExecutor::InitDefaultPipeline` -> `PipelineStage::SetOperator` (null
-  `op_` deref). Root cause: the smoke never called `alcedo::RegisterAllOperators()`,
+  `op_` deref). Root cause: the smoke never called `altraw::RegisterAllOperators()`,
   so the global `OperatorFactory` was empty and `OperatorFactory::Create` returned
   nullptr for every default operator; the 3-arg `SetOperator` then dereferenced the
   null op in `SetGlobalParams`. Fixed by calling `RegisterAllOperators()` at the

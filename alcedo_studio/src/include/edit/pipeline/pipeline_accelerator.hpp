@@ -7,7 +7,7 @@
 
 #include "image/gpu_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class AcceleratorBackendPreference {
   /// No GPU backend: each render of the executor fails with the error of the absent backend. The
@@ -32,4 +32,4 @@ auto IsImplementedGeometryOperatorBackend(GpuBackendKind backend) -> bool;
 auto AcceleratorBackendPreferenceToString(AcceleratorBackendPreference preference)
     -> std::string_view;
 
-}  // namespace alcedo
+}  // namespace altraw

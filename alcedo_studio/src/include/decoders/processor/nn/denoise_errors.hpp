@@ -5,7 +5,7 @@
 
 #include <stdexcept>
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// The tile loop of AI Denoise stopped because the device is too slow (integration plan, 2.4):
 /// after a measured tile, the projected time of the photo was above `slow_device_limit` times the
@@ -30,4 +30,4 @@ class DenoiseDeviceTooSlowError : public std::runtime_error {
   int    tile_count_;
 };
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

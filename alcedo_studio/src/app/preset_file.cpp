@@ -34,7 +34,7 @@
 #include <cerrno>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -757,4 +757,4 @@ auto WritePresetFile(const AdjustmentTransferPackage& package, const fs::path& p
   return WritePresetText(parsed.canonical_text, path, mode);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

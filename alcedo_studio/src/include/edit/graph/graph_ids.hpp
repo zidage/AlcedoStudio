@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Stable identifier for a node in a PipelineGraph.
@@ -107,4 +107,4 @@ struct GraphValueId {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

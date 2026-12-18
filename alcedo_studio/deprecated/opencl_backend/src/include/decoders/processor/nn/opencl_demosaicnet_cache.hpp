@@ -14,7 +14,7 @@
 #include "decoders/processor/nn/opencl_demosaicnet_module.hpp"
 #include "opencl/opencl_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Lazy cache of hard-coded OpenCL DemosaicNet modules (RAW domain only).
 //
@@ -85,6 +85,6 @@ class OpenClDemosaicNetModelCache {
  */
 [[nodiscard]] auto OpenClNeuralDecodeMutex() -> std::mutex&;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

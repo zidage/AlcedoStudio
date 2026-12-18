@@ -21,7 +21,7 @@
 #include "image/dcp_camera_profile.hpp"
 #include "image/dcp_file_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Compact camera keys of an image camera, for an exact match against `UniqueCameraModel`.
@@ -195,4 +195,4 @@ class DcpProfileLibrary {
   std::uint64_t                                                   source_tables_merges_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

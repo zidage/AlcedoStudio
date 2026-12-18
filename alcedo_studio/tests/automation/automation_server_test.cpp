@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 #include "ui/alcedo_main/automation/automation_session_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto UniqueSocketName() -> QString {
@@ -195,4 +195,4 @@ TEST_F(AutomationServerTest, OversizedLineClosesConnectionWithParseError) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

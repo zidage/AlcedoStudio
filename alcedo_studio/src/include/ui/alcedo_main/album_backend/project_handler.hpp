@@ -24,7 +24,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class ProjectModule;
 
@@ -218,4 +218,4 @@ class ProjectHandler {
   ThreadPool project_retirement_thread_{1};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo::ui::lens_calib {
+namespace altraw::ui::lens_calib {
 
 struct LensCatalog {
   std::vector<std::string>                        brands_{};
@@ -19,4 +19,4 @@ void SortAndUniqueStrings(std::vector<std::string>* values);
 auto ResolveLensCatalogPath() -> std::filesystem::path;
 auto LoadLensCatalog() -> LensCatalog;
 
-}  // namespace alcedo::ui::lens_calib
+}  // namespace altraw::ui::lens_calib

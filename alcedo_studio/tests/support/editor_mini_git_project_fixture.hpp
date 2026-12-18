@@ -25,7 +25,7 @@
 #include "sleeve/storage.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /// GoogleTest-friendly project fixture for Mini-Git materialization and recovery.
 ///
@@ -143,4 +143,4 @@ class EditorMiniGitProjectFixture {
   ImageRuntime                                         image_b_;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

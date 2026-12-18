@@ -11,7 +11,7 @@
 #include "app/editor_session_ports.hpp"
 #include "edit/history/edit_commit_attribution.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 struct HistoryWorkingState;
 class EditorHistoryState;
@@ -29,13 +29,13 @@ class EditorHistoryTransfer {
   /// @param attribution Author of the Paste commit; nullopt is the user.
   /// @pre Caller owns the editor session command queue for this element.
   auto PasteLiveRootRelativeVersion(
-      const alcedo::EditorHistoryGuardHandle&  guard,
-      const alcedo::AdjustmentTransferPackage& package, std::string version_display_name,
-      alcedo::AdjustmentPasteResult* result, std::string* error,
-      std::optional<alcedo::EditCommitAttribution> attribution = std::nullopt) -> bool;
+      const altraw::EditorHistoryGuardHandle&  guard,
+      const altraw::AdjustmentTransferPackage& package, std::string version_display_name,
+      altraw::AdjustmentPasteResult* result, std::string* error,
+      std::optional<altraw::EditCommitAttribution> attribution = std::nullopt) -> bool;
 
  private:
   EditorHistoryState& state_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -15,7 +15,7 @@
 #include "cuda/nn/common.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Owning device allocation (RAII cudaMalloc / cudaFree).
 //
@@ -181,4 +181,4 @@ class DeviceBuffer {
 // f32 is the only activation/weight dtype for the demosaicnet milestone.
 using DeviceBufferF32 = DeviceBuffer<float>;
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

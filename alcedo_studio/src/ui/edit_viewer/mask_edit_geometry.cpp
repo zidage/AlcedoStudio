@@ -11,7 +11,7 @@
 #include "edit/geometry/render_geometry_resolver.hpp"
 #include "edit/geometry/source_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kAffineDetEpsilon = 1.0e-12f;
@@ -401,4 +401,4 @@ auto MaskEditGeometry::HitsHandle(const QPointF& item, const QPointF& handle_ite
   return std::hypot(dx, dy) <= radius_logical_px;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

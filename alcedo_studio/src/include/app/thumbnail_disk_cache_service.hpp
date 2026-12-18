@@ -19,7 +19,7 @@
 #include "type/type.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class ThumbnailCacheFormat : uint8_t {
   kJpeg = 0,
@@ -54,11 +54,11 @@ struct ThumbnailDiskCacheEntry {
   std::optional<ViewerDisplayConfig> encoding;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 template <>
-struct std::hash<alcedo::ThumbnailDiskCacheKey> {
-  size_t operator()(const alcedo::ThumbnailDiskCacheKey& key) const noexcept {
+struct std::hash<altraw::ThumbnailDiskCacheKey> {
+  size_t operator()(const altraw::ThumbnailDiskCacheKey& key) const noexcept {
     size_t h = std::hash<std::string>{}(key.project_uuid);
     h ^= std::hash<uint32_t>{}(key.element_id) + 0x9e3779b9 + (h << 6) + (h >> 2);
     h ^= std::hash<uint32_t>{}(static_cast<uint32_t>(key.resolution)) + 0x9e3779b9 + (h << 6) +
@@ -71,7 +71,7 @@ struct std::hash<alcedo::ThumbnailDiskCacheKey> {
   }
 };
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief On-disk thumbnail cache of one project at a time.
@@ -198,4 +198,4 @@ class ThumbnailDiskCacheService {
   int64_t                CurrentTimeSeconds() const;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

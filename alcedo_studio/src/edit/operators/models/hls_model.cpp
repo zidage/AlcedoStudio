@@ -8,7 +8,7 @@
 
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -231,4 +231,4 @@ void HlsModel::LoadJson(const nlohmann::json& json) {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

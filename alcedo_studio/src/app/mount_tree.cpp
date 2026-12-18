@@ -19,7 +19,7 @@
 #include "sleeve/sleeve_element/sleeve_folder.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto IsLive(const std::shared_ptr<SleeveElement>& element) -> bool {
@@ -302,4 +302,4 @@ void RemoveMountTree(FileSystem& fs, sl_element_id_t root_folder_id, mount_id_t 
   fs.Delete(root_folder_id);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

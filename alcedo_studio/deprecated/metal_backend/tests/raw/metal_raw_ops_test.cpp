@@ -16,7 +16,7 @@
 #include "metal/metal_context.hpp"
 #include "metal/metal_utils/metal_convert_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeRGBAImage(int rows, int cols) -> cv::Mat {
@@ -177,4 +177,4 @@ TEST(MetalRawOpsTest, EncodedHighlightReconstructRaisesClippedChannelInPartialGr
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

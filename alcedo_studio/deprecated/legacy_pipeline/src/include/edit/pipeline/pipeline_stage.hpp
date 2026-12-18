@@ -16,7 +16,7 @@
 #include "pipeline_gpu_wrapper.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 // Iteration 3: Static Pipeline with compile-time operator chaining
 template <typename... Ops>
 struct PointChain {
@@ -315,4 +315,4 @@ class PipelineStage {
   std::string                  last_profile_summary_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

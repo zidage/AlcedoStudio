@@ -17,7 +17,7 @@
 
 #include "vulkan/vulkan_device_selection.hpp"
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 constexpr VkFormatFeatureFlags2 kAllPipelineFormatFeatures =
@@ -256,4 +256,4 @@ TEST(VulkanDeviceSelectionTest, InstanceWithNoDeviceReportsThatNoDeviceExists) {
 }
 
 }  // namespace
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

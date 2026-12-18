@@ -21,7 +21,7 @@
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 auto Region(int slot, QRect area, QRect visible) -> ViewportSlotRegion {
@@ -251,4 +251,4 @@ TEST_F(ViewportPhotoSlotStateTest, SlotLayoutIsViewportStateThatStartsAsSingle) 
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

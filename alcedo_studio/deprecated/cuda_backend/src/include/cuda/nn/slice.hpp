@@ -9,7 +9,7 @@
 
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Channel-axis slice / split for rank-4 NCHW tensors (f32).
 //
@@ -46,4 +46,4 @@ void SplitChannels(const DeviceTensor& input, DeviceTensor& first, DeviceTensor&
                    int first_channels, cudaStream_t stream = nullptr,
                    bool prefer_view = true);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

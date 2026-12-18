@@ -7,7 +7,7 @@
 #include <sstream>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 class ExifDisplayMetaData {
  public:
   // Model
@@ -125,4 +125,4 @@ class ExifDisplayMetaData {
     is_hdr_        = exif_json.value("IsHDR", false);
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

@@ -11,7 +11,7 @@
 #include <QPointF>
 #include <QRectF>
 
-namespace alcedo {
+namespace altraw {
 
 /// Draw radius of a Mask handle disc, in logical pixels. Constant at any zoom/DPR.
 inline constexpr float kMaskOverlayHandleRadiusLogicalPx = 5.0f;
@@ -245,4 +245,4 @@ struct MaskOverlaySceneGeometry {
                                                  const MaskOverlayStyle& style)
     -> MaskOverlaySceneGeometry;
 
-}  // namespace alcedo
+}  // namespace altraw

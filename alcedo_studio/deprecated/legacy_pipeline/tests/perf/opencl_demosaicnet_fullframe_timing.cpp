@@ -46,7 +46,7 @@
 #define ALCEDO_FULLFRAME_HAS_CUDA 0
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Clock      = std::chrono::steady_clock;
@@ -656,10 +656,10 @@ void WriteJson(const fs::path& path, const std::vector<RunStats>& runs,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 auto main(int argc, char** argv) -> int {
-  using namespace alcedo;
+  using namespace altraw;
 
   int      warmup       = 1;
   int      iterations   = 3;

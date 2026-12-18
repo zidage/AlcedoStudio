@@ -14,7 +14,7 @@
 
 class QTimer;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Typed adjustment models. Focused QObjects carrying value/range/enum/
 /// toggle state, defaults, validation, and pointer-drag state. The models
@@ -86,7 +86,7 @@ class EditorAdjustmentModelBase : public QObject {
   /// (`canEdit()` false). `settled=false` continues the sequence;
   /// `settled=true` seals it with Release. True means accepted for processing,
   /// not live-applied or history-committed.
-  auto submitNow(alcedo::EditorParameterWrite write, bool settled) -> bool;
+  auto submitNow(altraw::EditorParameterWrite write, bool settled) -> bool;
   /// Parse QML-collected field JSON once, then enqueue the typed write.
   auto submitJsonBoundary(const QString& paramsJson, bool settled) -> bool;
   /// Called once after the submitter accepted a settled write of a user edit (submitNow never
@@ -209,7 +209,7 @@ class EditorAdjustmentValueModel : public EditorAdjustmentModelBase {
   /// Typed Model operation for the UI value @p v (used when paramsBuilder is unset). The
   /// default writes a scalar, or a Sharpen amount for `sharpen`; a field whose Model takes
   /// another operation overrides it.
-  [[nodiscard]] virtual auto valueWrite(double v) const -> alcedo::EditorParameterWrite;
+  [[nodiscard]] virtual auto valueWrite(double v) const -> altraw::EditorParameterWrite;
 
  private:
   /// Applies the catalog range of `fieldKey` when the field is a catalog scalar.
@@ -284,7 +284,7 @@ class EditorAdjustmentEnumModel : public EditorAdjustmentModelBase {
   /// Typed Model operation for the selected entry @p value (used when paramsBuilder is unset).
   /// The default writes an enum value; a field whose Model takes another operation overrides it.
   [[nodiscard]] virtual auto selectionWrite(const QString& value) const
-      -> alcedo::EditorParameterWrite;
+      -> altraw::EditorParameterWrite;
 
  private:
   bool clampIndex(int i) const;
@@ -330,4 +330,4 @@ class EditorAdjustmentToggleModel : public EditorAdjustmentModelBase {
 /// by standalone adjustment-stack QML tests.
 void RegisterEditorAdjustmentQmlTypes();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

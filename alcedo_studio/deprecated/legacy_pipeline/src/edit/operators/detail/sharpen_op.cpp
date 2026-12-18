@@ -14,7 +14,7 @@
 #include "image/image_buffer.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void BuildGaussianKernel(float sigma, int max_radius, int& tap_count,
@@ -132,4 +132,4 @@ void SharpenOp::SetGlobalParams(OperatorParams& params) const {
 void SharpenOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.sharpen_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

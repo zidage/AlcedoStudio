@@ -9,7 +9,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 /// Register the explicit maintenance scan, bounded findings, and removal commands.
 auto RegisterAutomationMaintenanceCommands(AutomationCommandRegistry& registry,
                                            ui::ApplicationModuleHost* host, QString* error) -> bool;
@@ -26,4 +26,4 @@ auto               ReadAutomationProjectSummary(ui::ProjectModule& project) -> Q
                                                      ui::ApplicationModuleHost* host,
                                                      QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

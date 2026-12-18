@@ -14,7 +14,7 @@
 #include "app/download_service.hpp"
 #include "app/model_asset_catalog.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Progress for an in-flight model profile download: the byte and file counts
 // that ModelDownloadController shows on the row of the profile.
@@ -67,7 +67,7 @@ class ModelDownloadService final : public QObject {
   [[nodiscard]] auto RunningProfileId() const -> std::string;
 
  signals:
-  void ProgressChanged(const alcedo::ModelDownloadProgress& progress);
+  void ProgressChanged(const altraw::ModelDownloadProgress& progress);
   void Finished(bool ok, const QString& error);
 
  private:
@@ -79,6 +79,6 @@ class ModelDownloadService final : public QObject {
   bool                          running_ = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
-Q_DECLARE_METATYPE(alcedo::ModelDownloadProgress)
+Q_DECLARE_METATYPE(altraw::ModelDownloadProgress)

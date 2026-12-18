@@ -28,7 +28,7 @@
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kTextureBudgetFloorBytes = 256ull << 20;
@@ -1308,6 +1308,6 @@ auto OpenClBackend::KernelHitCount() const -> std::uint64_t {
   return hits >= kernel_hit_baseline_ ? hits - kernel_hit_baseline_ : 0;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

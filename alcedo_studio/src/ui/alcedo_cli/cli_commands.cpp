@@ -44,7 +44,7 @@
 #include <memory>
 #endif
 
-namespace alcedo::cli {
+namespace altraw::cli {
 namespace {
 
 using automation::AutomationClient;
@@ -980,4 +980,4 @@ auto RunAlcedoCli(const QStringList& arguments) -> int {
   return UsageFailure(QStringLiteral("unknown command '%1'").arg(command));
 }
 
-}  // namespace alcedo::cli
+}  // namespace altraw::cli

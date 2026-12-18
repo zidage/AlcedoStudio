@@ -22,7 +22,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using namespace std::chrono_literals;
@@ -171,4 +171,4 @@ TEST_F(ProjectPackageWriterTest, FailedPublicationPreservesPackageAndAllowsRetry
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -95,7 +95,7 @@ def render_header(
         "",
         "#include <array>",
         "",
-        "namespace alcedo::planckian_locus {",
+        "namespace altraw::planckian_locus {",
         "",
         "struct PlanckianLocusEntry {",
         "  double cct_;",
@@ -117,7 +117,7 @@ def render_header(
         [
             "}};",
             "",
-            "}  // namespace alcedo::planckian_locus",
+            "}  // namespace altraw::planckian_locus",
             "",
         ]
     )

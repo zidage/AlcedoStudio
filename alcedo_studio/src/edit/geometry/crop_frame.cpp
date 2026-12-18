@@ -7,7 +7,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -93,4 +93,4 @@ auto CropFrameCornersInReference(NormalizedRect crop, float rotation_degrees, Ex
           TransformPoint(output_to_reference, Vector2{-half_w, half_h})};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

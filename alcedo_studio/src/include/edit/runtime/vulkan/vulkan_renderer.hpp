@@ -12,11 +12,11 @@
 #include "edit/runtime/vulkan/vulkan_pass_encoder.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The GPU DAG renderer of the Vulkan backend (#1036, phase VK17).
 using VulkanRenderer = Renderer<VulkanBackend>;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

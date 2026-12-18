@@ -23,7 +23,7 @@
 #include "sidecar_client/dto/image_analysis.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ImageAnalysisItem {
   sl_element_id_t element_id = 0;
@@ -299,4 +299,4 @@ class ImageAnalysisService final {
 
 auto ToString(ImageAnalysisItemStatus status) -> const char*;
 
-}  // namespace alcedo
+}  // namespace altraw

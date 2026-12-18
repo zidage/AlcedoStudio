@@ -23,7 +23,7 @@
 #include "storage/mapper/duckorm/duckdb_statement.hpp"
 #include "storage/mapper/sleeve/photo_stack_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace expr = duckorm::expr;
 
@@ -609,4 +609,4 @@ auto PhotoStackStore::ExpectedRowsAfterFileRemoval(std::string_view             
   return query;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

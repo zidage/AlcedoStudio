@@ -52,7 +52,7 @@
 #include "support/storage_invariants.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -411,4 +411,4 @@ TEST_F(StorageCliCompareProjectWriter, WritesMarkedLabeledEditedProject) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

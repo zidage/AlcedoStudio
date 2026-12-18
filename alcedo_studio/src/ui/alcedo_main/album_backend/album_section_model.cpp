@@ -14,7 +14,7 @@
 #include <utility>
 #include <variant>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto CeilDiv(int64_t value, int64_t divisor) -> int64_t { return (value + divisor - 1) / divisor; }
@@ -706,4 +706,4 @@ int AlbumSectionModel::RowAtOffset(double offset, double header_height,
                           std::min<int64_t>(local, std::max<int64_t>(0, photo_rows - 1)));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

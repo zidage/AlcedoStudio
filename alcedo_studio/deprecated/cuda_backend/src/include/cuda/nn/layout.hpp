@@ -9,7 +9,7 @@
 
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Layout conversion between pipeline HWC and internal CNN NCHW (f32 only).
 //
@@ -45,4 +45,4 @@ void UnpackNchwToHwc(const DeviceTensor& nchw, cv::cuda::GpuMat& hwc,
                      cv::cuda::Stream* stream = nullptr);
 void UnpackNchwToHwc(const DeviceTensor& nchw, cv::cuda::GpuMat& hwc, cudaStream_t stream);
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

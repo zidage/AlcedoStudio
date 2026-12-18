@@ -22,7 +22,7 @@
 // other values; their keys stay. A write of any field may give any value of its adjustment, so a
 // partial write keeps the values that it does not name.
 
-namespace alcedo {
+namespace altraw {
 
 /// The adjustment that an editor detail field controls.
 enum class EditorDetailAdjustment : std::uint8_t { Clarity, Sharpen };
@@ -277,4 +277,4 @@ inline constexpr std::array<EditorDetailField, 18> kEditorDetailFields = {{
   return field.scope == EditorDetailScope::Grade ? type_ids::GradeSharpen() : type_ids::Sharpen();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

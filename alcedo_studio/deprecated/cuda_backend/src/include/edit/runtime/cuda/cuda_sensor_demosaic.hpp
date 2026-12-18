@@ -14,7 +14,7 @@
 #include "edit/input/prepared_raw_input.hpp"
 #include "edit/runtime/develop_demosaic.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class CudaRenderDevice;
 
@@ -49,4 +49,4 @@ void ExecuteCudaSensorDemosaicAndPack(CudaRenderDevice& device, const PreparedRa
                                       const DevelopPayload& params, cv::cuda::GpuMat linear,
                                       cv::cuda::GpuMat packed, cv::cuda::Stream& stream);
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include "edit/runtime/mask_coverage_texture_cache.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct MetalMaskResult {
   GraphValueId output;
@@ -113,6 +113,6 @@ void RecordMaskValueDisplay(MetalRenderDevice& device, const MetalBackend::Textu
 
 void AppendMetalMaskWarmup(std::vector<MetalPipelineWarmup>& pipelines);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

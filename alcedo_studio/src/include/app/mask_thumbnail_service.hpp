@@ -15,7 +15,7 @@
 
 #include "app/mask_thumbnail_spec.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Project-level best-effort LRU of Mask thumbnails.
@@ -66,4 +66,4 @@ class MaskThumbnailService {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

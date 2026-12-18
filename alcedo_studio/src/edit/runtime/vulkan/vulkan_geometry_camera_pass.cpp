@@ -22,7 +22,7 @@
 #include "edit/runtime/vulkan/vulkan_parameter_address.hpp"
 #include "vulkan/vulkan_geometry_camera_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels = vulkan::geometry_camera_kernels;
@@ -142,6 +142,6 @@ void ExecuteVulkanCameraColor(VulkanRenderDevice& device, const ExecutionPlan& p
                        WorkgroupsCovering(width, height, kernels::kGroupSize, kernels::kGroupSize));
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

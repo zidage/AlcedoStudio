@@ -18,11 +18,11 @@
 #include "utils/diagnostics/preview_performance.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 void WarmUpMetalDagPlan(MetalBackend& backend, const ExecutionPlan& plan);
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::size_t kMinHeapPageBytes     = 16ull << 20;
@@ -1161,4 +1161,4 @@ auto BindSystemDefaultMetalPresentationDevice() -> void* {
 
 auto MetalPresentationDeviceHandle() -> void* { return MetalContext::Instance().Device(); }
 
-}  // namespace alcedo
+}  // namespace altraw

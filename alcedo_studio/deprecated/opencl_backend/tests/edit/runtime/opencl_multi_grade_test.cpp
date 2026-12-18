@@ -27,7 +27,7 @@
 #include "multi_grade_runtime_test_support.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -541,4 +541,4 @@ TEST_F(OpenClMultiGradeFixture, GradeStageOrderCostMeasurement) {
       });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -13,7 +13,7 @@
 #include "app/editor_node_graph_projection.hpp"
 #include "edit/graph/graph_ids.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Identity of one Nodes-page local layout.
@@ -242,4 +242,4 @@ class EditorNodeLayoutStore : public QObject {
 [[nodiscard]] auto NodeIdToQString(const NodeId& node_id) -> QString;
 [[nodiscard]] auto NodeIdFromQString(const QString& node_id) -> NodeId;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -9,7 +9,7 @@
 #include <optional>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Color label codes of a library photo (#768).
@@ -84,4 +84,4 @@ inline constexpr std::array<std::uint32_t, kColorLabelCount> kColorLabelDisplayR
   return std::nullopt;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

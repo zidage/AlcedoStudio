@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 auto PipelineLineageId::Next() -> PipelineLineageId {
   static std::atomic<std::uint64_t> last{0};
@@ -50,4 +50,4 @@ auto PipelineGraphSnapshot::Preview(std::shared_ptr<const PipelineDocument> docu
       std::move(document), element_id, lineage, std::nullopt, chain, false));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

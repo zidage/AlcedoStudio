@@ -7,7 +7,7 @@
 #include <array>
 #include <cmath>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float    kPi = 3.14159265358979323846f;
@@ -55,4 +55,4 @@ auto MaskLuminanceBarGray(float lightness) -> float {
   return EncodeSrgb(clipped * clipped * clipped);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

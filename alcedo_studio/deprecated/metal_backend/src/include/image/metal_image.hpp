@@ -12,7 +12,7 @@
 
 #include "metal/metal_utils/metal_convert_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 using MetalTextureHandle = MTL::Texture*;
 
@@ -143,5 +143,5 @@ class MetalImage {
   MTL::Texture* Texture() const noexcept { return texture_owner_.get(); }
 };
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 #endif

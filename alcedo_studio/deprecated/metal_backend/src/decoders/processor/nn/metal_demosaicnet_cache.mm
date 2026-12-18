@@ -17,7 +17,7 @@
 #include "metal/metal_context.hpp"
 #include "nn/safetensors.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -327,6 +327,6 @@ auto MetalDemosaicNetModelCache::LoadVariantLocked(MetalDemosaicNetVariant varia
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

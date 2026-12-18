@@ -12,7 +12,7 @@
 #include "app/lut_library_publication.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// Typing delay before a query applies (plan 6.3).
@@ -202,23 +202,23 @@ void LutLibraryModel::emitRoleChanged(int row, int role) {
 
 // ── Library ─────────────────────────────────────────────────────────────────
 
-void LutLibraryModel::setLibrary(alcedo::LutLibraryService* library) {
+void LutLibraryModel::setLibrary(altraw::LutLibraryService* library) {
   if (library_ == library) return;
   if (library_) disconnect(library_, nullptr, this, nullptr);
   library_ = library;
   if (library_) {
-    connect(library_, &alcedo::LutLibraryService::InventoryChanged, this,
+    connect(library_, &altraw::LutLibraryService::InventoryChanged, this,
             [this](const QStringList& changed_paths) {
               rebuildKeys(changed_paths, false);
               rerank();
               refilter();
             });
-    connect(library_, &alcedo::LutLibraryService::RootChanged, this, [this] {
+    connect(library_, &altraw::LutLibraryService::RootChanged, this, [this] {
       rebuildKeys({}, true);
       rerank();
       refilter();
     });
-    connect(library_, &alcedo::LutLibraryService::FavoritesChanged, this,
+    connect(library_, &altraw::LutLibraryService::FavoritesChanged, this,
             &LutLibraryModel::applyFavoriteChange);
   }
   rebuildKeys({}, true);
@@ -574,7 +574,7 @@ auto LutLibraryModel::toggleFavorite(const QString& entry_id) -> bool {
   if (!library_) return false;
   const std::string id = ToUtf8(entry_id);
   if (library_->SetFavorite(id, !library_->IsFavorite(id)) ==
-      alcedo::LutLibraryService::Status::kOk) {
+      altraw::LutLibraryService::Status::kOk) {
     return true;
   }
   emit favoriteFailed(library_->last_error().isEmpty() ? Tr("The favorite cannot be changed.")
@@ -582,4 +582,4 @@ auto LutLibraryModel::toggleFavorite(const QString& entry_id) -> bool {
   return false;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

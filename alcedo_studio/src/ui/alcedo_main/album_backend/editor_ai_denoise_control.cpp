@@ -14,7 +14,7 @@
 #include "edit/input/ai_denoise_error.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto kRawDecodeField = "raw_decode";
@@ -164,4 +164,4 @@ void EditorAiDenoiseControl::ApplySensorLayout(std::uint32_t                  im
   emit SensorChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

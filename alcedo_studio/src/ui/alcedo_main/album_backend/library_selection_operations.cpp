@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/album_backend/library_module.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 LibrarySelectionOperations::LibrarySelectionOperations(LibrarySelection&    selection,
                                                        SearchRequestWorker& worker,
                                                        std::function<void(const QString&)> error,
@@ -101,4 +101,4 @@ void LibrarySelectionOperations::RefreshMembership(std::shared_ptr<const Library
             Qt::QueuedConnection);
       });
 }
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

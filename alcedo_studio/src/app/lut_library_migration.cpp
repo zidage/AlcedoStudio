@@ -15,7 +15,7 @@
 
 #include "utils/lut/lut_inventory_digest.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs                              = std::filesystem;
@@ -354,4 +354,4 @@ auto CleanLutLibraryMigrationSource(const fs::path& root, const LutLibraryFileOp
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

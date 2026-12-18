@@ -3,7 +3,7 @@
 
 #include "edit/operators/cst/lmt_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto PathToUtf8(const std::filesystem::path& path) -> std::string {
@@ -111,4 +111,4 @@ void OCIO_LMT_Transform_Op::EnableGlobalParams(OperatorParams& params, bool enab
   params.lmt_enabled_  = enable;
   params.to_lmt_dirty_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

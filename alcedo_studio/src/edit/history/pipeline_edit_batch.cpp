@@ -13,7 +13,7 @@
 #include "edit/history/pipeline_edit_change.hpp"
 #include "edit/history/pipeline_edit_json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using pipeline_edit_json::Fail;
 using pipeline_edit_json::RejectNonFiniteNumbers;
@@ -370,4 +370,4 @@ auto ProjectPipelineEditHistory(const PipelineEditBatch& batch) -> PipelineEditH
   return row;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

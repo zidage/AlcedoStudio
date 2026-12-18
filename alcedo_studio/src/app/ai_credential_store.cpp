@@ -20,7 +20,7 @@
 #include <Security/Security.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -733,4 +733,4 @@ auto MakeDefaultAiCredentialStore() -> std::shared_ptr<IAiCredentialStore> {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 
 class QQuickWindow;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Preserves the standard Win32 top-level styles while extending the Qt Quick
 /// client area through the native frame. DWM therefore retains minimize,
@@ -32,4 +32,4 @@ class WindowsFramelessWindow final : public QAbstractNativeEventFilter {
   bool                   installed_     = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

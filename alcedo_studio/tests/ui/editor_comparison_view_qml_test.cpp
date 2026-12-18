@@ -24,7 +24,7 @@
 
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto ComparisonQmlDirectory() -> QString {
@@ -255,4 +255,4 @@ EditorComparisonPanel {
   EXPECT_TRUE(close->property("enabled").toBool());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

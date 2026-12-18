@@ -27,7 +27,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/edit_viewer/crop_geometry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter {
@@ -44,7 +44,7 @@ class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter 
     QString field_key;
     QString params;
     bool    settled = false;
-    alcedo::EditorParameterWrite write = alcedo::EditorScalarWrite{};
+    altraw::EditorParameterWrite write = altraw::EditorScalarWrite{};
   };
 
   explicit GeometrySession(QVariantMap snapshot = {}, quint64 revision = 0)
@@ -63,7 +63,7 @@ class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter 
   }
   [[nodiscard]] auto canEdit() const -> bool override { return can_edit_; }
 
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     actions.push_back(QStringLiteral("submit:") + fieldKey);
     calls.push_back({fieldKey, QString(), settled, std::move(write)});
@@ -79,7 +79,7 @@ class GeometrySession final : public QObject, public IEditorAdjustmentSubmitter 
       return false;
     }
     std::string error;
-    auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
+    auto        write = altraw::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
     if (!write.has_value()) {
       return false;
     }
@@ -278,10 +278,10 @@ class AdjustmentStackHarness {
 
 // The typed geometry write every submit carries (panel models submit typed
 // writes; overlay edits submit JSON that the session parses to the same type).
-auto GeometryOf(const GeometrySession::Call& call) -> alcedo::ImageGeometryUpdate {
-  const auto* geometry = std::get_if<alcedo::ImageGeometryUpdate>(&call.write);
+auto GeometryOf(const GeometrySession::Call& call) -> altraw::ImageGeometryUpdate {
+  const auto* geometry = std::get_if<altraw::ImageGeometryUpdate>(&call.write);
   EXPECT_NE(geometry, nullptr);
-  return geometry != nullptr ? *geometry : alcedo::ImageGeometryUpdate{};
+  return geometry != nullptr ? *geometry : altraw::ImageGeometryUpdate{};
 }
 
 auto RectOf(const GeometrySession::Call& call) -> QRectF {
@@ -377,7 +377,7 @@ TEST(EditorGeometryPanelQmlTest, SliderDragSubmitsInteractivePatchesThenOneSettl
     EXPECT_TRUE(GeometryOf(call).crop_rect.has_value());
   }
   EXPECT_NEAR(RectOf(session.calls.back()).width(), 0.5, 1e-6);
-  const auto* geometry = std::get_if<alcedo::ImageGeometryUpdate>(&session.calls.back().write);
+  const auto* geometry = std::get_if<altraw::ImageGeometryUpdate>(&session.calls.back().write);
   ASSERT_NE(geometry, nullptr);
   ASSERT_TRUE(geometry->crop_rect.has_value());
   EXPECT_NEAR(geometry->crop_rect->w, 0.5f, 1e-5f);
@@ -510,6 +510,6 @@ TEST(EditorGeometryPanelQmlTest, LeavingGeometryHidesTheOverlayWithoutSubmitting
   EXPECT_FALSE(interaction.cropOverlayVisible());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_geometry_panel_qml_test.moc"

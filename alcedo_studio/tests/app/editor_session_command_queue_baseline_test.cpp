@@ -45,9 +45,9 @@
 #include "support/editor_session_command_queue_test_support.hpp"
 #include "support/editor_parameter_write_test.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
-using namespace alcedo::test;  // controllable ports + recorder live in alcedo::test
+using namespace altraw::test;  // controllable ports + recorder live in altraw::test
 
 auto MakeExposureTransferPackage(double /*exposure*/) -> AdjustmentTransferPackage {
   AdjustmentTransferPackage package;
@@ -717,4 +717,4 @@ TEST_F(EditorSessionCommandQueueBaselineTest,
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

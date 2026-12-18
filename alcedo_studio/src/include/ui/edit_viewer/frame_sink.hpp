@@ -12,7 +12,7 @@
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "edit/operators/utils/color_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct FinalDisplayFrameView;
 
 struct ViewerDisplayConfig {
@@ -178,4 +178,4 @@ class IFrameSink {
     return std::nullopt;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

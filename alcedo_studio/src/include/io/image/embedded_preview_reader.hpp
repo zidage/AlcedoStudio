@@ -8,7 +8,7 @@
 #include <opencv2/core/mat.hpp>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 /// Pixel format of the preview stored in a RAW file.
 enum class EmbeddedPreviewFormat : uint8_t {
@@ -64,4 +64,4 @@ class EmbeddedPreviewReader {
       -> std::optional<EmbeddedPreview>;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

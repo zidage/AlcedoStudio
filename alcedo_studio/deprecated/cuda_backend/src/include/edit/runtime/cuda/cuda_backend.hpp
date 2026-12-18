@@ -19,7 +19,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "gpu/gpu_device_memory.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CudaLutBinding {
   const void*   device_pointer = nullptr;
@@ -365,4 +365,4 @@ class CudaBackend {
 
 inline constexpr std::uint32_t kCudaDagBackendCapabilityVersion = CudaBackend::kCapabilityVersion;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include "edit/operators/CPU_kernels/basic/highlight_kernel.hpp"
 #include "edit/operators/basic/highlight_op.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr float kTestHighlightAcesccLog2Min      = -15.0f;
 constexpr float kTestHighlightAcesccDenormTrans  = 0.00003051757812f;
@@ -137,4 +137,4 @@ TEST(HighlightsOpTests, KernelUsesLinearAp1RangeAndChromaCompensation) {
   EXPECT_LE(output_chroma, input_chroma + 1e-5f);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

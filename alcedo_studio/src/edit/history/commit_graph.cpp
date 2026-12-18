@@ -10,7 +10,7 @@
 
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto NowTime() -> std::time_t { return std::chrono::system_clock::to_time_t(TimeProvider::Now()); }
@@ -289,7 +289,7 @@ void CommitGraph::MoveWorkingHead(const version_ref_id_t& version_id, head_commi
   }
   auto& ref = GetVersionRef(version_id);
   // Working-head only: ImageEditState.materialized_* is intentionally left unchanged.
-  alcedo::MoveVersionRefHead(ref, std::move(new_head), updated_at);
+  altraw::MoveVersionRefHead(ref, std::move(new_head), updated_at);
 }
 
 void CommitGraph::SetActiveVersionId(const version_ref_id_t& version_id) {
@@ -450,4 +450,4 @@ void CommitGraph::MaterializeActiveHeadInMemory() {
   ApplyMaterializedState(synced);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -28,7 +28,7 @@
 #include "automation/automation_session_file.hpp"
 #include "automation_editor_e2e_session.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::CliRun;
@@ -749,4 +749,4 @@ TEST_F(AutomationEditorE2ETest, WatchReceivesSessionStateAndHistoryNotifications
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

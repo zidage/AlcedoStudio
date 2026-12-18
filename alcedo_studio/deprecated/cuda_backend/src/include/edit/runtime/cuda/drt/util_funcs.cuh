@@ -12,7 +12,7 @@
 
 #include "edit/runtime/cuda/cuda_drt_gpu_params.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 GPU_FUNC float3 mult_f3_f33(const float3& v, const float* m) {
   return make_float3(v.x * m[0] + v.y * m[3] + v.z * m[6], v.x * m[1] + v.y * m[4] + v.z * m[7],
@@ -30,4 +30,4 @@ GPU_FUNC float3 pow_f3(const float3& v, float exp) {
   return make_float3(powf(v.x, exp), powf(v.y, exp), powf(v.z, exp));
 }
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 #include "decoders/processor/nn/demosaicnet_specs.hpp"
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Student-tiled Neural Engine rectangle in the phase-aligned lattice.
@@ -47,4 +47,4 @@ namespace alcedo {
   return RectI{left, top, right - left, bottom - top};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

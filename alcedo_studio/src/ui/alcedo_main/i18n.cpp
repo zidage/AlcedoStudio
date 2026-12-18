@@ -3,7 +3,7 @@
 
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui::i18n {
+namespace altraw::ui::i18n {
 
 auto LocalizedText::Render() const -> QString {
   if (IsEmpty()) {
@@ -55,4 +55,4 @@ void TranslationNotifier::NotifyLanguageChanged() {
   emit LanguageChanged();
 }
 
-}  // namespace alcedo::ui::i18n
+}  // namespace altraw::ui::i18n

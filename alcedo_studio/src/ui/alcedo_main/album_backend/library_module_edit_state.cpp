@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ReadsEditState(const AlbumQueryOptions& options) -> bool {
@@ -83,7 +83,7 @@ void LibraryModule::RevealLastEditedFile() {
             return;
           }
           if (!error.isEmpty()) {
-            qCWarning(alcedo::diag::libraryLog).noquote()
+            qCWarning(altraw::diag::libraryLog).noquote()
                 << "Last edited photo read failed:" << error;
             SetQueryError(error);
             return;
@@ -114,4 +114,4 @@ auto LibraryModule::SettlePendingReveal(uint fileId, bool found) -> bool {
   return false;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

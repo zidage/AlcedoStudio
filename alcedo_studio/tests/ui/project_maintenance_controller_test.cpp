@@ -22,7 +22,7 @@
 #include "ui/alcedo_main/album_backend/path_utils.hpp"
 #include "ui/alcedo_main/automation/automation_project_commands.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 class ProjectMaintenanceControllerTest : public ::testing::Test {
  protected:
@@ -66,7 +66,7 @@ class ProjectMaintenanceControllerTest : public ::testing::Test {
     }
     return 0;
   }
-  QTemporaryDir directory_{alcedo::test::MaintenanceTestDirectory()};
+  QTemporaryDir directory_{altraw::test::MaintenanceTestDirectory()};
 };
 TEST_F(ProjectMaintenanceControllerTest, NoLoadedProjectDisablesScanAndApply) {
   ApplicationModuleHost host;
@@ -583,4 +583,4 @@ TEST_F(ProjectMaintenanceControllerTest, ExternalPackageChangeDuringActivationKe
   }
 }
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

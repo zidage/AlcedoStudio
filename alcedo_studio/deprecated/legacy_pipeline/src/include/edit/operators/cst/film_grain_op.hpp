@@ -7,7 +7,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class FilmGrainOp : public OperatorBase<FilmGrainOp> {
  public:
@@ -46,4 +46,4 @@ class FilmGrainOp : public OperatorBase<FilmGrainOp> {
   HiddenDefaults hidden_defaults_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

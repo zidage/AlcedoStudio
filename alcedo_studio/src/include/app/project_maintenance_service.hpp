@@ -12,7 +12,7 @@
 #include "storage/store/sleeve/project_maintenance_store.hpp"
 #include "utils/file/source_image_status.hpp"
 
-namespace alcedo {
+namespace altraw {
 enum class MaintenanceFindingKind {
   Duplicate,
   MissingSource,
@@ -66,4 +66,4 @@ class ProjectMaintenanceService {
   bool                            complete_ = false;
   bool                            changed_marks_written_ = false;
 };
-}  // namespace alcedo
+}  // namespace altraw

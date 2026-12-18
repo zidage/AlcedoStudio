@@ -12,7 +12,7 @@ class QQmlApplicationEngine;
 class QQuickItem;
 class QQuickWindow;
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Live QQuickItem tree observation for the test probe.
 ///
@@ -46,4 +46,4 @@ class ProbeItemTree final {
   QQuickWindow*          window_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

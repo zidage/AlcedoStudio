@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 NodeCache::~NodeCache() {
   dirty_.Clear();
@@ -162,4 +162,4 @@ void NodeCache::Release(sl_element_id_t id) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

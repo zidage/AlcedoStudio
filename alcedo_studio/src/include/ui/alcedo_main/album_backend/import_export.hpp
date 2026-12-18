@@ -31,7 +31,7 @@
 #include "ui/alcedo_main/album_backend/nikon_he_recovery_types.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class FolderController;
 class LibraryModule;
@@ -408,4 +408,4 @@ class ImportExportHandler final : public QObject {
   std::filesystem::path         import_target_folder_path_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

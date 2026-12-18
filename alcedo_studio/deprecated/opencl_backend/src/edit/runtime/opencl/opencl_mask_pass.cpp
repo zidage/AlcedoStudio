@@ -23,7 +23,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct MaskAnalyticParams {
@@ -424,6 +424,6 @@ void RecordMaskValueDisplay(OpenClRenderDevice& device, const OpenClBackend::Tex
   Dispatch2D(device, kernel, output.Width(), output.Height(), "Mask value display");
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

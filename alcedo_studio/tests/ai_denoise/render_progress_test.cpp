@@ -9,7 +9,7 @@
 
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(RenderProgressTest, ReporterSendsTheStepsAndTheDevelopGroups) {
@@ -79,4 +79,4 @@ TEST(RenderProgressTest, RenderThatReadsOnlyTheCachesReportsNothing) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

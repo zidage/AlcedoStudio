@@ -17,7 +17,7 @@
 #include "storage/store/image/source_file_store.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /// Derived preservation evidence only. No Image, graph, document, or asset is retained.
 struct MaintenanceEntryEvidence {
   sl_element_id_t          entry_id = 0;
@@ -81,4 +81,4 @@ class ProjectMaintenanceStore {
  private:
   Database& database_;
 };
-}  // namespace alcedo
+}  // namespace altraw

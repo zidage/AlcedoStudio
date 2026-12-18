@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Every accepted field key, including the aliases that panels and older history rows use.
@@ -105,4 +105,4 @@ auto EditorAdjustmentDocumentParamsFromWrite(const std::string& field_key, nlohm
   return params;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

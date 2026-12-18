@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class HalationOp : public OperatorBase<HalationOp> {
  public:
@@ -47,4 +47,4 @@ class HalationOp : public OperatorBase<HalationOp> {
   HiddenDefaults hidden_defaults_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

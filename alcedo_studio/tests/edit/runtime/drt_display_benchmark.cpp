@@ -46,7 +46,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_drt_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Options {
@@ -298,11 +298,11 @@ auto Run(const Options& options) -> int {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 
 auto main(int argc, char** argv) -> int {
   try {
-    return alcedo::Run(alcedo::ParseOptions(argc, argv));
+    return altraw::Run(altraw::ParseOptions(argc, argv));
   } catch (const std::exception& error) {
     std::fprintf(stderr, "DrtDisplayBenchmark: %s\n", error.what());
     return 1;

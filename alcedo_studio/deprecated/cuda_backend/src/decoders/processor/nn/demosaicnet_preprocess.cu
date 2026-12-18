@@ -15,7 +15,7 @@
 #include "decoders/processor/nn/demosaicnet_bayer.hpp"
 #include "decoders/processor/nn/demosaicnet_xtrans.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto GetCudaStream(cv::cuda::Stream* stream) -> cudaStream_t {
@@ -136,4 +136,4 @@ auto PrepareNeuralEngineCfa(const cv::cuda::GpuMat& linear_cfa, const RawCfaPatt
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

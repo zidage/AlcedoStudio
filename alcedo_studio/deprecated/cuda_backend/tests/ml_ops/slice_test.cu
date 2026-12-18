@@ -14,7 +14,7 @@
 #include "cuda/nn/slice.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -241,4 +241,4 @@ TEST_F(MlOpsSliceTest, RejectsNonContiguousForView) {
   EXPECT_THROW(cuda::nn::SliceChannelsView(t, 0, 2), std::runtime_error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

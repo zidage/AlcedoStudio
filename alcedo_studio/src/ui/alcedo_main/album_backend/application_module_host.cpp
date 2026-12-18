@@ -61,7 +61,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 /// Tasks that still have a project write after admission. Mount work and editor checkpoints
@@ -76,13 +76,13 @@ constexpr std::array kLibraryWriteTasks{
 // Weak references to the project services that keep the DuckDB file open. The destructor
 // takes them before ProjectModule is destroyed and reports every service that outlives it.
 struct ProjectServiceWatch {
-  std::weak_ptr<alcedo::ProjectService>       project_;
-  std::weak_ptr<alcedo::Storage>              storage_;
-  std::weak_ptr<alcedo::ImagePoolService>     image_pool_;
-  std::weak_ptr<alcedo::PipelineMgmtService>  pipeline_;
-  std::weak_ptr<alcedo::ThumbnailService>     thumbnails_;
-  std::weak_ptr<alcedo::MaskThumbnailService> mask_thumbnails_;
-  std::weak_ptr<alcedo::ExportService>        export_;
+  std::weak_ptr<altraw::ProjectService>       project_;
+  std::weak_ptr<altraw::Storage>              storage_;
+  std::weak_ptr<altraw::ImagePoolService>     image_pool_;
+  std::weak_ptr<altraw::PipelineMgmtService>  pipeline_;
+  std::weak_ptr<altraw::ThumbnailService>     thumbnails_;
+  std::weak_ptr<altraw::MaskThumbnailService> mask_thumbnails_;
+  std::weak_ptr<altraw::ExportService>        export_;
 };
 
 auto WatchProjectServices(const ProjectModule* project) -> ProjectServiceWatch {
@@ -106,7 +106,7 @@ auto WatchProjectServices(const ProjectModule* project) -> ProjectServiceWatch {
 void ReportSurvivingProjectServices(const ProjectServiceWatch& watch) {
   const auto report = [](const char* name, long use_count) {
     if (use_count > 0) {
-      qCWarning(alcedo::diag::appLog).noquote()
+      qCWarning(altraw::diag::appLog).noquote()
           << "Project service outlived ProjectModule:" << name << "use_count=" << use_count;
     }
   };
@@ -130,13 +130,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   // Removes the runtime workspaces and DB snapshots that an abnormal exit or a failed removal
   // left in the project temp root. Workspaces that a live process holds stay.
   project_pack::RemoveAbandonedProjectTempFiles(project_pack::ProjectTempRoot());
-  alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
-  alcedo::ui::RegisterEditorAdjustmentQmlTypes();
-  alcedo::ui::RegisterLibraryGridLayoutQmlType();
-  alcedo::ui::RegisterLibraryTileLayerQmlType();
-  alcedo::ui::RegisterEditorHistoryQmlTypes();
-  alcedo::ui::RegisterEditorNodeQmlTypes();
-  alcedo::ui::RegisterDisplayProfileReadoutQmlType();
+  altraw::editor_rhi::RegisterEditorViewportQmlTypes();
+  altraw::ui::RegisterEditorAdjustmentQmlTypes();
+  altraw::ui::RegisterLibraryGridLayoutQmlType();
+  altraw::ui::RegisterLibraryTileLayerQmlType();
+  altraw::ui::RegisterEditorHistoryQmlTypes();
+  altraw::ui::RegisterEditorNodeQmlTypes();
+  altraw::ui::RegisterDisplayProfileReadoutQmlType();
   background_tasks_ = std::make_unique<BackgroundTaskController>();
   RecordConstruction("BackgroundTaskController", background_tasks_.get());
   interaction_policy_ =
@@ -144,52 +144,52 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   RecordConstruction("InteractionPolicyController", interaction_policy_.get());
   agent_control_ = std::make_unique<AgentControlOwner>(background_tasks_.get(), this);
   RecordConstruction("AgentControlOwner", agent_control_.get());
-  download_service_ = std::make_unique<alcedo::DownloadService>();
+  download_service_ = std::make_unique<altraw::DownloadService>();
   RecordConstruction("DownloadService", download_service_.get());
   model_download_service_ =
-      std::make_unique<alcedo::ModelDownloadService>(*download_service_);
+      std::make_unique<altraw::ModelDownloadService>(*download_service_);
   RecordConstruction("ModelDownloadService", model_download_service_.get());
-  updates_ = std::make_unique<alcedo::UpdateService>(*download_service_, this);
+  updates_ = std::make_unique<altraw::UpdateService>(*download_service_, this);
   RecordConstruction("UpdateService", updates_.get());
   // Loads the persisted LUT inventory without network access (plan 4.3).
-  lut_library_ = std::make_unique<alcedo::LutLibraryService>(
+  lut_library_ = std::make_unique<altraw::LutLibraryService>(
       package_services.library_options ? package_services.library_options()
-                                       : alcedo::LutLibraryServiceOptions{});
+                                       : altraw::LutLibraryServiceOptions{});
   RecordConstruction("LutLibraryService", lut_library_.get());
   lut_library_->Start();
   // Constructing the package service makes no network request; Settings starts
   // the signed feed check (plan L3). Archives use the shared download admission.
   {
-    alcedo::LutPackageServiceOptions lut_package_options =
+    altraw::LutPackageServiceOptions lut_package_options =
         package_services.package_options
             ? package_services.package_options()
-            : alcedo::LutPackageServiceOptions::FromBuildConfiguration();
+            : altraw::LutPackageServiceOptions::FromBuildConfiguration();
     if (!lut_package_options.downloader) {
       lut_package_options.downloader =
-          std::make_unique<alcedo::DownloadServicePackageArchiveDownloader>(*download_service_);
+          std::make_unique<altraw::DownloadServicePackageArchiveDownloader>(*download_service_);
     }
     lut_packages_ =
-        std::make_unique<alcedo::LutPackageService>(std::move(lut_package_options), *lut_library_);
+        std::make_unique<altraw::LutPackageService>(std::move(lut_package_options), *lut_library_);
   }
   RecordConstruction("LutPackageService", lut_packages_.get());
   // Scans the preset folder on its worker (edit presets plan, PS1). A saved preset refers to a
   // LUT of the LUT library by its library reference (plan 3.3).
   {
-    alcedo::PresetLibraryServiceOptions preset_options =
+    altraw::PresetLibraryServiceOptions preset_options =
         package_services.preset_library_options ? package_services.preset_library_options()
-                                                : alcedo::PresetLibraryServiceOptions{};
+                                                : altraw::PresetLibraryServiceOptions{};
     if (!preset_options.lut_reference_for_path) {
       preset_options.lut_reference_for_path = [library = lut_library_.get()](
                                                   const std::filesystem::path& path) {
         return library->ReferenceForPath(path);
       };
     }
-    preset_library_ = std::make_unique<alcedo::PresetLibraryService>(std::move(preset_options));
+    preset_library_ = std::make_unique<altraw::PresetLibraryService>(std::move(preset_options));
   }
   RecordConstruction("PresetLibraryService", preset_library_.get());
   preset_library_->Start();
   // Reads the DCP folder setting and starts the first scan on its worker (DCP plan C2).
-  camera_profiles_ = std::make_unique<alcedo::CameraProfileLibraryService>();
+  camera_profiles_ = std::make_unique<altraw::CameraProfileLibraryService>();
   RecordConstruction("CameraProfileLibraryService", camera_profiles_.get());
   camera_profiles_->Start();
   project_ = std::make_unique<ProjectModule>(this);
@@ -201,10 +201,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   // settings (alcedo-ai-denoise-v<N>, integration plan DN12), found again at each check of the
   // installed model. The session of the executors is reached through PipelineExecutor: on
   // Windows the executors are in a DLL with their own copy.
-  alcedo::PipelineExecutor::ProcessAiDenoiseSession()->SetGraphLocator([] {
-    alcedo::AiDenoiseGraphLocation location = alcedo::ResolveAiDenoiseGraph(
-        std::filesystem::path(alcedo::ConfiguredSemanticModelDirectory().toStdWString()));
-    return alcedo::AiDenoiseGraphLookup{std::move(location.graph), std::move(location.problem)};
+  altraw::PipelineExecutor::ProcessAiDenoiseSession()->SetGraphLocator([] {
+    altraw::AiDenoiseGraphLocation location = altraw::ResolveAiDenoiseGraph(
+        std::filesystem::path(altraw::ConfiguredSemanticModelDirectory().toStdWString()));
+    return altraw::AiDenoiseGraphLookup{std::move(location.graph), std::move(location.problem)};
   });
   // The service message of a function error record goes to the project status (#1299).
   error_records_ = std::make_unique<ErrorRecordService>(project_.get(), this);
@@ -234,13 +234,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   // Constructing the AI model package service reads the local receipts only; Settings starts
   // the signed feed check (AI Models plan, P6). Archives use the shared download admission.
   {
-    alcedo::AiModelPackageServiceOptions ai_model_options =
+    altraw::AiModelPackageServiceOptions ai_model_options =
         package_services.ai_model_package_options
             ? package_services.ai_model_package_options()
-            : alcedo::AiModelPackageServiceOptions::FromBuildConfiguration();
+            : altraw::AiModelPackageServiceOptions::FromBuildConfiguration();
     if (!ai_model_options.downloader) {
       ai_model_options.downloader =
-          std::make_unique<alcedo::DownloadServicePackageArchiveDownloader>(*download_service_);
+          std::make_unique<altraw::DownloadServicePackageArchiveDownloader>(*download_service_);
     }
     if (!ai_model_options.model_directory) {
       ai_model_options.model_directory = [this] {
@@ -248,7 +248,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       };
     }
     ai_model_packages_ =
-        std::make_unique<alcedo::AiModelPackageService>(std::move(ai_model_options));
+        std::make_unique<altraw::AiModelPackageService>(std::move(ai_model_options));
   }
   RecordConstruction("AiModelPackageService", ai_model_packages_.get());
   // The package rows and the check badge show the errors; the service logs their records and
@@ -282,7 +282,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                      directory = downloads->ModelDownloadDirectory();
                      packages->RefreshInstallations();
                    });
-  ai_provider_profiles_ = std::make_unique<alcedo::AiProviderProfileController>(this);
+  ai_provider_profiles_ = std::make_unique<altraw::AiProviderProfileController>(this);
   RecordConstruction("AiProviderProfileController", ai_provider_profiles_.get());
   semantic_generation_ = std::make_unique<SemanticGenerationController>(
       project_.get(), library_.get(), model_download_.get(), background_tasks_.get(),
@@ -324,18 +324,18 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     session_scheduler->SetPipelinePort(session_pipeline);
 
     EditorSessionPipelineMappers pipeline_services;
-    pipeline_services.pipeline_service = [this]() -> std::shared_ptr<alcedo::PipelineMgmtService> {
+    pipeline_services.pipeline_service = [this]() -> std::shared_ptr<altraw::PipelineMgmtService> {
       return project_ ? project_->handler().pipeline_service() : nullptr;
     };
-    std::function<std::shared_ptr<alcedo::ImagePoolService>()> image_pool =
-        [this]() -> std::shared_ptr<alcedo::ImagePoolService> {
+    std::function<std::shared_ptr<altraw::ImagePoolService>()> image_pool =
+        [this]() -> std::shared_ptr<altraw::ImagePoolService> {
       if (!project_ || !project_->handler().project()) {
         return nullptr;
       }
       return project_->handler().project()->GetImagePoolService();
     };
-    std::function<std::shared_ptr<alcedo::Storage>()> storage_service =
-        [this]() -> std::shared_ptr<alcedo::Storage> {
+    std::function<std::shared_ptr<altraw::Storage>()> storage_service =
+        [this]() -> std::shared_ptr<altraw::Storage> {
       if (!project_ || !project_->handler().project()) {
         return nullptr;
       }
@@ -382,7 +382,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     session_scheduler->SetServices(EditorSessionSchedulerServices{image_pool});
     // One project-owned global save lock for capture → materialize → terminal
     // callback. Shared by EditorSaveCheckpointService and Mini-Git materializer.
-    auto save_coordinator   = std::make_shared<alcedo::EditorSaveCheckpointCoordinator>();
+    auto save_coordinator   = std::make_shared<altraw::EditorSaveCheckpointCoordinator>();
     auto session_checkpoint = std::make_shared<EditorSessionCheckpointStore>();
     session_checkpoint->SetServices(EditorSessionCheckpointStore::Services{
         storage_service, mini_git_journal_path, save_coordinator});
@@ -400,13 +400,13 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // image job or a coverage job) before the session service is destroyed.
     // AI Mask R8 assets live in the project database of the open project.
     auto session_mask_assets = std::make_shared<EditorSessionMaskAssetPort>(
-        [this]() -> std::shared_ptr<alcedo::PipelineMgmtService> {
+        [this]() -> std::shared_ptr<altraw::PipelineMgmtService> {
           return project_ ? project_->handler().pipeline_service() : nullptr;
         });
-    editor_session_runtime_ = alcedo::EditorSessionRuntime::CreateWithPorts(
+    editor_session_runtime_ = altraw::EditorSessionRuntime::CreateWithPorts(
         session_pipeline, session_history, session_tasks, session_scheduler, session_checkpoint,
         session_thumbnail, save_coordinator,
-        std::make_shared<alcedo::EditorSessionThreadedCommandExecutor>(), session_scheduler,
+        std::make_shared<altraw::EditorSessionThreadedCommandExecutor>(), session_scheduler,
         std::move(session_mask_assets), session_scheduler);
     // Completion is forward: coordinator installs on_complete at Schedule.
     editor_session_scheduler_ = std::move(session_scheduler);
@@ -423,7 +423,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   editor_comparison_ = std::make_unique<EditorComparisonController>(editor_session_.get(), this);
   RecordConstruction("EditorComparisonController", editor_comparison_.get());
   EditorAiMaskTool::Services ai_mask_services;
-  ai_mask_services.runtime = [this]() -> std::shared_ptr<alcedo::AiSidecarRuntimeService> {
+  ai_mask_services.runtime = [this]() -> std::shared_ptr<altraw::AiSidecarRuntimeService> {
     if (!project_ || !project_->handler().project()) {
       return nullptr;
     }
@@ -443,10 +443,10 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   // AI Denoise integration plan, DN7: the switch of the RAW Decode card.
   EditorAiDenoiseControl::Services ai_denoise_services;
   ai_denoise_services.platform_available = [] {
-    return alcedo::PipelineExecutor::ProcessAiDenoiseSession()->IsPlatformAvailable();
+    return altraw::PipelineExecutor::ProcessAiDenoiseSession()->IsPlatformAvailable();
   };
   ai_denoise_services.installed_model_version = [] {
-    return alcedo::PipelineExecutor::ProcessAiDenoiseSession()->InstalledModelVersion();
+    return altraw::PipelineExecutor::ProcessAiDenoiseSession()->InstalledModelVersion();
   };
   const auto image_path = [this](std::uint32_t image_id) -> std::filesystem::path {
     if (project_ == nullptr || project_->handler().project() == nullptr) {
@@ -458,7 +458,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     }
     try {
       return pool->Read<std::filesystem::path>(
-          image_id, [](const std::shared_ptr<alcedo::Image>& image) {
+          image_id, [](const std::shared_ptr<altraw::Image>& image) {
             return image ? std::filesystem::path(image->image_path_) : std::filesystem::path{};
           });
     } catch (const std::exception&) {
@@ -466,7 +466,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     }
   };
   ai_denoise_services.image_path         = image_path;
-  ai_denoise_services.read_sensor_layout = &alcedo::ReadRawSensorLayout;
+  ai_denoise_services.read_sensor_layout = &altraw::ReadRawSensorLayout;
   ai_denoise_ = std::make_unique<EditorAiDenoiseControl>(std::move(ai_denoise_services),
                                                          editor_session_.get(), this);
   RecordConstruction("EditorAiDenoiseControl", ai_denoise_.get());
@@ -483,8 +483,8 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
       return {};
     }
     return [pipeline = std::move(pipeline)](
-               sl_element_id_t element_id, const std::optional<alcedo::DevelopAiDenoise>& denoise) {
-      return alcedo::WriteAiDenoiseSwitchToStoredHistory(*pipeline, element_id, denoise);
+               sl_element_id_t element_id, const std::optional<altraw::DevelopAiDenoise>& denoise) {
+      return altraw::WriteAiDenoiseSwitchToStoredHistory(*pipeline, element_id, denoise);
     };
   };
   export_denoise_services.editor_element_id = [session = editor_session_.get()] {
@@ -495,7 +495,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     return control->turnOff();
   };
   export_denoise_services.refresh_written_photo =
-      [this](sl_element_id_t element_id, const alcedo::AiDenoiseHistoryWrite& write) {
+      [this](sl_element_id_t element_id, const altraw::AiDenoiseHistoryWrite& write) {
         const auto* item     = library_->FindAlbumItem(element_id);
         const auto  image_id = item != nullptr ? item->image_id : image_id_t{0};
         library_->SetAlbumItemEditState(element_id, 0, write.head_created_at_ns,
@@ -554,7 +554,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   placeholder_services.read_camera_preview = [](const std::filesystem::path& path) -> QImage {
     // A shorter edge of at least 768 px: enough for the viewport at the fit zoom of most windows;
     // a large JPEG preview then decodes at a reduced scale.
-    const auto preview = alcedo::EmbeddedPreviewReader::Read(path, 768);
+    const auto preview = altraw::EmbeddedPreviewReader::Read(path, 768);
     if (!preview.has_value() || preview->rgb8.empty()) {
       return {};
     }
@@ -574,12 +574,12 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                        return;
                      }
                      switch (session->session_state()) {
-                       case alcedo::EditorSessionState::Acquiring:
-                       case alcedo::EditorSessionState::Loading:
-                       case alcedo::EditorSessionState::Switching:
+                       case altraw::EditorSessionState::Acquiring:
+                       case altraw::EditorSessionState::Loading:
+                       case altraw::EditorSessionState::Switching:
                          placeholder->SetWaitingPhoto(session->element_id(), session->image_id());
                          break;
-                       case alcedo::EditorSessionState::Interactive:
+                       case altraw::EditorSessionState::Interactive:
                          // The image stays until the viewport composes the frame (QML release).
                          placeholder->SetFirstFrameReady();
                          break;
@@ -593,7 +593,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                      control->SetImage(session->has_image() ? session->image_id() : 0U);
                    });
   // A published inventory or root can change which LUT bytes the open image renders.
-  QObject::connect(lut_library_.get(), &alcedo::LutLibraryService::InventoryChanged,
+  QObject::connect(lut_library_.get(), &altraw::LutLibraryService::InventoryChanged,
                    editor_session_.get(),
                    [session = editor_session_.get()] { session->NotifyLutResourcesChanged(); });
   editor_session_->SetInteractionPolicy(interaction_policy_.get());
@@ -605,8 +605,8 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   agent_control_->SetUnsealedInputReader([session = editor_session_.get()] {
     const auto pending = session->PeekPendingInput();
     return std::any_of(pending.sequences.begin(), pending.sequences.end(),
-                       [](const alcedo::EditorPendingSequence& sequence) {
-                         return sequence.seal == alcedo::EditorPendingInputBoundaryKind::None;
+                       [](const altraw::EditorPendingSequence& sequence) {
+                         return sequence.seal == altraw::EditorPendingInputBoundaryKind::None;
                        });
   });
   QObject::connect(editor_session_.get(), &EditorSessionController::SessionResultObserved,
@@ -626,7 +626,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
                        library->RefreshStaleEditOrder();
                      }
                    });
-  editor_session_->SetImageExifReader([this](uint image_id) -> alcedo::EditorImageExifDisplay {
+  editor_session_->SetImageExifReader([this](uint image_id) -> altraw::EditorImageExifDisplay {
     if (image_id == 0 || project_ == nullptr || project_->handler().project() == nullptr) {
       return {};
     }
@@ -634,14 +634,14 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     if (!pool) {
       return {};
     }
-    alcedo::EditorImageExifDisplay display;
+    altraw::EditorImageExifDisplay display;
     try {
-      display = pool->Read<alcedo::EditorImageExifDisplay>(
-          static_cast<std::uint32_t>(image_id), [](const std::shared_ptr<alcedo::Image>& image) {
+      display = pool->Read<altraw::EditorImageExifDisplay>(
+          static_cast<std::uint32_t>(image_id), [](const std::shared_ptr<altraw::Image>& image) {
             if (!image) {
-              return alcedo::EditorImageExifDisplay{};
+              return altraw::EditorImageExifDisplay{};
             }
-            return alcedo::ReadEditorImageExifDisplay(*image);
+            return altraw::ReadEditorImageExifDisplay(*image);
           });
     } catch (const std::exception&) {
       return {};
@@ -649,15 +649,15 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
     // Auto names the profile that Lens Correction matches for the image lens, so enabling the
     // correction with Auto checked writes the lens that the render already uses. A fixed-lens
     // camera without a lens name gets its built-in lens profile (#960).
-    alcedo::LensInputMeta meta;
+    altraw::LensInputMeta meta;
     meta.cam_maker_         = display.camera_make;
     meta.cam_model_         = display.camera_model;
     meta.lens_maker_        = display.lens_make;
     meta.lens_model_        = display.lens_model;
     meta.focal_length_mm_   = display.focal_mm.value_or(0.0f);
     meta.aperture_f_number_ = display.aperture.value_or(0.0f);
-    if (const auto profile = alcedo::LensCalibrationResolver::ShotLensProfile(
-            meta, alcedo::DevelopPayload{}.lens_profile_db_path)) {
+    if (const auto profile = altraw::LensCalibrationResolver::ShotLensProfile(
+            meta, altraw::DevelopPayload{}.lens_profile_db_path)) {
       display.auto_lens_make  = profile->maker_;
       display.auto_lens_model = profile->model_;
     }
@@ -665,7 +665,7 @@ ApplicationModuleHost::ApplicationModuleHost(QObject* parent, LifecycleObserver 
   });
   // The reader above runs on the UI thread; load the Lensfun database here so it does not.
   lensfun_preload_ = std::thread([] {
-    alcedo::LensCalibrationResolver::PreloadDatabase(alcedo::DevelopPayload{}.lens_profile_db_path);
+    altraw::LensCalibrationResolver::PreloadDatabase(altraw::DevelopPayload{}.lens_profile_db_path);
   });
   adjustment_transfer_->SetEditorSession(editor_session_.get());
   presets_->SetEditorSession(editor_session_.get());
@@ -1157,7 +1157,7 @@ void ApplicationModuleHost::ShutdownModules() {
     }
     // No render runs after the export and the editor scheduler ended; the AI Denoise session
     // ends before ONNX Runtime and DirectML unload.
-    alcedo::PipelineExecutor::ProcessAiDenoiseSession()->Release();
+    altraw::PipelineExecutor::ProcessAiDenoiseSession()->Release();
   } catch (...) {
   }
 }
@@ -1337,4 +1337,4 @@ void ApplicationModuleHost::RecordDestruction(const char* type_name, const void*
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

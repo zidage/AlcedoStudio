@@ -18,7 +18,7 @@
 #include "decoders/processor/raw_rgb_linearization_params.hpp"
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::raw_core_kernels {
+namespace altraw::vulkan::raw_core_kernels {
 
 /// RGBA in place: subtract the black of each channel, clamp at 0 for integer codes, scale.
 inline constexpr std::string_view kLinearizeRgb = "linearize_rgb";
@@ -101,4 +101,4 @@ static_assert(sizeof(CfaClampPushConstants) == 16);
   return {std::string(kCfaClamp01), {}, sizeof(CfaClampPushConstants), {}};
 }
 
-}  // namespace alcedo::vulkan::raw_core_kernels
+}  // namespace altraw::vulkan::raw_core_kernels

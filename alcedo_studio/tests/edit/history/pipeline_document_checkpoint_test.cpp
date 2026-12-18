@@ -45,7 +45,7 @@
 #include "test_camera_profile.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto LoadExpectedBytes(const std::string& name) -> std::string {
@@ -932,4 +932,4 @@ TEST(PipelineHistoryFormatTable, OldDocumentCommitRootCheckpointAndWalFormatsFai
   std::filesystem::remove(path, ignored);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -17,7 +17,7 @@
 #include <thread>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class ThumbnailDiskCacheServiceTest : public ::testing::Test {
@@ -1218,4 +1218,4 @@ TEST_F(ThumbnailDiskCacheServiceTest, NonAsciiCacheRootKeepsUtf8IndexAcrossResta
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

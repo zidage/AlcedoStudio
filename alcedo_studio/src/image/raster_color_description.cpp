@@ -13,7 +13,7 @@
 #include "image/raster_container_reader.hpp"
 #include "utils/hash/sha256.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using json = nlohmann::json;
@@ -418,4 +418,4 @@ auto ResolveRasterColorDescription(std::span<const std::byte> file_bytes, Raster
   throw std::invalid_argument("unknown raster file kind");
 }
 
-}  // namespace alcedo
+}  // namespace altraw

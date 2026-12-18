@@ -21,7 +21,7 @@
 #include "color/color_encoding_math.h"
 #include "color_encoding_test_support.hpp"
 
-namespace alcedo::color {
+namespace altraw::color {
 namespace {
 
 namespace OCIO = OCIO_NAMESPACE;
@@ -431,4 +431,4 @@ TEST(ColorEncodingCatalog, HlgDisplayEncodingAppliesTheInverseOotfOfTheReference
 }
 
 }  // namespace
-}  // namespace alcedo::color
+}  // namespace altraw::color

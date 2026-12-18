@@ -7,12 +7,12 @@
 
 #include "edit/runtime/lens/lens_calib_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 void ApplyLensCalibration(cv::cuda::GpuMat& image, const LensCalibGpuParams& params,
                           cv::cuda::Stream* stream = nullptr);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw
 

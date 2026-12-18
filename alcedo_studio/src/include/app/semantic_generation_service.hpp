@@ -25,7 +25,7 @@
 #include "storage/store/semantic/semantic_label_store.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct SemanticGenerationItem {
   sl_element_id_t element_id = 0;
@@ -235,4 +235,4 @@ class SemanticGenerationService final {
 
 auto ToString(SemanticGenerationItemStatus status) -> const char*;
 
-}  // namespace alcedo
+}  // namespace altraw

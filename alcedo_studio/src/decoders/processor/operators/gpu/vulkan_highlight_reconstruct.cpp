@@ -12,7 +12,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_highlight_censored_gaussian_kernels.hpp"
 
-namespace alcedo::vulkan::raw {
+namespace altraw::vulkan::raw {
 namespace {
 
 namespace hcg                     = highlight_censored_gaussian;
@@ -168,6 +168,6 @@ void EncodeHighlightRgbaAndPack(VulkanBackend& backend, VulkanCommandContext& co
                        cam_mul);
 }
 
-}  // namespace alcedo::vulkan::raw
+}  // namespace altraw::vulkan::raw
 
 #endif  // HAVE_VULKAN

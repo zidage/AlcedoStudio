@@ -13,7 +13,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct OCIO_ACES_Transform_Op_Kernel : PointOpTag {
   inline void operator()(Pixel&, OperatorParams&) const {
     // // The pair of transform ops should always be enabled.
@@ -27,4 +27,4 @@ struct OCIO_ACES_Transform_Op_Kernel : PointOpTag {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

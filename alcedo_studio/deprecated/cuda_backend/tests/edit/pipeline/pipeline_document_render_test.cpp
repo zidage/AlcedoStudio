@@ -28,7 +28,7 @@
 #include "image/metadata_extractor.hpp"
 #include "support/render_snapshot_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /** @brief Capture actual CUDA presentation pixels in host memory, without a GUI. */
@@ -445,7 +445,7 @@ TEST_F(PipelineDocumentRenderTest, CleanTopInsertedMaskGroupLeavesPixelsUnchange
   // Mask Groups top insertion inserts one clean Color Grade directly after
   // Develop; a clean grade is a full-image identity, so pixels cannot move.
   ASSERT_TRUE(
-      alcedo::AddCleanColorGrade(*document_, NodeId{"grade.primary"}, NodeId{"grade.top"}).empty());
+      altraw::AddCleanColorGrade(*document_, NodeId{"grade.primary"}, NodeId{"grade.top"}).empty());
   const auto after = Render(true);
   ASSERT_EQ(after.size(), before.size());
   EXPECT_LT(cv::norm(before, after, cv::NORM_INF), 2e-5);
@@ -468,4 +468,4 @@ TEST_F(PipelineDocumentRenderTest, CpuPreferenceFailsWithoutSubstituteBackend) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

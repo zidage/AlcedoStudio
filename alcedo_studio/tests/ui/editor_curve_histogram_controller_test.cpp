@@ -22,7 +22,7 @@
 #include <thread>
 #include <vector>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 const NodeId kGrade{"grade.primary"};
@@ -197,4 +197,4 @@ TEST(EditorCurveHistogramControllerLifetimeTest, SinkDropsResultsAfterTheOwnerIs
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

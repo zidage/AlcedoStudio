@@ -7,7 +7,7 @@
 #include <memory>
 #include <mutex>
 
-namespace alcedo {
+namespace altraw {
 class ConnectionGuard {
  public:
   duckdb_connection                     conn_;
@@ -19,4 +19,4 @@ class ConnectionGuard {
 
   [[nodiscard]] auto Lock() const -> std::unique_lock<std::recursive_mutex>;
 };
-}  // namespace alcedo
+}  // namespace altraw

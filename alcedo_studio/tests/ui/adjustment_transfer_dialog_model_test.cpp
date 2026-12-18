@@ -37,7 +37,7 @@
 #include "support/document_transfer_test_support.hpp"
 #include "support/editor_parameter_target_test.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 /// Journal + commit + head move first, then the live-document apply — the same
@@ -71,7 +71,7 @@ class DialogModelHistoryFixture {
   }
 
   auto CommitExposure(double before, double after) -> MiniGitEditAppendResult {
-    return CommitBatch(MakeSetParameterBatch(alcedo::test::ColorGradeFieldTarget("exposure"),
+    return CommitBatch(MakeSetParameterBatch(altraw::test::ColorGradeFieldTarget("exposure"),
                                              {{"exposure_ev", before}}, {{"exposure_ev", after}},
                                              true, true, "Color Grade 1"));
   }
@@ -558,7 +558,7 @@ TEST(AdjustmentTransferDialogModelTest, FailedVersionReplayKeepsPriorSelection) 
   // A commit targeting a node no document contains publishes to the graph but
   // cannot apply during replay.
   const auto broken  = fixture.history_->AppendEdit(
-      MakeSetParameterBatch(alcedo::test::ColorGradeFieldTarget("exposure", "grade.ghost"),
+      MakeSetParameterBatch(altraw::test::ColorGradeFieldTarget("exposure", "grade.ghost"),
                              {{"exposure_ev", 2.0}}, {{"exposure_ev", 3.0}}, true, true, "Ghost"));
   ASSERT_TRUE(broken.committed) << broken.error;
   const auto broken_id = fixture.graph_->CreateVersionRefAtActiveHead("Broken", 20);
@@ -593,4 +593,4 @@ TEST(AdjustmentTransferDialogModelTest, InvalidVersionIdentityFailsClosed) {
   EXPECT_FALSE(model.error_text().isEmpty());
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

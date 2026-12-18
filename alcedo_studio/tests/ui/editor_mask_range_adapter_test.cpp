@@ -38,7 +38,7 @@
 #include "ui/alcedo_main/album_backend/editor_node_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace coverage_preview_test;
@@ -1068,4 +1068,4 @@ TEST(EditorMaskRangeBarFill, LuminanceBarStopsShowTheOkLabLightnessOfTheirPositi
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

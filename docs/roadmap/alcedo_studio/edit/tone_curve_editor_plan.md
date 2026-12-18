@@ -90,7 +90,7 @@ Data rules for all phases:
 
 ### 4.1 One spline evaluator
 
-`alcedo::tone_curve` (`edit/operators/models/tone_curve_spline.hpp`, Qt-free) owns the spline:
+`altraw::tone_curve` (`edit/operators/models/tone_curve_spline.hpp`, Qt-free) owns the spline:
 
 - `FindToneCurvePointsError(points)`: the reason why the points are not a valid spline input, or
   nullopt. Valid: 2 to 16 points, finite coordinates, strictly increasing x.

@@ -13,7 +13,7 @@
 #include "edit/runtime/drt/aldrt_runtime.hpp"
 #include "edit/runtime/drt/drt_output_resolver.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int    kBisectionSteps = 64;
@@ -144,4 +144,4 @@ auto ProfileToneHighlightShoulder(float x) -> float {
   return 1.0f - (1.0f - k) * (1.0f - k) / (x + 1.0f - 2.0f * k);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

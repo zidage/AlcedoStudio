@@ -29,19 +29,19 @@
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-using alcedo::test::WithColorGradeTarget;
+using altraw::test::WithColorGradeTarget;
 
 constexpr sl_element_id_t kElementId = 4101;
 
 /// Exposure of the current panel read the way the editor reads it; NaN when unavailable.
-auto                      ExposureEv(const alcedo::PipelineDocument& document) -> double {
+auto                      ExposureEv(const altraw::PipelineDocument& document) -> double {
   std::string    error;
-  const auto     target = alcedo::CompleteCurrentPanelParameterTarget(document, "exposure", &error);
+  const auto     target = altraw::CompleteCurrentPanelParameterTarget(document, "exposure", &error);
   nlohmann::json json;
-  if (!target.has_value() || !alcedo::ReadEditorParameterJson(document, *target, &json, &error) ||
+  if (!target.has_value() || !altraw::ReadEditorParameterJson(document, *target, &json, &error) ||
       !json.contains("exposure_ev")) {
     return std::numeric_limits<double>::quiet_NaN();
   }
@@ -49,18 +49,18 @@ auto                      ExposureEv(const alcedo::PipelineDocument& document) -
 }
 
 /// Write @p ev into the current exposure panel field of @p document.
-void WriteExposure(alcedo::PipelineDocument& document, double ev) {
+void WriteExposure(altraw::PipelineDocument& document, double ev) {
   std::string error;
-  const auto  target = alcedo::CompleteCurrentPanelParameterTarget(document, "exposure", &error);
+  const auto  target = altraw::CompleteCurrentPanelParameterTarget(document, "exposure", &error);
   ASSERT_TRUE(target.has_value()) << error;
-  ASSERT_TRUE(alcedo::ApplyEditorParameterPatch(document, *target,
+  ASSERT_TRUE(altraw::ApplyEditorParameterPatch(document, *target,
                                                 nlohmann::json{{"exposure_ev", ev}}, &error))
       << error;
 }
 
 TEST(EditorWorkingDocumentTest, ConstructionPublishesAPreviewOfTheWorkingDocument) {
-  alcedo::EditorWorkingDocument working(kElementId, std::make_shared<alcedo::PipelineDocument>(
-                                                        alcedo::CreateDefaultPipelineDocument()));
+  altraw::EditorWorkingDocument working(kElementId, std::make_shared<altraw::PipelineDocument>(
+                                                        altraw::CreateDefaultPipelineDocument()));
 
   const auto                    preview = working.CurrentPreview();
   ASSERT_NE(preview, nullptr);
@@ -72,8 +72,8 @@ TEST(EditorWorkingDocumentTest, ConstructionPublishesAPreviewOfTheWorkingDocumen
 }
 
 TEST(EditorWorkingDocumentTest, PublishedPreviewKeepsItsValuesAfterALaterWrite) {
-  alcedo::EditorWorkingDocument working(kElementId, std::make_shared<alcedo::PipelineDocument>(
-                                                        alcedo::CreateDefaultPipelineDocument()));
+  altraw::EditorWorkingDocument working(kElementId, std::make_shared<altraw::PipelineDocument>(
+                                                        altraw::CreateDefaultPipelineDocument()));
   const auto                    first    = working.CurrentPreview();
   const auto                    first_ev = ExposureEv(first->Document());
   ASSERT_FALSE(std::isnan(first_ev));
@@ -92,13 +92,13 @@ TEST(EditorWorkingDocumentTest, PublishedPreviewKeepsItsValuesAfterALaterWrite) 
 }
 
 TEST(EditorWorkingDocumentTest, ReplaceTakesANewLineageAndPublishesOnlyWhenAsked) {
-  alcedo::EditorWorkingDocument working(kElementId, std::make_shared<alcedo::PipelineDocument>(
-                                                        alcedo::CreateDefaultPipelineDocument()));
+  altraw::EditorWorkingDocument working(kElementId, std::make_shared<altraw::PipelineDocument>(
+                                                        altraw::CreateDefaultPipelineDocument()));
   const auto                    before         = working.CurrentPreview();
   const auto                    before_lineage = working.Lineage();
 
   auto                          replacement =
-      std::make_shared<alcedo::PipelineDocument>(alcedo::CreateDefaultPipelineDocument());
+      std::make_shared<altraw::PipelineDocument>(altraw::CreateDefaultPipelineDocument());
   WriteExposure(*replacement, 2.0);
   working.Replace(replacement);
 
@@ -121,7 +121,7 @@ class EditorSliderPathTest : public ::testing::Test {
     journal_path_ = std::filesystem::temp_directory_path() / ("slider_path_" + stamp + ".wal");
     pipeline_     = std::make_shared<EditorSessionPipelinePort>();
     pipeline_->SetServices(EditorSessionPipelineMappers{
-        {}, [](sl_element_id_t id) { return alcedo::test::MakeInMemoryEditorLease(id); }});
+        {}, [](sl_element_id_t id) { return altraw::test::MakeInMemoryEditorLease(id); }});
     history_.SetServices(
         EditorSessionHistoryPort::Services{[this](sl_element_id_t) { return journal_path_; }});
     history_.SetPipelinePort(pipeline_);
@@ -148,7 +148,7 @@ TEST_F(EditorSliderPathTest, SliderTicksCompleteWhileAFrameHoldsTheEditorExecuto
   const auto start_ev = ExposureEv(pipeline_->CurrentPreview(kElementId)->Document());
   ASSERT_FALSE(std::isnan(start_ev));
 
-  alcedo::PipelineExecutor executor(alcedo::ExecutorRole::Interactive);
+  altraw::PipelineExecutor executor(altraw::ExecutorRole::Interactive);
   std::promise<void>       frame_holds_lock;
   std::promise<void>       release_frame;
   std::thread              frame([&] {
@@ -187,11 +187,11 @@ TEST_F(EditorSliderPathTest, SliderTicksCompleteWhileAFrameHoldsTheEditorExecuto
       << "a slider tick waited for the lock the frame holds";
   EXPECT_EQ(ticks.get(), "");
 
-  alcedo::EditorHistorySnapshot snapshot;
+  altraw::EditorHistorySnapshot snapshot;
   ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &snapshot, &error)) << error;
   EXPECT_TRUE(snapshot.active_head.has_value());
   EXPECT_NEAR(ExposureEv(pipeline_->CurrentPreview(kElementId)->Document()), start_ev + 0.8, 1e-5);
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -9,7 +9,7 @@
 
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 
-namespace alcedo::album_edit_state_sql {
+namespace altraw::album_edit_state_sql {
 namespace expr = duckorm::expr;
 
 auto EditedFileIdsQuery() -> std::string {
@@ -37,4 +37,4 @@ auto EditStateRelation(const std::string& time_zone, std::string_view match_set_
   return relation;
 }
 
-}  // namespace alcedo::album_edit_state_sql
+}  // namespace altraw::album_edit_state_sql

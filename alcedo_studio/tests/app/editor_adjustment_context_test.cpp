@@ -29,7 +29,7 @@
 #include "image/metadata.hpp"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class SerializationCountingModel : public IOperatorModel {
@@ -578,4 +578,4 @@ TEST(EditorAdjustmentContextTest, InputProfileWriteUpdatesRasterOverrideAndRawFi
   EXPECT_EQ(document.Develop()->Params().ToJson(), before);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

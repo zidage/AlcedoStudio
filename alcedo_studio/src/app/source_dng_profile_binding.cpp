@@ -11,7 +11,7 @@
 #include "sleeve/sleeve_element/sleeve_file.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto SourceImagePath(Storage& storage, sl_element_id_t id) -> std::filesystem::path {
   const auto element = storage.GetElementStore().GetElementById(id);
@@ -64,4 +64,4 @@ void BindSourceDngColorProfile(Storage& storage, sl_element_id_t id,
   context.dng_profile_ = LoadSourceDngColorProfile(storage, id, context.dng_profile_);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

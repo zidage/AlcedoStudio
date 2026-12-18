@@ -12,7 +12,7 @@
 #include "decoders/processor/raw_processor_pattern.hpp"
 #include "image/opencl_image.hpp"
 
-namespace alcedo::OpenCL {
+namespace altraw::OpenCL {
 
 // Product-path OpenCL Neural Engine entry (RAW domain). Soft-fail only: on failure
 // `rgb_rgba` is left untouched so the caller can run OpenCL Legacy from the original
@@ -72,6 +72,6 @@ void ResetOpenClNeuralPathCountersForTest();
 void NoteOpenClNeuralLegacyFallbackForTest();
 [[nodiscard]] auto OpenClNeuralLegacyFallbackCountForTest() noexcept -> std::uint64_t;
 
-}  // namespace alcedo::OpenCL
+}  // namespace altraw::OpenCL
 
 #endif  // HAVE_OPENCL

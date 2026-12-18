@@ -17,7 +17,7 @@
 
 #include "editor_mask_coverage_preview_test_support.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace coverage_preview_test;
@@ -380,4 +380,4 @@ TEST_F(EditorMaskRangeCoverageTest, RangeCommandsOfTheNewCandidateWriteNoDocumen
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

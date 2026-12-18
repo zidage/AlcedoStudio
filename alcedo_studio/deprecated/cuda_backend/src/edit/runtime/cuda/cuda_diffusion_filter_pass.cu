@@ -21,7 +21,7 @@
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/texture_pool.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr unsigned kBlock = 16;
@@ -393,4 +393,4 @@ auto ExecuteCudaDiffusionFilter(CudaRenderDevice& device, const ExecutionPlan& p
   return output;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

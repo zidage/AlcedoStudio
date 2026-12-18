@@ -17,7 +17,7 @@
 #include "image/metadata.hpp"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 /// Stored in `Image.type`. DEFAULT is RAW, or any image imported before raster input. New values
 /// are appended so that no stored integer changes meaning.
 enum class ImageType { DEFAULT, JPEG, PNG, TIFF, ARW, CR2, CR3, NEF, DNG, EXR };
@@ -115,4 +115,4 @@ class Image {
   void                  MarkSyncState(ImageSyncState state);
   auto                  GetSyncState() -> ImageSyncState;
 };
-};  // namespace alcedo
+};  // namespace altraw

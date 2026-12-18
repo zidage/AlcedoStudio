@@ -15,7 +15,7 @@
 
 #include "edit/operators/models/i_operator_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief CRTP helper that owns payload, per-field revision stamps, and the Model lock.
@@ -190,4 +190,4 @@ class OperatorModelBase : public IOperatorModel {
   ParameterRevision                          revision_ = kNoParameterRevision;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

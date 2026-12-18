@@ -17,7 +17,7 @@
 #include "edit/runtime/render_backend.hpp"
 #include "edit/runtime/renderer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(GpuDagRendererTemplate, RendererTemplateInstantiatesMetalWithoutCudaHeaders) {
@@ -59,4 +59,4 @@ TEST(GpuDagRendererTemplate, RendererTemplateInstantiatesMetalWithoutCudaHeaders
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

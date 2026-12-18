@@ -14,7 +14,7 @@
 #include "app/thumbnail_service.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Builds a ThumbnailGuard whose ImageBuffer holds a small CPU mat of the given type,
@@ -110,4 +110,4 @@ TEST(ImageAnalysisEncoderTest, NullBufferFailsCleanlyWithoutLeakingTempFiles) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

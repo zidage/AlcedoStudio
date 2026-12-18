@@ -27,7 +27,7 @@
 #include "sleeve/sleeve_manager.hpp"
 #include "type/supported_file_type.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 TEST_F(EditHistoryTests, DISABLED_ApplyAddTransaction) {
   CPUPipelineExecutor pipeline = CPUPipelineExecutor();

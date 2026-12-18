@@ -16,7 +16,7 @@
 #include "edit/runtime/film/film_print_kernel_tables.hpp"
 #include "edit/runtime/film/film_tables.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Values of the lab evaluator (film_preview.py): PAPER_AXIS_POWER, SOLVE_ITERATIONS, and
@@ -695,4 +695,4 @@ auto FilmPrintTables::Resolve(std::string_view negative, std::string_view print_
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

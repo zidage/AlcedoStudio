@@ -11,7 +11,7 @@
 
 #include "ui/alcedo_main/plot_pane/plot_layer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// One grid line at @p value on its axis. A strong line uses the strong color.
 struct PlotTick {
@@ -87,4 +87,4 @@ class PlotGridLayer : public PlotLayer {
   qreal                 label_gap_  = 3.0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

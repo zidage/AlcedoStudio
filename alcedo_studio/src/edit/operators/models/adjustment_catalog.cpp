@@ -14,7 +14,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -92,4 +92,4 @@ auto BuiltinAdjustmentCatalog::CreateDefault(const OperatorTypeId& type) const
   return definition->create_default_model();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

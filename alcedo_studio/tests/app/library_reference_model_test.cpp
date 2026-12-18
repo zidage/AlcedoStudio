@@ -64,7 +64,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -1461,4 +1461,4 @@ TEST(StorageInvariantCheckTest, ReportsFilesWithoutHistoryRootAndDanglingFolderC
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

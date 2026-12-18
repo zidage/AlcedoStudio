@@ -14,7 +14,7 @@
 #include "edit/runtime/film/film_grain_negative.h"
 #include "edit/runtime/film/film_grain_post.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// The apply step of the DRT/Post Film Grain: display code values, @ref src to @ref dst.
@@ -91,4 +91,4 @@ void RecordCudaFilmGrainNegative(CudaRenderDevice& device, const FilmGrainPlan& 
       width, height, kCaller);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

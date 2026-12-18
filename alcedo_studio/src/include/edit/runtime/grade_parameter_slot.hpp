@@ -15,7 +15,7 @@
 #include "edit/runtime/parameter_arena.hpp"
 #include "edit/runtime/parameter_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Bind or refresh one Grade GPU slot from typed Model fields.
@@ -74,4 +74,4 @@ template <class Backend>
   return value;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

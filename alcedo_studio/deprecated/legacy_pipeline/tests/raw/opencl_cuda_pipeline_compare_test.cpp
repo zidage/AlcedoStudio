@@ -24,7 +24,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using ProfileClock                           = std::chrono::steady_clock;
@@ -356,4 +356,4 @@ TEST(OpenClCudaPipelineCompare, RawLensAndSchedulerGeometryStatesMatch) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

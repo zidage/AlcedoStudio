@@ -31,7 +31,7 @@
 #include "edit/runtime/raster_linearize_math.h"
 #include "image/raster_color_description.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace OCIO = OCIO_NAMESPACE;
@@ -617,4 +617,4 @@ TEST(LutBakeTest, SampledTableKeepsDefaultSourceAndCachesCompositeByEncodingPair
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

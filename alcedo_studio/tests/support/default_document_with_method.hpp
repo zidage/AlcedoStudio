@@ -8,7 +8,7 @@
 #include "edit/graph/drt_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * The default RAW document with the display transform @p method and the other default DRT values.
@@ -25,4 +25,4 @@ namespace alcedo::test {
   return document;
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

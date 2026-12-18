@@ -16,7 +16,7 @@
 #include "edit/input/raw_input_loader.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Host cache of unpacked RAW (or synthetic) develop inputs keyed by content.
@@ -166,4 +166,4 @@ class PreparedSourceCache {
   std::uint64_t                                   memo_hash_   = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

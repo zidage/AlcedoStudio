@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/album_backend/workspace_router.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Owns the close decision of the application window and the editor finalize sequence that a
 /// close runs before the window or the project closes. GUI thread only.
@@ -119,4 +119,4 @@ class ApplicationCloseCoordinator final : public QObject {
   std::function<bool()>             project_work_busy_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

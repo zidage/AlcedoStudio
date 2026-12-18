@@ -12,7 +12,7 @@
 #include "app/raw_import_look_source.hpp"
 #include "edit/graph/drt_node_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One value of the RAW import look in the settings.
 enum class RawImportLookField {
@@ -76,4 +76,4 @@ class RawImportLookSettings final : public RawImportLookSource {
   QString settings_file_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

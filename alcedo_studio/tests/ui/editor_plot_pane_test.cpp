@@ -38,7 +38,7 @@
 #include "ui/alcedo_main/plot_pane/plot_view_transform.hpp"
 #include "ui/qt_test_plugin_paths.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 // Pane of 200 x 200 with insets 20 left, 10 top, 10 right, 20 bottom: plot rectangle
@@ -969,11 +969,11 @@ TEST(PlotProbeLayerTest, PinsCarryTheirNumberAndSamplesWithoutCurveInputsDrawNot
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 // The native platform plugin instead of the offscreen one: see SelectRhiGraphicsApi.
 int main(int argc, char** argv) {
-  alcedo::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
+  altraw::ui::test::ConfigureQtPluginPaths(argc > 0 ? argv[0] : nullptr,
                                            /*force_offscreen=*/false);
   QGuiApplication app(argc, argv);
   testing::InitGoogleTest(&argc, argv);

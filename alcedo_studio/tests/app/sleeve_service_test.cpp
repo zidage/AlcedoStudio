@@ -49,7 +49,7 @@
 #include "utils/logging/log.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 auto ContainsId(const std::vector<sl_element_id_t>& ids, sl_element_id_t id) -> bool {
   return std::find(ids.begin(), ids.end(), id) != ids.end();
@@ -2577,4 +2577,4 @@ TEST_F(SleeveServiceTests, ProjectWithEqualRootNamesReopensWithAllFiles) {
   EXPECT_EQ(FolderFileIds(*service, 0).size(), 4u);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -14,7 +14,7 @@
 #include "gpu/transient_buffer_arena.hpp"
 #include "gpu/transient_buffer_scope.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 /**
  * @brief CNN-facing bump workspace. Same slab policy as edit TransientBufferArena.
@@ -59,4 +59,4 @@ class WorkspacePool : public TransientBufferArena<cuda::CudaSlabBackend> {
 
 using WorkspaceScope = TransientBufferScope<cuda::CudaSlabBackend>;
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

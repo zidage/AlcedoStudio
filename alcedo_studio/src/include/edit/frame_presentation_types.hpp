@@ -9,7 +9,7 @@
 
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// Leading text of the render error a presenter raises when its sink refused the
 /// write because the viewport is suspended (window minimized or hidden). The
@@ -40,4 +40,4 @@ enum class FrameRole {
   DetailPatch,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

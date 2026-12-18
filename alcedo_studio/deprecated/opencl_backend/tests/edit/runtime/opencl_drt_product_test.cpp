@@ -48,7 +48,7 @@
 #include "opencl/opencl_runtime.hpp"
 #include "support/render_snapshot_source.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -1292,4 +1292,4 @@ TEST_F(OpenClRendererFixture, QualityBasePixelsMatchFreshExecutionWithinDeclared
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

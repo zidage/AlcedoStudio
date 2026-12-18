@@ -9,7 +9,7 @@
 #include "edit/runtime/runtime_revision.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Pixel-affecting representation of one cached result.
@@ -59,4 +59,4 @@ inline auto operator!=(const ResultRepresentation& a, const ResultRepresentation
          cached.source_detail >= needed.source_detail;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

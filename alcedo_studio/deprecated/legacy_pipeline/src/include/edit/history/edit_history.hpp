@@ -14,7 +14,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 class VersionNode {
  public:
   Version& ver_ref_;
@@ -86,4 +86,4 @@ class EditHistory {
   auto ToJSON() const -> nlohmann::json;
   void FromJSON(const nlohmann::json& j);
 };
-};  // namespace alcedo
+};  // namespace altraw

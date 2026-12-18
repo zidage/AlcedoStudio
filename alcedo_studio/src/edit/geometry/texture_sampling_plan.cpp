@@ -7,7 +7,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ClampBounds(NormalizedRect bounds) -> NormalizedRect {
@@ -70,4 +70,4 @@ auto MakeLlfSamplingPlan(const ResolvedRenderGeometry& geometry, Extent2D refere
   return MakeRasterMaskSamplingPlan(geometry, NormalizedRect{}, reference_texture_extent);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

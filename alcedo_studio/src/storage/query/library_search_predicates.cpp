@@ -18,7 +18,7 @@
 #include "utils/string/convert.hpp"
 #include "utils/string/search_text.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using duckorm::SqlFragment;
@@ -406,4 +406,4 @@ auto BuildLibrarySearchPredicate(const LibrarySearchRequest& request,
   return where;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

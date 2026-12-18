@@ -12,7 +12,7 @@
 #include "edit/mask/mask_asset.hpp"
 #include "edit/runtime/ai_mask_coverage_work.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief R8 coverage that the render samples for one AI Mask: the stored asset after Feather and
@@ -80,4 +80,4 @@ struct AiMaskCoverageTexture {
                                              std::span<const std::uint8_t> source_pixels)
     -> AiMaskCoverageTexture;
 
-}  // namespace alcedo
+}  // namespace altraw

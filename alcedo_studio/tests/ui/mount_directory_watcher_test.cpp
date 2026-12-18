@@ -22,7 +22,7 @@
 
 #include "support/test_temp_directory.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 namespace stdfs = std::filesystem;
@@ -219,4 +219,4 @@ TEST(MountDirectoryWatcherTest, WindowsWatcherLeavesMountedDirectoriesRenamable)
 #endif
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

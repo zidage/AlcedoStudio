@@ -9,14 +9,14 @@
 
 #include "app/editor_session_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto IsPersistBusy(const EditorSessionController& session) -> bool {
   const auto state = session.session_state();
   return session.close_in_flight() || session.persist_in_flight() ||
-         state == alcedo::EditorSessionState::Saving ||
-         state == alcedo::EditorSessionState::Switching;
+         state == altraw::EditorSessionState::Saving ||
+         state == altraw::EditorSessionState::Switching;
 }
 
 }  // namespace
@@ -225,8 +225,8 @@ void ApplicationCloseCoordinator::EvaluateEditorClose() {
     return;
   }
   if (editor_session_->has_pending_recovery() ||
-      state == alcedo::EditorSessionState::RetainedImageFailure ||
-      state == alcedo::EditorSessionState::Failed) {
+      state == altraw::EditorSessionState::RetainedImageFailure ||
+      state == altraw::EditorSessionState::Failed) {
     Abort(editor_session_->last_error());
     return;
   }
@@ -235,8 +235,8 @@ void ApplicationCloseCoordinator::EvaluateEditorClose() {
     ScheduleEvaluation();
     return;
   }
-  if (!awaiting_seal_ || state == alcedo::EditorSessionState::NoImage ||
-      state == alcedo::EditorSessionState::ShuttingDown) {
+  if (!awaiting_seal_ || state == altraw::EditorSessionState::NoImage ||
+      state == altraw::EditorSessionState::ShuttingDown) {
     Finish();
     return;
   }
@@ -313,4 +313,4 @@ void ApplicationCloseCoordinator::Abort(const QString& message) {
                             message.isEmpty() ? tr("The editor image cannot be saved.") : message);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

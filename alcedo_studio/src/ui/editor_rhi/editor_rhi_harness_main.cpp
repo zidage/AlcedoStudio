@@ -45,12 +45,12 @@
 
 namespace {
 
-using alcedo::editor_rhi::CompletedFrameLease;
-using alcedo::editor_rhi::EditorViewportItem;
-using alcedo::editor_rhi::HarnessFixtureImage;
-using alcedo::editor_rhi::LeaseFrameLayer;
-using alcedo::editor_rhi::NativeResourceCounters;
-using alcedo::editor_rhi::WritableTargetRequest;
+using altraw::editor_rhi::CompletedFrameLease;
+using altraw::editor_rhi::EditorViewportItem;
+using altraw::editor_rhi::HarnessFixtureImage;
+using altraw::editor_rhi::LeaseFrameLayer;
+using altraw::editor_rhi::NativeResourceCounters;
+using altraw::editor_rhi::WritableTargetRequest;
 
 // The cases of the production EditorViewportItem and its lease protocol (Phase 2-Fix) on the
 // Vulkan editor. The cases of the legacy harness viewport left with the CUDA, OpenCL, and Metal
@@ -332,11 +332,11 @@ auto ReportUpdateRate(UpdateRateRecord& record, int live_targets) -> int {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
 /// Writes @p fixture into the frame image @p target through the production present copy of the
 /// Vulkan backend (VulkanBackend::PresentTexture2D, phase VK18). GUI thread only.
-auto FillVulkanTarget(const alcedo::vulkan::VulkanPresentTarget& target,
+auto FillVulkanTarget(const altraw::vulkan::VulkanPresentTarget& target,
                       const HarnessFixtureImage&                 fixture) -> bool {
   struct Producer {
-    alcedo::VulkanBackend        backend;
-    alcedo::VulkanCommandContext context;
+    altraw::VulkanBackend        backend;
+    altraw::VulkanCommandContext context;
   };
   static std::unique_ptr<Producer> producer;
   try {
@@ -345,7 +345,7 @@ auto FillVulkanTarget(const alcedo::vulkan::VulkanPresentTarget& target,
     }
     auto texture = producer->backend.CreateTexture2D(static_cast<std::uint32_t>(fixture.width),
                                                      static_cast<std::uint32_t>(fixture.height),
-                                                     alcedo::TextureFormat::Rgba32f);
+                                                     altraw::TextureFormat::Rgba32f);
     producer->backend.UploadTexture2D(
         texture,
         std::span<const std::byte>(reinterpret_cast<const std::byte*>(fixture.data()),
@@ -361,15 +361,15 @@ auto FillVulkanTarget(const alcedo::vulkan::VulkanPresentTarget& target,
 }
 #endif
 
-auto FrameRoleForLeaseLayer(LeaseFrameLayer layer) -> alcedo::FrameRole {
+auto FrameRoleForLeaseLayer(LeaseFrameLayer layer) -> altraw::FrameRole {
   switch (layer) {
     case LeaseFrameLayer::QualityBase:
-      return alcedo::FrameRole::QualityBase;
+      return altraw::FrameRole::QualityBase;
     case LeaseFrameLayer::DetailPatch:
-      return alcedo::FrameRole::DetailPatch;
+      return altraw::FrameRole::DetailPatch;
     case LeaseFrameLayer::InteractivePrimary:
     default:
-      return alcedo::FrameRole::InteractivePrimary;
+      return altraw::FrameRole::InteractivePrimary;
   }
 }
 
@@ -379,14 +379,14 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
     return false;
   }
   auto* sink = item->frameSink();
-  alcedo::FramePreviewMetadata meta;
+  altraw::FramePreviewMetadata meta;
   meta.frame_role = FrameRoleForLeaseLayer(layer);
   meta.preview_generation = preview;
   meta.presentation_request_id = preview;
-  sink->BindFrameSubmission({meta, alcedo::FramePresentationMode::FullFrame});
+  sink->BindFrameSubmission({meta, altraw::FramePresentationMode::FullFrame});
   sink->EnsureSize(fixture.width, fixture.height);
 
-  auto mapping = sink->MapResourceForWrite(alcedo::FrameMemoryDomain::VulkanDevice);
+  auto mapping = sink->MapResourceForWrite(altraw::FrameMemoryDomain::VulkanDevice);
   if (!mapping) {
     item->requestPresentUpdate();
     Log("SubmitFixtureFrame: map failed live=%d gen=%llu id=%llu consumer=%d",
@@ -399,10 +399,10 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
 
   // Mapping is already acquired by DirectFrameSink::MapResourceForWrite.
   bool filled = false;
-  if (mapping.target_type == alcedo::FrameWriteTargetType::VulkanImage && mapping.image_array) {
+  if (mapping.target_type == altraw::FrameWriteTargetType::VulkanImage && mapping.image_array) {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
     filled = FillVulkanTarget(
-        *static_cast<const alcedo::vulkan::VulkanPresentTarget*>(mapping.image_array), fixture);
+        *static_cast<const altraw::vulkan::VulkanPresentTarget*>(mapping.image_array), fixture);
 #endif
   }
   sink->UnmapResource();
@@ -411,7 +411,7 @@ auto SubmitFixtureFrame(EditorViewportItem* item, const HarnessFixtureImage& fix
         static_cast<unsigned long long>(preview));
     return false;
   }
-  sink->NotifyFrameReady({meta, alcedo::FramePresentationMode::FullFrame});
+  sink->NotifyFrameReady({meta, altraw::FramePresentationMode::FullFrame});
   return true;
 }
 
@@ -426,7 +426,7 @@ struct HarnessState {
 }  // namespace
 
 int main(int argc, char* argv[]) {
-  using namespace alcedo::editor_rhi;
+  using namespace altraw::editor_rhi;
   setvbuf(stderr, nullptr, _IONBF, 0);
   setvbuf(stdout, nullptr, _IONBF, 0);
 
@@ -474,7 +474,7 @@ int main(int argc, char* argv[]) {
     Log("EditorRhiHarness: %s", startup.diagnostics.notes.c_str());
   }
 
-  alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
+  altraw::editor_rhi::RegisterEditorViewportQmlTypes();
 
   QQuickWindow window;
   BindEditorGraphicsToWindow(&window, startup);
@@ -522,9 +522,9 @@ int main(int argc, char* argv[]) {
   // The pan case shows a settled 4K preview (3840 long edge) zoomed in; the update-rate case
   // shows the 2560 px interactive preview of a 3:2 RAW in Fit (#1267).
   const HarnessFixtureImage production_fixture =
-      pan_case      ? alcedo::editor_rhi::MakeFp32Gradient(3840, 2560)
-      : update_case ? alcedo::editor_rhi::MakeFp32Gradient(2560, 1703)
-                    : alcedo::editor_rhi::MakeFp32Gradient(64, 48);
+      pan_case      ? altraw::editor_rhi::MakeFp32Gradient(3840, 2560)
+      : update_case ? altraw::editor_rhi::MakeFp32Gradient(2560, 1703)
+                    : altraw::editor_rhi::MakeFp32Gradient(64, 48);
 
   HarnessState state;
   state.window       = &window;
@@ -877,18 +877,18 @@ int main(int argc, char* argv[]) {
         }
         *worker = std::thread([record, prod, &production_fixture, pipeline_ms, pipeline_copies]() {
           auto*      sink   = prod->frameSink();
-          const auto domain = alcedo::FrameMemoryDomain::VulkanDevice;
+          const auto domain = altraw::FrameMemoryDomain::VulkanDevice;
 #if defined(_WIN32) && defined(HAVE_VULKAN)
-          std::unique_ptr<alcedo::VulkanBackend>        backend;
-          std::unique_ptr<alcedo::VulkanCommandContext> context;
-          std::optional<alcedo::VulkanBackend::Texture2D> texture;
-          std::optional<alcedo::VulkanBackend::Texture2D> scratch;
+          std::unique_ptr<altraw::VulkanBackend>        backend;
+          std::unique_ptr<altraw::VulkanCommandContext> context;
+          std::optional<altraw::VulkanBackend::Texture2D> texture;
+          std::optional<altraw::VulkanBackend::Texture2D> scratch;
           {
-            backend = std::make_unique<alcedo::VulkanBackend>();
-            context = std::make_unique<alcedo::VulkanCommandContext>();
+            backend = std::make_unique<altraw::VulkanBackend>();
+            context = std::make_unique<altraw::VulkanCommandContext>();
             texture = backend->CreateTexture2D(static_cast<std::uint32_t>(production_fixture.width),
                                                static_cast<std::uint32_t>(production_fixture.height),
-                                               alcedo::TextureFormat::Rgba32f);
+                                               altraw::TextureFormat::Rgba32f);
             backend->UploadTexture2D(
                 *texture,
                 std::span<const std::byte>(
@@ -897,7 +897,7 @@ int main(int argc, char* argv[]) {
                 *context);
             if (pipeline_copies > 0) {
               scratch = backend->CreateTexture2D(texture->Width(), texture->Height(),
-                                                 alcedo::TextureFormat::Rgba32f);
+                                                 altraw::TextureFormat::Rgba32f);
             }
           }
 #endif
@@ -912,13 +912,13 @@ int main(int argc, char* argv[]) {
               backend->SynchronizeRecordedWork(*context);
             }
 #endif
-            alcedo::FramePreviewMetadata meta;
-            meta.frame_role              = alcedo::FrameRole::InteractivePrimary;
+            altraw::FramePreviewMetadata meta;
+            meta.frame_role              = altraw::FrameRole::InteractivePrimary;
             meta.preview_generation      = request_id;
             meta.presentation_request_id = request_id;
             ++request_id;
             const qint64 begin = record->clock.nsecsElapsed();
-            sink->BindFrameSubmission({meta, alcedo::FramePresentationMode::FullFrame});
+            sink->BindFrameSubmission({meta, altraw::FramePresentationMode::FullFrame});
             sink->EnsureSize(production_fixture.width, production_fixture.height);
             auto         mapping = sink->MapResourceForWrite(domain);
             const qint64 mapped  = record->clock.nsecsElapsed();
@@ -930,13 +930,13 @@ int main(int argc, char* argv[]) {
 #if defined(_WIN32) && defined(HAVE_VULKAN)
             if (texture.has_value() && mapping.image_array != nullptr) {
               const auto& target =
-                  *static_cast<const alcedo::vulkan::VulkanPresentTarget*>(mapping.image_array);
+                  *static_cast<const altraw::vulkan::VulkanPresentTarget*>(mapping.image_array);
               backend->PresentTexture2D(*texture, target.image, target.width, target.height,
                                         *context);
             }
 #endif
             sink->UnmapResource();
-            sink->NotifyFrameReady({meta, alcedo::FramePresentationMode::FullFrame});
+            sink->NotifyFrameReady({meta, altraw::FramePresentationMode::FullFrame});
             std::lock_guard lock(record->mutex);
             record->acquire.push_back(static_cast<double>(mapped - begin) / 1e6);
             ++record->submitted;

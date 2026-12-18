@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/album_backend/comparison_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/comparison_presentation_image.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr Extent2D kSource{40, 30};
@@ -297,9 +297,9 @@ TEST(EditorComparisonImageProviderTest, RequestedImageIsConvertedToTheDestinatio
                                        a_encoding),
       MakeRenderedImage(FilledPixelsFor(geometry, cv::Scalar(0.6, 0.3, 0.1, 1)), geometry,
                                        b_encoding));
-  const auto p3_bytes = alcedo::test::P3DisplayProfileBytes();
+  const auto p3_bytes = altraw::test::P3DisplayProfileBytes();
   ASSERT_TRUE(store
-                  ->SetDestination(alcedo::test::MakeDestination(
+                  ->SetDestination(altraw::test::MakeDestination(
                       DisplayDestinationKind::MonitorProfile, p3_bytes))
                   .has_value());
 
@@ -308,8 +308,8 @@ TEST(EditorComparisonImageProviderTest, RequestedImageIsConvertedToTheDestinatio
   const QImage            source_b = store->Get(41, ComparisonSide::B);
   const QImage            shown_a  = provider.requestImage(QStringLiteral("41/a/1"), nullptr, {});
   const QImage            shown_b  = provider.requestImage(QStringLiteral("41/b/1"), nullptr, {});
-  EXPECT_EQ(shown_a, alcedo::test::ExpectedDisplayImage(source_a, a_encoding, p3_bytes));
-  EXPECT_EQ(shown_b, alcedo::test::ExpectedDisplayImage(source_b, b_encoding, p3_bytes));
+  EXPECT_EQ(shown_a, altraw::test::ExpectedDisplayImage(source_a, a_encoding, p3_bytes));
+  EXPECT_EQ(shown_b, altraw::test::ExpectedDisplayImage(source_b, b_encoding, p3_bytes));
   EXPECT_NE(shown_a, source_a) << "Rec.709 pixels change on a P3 monitor";
   // The store keeps the source pixels.
   EXPECT_EQ(store->Get(41, ComparisonSide::A), source_a);
@@ -319,7 +319,7 @@ TEST(EditorComparisonImageProviderTest, RequestedImageIsConvertedToTheDestinatio
 TEST(EditorComparisonImageProviderTest, NewDestinationGivesNewUrlsAndPixels) {
   auto store      = std::make_shared<ComparisonImageStore>();
   auto [a, b]     = TaggedPair(90);
-  a               = alcedo::test::GradientImage(16, 8);
+  a               = altraw::test::GradientImage(16, 8);
   const auto urls = store->PublishPair(51, a, ViewerDisplayConfig{}, b, ViewerDisplayConfig{});
   ComparisonImageProvider provider(store);
   const auto              id_of = [](const QString& url) {
@@ -327,24 +327,24 @@ TEST(EditorComparisonImageProviderTest, NewDestinationGivesNewUrlsAndPixels) {
         QStringLiteral("image://%1/").arg(QLatin1String(kComparisonImageProviderId)).size());
   };
 
-  const auto p3_bytes = alcedo::test::P3DisplayProfileBytes();
-  const auto p3 = alcedo::test::MakeDestination(DisplayDestinationKind::MonitorProfile, p3_bytes);
+  const auto p3_bytes = altraw::test::P3DisplayProfileBytes();
+  const auto p3 = altraw::test::MakeDestination(DisplayDestinationKind::MonitorProfile, p3_bytes);
   const auto p3_urls = store->SetDestination(p3);
   ASSERT_TRUE(p3_urls.has_value());
   EXPECT_NE(p3_urls->a, urls.a);
   EXPECT_NE(p3_urls->b, urls.b);
   EXPECT_FALSE(store->SetDestination(p3).has_value()) << "the same destination changes nothing";
   EXPECT_EQ(provider.requestImage(id_of(p3_urls->a), nullptr, {}),
-            alcedo::test::ExpectedDisplayImage(a, ViewerDisplayConfig{}, p3_bytes));
+            altraw::test::ExpectedDisplayImage(a, ViewerDisplayConfig{}, p3_bytes));
 
   const auto srgb_bytes = SrgbDisplayProfile();
   const auto srgb_urls  = store->SetDestination(
-      alcedo::test::MakeDestination(DisplayDestinationKind::SrgbNoProfile, srgb_bytes));
+      altraw::test::MakeDestination(DisplayDestinationKind::SrgbNoProfile, srgb_bytes));
   ASSERT_TRUE(srgb_urls.has_value());
   EXPECT_NE(srgb_urls->a, p3_urls->a);
   const QImage shown = provider.requestImage(id_of(srgb_urls->a), nullptr, {});
-  EXPECT_EQ(shown, alcedo::test::ExpectedDisplayImage(a, ViewerDisplayConfig{}, srgb_bytes));
-  EXPECT_NE(shown, alcedo::test::ExpectedDisplayImage(a, ViewerDisplayConfig{}, p3_bytes));
+  EXPECT_EQ(shown, altraw::test::ExpectedDisplayImage(a, ViewerDisplayConfig{}, srgb_bytes));
+  EXPECT_NE(shown, altraw::test::ExpectedDisplayImage(a, ViewerDisplayConfig{}, p3_bytes));
 
   // A pair published after the change has URLs of the current destination.
   const auto next = store->PublishPair(52, a, ViewerDisplayConfig{}, b, ViewerDisplayConfig{});
@@ -357,14 +357,14 @@ TEST(EditorComparisonImageProviderTest, NewDestinationGivesNewUrlsAndPixels) {
 TEST(EditorComparisonImageProviderTest, NoDestinationKeepsSourcePixels) {
   auto store  = std::make_shared<ComparisonImageStore>();
   auto [a, b] = TaggedPair(30);
-  a           = alcedo::test::GradientImage(16, 8);
+  a           = altraw::test::GradientImage(16, 8);
   (void)store->PublishPair(61, a, ViewerDisplayConfig{}, b, ViewerDisplayConfig{});
   ComparisonImageProvider provider(store);
 
   EXPECT_EQ(provider.requestImage(QStringLiteral("61/a/0"), nullptr, {}), a) << "no destination";
-  (void)store->SetDestination(alcedo::test::MakeDestination(DisplayDestinationKind::NoWindow));
+  (void)store->SetDestination(altraw::test::MakeDestination(DisplayDestinationKind::NoWindow));
   EXPECT_EQ(provider.requestImage(QStringLiteral("61/a/1"), nullptr, {}), a) << "NoWindow";
-  (void)store->SetDestination(alcedo::test::MakeDestination(DisplayDestinationKind::Unusable));
+  (void)store->SetDestination(altraw::test::MakeDestination(DisplayDestinationKind::Unusable));
   EXPECT_EQ(provider.requestImage(QStringLiteral("61/a/2"), nullptr, {}), a) << "Unusable";
 }
 
@@ -375,10 +375,10 @@ TEST(EditorComparisonImageProviderTest, FailedConversionKeepsSourcePixels) {
   // Bytes that LittleCMS cannot parse: the conversion throws, the provider shows the source.
   const std::vector<std::byte> garbage(64, std::byte{0x5a});
   (void)store->SetDestination(
-      alcedo::test::MakeDestination(DisplayDestinationKind::MonitorProfile, garbage));
+      altraw::test::MakeDestination(DisplayDestinationKind::MonitorProfile, garbage));
   ComparisonImageProvider provider(store);
   EXPECT_EQ(provider.requestImage(QStringLiteral("71/a/1"), nullptr, {}), a);
   EXPECT_EQ(provider.requestImage(QStringLiteral("71/b/1"), nullptr, {}), b);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

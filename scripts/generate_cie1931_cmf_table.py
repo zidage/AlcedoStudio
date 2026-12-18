@@ -34,7 +34,7 @@ def render_header(cmf: list[tuple[float, float, float, float]], source: str) -> 
         "",
         "#include <array>",
         "",
-        "namespace alcedo::cie1931 {",
+        "namespace altraw::cie1931 {",
         "",
         "/// The x, y, and z colour matching functions at one wavelength.",
         "struct CmfEntry {",
@@ -50,7 +50,7 @@ def render_header(cmf: list[tuple[float, float, float, float]], source: str) -> 
     ]
     for _, x_bar, y_bar, z_bar in cmf:
         lines.append(f"    CmfEntry{{{x_bar:.12e}, {y_bar:.12e}, {z_bar:.12e}}},")
-    lines.extend(["}};", "", "}  // namespace alcedo::cie1931", ""])
+    lines.extend(["}};", "", "}  // namespace altraw::cie1931", ""])
     return "\n".join(lines)
 
 

@@ -11,7 +11,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/operators/models/operator_model_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline constexpr int kHlsHueBinCount = 8;
 
@@ -154,4 +154,4 @@ class HlsModel final : public OperatorModelBase<HlsModel, HlsPayload, HlsDirty> 
   void                              LoadJson(const nlohmann::json& json) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

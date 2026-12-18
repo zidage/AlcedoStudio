@@ -15,7 +15,7 @@
 
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Generic RAII scope-exit: invokes `fn` on destruction. Used to guarantee the
@@ -1353,4 +1353,4 @@ void ImageAnalysisService::RunJob(
   job->Finish();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

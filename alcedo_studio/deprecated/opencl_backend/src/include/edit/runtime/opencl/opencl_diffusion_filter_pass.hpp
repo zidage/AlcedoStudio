@@ -10,7 +10,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/opencl/opencl_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Decode the ACEScc AP1 @p scene to linear AP1 and apply the diffusion filter.
@@ -35,6 +35,6 @@ namespace alcedo {
                                                 const FrameSceneBinding& scene)
     -> FrameSceneBinding;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

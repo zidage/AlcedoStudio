@@ -34,7 +34,7 @@
 #include "type/source_file_record.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 class PhotoStackPackageTest : public test::PhotoStackProjectTest {
  protected:
@@ -358,4 +358,4 @@ TEST_F(PhotoStackPackageTest, OpenIsolatesAStackWithAMemberThatIsNotAFile) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -43,7 +43,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "utils/diagnostics/preview_performance_record.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 /// Cells on each side of the pixel summary grid.
 inline constexpr int kDisplaySummaryGrid = 8;
@@ -313,4 +313,4 @@ class EditorSliderToDisplayFixture : public ApplicationModuleHostTestFixture {
   std::map<std::uint64_t, diag::PreviewRequestRecord>            records_;
 };
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

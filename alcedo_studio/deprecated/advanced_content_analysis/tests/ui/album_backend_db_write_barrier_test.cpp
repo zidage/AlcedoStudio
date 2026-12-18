@@ -8,7 +8,7 @@
 
 #include "ui/alcedo_main/album_backend/project_db_write_barrier.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostDbWriteBarrierTests = ApplicationModuleHostTestFixture;
@@ -134,4 +134,4 @@ TEST_F(ApplicationModuleHostDbWriteBarrierTests, Queue_DrainWhileHeldReEntrantSu
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

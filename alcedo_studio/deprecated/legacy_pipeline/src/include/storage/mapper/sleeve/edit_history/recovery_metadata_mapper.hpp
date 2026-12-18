@@ -12,7 +12,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // CREATE TABLE EditorRecoveryMetadata (
 //   file_id BIGINT PRIMARY KEY,
@@ -52,4 +52,4 @@ class EditorRecoveryMetadataMapper
   using Mapper::Mapper;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

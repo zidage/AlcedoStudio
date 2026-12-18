@@ -16,7 +16,7 @@
 #define ALCEDO_CUDA_HOST_DEVICE inline
 #endif
 
-namespace alcedo::cuda {
+namespace altraw::cuda {
 
 struct Float2 {
   float x = 0.0f;
@@ -112,6 +112,6 @@ ALCEDO_CUDA_HOST_DEVICE auto SamplePoisson(std::uint64_t seed, std::uint64_t str
 
 auto PrngSelfCheckValue(std::uint64_t seed) -> std::uint64_t;
 
-}  // namespace alcedo::cuda
+}  // namespace altraw::cuda
 
 #undef ALCEDO_CUDA_HOST_DEVICE

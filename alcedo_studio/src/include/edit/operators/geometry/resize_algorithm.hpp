@@ -5,11 +5,11 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 enum class ResizeDownsampleAlgorithm : uint8_t {
   Bilinear,
   Area,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

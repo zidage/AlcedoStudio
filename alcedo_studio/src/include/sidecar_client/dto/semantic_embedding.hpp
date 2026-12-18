@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 struct SemanticEmbeddingResult {
   std::string        request_id;
@@ -32,4 +32,4 @@ struct SemanticImageEmbeddingRequest {
   std::string          model_name;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -761,7 +761,7 @@ Details the plan did not specify, chosen in AM4:
   `PackageServiceFactories` with an `ai_model_package_options` factory (the host adds the shared
   downloader and the model directory when the options have none).
 - **Translations.** The page, the statement, the card, the AM1 service texts
-  (`alcedo::AiModelPackageService`), and the AM3 controller texts (`Alcedo` context) have Chinese
+  (`altraw::AiModelPackageService`), and the AM3 controller texts (`Alcedo` context) have Chinese
   entries, added by hand.
 
 **Primary success call chain:**

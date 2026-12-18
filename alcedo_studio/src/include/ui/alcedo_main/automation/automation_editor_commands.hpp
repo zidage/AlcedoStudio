@@ -9,7 +9,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// The `editor.catalog` field list: one EditorParameterCatalog entry per field in UI units.
 auto AutomationEditorCatalogFields() -> QJsonArray;
@@ -56,4 +56,4 @@ auto AutomationEditorCatalogFields() -> QJsonArray;
                                                     ui::ApplicationModuleHost* host,
                                                     QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -9,7 +9,7 @@
 #include "app/editor_session_ports.hpp"
 #include "app/editor_session_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 struct HistoryWorkingState;
 class EditorHistoryState;
@@ -21,29 +21,29 @@ class EditorHistoryVersionRefs {
   explicit EditorHistoryVersionRefs(EditorHistoryState& state);
 
   /// Create a named ref at the image root, set it active, rebuild the pipeline.
-  auto CreateRootVersionAndCheckout(const alcedo::EditorHistoryGuardHandle& guard,
+  auto CreateRootVersionAndCheckout(const altraw::EditorHistoryGuardHandle& guard,
                                     std::string display_name,
-                                    alcedo::version_ref_id_t* version_id, std::string* error)
+                                    altraw::version_ref_id_t* version_id, std::string* error)
       -> bool;
 
   /// Create a named ref at an explicit commit, set it active, rebuild the pipeline.
-  auto BranchFromCommitAndCheckout(const alcedo::EditorHistoryGuardHandle& guard,
-                                   const alcedo::commit_hash_t& commit_id,
+  auto BranchFromCommitAndCheckout(const altraw::EditorHistoryGuardHandle& guard,
+                                   const altraw::commit_hash_t& commit_id,
                                    std::string display_name,
-                                   alcedo::version_ref_id_t* version_id, std::string* error)
+                                   altraw::version_ref_id_t* version_id, std::string* error)
       -> bool;
 
   /// Rename a Version in the live graph.
-  auto RenameVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                     const alcedo::Hash128& version_id, std::string display_name,
+  auto RenameVersion(const altraw::EditorHistoryGuardHandle& guard,
+                     const altraw::Hash128& version_id, std::string display_name,
                      std::string* error) -> bool;
 
   /// Remove a Version from the live graph.
-  auto RemoveVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                     const alcedo::Hash128& version_id, std::string* error) -> bool;
+  auto RemoveVersion(const altraw::EditorHistoryGuardHandle& guard,
+                     const altraw::Hash128& version_id, std::string* error) -> bool;
 
  private:
   EditorHistoryState& state_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -20,7 +20,7 @@
 #include "opencl/opencl_program_library.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 namespace nn = opencl::nn;
 
@@ -704,4 +704,4 @@ TEST(OpenClNnConvDispatchTest, EnqueueHelpersDoNotTriggerImplicitProgramBuild) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -13,7 +13,7 @@
 #include "decoders/processor/operators/gpu/cuda_dng_warp.hpp"
 #include "decoders/processor/operators/gpu/cuda_raw_proc_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -225,4 +225,4 @@ void ApplyDngWarpRectilinear(cv::cuda::GpuMat& img, const dng::WarpRectilinear& 
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

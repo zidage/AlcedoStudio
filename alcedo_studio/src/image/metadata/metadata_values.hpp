@@ -10,7 +10,7 @@
 #include <string_view>
 
 /// Value and text helpers of the metadata readers.
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 auto IsFinitePositive(float value) -> bool;
 /// Text of a zero-padded C string field of at most @p max_len bytes, without trailing zero bytes
@@ -28,4 +28,4 @@ auto ToLowerAscii(std::string value) -> std::string;
 auto ContainsAny(const std::string& text, const std::initializer_list<std::string_view>& patterns)
     -> bool;
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

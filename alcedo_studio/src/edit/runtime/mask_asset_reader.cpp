@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class MissingMaskAssetStore final : public MaskAssetReader {
@@ -24,4 +24,4 @@ auto DefaultMaskAssetReader() -> std::shared_ptr<const MaskAssetReader> {
   return reader;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

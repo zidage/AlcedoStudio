@@ -32,7 +32,7 @@
 #include "image/raster_color_description.hpp"
 #include "image/raster_container_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadFile(const std::filesystem::path& path) -> std::vector<std::byte> {
@@ -355,4 +355,4 @@ TEST(RasterInputLoaderTest, RasterJpegCompilesUploadRgbAndDisplayToAp1WithoutCam
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

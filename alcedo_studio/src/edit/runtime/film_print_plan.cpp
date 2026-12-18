@@ -14,7 +14,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "edit/runtime/diffusion_filter_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 auto FilmSceneRawWhite(const PipelineDocument& document) -> std::optional<FilmRawWhite> {
   const auto* develop = document.Develop();
@@ -222,4 +222,4 @@ auto MakeFilmPrintImagePlan(const ResolvedRenderGeometry&  geometry,
   return plan;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

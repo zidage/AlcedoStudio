@@ -24,7 +24,7 @@
 #include <unistd.h>
 #endif
 
-namespace alcedo::diag {
+namespace altraw::diag {
 namespace {
 
 auto FormatWallTimestamp() -> std::string {
@@ -281,4 +281,4 @@ auto FormatPreviewWindow(const PreviewWindowAccum& window, const std::uint64_t l
   return out.str();
 }
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

@@ -28,7 +28,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeExposureTransaction(float exposure, tx_id_t id) -> EditTransaction {
@@ -610,4 +610,4 @@ TEST_F(EditorHistoryMaterializerTest, MaterializePreCommitFailureRollsBackAllThr
   EXPECT_EQ(reloaded->GetActiveVersion().GetAllEditTransactions().size(), 1u);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

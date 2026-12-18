@@ -721,7 +721,7 @@ Phase R4 and Phase R3 include these tests:
   ```
 
   `ImportFileCategory` is an `enum class` with explicit mask operators. Unscoped enumerators in
-  `alcedo` collide with existing type names.
+  `altraw` collide with existing type names.
 - **Extensions:**
   - **RAW:** `.3fr .arw .cr2 .cr3 .crw .dcr .dng .erf .fff .iiq .kdc .mef .mos .mrw .nef .nrw
     .orf .pef .raf .raw .rw2 .rwl .sr2 .srf .srw .x3f`. `docs/supported_raw_formats.md` is

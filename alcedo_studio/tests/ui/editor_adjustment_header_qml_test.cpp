@@ -35,7 +35,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 class FakeMaskCreation final : public QObject {
@@ -230,7 +230,7 @@ class HeaderSession final : public QObject, public IEditorAdjustmentSubmitter {
     emit AdjustmentSnapshotChanged();
   }
 
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     static_cast<void>(fieldKey);
     static_cast<void>(write);
@@ -483,7 +483,7 @@ void RegisterQmlTypesOnce() {
   static std::once_flag once;
   std::call_once(once, [] {
     RegisterEditorAdjustmentQmlTypes();
-    alcedo::editor_rhi::RegisterEditorViewportQmlTypes();
+    altraw::editor_rhi::RegisterEditorViewportQmlTypes();
   });
 }
 
@@ -1416,6 +1416,6 @@ TEST(EditorAdjustmentHeaderQmlTest, DetailPageBindsItsViewportOnlyWhileItShows) 
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_adjustment_header_qml_test.moc"

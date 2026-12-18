@@ -8,7 +8,7 @@
 #include <opencv2/core/types.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 void BayerRGGB2RGB_AHD(cv::Mat& bayer) {
   static int remap[4] = {0, 1, 3, 2};
@@ -144,4 +144,4 @@ void BayerRGGB2RGB_AHD(cv::Mat& bayer) {
   cv::merge(channels, bayer);
 }
 };  // namespace CPU
-};  // namespace alcedo
+};  // namespace altraw

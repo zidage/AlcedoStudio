@@ -15,7 +15,7 @@
 #include "support/editor_parameter_write_test.hpp"
 #include "support/editor_session_test_ports.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class EditorSessionEditControllerTest : public ::testing::Test {
@@ -224,4 +224,4 @@ TEST_F(EditorSessionEditControllerTest, CancelRestoreRoutesRenderOnlyWhenLiveCon
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

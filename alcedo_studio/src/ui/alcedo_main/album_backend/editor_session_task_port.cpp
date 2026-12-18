@@ -11,7 +11,7 @@
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorSessionTaskPort::EditorSessionTaskPort(BackgroundTaskController* background_tasks)
     : background_tasks_(background_tasks) {}
@@ -92,4 +92,4 @@ void EditorSessionTaskPort::EndTask(std::uint64_t task_id, bool success,
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

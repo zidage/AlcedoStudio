@@ -3,8 +3,8 @@
 
 #include "edit/runtime/byte_range.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void EditRuntimeLinkAnchor() {}
 
-}  // namespace alcedo
+}  // namespace altraw

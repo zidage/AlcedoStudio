@@ -130,11 +130,11 @@ class QanHarness final {
                      });
 
     SetBasicStyle();
-    alcedo::ui::AppTheme::Instance().setReduceMotion(true);
+    altraw::ui::AppTheme::Instance().setReduceMotion(true);
     engine_.addImportPath(QStringLiteral("qrc:/"));
     engine_.addImportPath(SrcQmlDir());
     engine_.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                              &alcedo::ui::AppTheme::Instance());
+                                              &altraw::ui::AppTheme::Instance());
     QuickQanava::initialize(&engine_);
     engine_.loadData(QByteArray{kGraphHarnessQml},
                      QUrl(QStringLiteral("file:///EditorNodeDelegateHarness.qml")));
@@ -164,7 +164,7 @@ auto WarningText(const QStringList& warnings) -> std::string {
   return warnings.join(QLatin1Char('\n')).toStdString();
 }
 
-void AttachAlcedoDelegates(alcedo::ui::AlcedoQanGraph& adapter, qan::Graph* graph) {
+void AttachAlcedoDelegates(altraw::ui::AlcedoQanGraph& adapter, qan::Graph* graph) {
   adapter.set_color_grade_delegate_url(QmlFileUrl("EditorNodeDelegate.qml"));
   adapter.set_endpoint_delegate_url(QmlFileUrl("EditorEndpointNodeDelegate.qml"));
   adapter.set_port_delegate_url(QmlFileUrl("EditorNodePortDelegate.qml"));
@@ -173,8 +173,8 @@ void AttachAlcedoDelegates(alcedo::ui::AlcedoQanGraph& adapter, qan::Graph* grap
   adapter.set_graph(graph);
 }
 
-auto MakeMask(alcedo::MaskId id, alcedo::MaskSource source) -> alcedo::MaskModel {
-  alcedo::MaskModel mask;
+auto MakeMask(altraw::MaskId id, altraw::MaskSource source) -> altraw::MaskModel {
+  altraw::MaskModel mask;
   mask.id           = std::move(id);
   mask.display_name = "Hidden Mask Name";
   mask.source       = std::move(source);
@@ -295,7 +295,7 @@ auto ReadQmlFile(const char* file_name) -> QString {
 
 }  // namespace
 
-namespace alcedo {
+namespace altraw {
 
 class EditorNodeDelegateQml : public ::testing::Test {
  protected:
@@ -1102,4 +1102,4 @@ TEST_F(EditorNodeDelegateQml, MaskRowDeleteRequestsExactMaskIdAndLeavesGrade) {
   EXPECT_NE(nodes.indexOf(QStringLiteral("deleteSelectedColorGrade")), -1);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

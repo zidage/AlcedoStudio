@@ -8,11 +8,11 @@
 #include <limits>
 #include <opencv2/core/types.hpp>
 
-namespace alcedo::metal {
+namespace altraw::metal {
 class MetalImage;
 }
 
-namespace alcedo::metal::utils {
+namespace altraw::metal::utils {
 
 void ConvertTexture(const MetalImage& src, MetalImage& dst, double alpha = 1.0, double beta = 0.0);
 void CropTexture(const MetalImage& src, MetalImage& dst, const cv::Rect& crop_rect);
@@ -22,6 +22,6 @@ void Rotate180(MetalImage& image);
 void Rotate90CW(MetalImage& image);
 void Rotate90CCW(MetalImage& image);
 
-}  // namespace alcedo::metal::utils
+}  // namespace altraw::metal::utils
 
 #endif

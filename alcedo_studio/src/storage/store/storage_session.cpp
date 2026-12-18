@@ -19,7 +19,7 @@
 #include "storage/store/sleeve/element_store.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct ImportedFileLocationRow {
@@ -92,4 +92,4 @@ void StorageSession::WriteLibrarySync(std::span<const std::shared_ptr<Image>>   
   transaction.commit();
 }
 
-}  // namespace alcedo
+}  // namespace altraw

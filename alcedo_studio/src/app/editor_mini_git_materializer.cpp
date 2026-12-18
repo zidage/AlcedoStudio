@@ -13,7 +13,7 @@
 #include "edit/history/pipeline_document_checkpoint.hpp"
 #include "storage/store/storage_session.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void SetError(std::string* error, std::string message) {
@@ -268,4 +268,4 @@ auto EditorMiniGitMaterializer::RecoverAndMaterialize(sl_element_id_t           
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

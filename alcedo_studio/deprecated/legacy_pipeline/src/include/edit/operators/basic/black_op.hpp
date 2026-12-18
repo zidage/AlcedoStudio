@@ -10,7 +10,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 class BlackOp : public OperatorBase<BlackOp> {
  private:
   float offset_;
@@ -39,4 +39,4 @@ class BlackOp : public OperatorBase<BlackOp> {
   void        SetGlobalParams(OperatorParams& params) const override;
   void        EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 #include "ui/alcedo_main/album_backend/export_queue.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief `Turn Off AI Denoise` of an export queue item whose render failed with an AI Denoise
@@ -95,4 +95,4 @@ class ExportAiDenoiseControl final : public QObject {
   QString                            task_id_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

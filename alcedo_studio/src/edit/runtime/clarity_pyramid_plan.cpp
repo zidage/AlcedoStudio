@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Signal units of one stop: the scene signal is in stops; one code value of the display signal
@@ -131,4 +131,4 @@ auto MakeClarityPyramidPlan(const GradeNeighborParams& params) -> ClarityPyramid
   return plan;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

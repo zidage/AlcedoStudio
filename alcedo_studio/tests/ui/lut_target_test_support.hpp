@@ -23,7 +23,7 @@
 #include "edit/operators/models/lmt_model.hpp"
 #include "ui/alcedo_main/album_backend/lut_library_controller.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 
 inline const NodeId        kPrimary{"grade.primary"};
 inline const NodeId        kGradeB{"grade.b"};
@@ -99,4 +99,4 @@ class DocumentTargetSource final : public LutTargetSource {
   std::shared_ptr<PipelineDocument> document_;
 };
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

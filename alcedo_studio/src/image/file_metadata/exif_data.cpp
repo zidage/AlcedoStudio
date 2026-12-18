@@ -8,7 +8,7 @@
 
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr uint16_t kByteType      = 1;
 constexpr uint16_t kAsciiType     = 2;
@@ -195,4 +195,4 @@ auto ExifData::Empty() const -> bool {
                      [](const std::vector<ExifEntry>& entries) { return entries.empty(); });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

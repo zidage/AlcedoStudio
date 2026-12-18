@@ -11,7 +11,7 @@
 
 #include "edit/mask/brush_source_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void FailIndex(std::string_view message) {
@@ -136,4 +136,4 @@ auto BrushSpatialIndex::QueryOutput(RectI output_texels, Vector2 translation) co
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,7 +15,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::xtrans_kernels {
+namespace altraw::vulkan::xtrans_kernels {
 
 /// The green plane: the CFA green, or the directional green estimate.
 inline constexpr std::string_view kGreen     = "xtrans_green";
@@ -55,4 +55,4 @@ static_assert(sizeof(XTransPushConstants) == 32);
   return {std::string(kRgba), {}, sizeof(XTransPushConstants), {}};
 }
 
-}  // namespace alcedo::vulkan::xtrans_kernels
+}  // namespace altraw::vulkan::xtrans_kernels

@@ -5,7 +5,7 @@
 
 #include "edit/graph/graph_ids.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 enum class PortDataType {
   SceneImage,
@@ -25,4 +25,4 @@ struct PortDescriptor {
   bool         required   = true;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

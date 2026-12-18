@@ -31,7 +31,7 @@
 #include "metal/metal_context.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kFusedPipelineKernelName          = "metal_fused_pipeline_rgba32f";
@@ -634,6 +634,6 @@ auto CreateMetalGPUPipeline() -> std::unique_ptr<GPUPipelineImpl> {
   return std::make_unique<MetalGPUPipeline>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

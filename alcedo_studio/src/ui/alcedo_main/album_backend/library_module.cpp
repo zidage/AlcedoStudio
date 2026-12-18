@@ -35,7 +35,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 using namespace album_util;
 #define PL_TEXT(text, ...)                     \
@@ -1067,7 +1067,7 @@ void LibraryModule::SubmitStatisticsRead() {
             return;
           }
           if (!output.error_.isEmpty()) {
-            qCWarning(alcedo::diag::libraryLog).noquote()
+            qCWarning(altraw::diag::libraryLog).noquote()
                 << "Library statistics read failed:" << output.error_;
             SetQueryError(output.error_);
             return;
@@ -1255,7 +1255,7 @@ auto LibraryModule::ItemFromRow(const AlbumQueryRow& query_row, const AlbumItem&
 
 void LibraryModule::FailRefresh(const QString& error) {
   // The accepted content and settings stay; the pending changes stay for Retry.
-  qCWarning(alcedo::diag::libraryLog).noquote() << "Library query failed:" << error;
+  qCWarning(altraw::diag::libraryLog).noquote() << "Library query failed:" << error;
   refresh_in_flight_ = refresh_scheduled_;
   after_refresh_.clear();
   SetQueryError(error);
@@ -2097,6 +2097,6 @@ int LibraryModule::PromptForInt(const QString& title, const QString& label, int 
   return accepted ? value : defaultValue;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

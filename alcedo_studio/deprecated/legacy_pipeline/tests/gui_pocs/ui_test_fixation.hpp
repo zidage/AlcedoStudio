@@ -10,7 +10,7 @@
 #include "utils/clock/time_provider.hpp"
 #include "utils/profiler/profiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 class UIHistoryTests {
  protected:
   std::filesystem::path db_path_;
@@ -46,4 +46,4 @@ class UIHistoryTests {
 
   auto GetDBPath() const -> std::filesystem::path { return db_path_; }
 };
-}  // namespace alcedo
+}  // namespace altraw

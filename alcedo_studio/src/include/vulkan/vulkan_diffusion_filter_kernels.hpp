@@ -18,7 +18,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::diffusion_filter_kernels {
+namespace altraw::vulkan::diffusion_filter_kernels {
 
 /// ACEScc to linear AP1 (strength 0).
 inline constexpr std::string_view kDecodeScene        = "diffusion_filter_decode_scene_rgba32f";
@@ -146,4 +146,4 @@ template <class PushConstants>
           UpsampleAccumulateDescriptor(), MixSceneDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::diffusion_filter_kernels
+}  // namespace altraw::vulkan::diffusion_filter_kernels

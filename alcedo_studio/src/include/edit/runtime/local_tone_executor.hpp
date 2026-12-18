@@ -20,7 +20,7 @@
 #include "edit/runtime/gpu_work_sample.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Shared LLF encode outcome used by CUDA, OpenCL, and Metal wrappers.
@@ -247,4 +247,4 @@ class LocalToneExecutor {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

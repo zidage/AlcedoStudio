@@ -8,7 +8,7 @@
 #include <json.hpp>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 /// Lightweight struct carrying raw-file colour and lens metadata extracted
 /// during decode or import.  Kept in its own header so that headers without
@@ -60,4 +60,4 @@ auto RawColorContextToJson(const RawRuntimeColorContext& context) -> nlohmann::j
 /// reference. Returns false when the JSON does not contain a usable RAW context.
 auto RawColorContextFromJson(const nlohmann::json& value, RawRuntimeColorContext& context) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

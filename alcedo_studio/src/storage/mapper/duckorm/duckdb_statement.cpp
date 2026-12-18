@@ -44,7 +44,7 @@ auto                  SqlHead(std::string_view sql) -> std::string_view {
 /// @p message only: callers pass it on to the user, and the SQL text belongs in the log.
 [[noreturn]] void Fail(std::string_view message, std::string_view sql) {
   const std::string_view head = SqlHead(sql);
-  qCWarning(alcedo::diag::appLog).noquote()
+  qCWarning(altraw::diag::appLog).noquote()
       << QString::fromUtf8(std::format("duckorm: {} [SQL: {}]", message, head));
   throw StatementError(std::string(message), std::string(head));
 }

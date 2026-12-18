@@ -30,7 +30,7 @@
 #include "storage/store/edit_history/commit_graph_store.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Materialized history of one image, read from storage for a history user other than the
@@ -443,4 +443,4 @@ class PipelineMgmtService final {
   void Sync();
 };
 
-}  // namespace alcedo
+}  // namespace altraw

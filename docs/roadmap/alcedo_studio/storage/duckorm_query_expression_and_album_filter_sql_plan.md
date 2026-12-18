@@ -781,7 +781,7 @@ No changed production file is near the 1000-LOC split threshold for this phase.
 **Open work:** none (no plan-owner decision required).
 
 **Deferred checks:** none remaining after the 2026-08-08 bind-path pass (see
-below). UI album class `ImageController` stays under `alcedo::ui` (not storage
+below). UI album class `ImageController` stays under `altraw::ui` (not storage
 `ImageStore`) by design.
 
 ##### Deferred checks completion record (2026-08-08)

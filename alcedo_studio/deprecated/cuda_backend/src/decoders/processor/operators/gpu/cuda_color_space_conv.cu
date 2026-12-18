@@ -14,7 +14,7 @@
 
 #include "decoders/processor/operators/gpu/cuda_raw_proc_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 constexpr float kMinGain = 1e-6f;
@@ -253,4 +253,4 @@ void ApplyInverseCamMulAndPackRGBAOriented(const cv::cuda::GpuMat& src, cv::cuda
   }
 }
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

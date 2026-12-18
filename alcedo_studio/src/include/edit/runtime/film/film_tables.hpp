@@ -16,7 +16,7 @@
 
 #include <cstdint>
 
-namespace alcedo::film_tables {
+namespace altraw::film_tables {
 
 inline constexpr int kLayers = 3;
 
@@ -103,4 +103,4 @@ ComposeCounts ComposePrintTable(const double* paper_log, int64_t count,
                                 const StatusAxes& axes, const double* paper_table,
                                 const uint8_t* not_reached, double* cube_root_xyz, int threads = 0);
 
-}  // namespace alcedo::film_tables
+}  // namespace altraw::film_tables

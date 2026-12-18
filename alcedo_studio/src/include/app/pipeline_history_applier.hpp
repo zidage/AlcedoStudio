@@ -17,7 +17,7 @@
 #include "edit/graph/pipeline_graph.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class CommitGraph;
 
@@ -103,4 +103,4 @@ auto ApplyPipelineEditBatch(PipelineDocument& document, const PipelineEditBatch&
 [[nodiscard]] auto FirstParentCommitsForHead(const CommitGraph& graph, head_commit_hash_t head)
     -> std::vector<EditCommit>;
 
-}  // namespace alcedo
+}  // namespace altraw

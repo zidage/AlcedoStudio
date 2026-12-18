@@ -35,19 +35,19 @@
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-using alcedo::test::WithColorGradeTarget;
+using altraw::test::WithColorGradeTarget;
 
 constexpr sl_element_id_t kElementId = 931;
 
 /// Exposure of the current panel read the way the editor reads it; NaN when unavailable.
-auto                      ExposureEv(const alcedo::PipelineDocument& document) -> double {
+auto                      ExposureEv(const altraw::PipelineDocument& document) -> double {
   std::string    error;
-  const auto     target = alcedo::CompleteCurrentPanelParameterTarget(document, "exposure", &error);
+  const auto     target = altraw::CompleteCurrentPanelParameterTarget(document, "exposure", &error);
   nlohmann::json json;
-  if (!target.has_value() || !alcedo::ReadEditorParameterJson(document, *target, &json, &error) ||
+  if (!target.has_value() || !altraw::ReadEditorParameterJson(document, *target, &json, &error) ||
       !json.contains("exposure_ev")) {
     return std::numeric_limits<double>::quiet_NaN();
   }
@@ -64,10 +64,10 @@ class EditorCommittedSnapshotPublicationTest : public ::testing::Test {
     db_path_        = base / ("committed_publication_" + stamp + ".db");
     meta_path_      = base / ("committed_publication_" + stamp + ".json");
     journal_path_   = base / ("committed_publication_" + stamp + ".wal");
-    project_        = std::make_unique<alcedo::ProjectService>(db_path_, meta_path_,
-                                                               alcedo::ProjectOpenMode::kCreateNew);
-    pipelines_      = std::make_shared<alcedo::PipelineMgmtService>(project_->GetStorage());
-    pipelines_->InitializeImageRoot(kElementId, alcedo::CreateDefaultPipelineDocument(), nullptr);
+    project_        = std::make_unique<altraw::ProjectService>(db_path_, meta_path_,
+                                                               altraw::ProjectOpenMode::kCreateNew);
+    pipelines_      = std::make_shared<altraw::PipelineMgmtService>(project_->GetStorage());
+    pipelines_->InitializeImageRoot(kElementId, altraw::CreateDefaultPipelineDocument(), nullptr);
     pipeline_port_ = std::make_shared<EditorSessionPipelinePort>();
     pipeline_port_->SetServices(
         EditorSessionPipelineMappers{[pipelines = pipelines_]() { return pipelines; }, {}});
@@ -89,7 +89,7 @@ class EditorCommittedSnapshotPublicationTest : public ::testing::Test {
     std::filesystem::remove(journal_path_, ec);
   }
 
-  auto Committed() -> std::shared_ptr<const alcedo::PipelineGraphSnapshot> {
+  auto Committed() -> std::shared_ptr<const altraw::PipelineGraphSnapshot> {
     return pipelines_->AcquireCommittedSnapshot(kElementId);
   }
 
@@ -124,24 +124,24 @@ class EditorCommittedSnapshotPublicationTest : public ::testing::Test {
   }
 
   /// Working document as the history published it after its last operation.
-  auto Working() -> std::shared_ptr<const alcedo::PipelineGraphSnapshot> {
+  auto Working() -> std::shared_ptr<const altraw::PipelineGraphSnapshot> {
     return pipeline_port_->CurrentPreview(kElementId);
   }
 
   /// Copy of the editor's CommitGraph, read through the history port.
-  auto Graph() -> std::shared_ptr<const alcedo::CommitGraph> {
-    std::shared_ptr<const alcedo::CommitGraph>      graph;
-    std::shared_ptr<const alcedo::PipelineDocument> root_document;
+  auto Graph() -> std::shared_ptr<const altraw::CommitGraph> {
+    std::shared_ptr<const altraw::CommitGraph>      graph;
+    std::shared_ptr<const altraw::PipelineDocument> root_document;
     std::string                                     error;
     EXPECT_TRUE(history_.SnapshotHistorySource(handle_, &graph, &root_document, &error)) << error;
     return graph;
   }
 
-  auto Head() -> alcedo::head_commit_hash_t {
+  auto Head() -> altraw::head_commit_hash_t {
     return Graph()->GetActiveVersionRef().head_commit_hash;
   }
 
-  auto Chain() -> alcedo::transaction_chain_hash_t {
+  auto Chain() -> altraw::transaction_chain_hash_t {
     const auto graph = Graph();
     return graph->ChainHashForHead(graph->GetActiveVersionRef().head_commit_hash);
   }
@@ -156,16 +156,16 @@ class EditorCommittedSnapshotPublicationTest : public ::testing::Test {
 
   /// Document of the active head, replayed from the immutable root the way every consumer
   /// rebuilds a committed state.
-  auto HeadReplay() -> std::shared_ptr<alcedo::PipelineDocument> {
-    std::shared_ptr<const alcedo::CommitGraph>      graph;
-    std::shared_ptr<const alcedo::PipelineDocument> root_document;
+  auto HeadReplay() -> std::shared_ptr<altraw::PipelineDocument> {
+    std::shared_ptr<const altraw::CommitGraph>      graph;
+    std::shared_ptr<const altraw::PipelineDocument> root_document;
     std::string                                     error;
     EXPECT_TRUE(history_.SnapshotHistorySource(handle_, &graph, &root_document, &error)) << error;
     if (!graph || !root_document) {
       return nullptr;
     }
-    const alcedo::LoadedRootState root{alcedo::ClonePipelineDocument(*root_document), {}};
-    auto                          replay = alcedo::BuildDocumentFromRoot(
+    const altraw::LoadedRootState root{altraw::ClonePipelineDocument(*root_document), {}};
+    auto                          replay = altraw::BuildDocumentFromRoot(
         *graph, root, graph->GetActiveVersionRef().head_commit_hash, &error);
     EXPECT_NE(replay, nullptr) << error;
     return replay;
@@ -209,11 +209,11 @@ class EditorCommittedSnapshotPublicationTest : public ::testing::Test {
   std::filesystem::path                        db_path_;
   std::filesystem::path                        meta_path_;
   std::filesystem::path                        journal_path_;
-  std::unique_ptr<alcedo::ProjectService>      project_;
-  std::shared_ptr<alcedo::PipelineMgmtService> pipelines_;
+  std::unique_ptr<altraw::ProjectService>      project_;
+  std::shared_ptr<altraw::PipelineMgmtService> pipelines_;
   std::shared_ptr<EditorSessionPipelinePort>   pipeline_port_;
   EditorSessionHistoryPort                     history_;
-  alcedo::EditorHistoryGuardHandle             handle_{};
+  altraw::EditorHistoryGuardHandle             handle_{};
 };
 
 TEST_F(EditorCommittedSnapshotPublicationTest, OpeningTheImagePublishesItsCommittedState) {
@@ -286,11 +286,11 @@ TEST_F(EditorCommittedSnapshotPublicationTest, OpenMaskInputIsUncommittedUntilIt
   // between pointer samples.
   ASSERT_TRUE(history_.WithWorkingDocument(
       handle_,
-      [&](alcedo::PipelineDocument& document, alcedo::MiniGitWorkingHistory&,
-          const alcedo::IEditorHistoryPort::MaskSettle&, bool* input_open, std::string*) {
+      [&](altraw::PipelineDocument& document, altraw::MiniGitWorkingHistory&,
+          const altraw::IEditorHistoryPort::MaskSettle&, bool* input_open, std::string*) {
         auto* grade =
-            dynamic_cast<alcedo::ColorGradeNodeModel*>(document.Graph().FindNode(grade_id));
-        grade->AddMask(alcedo::grade_mask_test::MakeRadialMask(mask_id), 0);
+            dynamic_cast<altraw::ColorGradeNodeModel*>(document.Graph().FindNode(grade_id));
+        grade->AddMask(altraw::grade_mask_test::MakeRadialMask(mask_id), 0);
         *input_open = true;
         return true;
       },
@@ -305,12 +305,12 @@ TEST_F(EditorCommittedSnapshotPublicationTest, OpenMaskInputIsUncommittedUntilIt
   // Second call: the pointer release settles the provisional mask as one commit and closes.
   ASSERT_TRUE(history_.WithWorkingDocument(
       handle_,
-      [&](alcedo::PipelineDocument&                     document, alcedo::MiniGitWorkingHistory&,
-          const alcedo::IEditorHistoryPort::MaskSettle& settle, bool* input_open,
+      [&](altraw::PipelineDocument&                     document, altraw::MiniGitWorkingHistory&,
+          const altraw::IEditorHistoryPort::MaskSettle& settle, bool* input_open,
           std::string* op_error) {
         const auto* grade = document.PrimaryGrade();
-        const auto  batch = alcedo::MakeAddMaskBatch(
-            grade_id, mask_id, alcedo::MaskModelToJson(*grade->FindMask(mask_id)), 0);
+        const auto  batch = altraw::MakeAddMaskBatch(
+            grade_id, mask_id, altraw::MaskModelToJson(*grade->FindMask(mask_id)), 0);
         const bool settled = settle(batch, op_error);
         *input_open        = false;
         return settled;
@@ -372,7 +372,7 @@ TEST_F(EditorCommittedSnapshotPublicationTest, SaveCheckpointMatchesHeadReplayAf
   ASSERT_TRUE(stored.has_value());
   const auto replay = HeadReplay();
   ASSERT_NE(replay, nullptr);
-  EXPECT_EQ(*stored, alcedo::MakeEditorSerializedPipelineState(Graph()->GetRootId(), first, Chain(),
+  EXPECT_EQ(*stored, altraw::MakeEditorSerializedPipelineState(Graph()->GetRootId(), first, Chain(),
                                                                *replay))
       << "the Save checkpoint of HEAD must hold the replay of HEAD";
 }
@@ -452,4 +452,4 @@ TEST_F(EditorCommittedSnapshotPublicationTest, SavedCloseWritesTheSavedStateToEl
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

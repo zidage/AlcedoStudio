@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Color Grade CAT02 white balance on the Look page. Owns temperature (Kelvin) and tint.
 /// Uses the RAW White Balance slider scale but has no As Shot / Custom mode: the grade input
@@ -75,4 +75,4 @@ class EditorGradeWhiteBalanceModel : public EditorAdjustmentModelBase {
   bool       dragMoved_  = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

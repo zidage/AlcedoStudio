@@ -21,7 +21,7 @@
 #include "metal/metal_context.hpp"
 #include "metal/metal_utils/geometry_utils.hpp"
 
-namespace alcedo::metal {
+namespace altraw::metal {
 namespace {
 
 struct LensCalibDispatchParams {
@@ -308,6 +308,6 @@ void ApplyLensCalibration(MetalImage& image, const LensCalibGpuParams& params) {
   image = std::move(working);
 }
 
-}  // namespace alcedo::metal
+}  // namespace altraw::metal
 
 #endif

@@ -9,7 +9,7 @@
 #include "edit/runtime/film/film_stock_bundle.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Reads the runtime film catalog: the stock bundle of the film print resources. Throws
 /// std::runtime_error that names the file when the resources are missing or damaged. The bundle
@@ -31,4 +31,4 @@ using FilmStockBundleReader = std::function<const FilmStockBundle&()>;
                                                   FilmStockBundleReader      read_bundle,
                                                   QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -14,7 +14,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::display_to_ap1_kernels {
+namespace altraw::vulkan::display_to_ap1_kernels {
 
 /// U8, U16, or F32 RGBA raster samples to display-linear (or scene-linear) RGBA32F values.
 inline constexpr std::string_view kLinearizeRaster    = "linearize_raster_rgba";
@@ -63,4 +63,4 @@ static_assert(sizeof(DisplayToAp1PushConstants) == 16);
           {}};
 }
 
-}  // namespace alcedo::vulkan::display_to_ap1_kernels
+}  // namespace altraw::vulkan::display_to_ap1_kernels

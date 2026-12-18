@@ -9,7 +9,7 @@
 #include <cstring>
 #include <locale>
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 auto IsFinitePositive(float value) -> bool { return std::isfinite(value) && value > 0.0f; }
 
@@ -81,4 +81,4 @@ auto ContainsAny(const std::string& text, const std::initializer_list<std::strin
   return false;
 }
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

@@ -5,7 +5,7 @@
 
 #include <atomic>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // Defined in one translation unit of EditGraph so every DLL and executable shares one counter.
@@ -17,4 +17,4 @@ auto NextParameterRevision() noexcept -> ParameterRevision {
   return g_last_parameter_revision.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

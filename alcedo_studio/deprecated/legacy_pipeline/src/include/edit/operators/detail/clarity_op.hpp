@@ -6,7 +6,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ClarityOp : public OperatorBase<ClarityOp> {
  private:
   /**
@@ -46,4 +46,4 @@ class ClarityOp : public OperatorBase<ClarityOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

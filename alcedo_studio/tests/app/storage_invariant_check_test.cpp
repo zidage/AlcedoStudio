@@ -34,7 +34,7 @@
 #error "ALCEDO_STORAGE_INVARIANT_CHECK_PATH must name the StorageInvariantCheck program"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -241,4 +241,4 @@ TEST_F(StorageInvariantCheckProgramTest, MissingDatabaseOrWrongArgumentsExitWith
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

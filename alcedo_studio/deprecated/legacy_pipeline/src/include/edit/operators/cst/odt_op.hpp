@@ -6,7 +6,7 @@
 #include "edit/operators/op_base.hpp"
 #include "edit/runtime/drt/open_drt_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class ODT_Op : public OperatorBase<ODT_Op> {
  private:
@@ -40,4 +40,4 @@ class ODT_Op : public OperatorBase<ODT_Op> {
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

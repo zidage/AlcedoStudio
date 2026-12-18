@@ -10,7 +10,7 @@
 
 #include "demosaicnet_perf_metrics.hpp"
 
-namespace alcedo::perf {
+namespace altraw::perf {
 
 // Phase 8.2: exact FLOP / traffic accounting for the hard-coded DemosaicNet
 // topologies and a full-frame roofline decision gate. Not a runtime graph
@@ -215,4 +215,4 @@ void AppendJsonRooflineReport(std::string& out, std::string_view key, const Roof
                               bool trailing_comma = true);
 void PrintRooflineReport(const RooflineReport& report);
 
-}  // namespace alcedo::perf
+}  // namespace altraw::perf

@@ -13,7 +13,7 @@
 #include "ui/edit_viewer/viewer_state.hpp"
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ViewTransformAnimationState {
   float     start_zoom  = 1.0f;
@@ -133,4 +133,4 @@ class ViewTransformController {
   float     max_zoom_                  = kMaxInteractiveZoom;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

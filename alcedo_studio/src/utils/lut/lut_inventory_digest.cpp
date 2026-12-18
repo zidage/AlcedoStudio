@@ -11,7 +11,7 @@
 #include <tuple>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Json                                = nlohmann::json;
@@ -204,4 +204,4 @@ auto ParseLutPackageInventory(std::string_view json_bytes) -> LutPackageInventor
   return LutPackageInventoryParseResult{std::move(inventory), {}};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

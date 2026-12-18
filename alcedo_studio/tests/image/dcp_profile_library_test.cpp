@@ -17,7 +17,7 @@
 #include "dcp_test_file_writer.hpp"
 #include "image/dcp_file_reader.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -314,4 +314,4 @@ TEST(DcpProfileLibraryFolderTest, UserFolderScanCountsProfilesAndCamerasWithoutR
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

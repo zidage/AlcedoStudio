@@ -18,7 +18,7 @@
 #include "utils/cache/lru_cache.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 class PathResolver {
  private:
   std::shared_ptr<SleeveFolder>        root_;
@@ -67,4 +67,4 @@ class PathResolver {
   /// ids of each folder from the store and loads each file element.
   auto Tree(const std::filesystem::path& path) -> std::wstring;
 };
-};  // namespace alcedo
+};  // namespace altraw

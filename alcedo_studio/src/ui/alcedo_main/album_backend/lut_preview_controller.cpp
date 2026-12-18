@@ -7,7 +7,7 @@
 
 #include "ui/alcedo_main/album_backend/lut_library_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ToQString(const std::string& text) -> QString { return QString::fromStdString(text); }
@@ -16,7 +16,7 @@ auto ToQString(const std::string& text) -> QString { return QString::fromStdStri
 class EditorSessionLutPreviewSource final : public LutPreviewSource {
  public:
   EditorSessionLutPreviewSource(EditorSessionController*   session,
-                                alcedo::LutLibraryService* library)
+                                altraw::LutLibraryService* library)
       : session_(session), library_(library) {}
 
   [[nodiscard]] auto ImageId() const -> std::uint64_t override {
@@ -46,7 +46,7 @@ class EditorSessionLutPreviewSource final : public LutPreviewSource {
 
  private:
   QPointer<EditorSessionController>   session_;
-  QPointer<alcedo::LutLibraryService> library_;
+  QPointer<altraw::LutLibraryService> library_;
 };
 
 }  // namespace
@@ -72,17 +72,17 @@ void LutPreviewController::setEditorSession(EditorSessionController* session) {
   Refresh();
 }
 
-void LutPreviewController::setLibrary(alcedo::LutLibraryService* library) {
+void LutPreviewController::setLibrary(altraw::LutLibraryService* library) {
   if (library_ == library) return;
   if (library_) disconnect(library_, nullptr, this, nullptr);
   library_ = library;
   if (library_) {
     // Entries and their remembered encodings make the keys.
-    connect(library_, &alcedo::LutLibraryService::InventoryChanged, this,
+    connect(library_, &altraw::LutLibraryService::InventoryChanged, this,
             &LutPreviewController::Refresh);
-    connect(library_, &alcedo::LutLibraryService::RootChanged, this,
+    connect(library_, &altraw::LutLibraryService::RootChanged, this,
             &LutPreviewController::Refresh);
-    connect(library_, &alcedo::LutLibraryService::RememberedEncodingsChanged, this,
+    connect(library_, &altraw::LutLibraryService::RememberedEncodingsChanged, this,
             &LutPreviewController::Refresh);
   }
   RebuildSessionSource();
@@ -130,4 +130,4 @@ auto LutPreviewController::StartRender(const QString& entry_id, std::uint64_t im
 
 auto LutPreviewController::LogName() const -> QString { return QStringLiteral("LUT preview"); }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

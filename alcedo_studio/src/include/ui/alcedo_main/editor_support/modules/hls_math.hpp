@@ -8,7 +8,7 @@
 // Qt-free HLS panel scale and hue equations. The editor parameter catalog and the QML HLS model
 // read the same values. The band centers and widths are the values of the HLS Model
 // (`HlsPanelBands`, hls_model.hpp).
-namespace alcedo::ui::hls {
+namespace altraw::ui::hls {
 
 /// Number of bands that the panel shows: every band of the HLS Model.
 constexpr int                  kBandCount             = 8;
@@ -42,4 +42,4 @@ auto HueMapDisplayHue(float position) -> float;
 /// Position in [0, 1) of the display hue @p display_hue on the hue map.
 auto HueMapPosition(float display_hue) -> float;
 
-}  // namespace alcedo::ui::hls
+}  // namespace altraw::ui::hls

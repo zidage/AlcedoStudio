@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 [[nodiscard]] auto Fail(const std::string& msg) -> std::runtime_error {
@@ -47,4 +47,4 @@ void UploadTo(DeviceBufferF32& dst, const SafetensorsTensor& tensor, cudaStream_
   }
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

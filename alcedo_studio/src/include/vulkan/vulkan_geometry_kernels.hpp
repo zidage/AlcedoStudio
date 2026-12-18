@@ -14,7 +14,7 @@
 
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo::vulkan::geometry_kernels {
+namespace altraw::vulkan::geometry_kernels {
 
 /// Bilinear sample of the crop at the center of each destination texel.
 inline constexpr std::string_view kCropResizeLinear   = "geometry_crop_resize_linear";
@@ -48,4 +48,4 @@ static_assert(sizeof(CropResizePushConstants) == 40);
           {}};
 }
 
-}  // namespace alcedo::vulkan::geometry_kernels
+}  // namespace altraw::vulkan::geometry_kernels

@@ -10,7 +10,7 @@
 #include <mutex>
 #include <string>
 
-namespace alcedo::log {
+namespace altraw::log {
 namespace {
 
 constexpr auto LevelBit(Level level) noexcept -> std::uint8_t {
@@ -145,4 +145,4 @@ Message::~Message() {
   }
 }
 
-}  // namespace alcedo::log
+}  // namespace altraw::log

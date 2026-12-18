@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /// A capture time parsed from the EXIF display date text: the value of the `capture_at` and
 /// `capture_date` columns of an Image row.
@@ -26,4 +26,4 @@ struct CaptureDateTime {
  */
 auto ParseCaptureDateTime(std::string_view text) -> std::optional<CaptureDateTime>;
 
-}  // namespace alcedo
+}  // namespace altraw

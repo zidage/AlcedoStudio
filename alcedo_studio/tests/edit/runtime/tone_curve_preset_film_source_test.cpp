@@ -25,7 +25,7 @@
 #include "film_print_reference.hpp"
 #include "tone_curve_preset_study_data.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 #if defined(ALCEDO_FILM_PRINT_RESOURCE_DIR)
@@ -118,4 +118,4 @@ TEST(ToneCurvePresetFilmSourceTest, FilmResourcesAreConfigured) {
 #endif
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

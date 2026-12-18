@@ -16,7 +16,7 @@
 #include "edit/operators/models/i_operator_model.hpp"
 #include "edit/operators/models/operator_type_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief One adjustment of a Color Grade or DRT node.
@@ -163,4 +163,4 @@ void RequireAdjustmentOwner(const OperatorTypeId& type, AdjustmentParameterOwner
  */
 void RequireCompleteDrtPostTypes(std::span<const OperatorTypeId> present, std::string_view context);
 
-}  // namespace alcedo
+}  // namespace altraw

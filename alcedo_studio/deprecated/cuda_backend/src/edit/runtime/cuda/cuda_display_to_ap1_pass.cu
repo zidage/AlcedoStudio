@@ -12,7 +12,7 @@
 #include "edit/runtime/raster_develop_params.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void CheckCuda(cudaError_t status, const char* what) {
@@ -124,4 +124,4 @@ void ExecuteCudaDisplayToAp1(CudaRenderDevice& device, const ExecutionPlan& plan
                          params, DisplayToAp1Output::AcesccAp1, context.Stream());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <filesystem>
 
-namespace alcedo {
+namespace altraw {
 
 /// The color filter layout of a RAW file, as the loader develops it.
 enum class RawSensorLayout : std::uint8_t {
@@ -27,4 +27,4 @@ enum class RawSensorLayout : std::uint8_t {
  */
 [[nodiscard]] auto ReadRawSensorLayout(const std::filesystem::path& path) -> RawSensorLayout;
 
-}  // namespace alcedo
+}  // namespace altraw

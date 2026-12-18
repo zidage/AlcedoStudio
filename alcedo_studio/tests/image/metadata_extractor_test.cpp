@@ -34,7 +34,7 @@
 #include "support/non_raw_import_files.hpp"
 #include "utils/import/import_error_code.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using test_support::AsciiEntry;
@@ -753,4 +753,4 @@ TEST(MetadataExtractorTest, Rw2ImportReadsLensNameFromEmbeddedJpegMakerNote) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

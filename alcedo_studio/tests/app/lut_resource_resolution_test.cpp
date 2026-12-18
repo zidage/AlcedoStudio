@@ -17,7 +17,7 @@
 #include "edit/runtime/lut_resource_resolver.hpp"
 #include "lut_library_test_support.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 constexpr std::string_view kPackageId = "spectral_film_lut";
@@ -182,4 +182,4 @@ TEST_F(LutResourceResolutionTest, ResolverOutlivesTheLibraryService) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

@@ -5,7 +5,7 @@
 
 #include <QStringList>
 
-namespace alcedo::cli {
+namespace altraw::cli {
 
 /// Exit codes of `alcedo-cli`.
 enum class CliExitCode : int {
@@ -20,4 +20,4 @@ enum class CliExitCode : int {
 /// and stderr and returns the process exit code.
 auto RunAlcedoCli(const QStringList& arguments) -> int;
 
-}  // namespace alcedo::cli
+}  // namespace altraw::cli

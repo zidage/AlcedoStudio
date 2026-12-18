@@ -9,7 +9,7 @@
 #include <system_error>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -122,4 +122,4 @@ auto FindPresetEntry(const PresetLibraryInventory& inventory, std::string_view i
   return found == inventory.entries.end() ? nullptr : &*found;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

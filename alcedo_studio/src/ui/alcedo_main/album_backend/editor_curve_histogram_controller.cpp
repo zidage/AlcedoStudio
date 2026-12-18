@@ -7,13 +7,13 @@
 #include <mutex>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief Sink that the renders call on the render thread. It posts each result to the owner
  *        thread. The owner detaches it in its destructor, so a later result is dropped.
  */
-class EditorCurveHistogramController::Mailbox final : public alcedo::ICurveInputHistogramSink {
+class EditorCurveHistogramController::Mailbox final : public altraw::ICurveInputHistogramSink {
  public:
   explicit Mailbox(EditorCurveHistogramController* owner) : owner_(owner) {}
 
@@ -22,7 +22,7 @@ class EditorCurveHistogramController::Mailbox final : public alcedo::ICurveInput
     owner_ = nullptr;
   }
 
-  void PublishCurveInputHistogram(alcedo::CurveInputHistogram histogram) override {
+  void PublishCurveInputHistogram(altraw::CurveInputHistogram histogram) override {
     std::scoped_lock lock(mutex_);
     if (owner_ == nullptr) {
       return;
@@ -61,7 +61,7 @@ auto EditorCurveHistogramController::grade_node_id() const -> QString {
 }
 
 void EditorCurveHistogramController::set_grade_node_id(const QString& grade_node_id) {
-  alcedo::NodeId grade_id{grade_node_id.toStdString()};
+  altraw::NodeId grade_id{grade_node_id.toStdString()};
   if (grade_id == grade_id_) {
     return;
   }
@@ -82,19 +82,19 @@ void EditorCurveHistogramController::SetImageIdentity(std::uint64_t image_identi
 }
 
 auto EditorCurveHistogramController::request() const
-    -> std::optional<alcedo::CurveInputHistogramRequest> {
+    -> std::optional<altraw::CurveInputHistogramRequest> {
   if (!active_ || grade_id_.Empty()) {
     return std::nullopt;
   }
-  return alcedo::CurveInputHistogramRequest{grade_id_, mailbox_};
+  return altraw::CurveInputHistogramRequest{grade_id_, mailbox_};
 }
 
 auto EditorCurveHistogramController::sink() const
-    -> std::shared_ptr<alcedo::ICurveInputHistogramSink> {
+    -> std::shared_ptr<altraw::ICurveInputHistogramSink> {
   return mailbox_;
 }
 
-void EditorCurveHistogramController::Accept(const alcedo::CurveInputHistogram& result) {
+void EditorCurveHistogramController::Accept(const altraw::CurveInputHistogram& result) {
   if (!active_ || result.grade_id != grade_id_ || result.image_identity != image_identity_ ||
       result.session_epoch != session_epoch_) {
     return;
@@ -103,8 +103,8 @@ void EditorCurveHistogramController::Accept(const alcedo::CurveInputHistogram& r
     ClearHistogram();
     return;
   }
-  histogram_ = alcedo::BuildScopeHistogramRenderData(
-      result.counts, static_cast<int>(alcedo::kCurveInputHistogramBins));
+  histogram_ = altraw::BuildScopeHistogramRenderData(
+      result.counts, static_cast<int>(altraw::kCurveInputHistogramBins));
   ++generation_;
   emit HistogramChanged();
   SetInputMap(result.input_map != nullptr && result.input_map->Valid() ? result.input_map
@@ -121,7 +121,7 @@ void EditorCurveHistogramController::ClearHistogram() {
   emit HistogramChanged();
 }
 
-void EditorCurveHistogramController::SetInputMap(std::shared_ptr<const alcedo::CurveInputMap> map) {
+void EditorCurveHistogramController::SetInputMap(std::shared_ptr<const altraw::CurveInputMap> map) {
   if (map == input_map_) {
     return;
   }
@@ -129,4 +129,4 @@ void EditorCurveHistogramController::SetInputMap(std::shared_ptr<const alcedo::C
   emit InputMapChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

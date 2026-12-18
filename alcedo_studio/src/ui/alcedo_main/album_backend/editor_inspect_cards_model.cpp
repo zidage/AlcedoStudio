@@ -13,7 +13,7 @@
 
 #include "edit/scope/scope_analyzer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto IsValidGain(int gain) -> bool { return gain == 1 || gain == 2; }
@@ -49,19 +49,19 @@ auto EditorInspectCardsModel::IsKnownType(const QString& type) -> bool {
 
 auto EditorInspectCardsModel::ScopeMaskOfType(const QString& type) -> std::uint32_t {
   if (type == QLatin1String(kNavigatorType)) {
-    return static_cast<std::uint32_t>(alcedo::ScopeType::Overview);
+    return static_cast<std::uint32_t>(altraw::ScopeType::Overview);
   }
   if (type == QLatin1String(kHistogramType)) {
-    return static_cast<std::uint32_t>(alcedo::ScopeType::Histogram);
+    return static_cast<std::uint32_t>(altraw::ScopeType::Histogram);
   }
   if (type == QLatin1String(kWaveformType)) {
-    return static_cast<std::uint32_t>(alcedo::ScopeType::Waveform);
+    return static_cast<std::uint32_t>(altraw::ScopeType::Waveform);
   }
   if (type == QLatin1String(kRgbParadeType)) {
-    return static_cast<std::uint32_t>(alcedo::ScopeType::RgbParade);
+    return static_cast<std::uint32_t>(altraw::ScopeType::RgbParade);
   }
   if (type == QLatin1String(kVectorscopeType)) {
-    return static_cast<std::uint32_t>(alcedo::ScopeType::Vectorscope);
+    return static_cast<std::uint32_t>(altraw::ScopeType::Vectorscope);
   }
   return 0U;
 }
@@ -505,4 +505,4 @@ bool EditorInspectCardsModel::setCardSource(int index, const QString& source) {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

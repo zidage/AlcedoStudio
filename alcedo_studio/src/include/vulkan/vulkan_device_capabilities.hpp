@@ -13,7 +13,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// One queue family of a physical device (`VkQueueFamilyProperties`).
 struct VulkanQueueFamily {
@@ -106,4 +106,4 @@ struct VulkanDeviceCapabilities {
 [[nodiscard]] auto ReadVulkanDeviceCapabilities(VkPhysicalDevice physical_device)
     -> VulkanDeviceCapabilities;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

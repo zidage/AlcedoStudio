@@ -3,9 +3,9 @@
 
 #pragma once
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Register the application-owned C++ module types used by the Alcedo.Main QML module.
 void RegisterApplicationModuleTypes();
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

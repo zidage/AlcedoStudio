@@ -19,7 +19,7 @@
 #include "utils/logging/log.hpp"
 #include "utils/profiler/profiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr float kFullFrameRegionEpsilon        = 1e-4f;
 // Long edge of the interactive editor frame. 2048 since #1499: a display of 2560 px or less
@@ -467,4 +467,4 @@ auto PipelineScheduler::RunTask(PipelineTask& task) -> TaskOutcome {
     return {.success = false, .message = "Pipeline render failed"};
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

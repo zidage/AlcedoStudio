@@ -11,7 +11,7 @@
 
 #include "storage/store/database.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Row count and key range of one table of the project database.
@@ -104,4 +104,4 @@ class StorageMaintenance {
   Database& database_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

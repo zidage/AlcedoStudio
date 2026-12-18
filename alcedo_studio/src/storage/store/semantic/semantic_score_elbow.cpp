@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace alcedo::semantic_score_elbow {
+namespace altraw::semantic_score_elbow {
 namespace {
 constexpr size_t kCutoffSampleLimit          = 256;
 constexpr double kFlatScoreSpanRatio         = 0.08;
@@ -58,4 +58,4 @@ auto CutoffScore(std::span<const double> scores_desc) -> double {
   return top_score - (score_span * kFallbackScoreSpanKeepRatio);
 }
 
-}  // namespace alcedo::semantic_score_elbow
+}  // namespace altraw::semantic_score_elbow

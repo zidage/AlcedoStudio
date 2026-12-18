@@ -6,7 +6,7 @@
 #include <cuda_runtime.h>
 
 // JMh Constants
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 // Table generation
@@ -91,4 +91,4 @@ __constant__ float AP1_TO_AP0[9]    = {0.695452213f, 0.0447945632f, -0.005525882
 
 __constant__ float MATRIX_IDENTITY[9]  = {1.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 1.f};
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

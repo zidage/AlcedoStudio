@@ -5,7 +5,7 @@
 
 #include <memory>
 
-namespace alcedo {
+namespace altraw {
 auto OperatorFactory::Instance() -> OperatorFactory& {
   static OperatorFactory instance;
   return instance;
@@ -20,4 +20,4 @@ auto OperatorFactory::Create(const OperatorType& type, const nlohmann::json& par
   auto it = creators_.find(type);
   return (it != creators_.end()) ? (it->second)(params) : nullptr;
 }
-};  // namespace alcedo
+};  // namespace altraw

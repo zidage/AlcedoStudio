@@ -20,7 +20,7 @@
 #include "image/dcp_camera_profile.hpp"
 #include "image/dng_color_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Import-time camera colour matrices stored on the Develop node.
@@ -540,4 +540,4 @@ class DevelopNodeModel final : public INodeModel {
   std::array<PortDescriptor, 1> outputs_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

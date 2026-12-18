@@ -12,7 +12,7 @@
 
 #include "edit/mask/radial_mask_geometry.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void FailGeometry(std::string_view message) {
@@ -218,4 +218,4 @@ auto EffectiveMaskTexelSupport(const MaskModel& mask, Extent2D raster, Extent2D 
   return ClipRasterDirtyRectangle({x0, y0, x1 - x0, y1 - y0}, raster);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

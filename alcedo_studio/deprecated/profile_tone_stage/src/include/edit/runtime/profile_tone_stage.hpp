@@ -15,7 +15,7 @@
 // The profile tone stage at the entry of the display transform (dcp_profile_tone_curve_study.md,
 // section 6, phase T2): which documents run it, and its GPU buffer.
 
-namespace alcedo {
+namespace altraw {
 
 /// The profile tone stage that the display transform of a document runs.
 struct ProfileToneStage {
@@ -61,4 +61,4 @@ auto UploadProfileToneGpuData(Workspace& workspace, const NodeId& drt_node,
   return *buffer;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -15,7 +15,7 @@
 
 #include "edit/operators/models/json_read.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void Fail(const std::string& message) { throw std::runtime_error(message); }
@@ -328,4 +328,4 @@ auto AiMaskRecipeFromJson(const nlohmann::json& json) -> AiMaskRecipe {
   return recipe;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

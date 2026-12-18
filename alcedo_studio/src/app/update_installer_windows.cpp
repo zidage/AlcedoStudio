@@ -5,7 +5,7 @@
 
 #include <QDir>
 
-namespace alcedo {
+namespace altraw {
 
 auto BuildSilentNsisArguments(const QString& install_path) -> QString {
   const QString destination =
@@ -13,4 +13,4 @@ auto BuildSilentNsisArguments(const QString& install_path) -> QString {
   return QStringLiteral("/S /D=") + destination;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

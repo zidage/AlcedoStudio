@@ -4620,7 +4620,7 @@ split rule).
 
 | Entry | Current state | Callers | VK17 decision |
 | --- | --- | --- | --- |
-| `FramePresenter<Backend>` (`frame_presenter.hpp`) | Primary template throws; OpenCL, CUDA, Metal specialize `Present`, `PresentMaskCoverage`, `Download` | `Renderer::RenderImage`, `PublishMaskCoverageProbe`, `alcedo::PresentMaskCoverage` | `FramePresenter<VulkanBackend>`: `Download`; `Present` and `PresentMaskCoverage` throw with "VK18" |
+| `FramePresenter<Backend>` (`frame_presenter.hpp`) | Primary template throws; OpenCL, CUDA, Metal specialize `Present`, `PresentMaskCoverage`, `Download` | `Renderer::RenderImage`, `PublishMaskCoverageProbe`, `altraw::PresentMaskCoverage` | `FramePresenter<VulkanBackend>`: `Download`; `Present` and `PresentMaskCoverage` throw with "VK18" |
 | `Renderer<Backend>`, `PlanExecutor<Backend>` | No Vulkan instance; the pass tests call the pass functions | `PipelineExecutor` | `vulkan_renderer.hpp` instantiates `Renderer<VulkanBackend>` in `pipeline_executor.cpp`, as OpenCL does; it compiled with the ten encoders of VK6 to VK16 and no change of a shared template except the split hook below |
 | `PipelineExecutor` | Renderer lists under `HAVE_CUDA`, `HAVE_METAL`, `HAVE_OPENCL` | services, tests | `vulkan_renderers_` under `HAVE_VULKAN`; `IsImplementedMergedPipelineBackend(Vulkan)` true |
 | `gpu/acceleratorBackend` | One key for the editor backend and every executor; `vulkan` parses nowhere | `main.cpp`, `ProjectModule`, headless host | `vulkan` (development build, not macOS) selects Vulkan for export and thumbnails; the editor keeps the default backend; the key is not rewritten at start |
@@ -4819,7 +4819,7 @@ plan (`DirectPresentQueue`, `ILeaseTargetAdapter`).
 | --- | --- | --- | --- |
 | `EditorBackend` (`editor_backend.hpp`) | `Cuda`, `OpenCl`, `Metal`; `vulkan` is rejected (`editor_rhi_contracts_test.cpp`) | `main.cpp`, harness, test hosts, headless host | `Vulkan`: Windows builds with `HAVE_VULKAN`; Qt graphics API `Vulkan` |
 | `VulkanContext` | Pipeline device only; instance without surface extensions | `PipelineExecutor`, tests | `create_display_device` option: display device, Win32 surface extensions, external memory on both devices |
-| `FramePresenter<VulkanBackend>` | `Download`; `Present` and `PresentMaskCoverage` throw with "VK18" | `Renderer::RenderImage`, `alcedo::PresentMaskCoverage` | Both through `VulkanBackend::PresentTexture2D` into the mapped target |
+| `FramePresenter<VulkanBackend>` | `Download`; `Present` and `PresentMaskCoverage` throw with "VK18" | `Renderer::RenderImage`, `altraw::PresentMaskCoverage` | Both through `VulkanBackend::PresentTexture2D` into the mapped target |
 | `FrameMemoryDomain`, `FrameWriteTargetType`, lease enums | CUDA, OpenCL, Metal values | sinks, adapters | `VulkanDevice`, `VulkanImage` |
 | `ILeaseTargetAdapter` | CUDA (Direct3D 11), OpenCL (OpenGL), Metal | `EditorViewportRenderer`, `ViewportMaskCoverageLayer` | `VulkanLeaseAdapter`; three notifications for the import, the release, and the end of a QRhi frame (no-ops for the other adapters) |
 | `ViewportCompositePass::Record` | Quad for a Y-up NDC | renderer, composite tests | `scale_zoom.y` and `pan.y` negated when `!isYUpInNDC()` (VX2) |

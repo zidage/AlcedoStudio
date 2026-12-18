@@ -8,7 +8,7 @@
 
 #include "edit/geometry/types.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @file
@@ -81,4 +81,4 @@ inline constexpr float    kLinearGradientMaskEpsilon = 1.0e-6f;
   return start_value + (end_value - start_value) * (t * t * (3.0f - 2.0f * t));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace metal {
 namespace {
 
@@ -135,6 +135,6 @@ void XTransToRGB_Ref(MetalImage& image, const XTransPattern6x6& pattern, int pas
 }
 
 }  // namespace metal
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

@@ -20,7 +20,7 @@
 #include "io/image/image_loader.hpp"
 #include "support/default_document_render_backend.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 inline constexpr int kCompatibilityRenderMaxEdge = 512;
 
@@ -64,4 +64,4 @@ inline auto RenderCommittedElement(PipelineMgmtService& pipelines, ImagePoolServ
   return result->GetCPUData();
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

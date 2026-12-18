@@ -9,7 +9,7 @@
 #include "app/editor_session_ports.hpp"
 #include "app/editor_session_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 struct HistoryWorkingState;
 class EditorHistoryState;
@@ -22,18 +22,18 @@ class EditorHistoryProjection {
   explicit EditorHistoryProjection(EditorHistoryState& state);
 
   /// Read the active Version identity without walking refs or commits.
-  auto ReadActiveVersionId(const alcedo::EditorHistoryGuardHandle& guard,
-                           alcedo::version_ref_id_t* version_id, std::string* error) -> bool;
+  auto ReadActiveVersionId(const altraw::EditorHistoryGuardHandle& guard,
+                           altraw::version_ref_id_t* version_id, std::string* error) -> bool;
 
   /// Project the named refs and active first-parent path for the QML model.
-  auto ReadHistorySnapshot(const alcedo::EditorHistoryGuardHandle& guard,
-                           alcedo::EditorHistorySnapshot* snapshot, std::string* error) -> bool;
+  auto ReadHistorySnapshot(const altraw::EditorHistoryGuardHandle& guard,
+                           altraw::EditorHistorySnapshot* snapshot, std::string* error) -> bool;
 
-  auto ReadPanelProjection(const alcedo::EditorHistoryGuardHandle& guard,
-                           alcedo::EditorPanelProjection* projection, std::string* error) -> bool;
+  auto ReadPanelProjection(const altraw::EditorHistoryGuardHandle& guard,
+                           altraw::EditorPanelProjection* projection, std::string* error) -> bool;
 
  private:
   EditorHistoryState& state_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

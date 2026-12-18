@@ -8,7 +8,7 @@
 #include <atomic>
 #include <stdexcept>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 TEST(EditorSessionThumbnailPortTest, InvokesCallbackAfterMaterialization) {
@@ -39,4 +39,4 @@ TEST(EditorSessionThumbnailPortTest, CallbackFailureDoesNotEscape) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

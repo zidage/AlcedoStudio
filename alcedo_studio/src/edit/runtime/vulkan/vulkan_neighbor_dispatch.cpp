@@ -24,7 +24,7 @@
 #include "vulkan/vulkan_primary_grade_neighbor_kernels.hpp"
 #include "vulkan/vulkan_sharpen_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels                  = vulkan::primary_grade_neighbor_kernels;
@@ -560,6 +560,6 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

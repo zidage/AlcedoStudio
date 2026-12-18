@@ -9,7 +9,7 @@
 
 #include "opencl/opencl_backend_program_registry.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 void RegisterOpenClDemosaicNetPrograms() {
   static std::once_flag once;
@@ -43,6 +43,6 @@ void RegisterOpenClDemosaicNetPrograms() {
   });
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

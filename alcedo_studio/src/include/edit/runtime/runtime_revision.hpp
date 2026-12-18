@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Monotonic session revision for cached GPU results.
@@ -15,4 +15,4 @@ namespace alcedo {
  */
 using RuntimeRevision = std::uint64_t;
 
-}  // namespace alcedo
+}  // namespace altraw

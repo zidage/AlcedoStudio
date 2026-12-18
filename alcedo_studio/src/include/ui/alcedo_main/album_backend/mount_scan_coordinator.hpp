@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/album_backend/mount_directory_watcher.hpp"
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class MountScanHold;
 
@@ -576,4 +576,4 @@ auto MountScanChangedPhotos(const MountScanResult& result) -> bool;
  */
 auto MountScanStoredChanges(const MountScanResult& result) -> bool;
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

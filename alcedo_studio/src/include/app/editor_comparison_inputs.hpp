@@ -20,7 +20,7 @@
  * A comparison input is a read-only document. Building one never moves history, writes the
  * working document, or records a commit.
  */
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Build both comparison inputs of one image from its held history.
@@ -52,4 +52,4 @@ namespace alcedo {
     EditorComparisonDevelopSettings develop_settings, std::string* error)
     -> std::optional<EditorComparisonInputPair>;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/album_backend/browser_preview_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The open photo and the preset library, as the preset previews read them.
@@ -91,7 +91,7 @@ class PresetPreviewController final : public BrowserPreviewController {
   /// Follow the open photo and the working document of @p session.
   void SetEditorSession(EditorSessionController* session);
   /// Follow the inventory of @p library.
-  void SetLibrary(alcedo::PresetLibraryService* library);
+  void SetLibrary(altraw::PresetLibraryService* library);
   /// Use @p source (not owned; must outlive this object or be replaced) instead of the session
   /// and library. The caller calls @ref Refresh when the source changes.
   void SetSource(PresetPreviewSource* source);
@@ -123,7 +123,7 @@ class PresetPreviewController final : public BrowserPreviewController {
   void                                   RebuildSessionSource();
 
   QPointer<EditorSessionController>      session_;
-  QPointer<alcedo::PresetLibraryService> library_;
+  QPointer<altraw::PresetLibraryService> library_;
   /// The source that this controller owns: the session source, or the one of SetOwnedSource.
   std::unique_ptr<PresetPreviewSource>   session_source_;
   PresetPreviewSource*                   source_          = nullptr;
@@ -132,4 +132,4 @@ class PresetPreviewController final : public BrowserPreviewController {
   bool                                   follows_session_ = true;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

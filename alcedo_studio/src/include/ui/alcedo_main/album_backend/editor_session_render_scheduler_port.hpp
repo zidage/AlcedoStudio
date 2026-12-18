@@ -29,16 +29,16 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ImagePoolService;
 }
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 struct EditorSessionSchedulerServices {
   /// Resolve the image pool used for render input acquisition at context bind.
   /// Hot interactive frames must not call this after a successful payload load.
-  std::function<std::shared_ptr<alcedo::ImagePoolService>()> image_pool;
+  std::function<std::shared_ptr<altraw::ImagePoolService>()> image_pool;
 };
 
 /// Stable render inputs for the currently open/switched editor image.
@@ -51,15 +51,15 @@ struct EditorRenderSessionContext {
   image_id_t                           image_id             = 0;
   /// Presentation sink identity stamped at open/switch. The target is looked up in the
   /// presentation registry only at pipeline submit; this id is the session-scoped identity.
-  alcedo::PresentationSinkId           presentation_sink_id = 0;
-  std::shared_ptr<alcedo::Image>       image;
-  std::shared_ptr<alcedo::ImageBuffer> input;
+  altraw::PresentationSinkId           presentation_sink_id = 0;
+  std::shared_ptr<altraw::Image>       image;
+  std::shared_ptr<altraw::ImageBuffer> input;
 };
 
 /**
  * @brief Outcome of @ref EditorSessionRenderSchedulerPort::AcquireGpuResourceRelease.
  *
- * The byte counts are @ref alcedo::PipelineExecutor::DeviceResourceBytes of the editor executor
+ * The byte counts are @ref altraw::PipelineExecutor::DeviceResourceBytes of the editor executor
  * before and after the release; both are 0 when no frame has created the executor.
  */
 struct EditorGpuResourceRelease {
@@ -79,8 +79,8 @@ using EditorGpuResourceReleaseCompletion = std::function<void(EditorGpuResourceR
  * (Geometry panel open); otherwise the document crop and rotation apply. Copies the curve input
  * histogram request of the intent (issue #888). Pure value; reads no pipeline state.
  */
-[[nodiscard]] auto MakeEditorRenderDesc(const alcedo::EditorRenderRequest& request)
-    -> alcedo::RenderDesc;
+[[nodiscard]] auto MakeEditorRenderDesc(const altraw::EditorRenderRequest& request)
+    -> altraw::RenderDesc;
 
 /**
  * @brief The editor's render adapter and the owner of the editor's only executor.
@@ -112,12 +112,12 @@ using EditorGpuResourceReleaseCompletion = std::function<void(EditorGpuResourceR
  * the coverage channel of the primary presentation target. A job renders no photo and keeps every
  * photo result.
  */
-class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSchedulerPort,
-                                               public alcedo::IEditorImageRenderPort,
-                                               public alcedo::IEditorMaskCoveragePort {
+class EditorSessionRenderSchedulerPort final : public altraw::IEditorPipelineSchedulerPort,
+                                               public altraw::IEditorImageRenderPort,
+                                               public altraw::IEditorMaskCoveragePort {
  public:
   explicit EditorSessionRenderSchedulerPort(
-      std::shared_ptr<alcedo::PipelineScheduler> pipeline_scheduler = nullptr);
+      std::shared_ptr<altraw::PipelineScheduler> pipeline_scheduler = nullptr);
   ~EditorSessionRenderSchedulerPort() override;
 
   /**
@@ -146,14 +146,14 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   /// Bind identity for the open/switched image. Replaces any prior context.
   /// Image/buffer load once on first production frame for this bind.
   void BindSessionContext(std::uint64_t epoch, sl_element_id_t element_id, image_id_t image_id,
-                          alcedo::PresentationSinkId presentation_sink_id = 0) override;
+                          altraw::PresentationSinkId presentation_sink_id = 0) override;
   /// Drop the bound context and release the executor's binding after the in-flight frame.
   void ClearSessionContext() override;
   /// Install a fully populated context (tests / preloaded open path).
   void InstallSessionContext(EditorRenderSessionContext context);
 
-  auto Schedule(const alcedo::EditorRenderRequest& request,
-                alcedo::EditorPipelineScheduleCompletion on_complete = {})
+  auto Schedule(const altraw::EditorRenderRequest& request,
+                altraw::EditorPipelineScheduleCompletion on_complete = {})
       -> std::uint64_t override;
   void               Cancel(std::uint64_t scheduler_job_id) override;
 
@@ -203,8 +203,8 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
    * Completion runs once on the worker after the render lock is released: Completed with every
    * image, Failed with the real error and no image, or Cancelled with no image.
    */
-  auto               ScheduleImages(alcedo::EditorImageRenderRequest    request,
-                                    alcedo::EditorImageRenderCompletion on_complete, std::string* error)
+  auto               ScheduleImages(altraw::EditorImageRenderRequest    request,
+                                    altraw::EditorImageRenderCompletion on_complete, std::string* error)
       -> std::uint64_t override;
   void               CancelImages(std::uint64_t job_id) override;
   [[nodiscard]] auto HasImageJob() const -> bool override;
@@ -222,8 +222,8 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
    *
    * Completion runs once on the worker after the render lock is released.
    */
-  auto               ScheduleMaskCoverage(alcedo::EditorMaskCoverageRequest       request,
-                                          alcedo::EditorMaskCoverageJobCompletion on_complete, std::string* error)
+  auto               ScheduleMaskCoverage(altraw::EditorMaskCoverageRequest       request,
+                                          altraw::EditorMaskCoverageJobCompletion on_complete, std::string* error)
       -> std::uint64_t override;
   /// Queue ClearCoverage of the bound coverage channel on the editor worker, after the accepted
   /// coverage job (IEditorMaskCoveragePort).
@@ -231,9 +231,9 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   /// True while an accepted coverage job or clear has not finished. Any thread.
   [[nodiscard]] auto HasMaskCoverageWork() const -> bool;
 
-  [[nodiscard]] auto last_scheduled() const -> std::vector<alcedo::EditorRenderRequest>;
+  [[nodiscard]] auto last_scheduled() const -> std::vector<altraw::EditorRenderRequest>;
   /// The editor's executor, or null before the first frame. Diagnostics and tests only.
-  [[nodiscard]] auto interactive_executor() const -> std::shared_ptr<alcedo::PipelineExecutor>;
+  [[nodiscard]] auto interactive_executor() const -> std::shared_ptr<altraw::PipelineExecutor>;
   /// Snapshot of the bound context identity and payload presence (for tests).
   [[nodiscard]] auto session_context() const -> std::optional<EditorRenderSessionContext>;
   /// Times image-pool resolution ran to load context payload (bind/hot-path).
@@ -244,8 +244,8 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
  private:
   struct Job {
     std::uint64_t                              job_id = 0;
-    alcedo::EditorRenderRequest                request{};
-    alcedo::EditorPipelineScheduleCompletion   on_complete;
+    altraw::EditorRenderRequest                request{};
+    altraw::EditorPipelineScheduleCompletion   on_complete;
     bool                                       cancelled = false;
   };
 
@@ -255,26 +255,26 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
     bool          cancelled = false;
   };
 
-  [[nodiscard]] auto CanProduceFrame(const alcedo::EditorRenderRequest& request) const -> bool;
-  [[nodiscard]] auto EnsurePipelineScheduler() -> std::shared_ptr<alcedo::PipelineScheduler>;
+  [[nodiscard]] auto CanProduceFrame(const altraw::EditorRenderRequest& request) const -> bool;
+  [[nodiscard]] auto EnsurePipelineScheduler() -> std::shared_ptr<altraw::PipelineScheduler>;
   /// Create the Interactive executor on first use with the pipeline service's accelerator
   /// preference.
-  [[nodiscard]] auto EnsureExecutor() -> std::shared_ptr<alcedo::PipelineExecutor>;
+  [[nodiscard]] auto EnsureExecutor() -> std::shared_ptr<altraw::PipelineExecutor>;
   /// Ensure context identity matches the request and payload is loaded once.
-  [[nodiscard]] auto EnsureContextForRequest(const alcedo::EditorRenderRequest& request,
+  [[nodiscard]] auto EnsureContextForRequest(const altraw::EditorRenderRequest& request,
                                              std::string* error)
       -> std::optional<EditorRenderSessionContext>;
   /// Ensure the context has this identity and its payload is loaded once. A context of another
   /// identity is replaced; @p presentation_sink_id stamps the replacement.
   [[nodiscard]] auto        EnsureContext(std::uint64_t epoch, sl_element_id_t element_id,
                                           image_id_t                 image_id,
-                                          alcedo::PresentationSinkId presentation_sink_id,
+                                          altraw::PresentationSinkId presentation_sink_id,
                                           std::string* error) -> std::optional<EditorRenderSessionContext>;
   [[nodiscard]] static auto ContextMatches(const EditorRenderSessionContext& context,
                                            std::uint64_t epoch, sl_element_id_t element_id,
                                            image_id_t image_id) -> bool;
   [[nodiscard]] auto ContextMatchesRequest(const EditorRenderSessionContext& context,
-                                           const alcedo::EditorRenderRequest& request) const
+                                           const altraw::EditorRenderRequest& request) const
       -> bool;
   [[nodiscard]] auto ContextPayloadReady(const EditorRenderSessionContext& context) const -> bool;
   void               DispatchJob(Job job);
@@ -289,8 +289,8 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   /// Fail @p job on the editor worker with @p message, after the work already queued there.
   void FailJobOnWorker(const Job& job, std::string message);
   void               FinishJob(const Job& job, bool success, std::string message);
-  void CompleteJob(const alcedo::EditorRenderRequest& request, bool success, std::string message,
-                   alcedo::EditorPipelineScheduleCompletion on_complete);
+  void CompleteJob(const altraw::EditorRenderRequest& request, bool success, std::string message,
+                   altraw::EditorPipelineScheduleCompletion on_complete);
   [[nodiscard]] auto JobIsCancelled(const Job& job) const -> bool;
   /// Worker body of one image job: render each document under the executor render lock.
   /// Refusal text while the GPU is released, naming the holders: "the editor GPU resources are
@@ -298,27 +298,27 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   [[nodiscard]] auto GpuReleasedMessageLocked() const -> std::string;
   /// @ref GpuReleasedMessageLocked under mutex_.
   [[nodiscard]] auto GpuReleasedMessage() const -> std::string;
-  void RunImageJob(std::uint64_t job_id, const std::shared_ptr<alcedo::PipelineExecutor>& executor,
-                   const std::shared_ptr<alcedo::ImageBuffer>& input,
-                   const alcedo::EditorImageRenderRequest&     request,
-                   alcedo::EditorImageRenderCompletion         on_complete);
+  void RunImageJob(std::uint64_t job_id, const std::shared_ptr<altraw::PipelineExecutor>& executor,
+                   const std::shared_ptr<altraw::ImageBuffer>& input,
+                   const altraw::EditorImageRenderRequest&     request,
+                   altraw::EditorImageRenderCompletion         on_complete);
   /// Run the completion of the image job, then clear it; a cancelled job publishes nothing.
-  void FinishImageJob(std::uint64_t job_id, alcedo::EditorImageRenderResult result,
-                      const alcedo::EditorImageRenderCompletion& on_complete);
+  void FinishImageJob(std::uint64_t job_id, altraw::EditorImageRenderResult result,
+                      const altraw::EditorImageRenderCompletion& on_complete);
   [[nodiscard]] auto ImageJobIsCancelled(std::uint64_t job_id) const -> bool;
   /// The accepted image job @p job_id, or null. Caller holds @ref mutex_.
   [[nodiscard]] auto FindImageJob(std::uint64_t job_id) const -> const ImageJob*;
   [[nodiscard]] auto FindImageJob(std::uint64_t job_id) -> ImageJob*;
   /// Worker body of one coverage job: present under the executor render lock.
-  void               RunMaskCoverageJob(const std::shared_ptr<alcedo::PipelineExecutor>& executor,
-                                        const alcedo::EditorMaskCoverageRequest&         request,
-                                        alcedo::IMaskCoverageSink&                       sink,
-                                        const alcedo::EditorMaskCoverageJobCompletion&   on_complete);
+  void               RunMaskCoverageJob(const std::shared_ptr<altraw::PipelineExecutor>& executor,
+                                        const altraw::EditorMaskCoverageRequest&         request,
+                                        altraw::IMaskCoverageSink&                       sink,
+                                        const altraw::EditorMaskCoverageJobCompletion&   on_complete);
   /// End one accepted coverage job or clear and wake @ref Shutdown.
   void               FinishMaskCoverageWork(bool coverage_job);
 
-  std::shared_ptr<alcedo::PipelineScheduler> pipeline_scheduler_;
-  std::shared_ptr<alcedo::PipelineExecutor>  executor_;
+  std::shared_ptr<altraw::PipelineScheduler> pipeline_scheduler_;
+  std::shared_ptr<altraw::PipelineExecutor>  executor_;
   std::shared_ptr<PresentationRegistry>      presentation_registry_;
   /// The targets of the running frame (two for a comparison frame), from its submit until it
   /// completes.
@@ -337,7 +337,7 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   bool                                       mask_coverage_job_            = false;
   /// Queued clears that have not run; Shutdown waits for them, because they call the sink.
   std::size_t                                pending_mask_coverage_clears_ = 0;
-  std::vector<alcedo::EditorRenderRequest>   scheduled_;
+  std::vector<altraw::EditorRenderRequest>   scheduled_;
   std::optional<EditorRenderSessionContext>  session_context_;
   std::uint64_t                              context_payload_load_count_ = 0;
   std::uint64_t                              sink_resolve_count_         = 0;
@@ -348,4 +348,4 @@ class EditorSessionRenderSchedulerPort final : public alcedo::IEditorPipelineSch
   std::array<bool, kEditorGpuReleaseHolderCount> gpu_release_holders_{};
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

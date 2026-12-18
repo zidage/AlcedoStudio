@@ -12,7 +12,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace alcedo::perf {
+namespace altraw::perf {
 namespace {
 
 [[nodiscard]] auto AlignPercentileIndex(const std::size_t n, const double percentile) -> double {
@@ -259,4 +259,4 @@ auto CudaEventRange::ElapsedMs() -> float {
   return ms;
 }
 
-}  // namespace alcedo::perf
+}  // namespace altraw::perf

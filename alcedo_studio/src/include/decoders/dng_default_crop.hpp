@@ -17,7 +17,7 @@
 
 #include "decoders/dng_warp_rectilinear.hpp"
 
-namespace alcedo::dng {
+namespace altraw::dng {
 namespace detail {
 
 enum class TiffByteOrder {
@@ -350,4 +350,4 @@ inline auto ExtractDefaultCrop(const std::span<const uint8_t> buffer) -> std::ar
   return ExtractMetadata(buffer).default_crop;
 }
 
-}  // namespace alcedo::dng
+}  // namespace altraw::dng

@@ -11,7 +11,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // CREATE TABLE EditHistory (file_id PRIMARY KEY BIGINT, history JSON);
 struct EditHistoryMapperParams {
   sl_element_id_t              file_id;
@@ -44,4 +44,4 @@ class EditHistoryMapper
   friend struct FieldReflectable<EditHistoryMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

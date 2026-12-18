@@ -16,7 +16,7 @@
 #include "decoders/processor/nn/demosaicnet_cache.hpp"
 #include "decoders/processor/raw_processor_pattern.hpp"
 
-namespace alcedo::CUDA {
+namespace altraw::CUDA {
 
 // Per-decode storage for Neural Engine tile forwards. This is deliberately owned by
 // the caller rather than the model cache: weights are immutable and shared, while
@@ -166,4 +166,4 @@ auto EnqueueDemosaicStudentTileWithNeuralEngine(const cv::cuda::GpuMat& aligned_
 void ResetNeuralEngineHostSyncCountForTest();
 [[nodiscard]] auto NeuralEngineHostSyncCountForTest() noexcept -> std::uint64_t;
 
-}  // namespace alcedo::CUDA
+}  // namespace altraw::CUDA

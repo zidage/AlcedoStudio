@@ -17,7 +17,7 @@
 
 #include "ui/edit_viewer/viewport_mapper.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr const char* kVertexShaderResource   = ":/shaders/editor_rhi/editor_viewport.vert.qsb";
@@ -555,4 +555,4 @@ auto ViewportCompositePass::Record(QRhi* rhi, QRhiCommandBuffer* command_buffer,
   return ViewportCompositeOutcome::Drawn;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

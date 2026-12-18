@@ -11,7 +11,7 @@
 
 #include "cuda/nn/common.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 namespace {
 
 constexpr int kBlockSize = 256;
@@ -242,4 +242,4 @@ void ReluInplace(cv::cuda::GpuMat& image, cv::cuda::Stream* stream) {
   Relu(image, image, stream);
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

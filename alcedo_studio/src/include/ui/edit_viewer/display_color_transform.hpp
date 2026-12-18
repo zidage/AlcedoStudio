@@ -18,7 +18,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Nodes per axis of a display transform table.
 inline constexpr int kDisplayTransformLutEdge = 65;
@@ -113,4 +113,4 @@ class DisplayImageTransform {
   std::shared_ptr<void> transform_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

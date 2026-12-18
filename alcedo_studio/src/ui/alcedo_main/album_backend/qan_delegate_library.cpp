@@ -9,7 +9,7 @@
 
 #include "qanGraph.h"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 void QanDelegateLibrary::Configure(QUrl color_grade_delegate_url, QUrl endpoint_delegate_url,
                                    QUrl port_delegate_url, QUrl port_dock_delegate_url,
@@ -174,4 +174,4 @@ auto QanDelegateLibrary::InstallInvisibleSelectionDelegate(QQmlEngine& engine, q
   return {};
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

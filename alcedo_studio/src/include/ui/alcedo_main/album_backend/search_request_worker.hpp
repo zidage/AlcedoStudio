@@ -11,7 +11,7 @@
 #include <mutex>
 #include <thread>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Kind of a search request. A request replaces the pending request of its own kind only, so
 /// a dialog preview never drops a pending apply and the reverse.
@@ -95,4 +95,4 @@ class SearchRequestWorker {
   std::thread                  thread_;  // Last member: starts after the state above exists.
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

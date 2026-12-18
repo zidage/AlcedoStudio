@@ -24,7 +24,7 @@
 
 #include "lut_library_test_support.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 namespace fs  = std::filesystem;
@@ -569,4 +569,4 @@ TEST_F(LutLibraryServiceTest, FolderOpenFailureIsVisible) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

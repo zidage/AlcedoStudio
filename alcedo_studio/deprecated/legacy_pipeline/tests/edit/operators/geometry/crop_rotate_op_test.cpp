@@ -12,7 +12,7 @@
 #include "edit/pipeline/default_pipeline_params.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakeTestBuffer(int width, int height) -> std::shared_ptr<ImageBuffer> {
@@ -267,4 +267,4 @@ TEST(CropRotateOpTests, ResizeOpDoesNotUpsampleRoiWhenTargetExceedsNativeSize) {
   EXPECT_EQ(output.rows, 50);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

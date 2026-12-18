@@ -6,13 +6,13 @@ pub mod semantic {
     tonic::include_proto!("semantic");
 }
 
-// The `alcedo.ai` package is shared by ai_common.proto and segmentation.proto.
-// A single tonic::include_proto!("alcedo.ai") brings in every type from both
+// The `altraw.ai` package is shared by ai_common.proto and segmentation.proto.
+// A single tonic::include_proto!("altraw.ai") brings in every type from both
 // files (tonic_prost_build emits one module per package). The dotted package
-// name maps to nested modules `alcedo::ai`, which we provide here so callers
-// reach types as `crate::proto::alcedo::ai::AiRequestHeader`.
-pub mod alcedo {
+// name maps to nested modules `altraw::ai`, which we provide here so callers
+// reach types as `crate::proto::altraw::ai::AiRequestHeader`.
+pub mod altraw {
     pub mod ai {
-        tonic::include_proto!("alcedo.ai");
+        tonic::include_proto!("altraw.ai");
     }
 }

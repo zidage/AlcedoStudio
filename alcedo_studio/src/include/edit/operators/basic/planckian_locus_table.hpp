@@ -10,7 +10,7 @@
 
 #include <array>
 
-namespace alcedo::planckian_locus {
+namespace altraw::planckian_locus {
 
 struct PlanckianLocusEntry {
   double cct_;
@@ -1226,4 +1226,4 @@ inline constexpr std::array<PlanckianLocusEntry, 1201> kUvTable = {{
     PlanckianLocusEntry{20000.000000000, 0.183884610034, 0.277089186715},
 }};
 
-}  // namespace alcedo::planckian_locus
+}  // namespace altraw::planckian_locus

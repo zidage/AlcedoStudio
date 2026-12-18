@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /// The values of the `VkPipelineCacheHeaderVersionOne` header that the driver of the device writes.
 /// Pipeline cache data with other values is from a different driver or device.
@@ -89,4 +89,4 @@ auto RemoveOtherDriverPipelineCacheFiles(const std::filesystem::path&       fold
                                          const VulkanPipelineCacheIdentity& identity)
     -> std::size_t;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

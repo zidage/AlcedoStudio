@@ -14,7 +14,7 @@
 #include "sleeve/sleeve_element/sleeve_element_factory.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// A file element @p id with the flag @p flag; no cache holds it.
@@ -332,4 +332,4 @@ TEST(NodeCacheTest, ForEachFolderVisitsFoldersOnly) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -12,7 +12,7 @@
 #include "json.hpp"
 #include "support/editor_parameter_target_test.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 inline auto PatchDocumentField(PipelineDocument* document, const EditorParameterTarget& target,
                                const nlohmann::json& params) -> void {
@@ -57,4 +57,4 @@ inline auto MakeDefaultDocumentTransferPackage() -> AdjustmentTransferPackage {
   return CaptureDocumentPackage(CreateDefaultPipelineDocument());
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

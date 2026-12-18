@@ -43,7 +43,7 @@
 #error "ALCEDO_AUTOMATION_FAILURE_DIR must name the folder for failure logs"
 #endif
 
-namespace alcedo::automation::test {
+namespace altraw::automation::test {
 
 struct CliRun {
   int         exit_code = -1;
@@ -223,4 +223,4 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
   bool        session_running_ = false;
 };
 
-}  // namespace alcedo::automation::test
+}  // namespace altraw::automation::test

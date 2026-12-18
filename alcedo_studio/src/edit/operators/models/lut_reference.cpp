@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasControlSeparator(std::string_view text) -> bool {
@@ -133,4 +133,4 @@ auto TaggedLutReferenceFromJson(const nlohmann::json& json) -> LutReference {
   return reference;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

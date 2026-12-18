@@ -7,7 +7,7 @@
 
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(EditorAdjustmentPipelineTest, WritePayloadMapsOntoDocumentModelKeys) {
@@ -34,4 +34,4 @@ TEST(EditorAdjustmentPipelineTest, UnknownFieldKeyHasNoAdjustmentField) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

@@ -50,7 +50,7 @@
 #include "edit/runtime/cuda/cuda_product_renderer.hpp"
 #endif
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace std::chrono_literals;
@@ -127,7 +127,7 @@ class EditorComparisonLargeRawPairTest : public ::testing::Test {
     RawRuntimeColorContext imported;
     MetadataExtractor::PopulateRuntimeContextFromOpenLibRaw(*raw, imported);
     ASSERT_TRUE(imported.color_matrices_valid_);
-    auto root = alcedo::test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
+    auto root = altraw::test::CreateDefaultPipelineDocumentWithMethod(DrtMethod::Aces20);
     BindImportedCameraProfile(root, imported);
     input_      = std::make_shared<ImageBuffer>(std::move(bytes));
 
@@ -332,4 +332,4 @@ TEST_F(EditorComparisonLargeRawPairTest, LargeRawPairReusesTheSensorResultAndRec
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

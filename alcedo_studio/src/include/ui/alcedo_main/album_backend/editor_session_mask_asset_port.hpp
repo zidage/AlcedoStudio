@@ -12,7 +12,7 @@
 #include "edit/mask/mask_asset.hpp"
 #include "edit/runtime/mask_asset_reader.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief AI Mask asset store of the editor over the project PipelineMgmtService (SM5 M18).
@@ -20,18 +20,18 @@ namespace alcedo::ui {
  * Owns no state: each call resolves the service of the open project and forwards to it, which
  * takes the database connection at the call. Exceptions become the error text.
  */
-class EditorSessionMaskAssetPort final : public alcedo::IEditorMaskAssetPort {
+class EditorSessionMaskAssetPort final : public altraw::IEditorMaskAssetPort {
  public:
   /// @p pipeline_service resolves the service of the open project; null when no project is open.
   explicit EditorSessionMaskAssetPort(
-      std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service);
+      std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service);
 
-  auto PutMaskAsset(const alcedo::MaskAsset& asset, std::string* error) -> bool override;
-  auto ReadMaskAsset(const alcedo::MaskAssetKey& key, alcedo::MaskAsset* asset, std::string* error)
+  auto PutMaskAsset(const altraw::MaskAsset& asset, std::string* error) -> bool override;
+  auto ReadMaskAsset(const altraw::MaskAssetKey& key, altraw::MaskAsset* asset, std::string* error)
       -> bool override;
 
  private:
-  std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service_;
+  std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service_;
 };
 
 /**
@@ -42,20 +42,20 @@ class EditorSessionMaskAssetPort final : public alcedo::IEditorMaskAssetPort {
  * Thread: reads may run on the editor render thread while the UI thread opens another project;
  * the resolver returns a shared owner, so the service stays valid for the read.
  */
-class CurrentProjectMaskAssetReader final : public alcedo::MaskAssetReader {
+class CurrentProjectMaskAssetReader final : public altraw::MaskAssetReader {
  public:
   /// @p pipeline_service resolves the service of the open project; null when no project is open.
   explicit CurrentProjectMaskAssetReader(
-      std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service);
+      std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service);
 
   /**
    * @throws std::runtime_error "No project is open to read Mask asset <key>", or the store error
    *         of PipelineMgmtService::ReadMaskAsset.
    */
-  [[nodiscard]] auto Read(const alcedo::MaskAssetKey& key) const -> alcedo::MaskAsset override;
+  [[nodiscard]] auto Read(const altraw::MaskAssetKey& key) const -> altraw::MaskAsset override;
 
  private:
-  std::function<std::shared_ptr<alcedo::PipelineMgmtService>()> pipeline_service_;
+  std::function<std::shared_ptr<altraw::PipelineMgmtService>()> pipeline_service_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

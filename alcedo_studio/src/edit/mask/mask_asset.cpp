@@ -11,7 +11,7 @@
 #include <sstream>
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void AppendU32Le(std::vector<std::uint8_t>& out, std::uint32_t value) {
@@ -112,4 +112,4 @@ auto AiMaskAssetPixelRect(const MaskAssetDescriptor& descriptor, Extent2D image_
                static_cast<std::int32_t>(width), static_cast<std::int32_t>(height)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

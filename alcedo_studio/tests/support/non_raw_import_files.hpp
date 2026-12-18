@@ -22,7 +22,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo::test_support {
+namespace altraw::test_support {
 
 /// Encode a 32x24 RGB8 gradient to @p path. The OpenImageIO writer is chosen from the
 /// extension in @p format_extension (for example ".jpg" or ".tif"), so the file content can
@@ -91,4 +91,4 @@ inline void WriteUnknownBinary(const std::filesystem::path& path) {
   if (!out) throw std::runtime_error("Failed to write " + path.string());
 }
 
-}  // namespace alcedo::test_support
+}  // namespace altraw::test_support

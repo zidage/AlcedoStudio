@@ -11,7 +11,7 @@
 
 #include "utils/diagnostics/preview_performance_record.hpp"
 
-namespace alcedo::diag {
+namespace altraw::diag {
 
 [[nodiscard]] inline auto PreviewDurationNs(const std::int64_t end_ns, const std::int64_t start_ns)
     -> std::int64_t {
@@ -63,4 +63,4 @@ struct PreviewWindowAccum {
 [[nodiscard]] auto FormatPreviewWindow(const PreviewWindowAccum& window, std::uint64_t lost)
     -> std::string;
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

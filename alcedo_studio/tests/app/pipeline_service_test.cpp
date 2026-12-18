@@ -51,7 +51,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class PipelineMapperTests : public ::testing::Test {
  protected:
@@ -1758,4 +1758,4 @@ TEST_F(PipelineMapperTests, CleanupRemovesUnreferencedAssets) {
   EXPECT_EQ(pipelines.ReadMaskAsset(kept_asset.key).pixels, kept_asset.pixels);
   EXPECT_EQ(pipelines.CollectUnreferencedMaskAssets(journal_directory), 0u);
 }
-}  // namespace alcedo
+}  // namespace altraw

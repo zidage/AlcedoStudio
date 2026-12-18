@@ -20,7 +20,7 @@
 #include "type/type.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief Ad-hoc constructor for temporary sleeve, e.g. folder preview
  *
@@ -80,4 +80,4 @@ auto SleeveManager::LoadToPath(std::vector<image_path_t> img_os_paths, sl_path_t
   return total_size;
 }
 
-};  // namespace alcedo
+};  // namespace altraw

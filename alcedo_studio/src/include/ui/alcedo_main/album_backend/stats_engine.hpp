@@ -15,7 +15,7 @@
 #include "sleeve/sleeve_filter/filter_combo.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class FolderController;
 class LibraryModule;
@@ -152,4 +152,4 @@ class StatsEngine final : public QObject {
   bool                          filter_delete_mark_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

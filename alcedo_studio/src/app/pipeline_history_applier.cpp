@@ -22,7 +22,7 @@
 #include "edit/mask/mask_model.hpp"
 #include "edit/operators/models/clarity_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -684,4 +684,4 @@ auto FirstParentCommitsForHead(const CommitGraph& graph, head_commit_hash_t head
   return commits;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

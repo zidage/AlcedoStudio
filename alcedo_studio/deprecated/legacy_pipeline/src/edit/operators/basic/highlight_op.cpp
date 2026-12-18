@@ -11,7 +11,7 @@
 #include "edit/operators/op_base.hpp"
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 HighlightsOp::HighlightsOp(float offset) : offset_(offset) {}
 
 HighlightsOp::HighlightsOp(const nlohmann::json& params) { SetParams(params); }
@@ -167,4 +167,4 @@ void HighlightsOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.highlights_enabled_               = enable;
   params.tone_mapping_.highlights_enabled_ = enable;
 }
-}  // namespace alcedo
+}  // namespace altraw

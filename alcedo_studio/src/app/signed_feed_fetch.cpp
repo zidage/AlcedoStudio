@@ -7,7 +7,7 @@
 #include <memory>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto IsAllowedFeedUrl(const QUrl& url, const QString& allowed_host) -> bool {
@@ -90,4 +90,4 @@ void FetchSignedFeed(
         });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

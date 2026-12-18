@@ -37,7 +37,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -289,4 +289,4 @@ TEST_F(OpenClFilmPrintGrainTest, DISABLED_FilmPrintGrainCostRecordAt24Megapixels
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

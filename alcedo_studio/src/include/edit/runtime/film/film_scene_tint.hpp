@@ -6,7 +6,7 @@
 #include <array>
 #include <span>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The white of the RAW decode: the light of scene light As Shot of the film print.
@@ -88,4 +88,4 @@ struct LocusOffset {
 [[nodiscard]] auto PlanckianOffset(const std::array<double, 2>& uv) -> LocusOffset;
 
 }  // namespace film_scene_tint
-}  // namespace alcedo
+}  // namespace altraw

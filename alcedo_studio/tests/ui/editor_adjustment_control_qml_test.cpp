@@ -44,7 +44,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_submitter.hpp"
 #include "ui/alcedo_main/app_theme.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 // Recording IEditorAdjustmentSubmitter fake (QObject so setSubmitter's
@@ -55,12 +55,12 @@ class RecordingSubmitter : public QObject, public IEditorAdjustmentSubmitter {
     QString                      fieldKey;
     QString                      params;
     bool                         settled = false;
-    alcedo::EditorParameterWrite write   = alcedo::EditorScalarWrite{};
+    altraw::EditorParameterWrite write   = altraw::EditorScalarWrite{};
   };
   std::vector<Call> calls;
   bool              canEditState = true;
 
-  auto submitWrite(QString fieldKey, alcedo::EditorParameterWrite write, bool settled)
+  auto submitWrite(QString fieldKey, altraw::EditorParameterWrite write, bool settled)
       -> bool override {
     if (!canEditState) {
       return false;
@@ -78,7 +78,7 @@ class RecordingSubmitter : public QObject, public IEditorAdjustmentSubmitter {
       return false;
     }
     std::string error;
-    auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
+    auto        write = altraw::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
     if (!write.has_value()) {
       return false;
     }
@@ -104,7 +104,7 @@ class RecordingSubmitter : public QObject, public IEditorAdjustmentSubmitter {
     }));
   }
   static auto boolValue(const Call& call) -> bool {
-    const auto* toggle = std::get_if<alcedo::EditorToggleWrite>(&call.write);
+    const auto* toggle = std::get_if<altraw::EditorToggleWrite>(&call.write);
     return toggle != nullptr && toggle->value;
   }
 };
@@ -547,4 +547,4 @@ TEST(EditorAdjustmentControlQmlTest, RailDragHoldsAtTheSoftLimitAndTypingReaches
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

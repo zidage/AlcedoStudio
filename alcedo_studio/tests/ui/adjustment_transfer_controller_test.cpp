@@ -32,7 +32,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/saved_project_invariants.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 /// Stored source history and committed document that source inspection must never change.
@@ -249,7 +249,7 @@ TEST_F(AdjustmentTransferControllerTest, MultiTargetCoordinatorRefreshesOnlySucc
 
   // A package the planner rejects: an empty sparse package carries nothing
   // transferable, so the apply fails before any graph mutation.
-  alcedo::AdjustmentTransferPackage empty_package;
+  altraw::AdjustmentTransferPackage empty_package;
   ASSERT_TRUE(empty_package.Empty());
   const auto failed =
       coordinator->ApplyToTargets(empty_package, {target.file_id_}, QStringLiteral("fail-probe"));
@@ -282,4 +282,4 @@ TEST_F(AdjustmentTransferControllerTest, MultiTargetCoordinatorRefreshesOnlySucc
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

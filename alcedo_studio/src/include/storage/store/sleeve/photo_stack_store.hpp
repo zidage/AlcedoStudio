@@ -13,7 +13,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/store/database.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Sole owner of persisted photo-stack membership, order, and saved cover.
@@ -82,4 +82,4 @@ class PhotoStackStore {
   Database& database_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

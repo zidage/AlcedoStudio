@@ -31,7 +31,7 @@
 #include "support/test_temp_directory.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -519,4 +519,4 @@ TEST(PresetFileTest, MutatedPresetsNeverCrashReaderOrPastePlanner) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

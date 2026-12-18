@@ -15,7 +15,7 @@
 #include "type/hash_type.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::tests {
+namespace altraw::tests {
 namespace {
 
 constexpr sl_element_id_t kElementId = 42;
@@ -325,4 +325,4 @@ auto RunEditorJournalFuzz(const EditorJournalFuzzConfig& config) -> EditorJourna
   return result;
 }
 
-}  // namespace alcedo::tests
+}  // namespace altraw::tests

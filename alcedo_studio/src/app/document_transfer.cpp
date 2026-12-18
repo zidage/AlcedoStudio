@@ -19,7 +19,7 @@
 #include "edit/operators/models/json_read.hpp"
 #include "type/hash_type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 [[noreturn]] void Fail(std::string message) { throw std::runtime_error(std::move(message)); }
@@ -469,4 +469,4 @@ auto ImportDocumentTransfer(const nlohmann::json& json) -> AdjustmentTransferPac
   return package;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

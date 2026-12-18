@@ -18,7 +18,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Source files whose text content is the profile name, so equal content gives equal fingerprints.
@@ -184,4 +184,4 @@ TEST(DngColorProfileSharedCache, RealDngLoadsTheProfileFingerprintBoundAtImport)
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

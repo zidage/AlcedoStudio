@@ -10,7 +10,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo::scope::cuda_detail {
+namespace altraw::scope::cuda_detail {
 
 struct CudaLinearImageResource {
   void*             device_ptr  = nullptr;
@@ -63,4 +63,4 @@ struct CudaEventHandleResource {
   }
 };
 
-}  // namespace alcedo::scope::cuda_detail
+}  // namespace altraw::scope::cuda_detail

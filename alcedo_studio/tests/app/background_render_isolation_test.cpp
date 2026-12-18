@@ -56,7 +56,7 @@
 #include "edit/runtime/vulkan/vulkan_renderer.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using namespace std::chrono_literals;
 using raw_import_test::HostPixels;
@@ -331,4 +331,4 @@ TEST_F(PipelineExecutorWithoutOperatorRegistryTest, ExecutorConstructsWithoutOpe
   EXPECT_LE(std::max(pixels.cols, pixels.rows), 256);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

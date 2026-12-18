@@ -6,7 +6,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // Process-wide counters for native presentation resources. Harness teardown
 // fails when any live count is nonzero.
@@ -36,4 +36,4 @@ class NativeResourceCounters {
   std::atomic<std::int64_t> external_memories_{0};
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

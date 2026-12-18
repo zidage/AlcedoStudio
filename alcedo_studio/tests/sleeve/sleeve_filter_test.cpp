@@ -10,7 +10,7 @@
 #include "type/supported_file_type.hpp"
 #include "utils/string/convert.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 TEST_F(SleeveFilterTests, ASTCreationTest) {
   try {

@@ -35,7 +35,7 @@
 #include "image/dng_tone_curve.hpp"
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// IFD0 of a DNG source: AnalogBalance, CameraCalibration1/2, both signatures, BaselineExposure,
@@ -854,4 +854,4 @@ TEST(DcpCameraProfileRender, ProfileToneSwitchInvalidatesNoResult) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

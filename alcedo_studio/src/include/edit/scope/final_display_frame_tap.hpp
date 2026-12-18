@@ -10,7 +10,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/frame_sink_tap.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDisplayFrameProvider {
  public:
@@ -75,4 +75,4 @@ class FinalDisplayFrameTapSink final : public IFrameSinkTap, public IFinalDispla
   uint64_t                        next_frame_id_           = 1;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

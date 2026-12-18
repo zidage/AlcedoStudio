@@ -26,7 +26,7 @@
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 #include "vulkan/vulkan_primary_grade_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels                  = vulkan::primary_grade_kernels;
@@ -371,6 +371,6 @@ void RecordPipelinePointSample(VulkanRenderDevice& device, const FrameSceneBindi
   ++device.PassStats().pipeline_point_sample_execute;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

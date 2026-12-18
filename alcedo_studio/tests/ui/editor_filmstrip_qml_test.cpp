@@ -33,7 +33,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 struct FilmstripRow {
@@ -1367,6 +1367,6 @@ TEST(EditorFilmstripQmlTest, ShellKeepsStablePanelRadiusIndependentOfWindowFocus
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test
 
 #include "editor_filmstrip_qml_test.moc"

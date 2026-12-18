@@ -8,7 +8,7 @@
 
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 // Resolution tiers for thumbnail requests. Values are the max-edge pixel size.
 // These are fixed tiers to simplify cache management and memory alignment.
@@ -38,11 +38,11 @@ struct ThumbnailCacheKey {
   bool                operator==(const ThumbnailCacheKey& other) const = default;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 template <>
-struct std::hash<alcedo::ThumbnailCacheKey> {
-  size_t operator()(const alcedo::ThumbnailCacheKey& key) const noexcept {
+struct std::hash<altraw::ThumbnailCacheKey> {
+  size_t operator()(const altraw::ThumbnailCacheKey& key) const noexcept {
     const auto h1 = std::hash<std::uint32_t>{}(key.element_id);
     const auto h2 = std::hash<std::uint32_t>{}(static_cast<std::uint32_t>(key.resolution));
     return h1 ^ (h2 + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));

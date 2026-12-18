@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 SearchSession::SearchSession(SearchSessionPort port, QObject* parent)
     : QObject(parent), port_(std::move(port)) {}
@@ -139,4 +139,4 @@ void SearchSession::ClearStatus() {
   search_error_text_.clear();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

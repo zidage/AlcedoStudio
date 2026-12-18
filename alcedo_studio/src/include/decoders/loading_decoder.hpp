@@ -5,7 +5,7 @@
 
 #include "decoders/image_decoder.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class LoadingDecoder : public ImageDecoder {
  public:
@@ -13,4 +13,4 @@ class LoadingDecoder : public ImageDecoder {
                       std::shared_ptr<BufferQueue> result, image_id_t id,
                       std::shared_ptr<std::promise<image_id_t>> promise) = 0;
 };
-};  // namespace alcedo
+};  // namespace altraw

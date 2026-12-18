@@ -17,7 +17,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto MakeSessionFile(QString name, qint64 pid) -> AutomationSessionFile {
@@ -190,4 +190,4 @@ TEST(AutomationSessionFileTest, RemoveDeletesTheFile) {
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

@@ -16,7 +16,7 @@
 #include "edit/geometry/resolved_render_geometry.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Largest axis of a coverage display target. Photo frames of the editor stay below it.
 inline constexpr std::uint32_t kMaskCoverageDisplayMaximumAxis = 16384;
@@ -157,4 +157,4 @@ class MaskCoverageDisplayTargets {
   std::uint64_t                        create_count_ = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

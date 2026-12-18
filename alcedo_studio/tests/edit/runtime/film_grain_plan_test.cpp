@@ -23,7 +23,7 @@
 #include "edit/runtime/film/film_grain_field.h"
 #include "edit/runtime/film/film_stock_bundle.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -594,4 +594,4 @@ TEST(FilmGrainField, HashIsAFunctionOfTheCoordinatesAndTheSeed) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

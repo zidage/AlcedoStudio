@@ -14,7 +14,7 @@
 
 #include "edit/operators/models/tone_curve_presets.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr double kMinSaturationPercent = -100.0;
@@ -181,4 +181,4 @@ void RawImportLookSettings::ResetAll() {
   for (const auto field : kAllFields) settings->remove(Key(field));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

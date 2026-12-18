@@ -13,7 +13,7 @@
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One image of a dispatch: the texture for one binding of set 0 of the kernel.
 struct VulkanImageBinding {
@@ -68,6 +68,6 @@ void RecordKernelDispatch(VulkanBackend& backend, VulkanCommandContext& command_
                           std::span<const VulkanImageBinding>   images,
                           std::span<const std::byte> push_constants, VulkanWorkgroupCount groups);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

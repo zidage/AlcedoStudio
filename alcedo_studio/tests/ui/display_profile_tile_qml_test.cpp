@@ -39,7 +39,7 @@
 #include "ui/alcedo_main/app_theme.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs = std::filesystem;
@@ -270,4 +270,4 @@ TEST(DisplayProfileTileQmlTest, DestinationChangeUpdatesTheTexts) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

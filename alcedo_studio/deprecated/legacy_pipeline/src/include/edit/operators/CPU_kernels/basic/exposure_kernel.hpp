@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct ExposureOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
     if (!params.exposure_enabled_) return;
@@ -14,4 +14,4 @@ struct ExposureOpKernel : PointOpTag {
     p.b_ += params.exposure_offset_;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

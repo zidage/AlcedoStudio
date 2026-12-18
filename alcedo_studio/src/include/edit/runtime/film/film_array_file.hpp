@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /// Version of the film print resource files. The manifest and each array file state it. Version 11
 /// adds the film grain: `grain/<film>` and `common/grain_*` of the stock bundle.
@@ -109,4 +109,4 @@ class FilmArrayFile {
 [[nodiscard]] auto ReadFilmResourceBytes(const std::filesystem::path& path)
     -> std::vector<std::byte>;
 
-}  // namespace alcedo
+}  // namespace altraw

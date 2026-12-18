@@ -19,7 +19,7 @@
 #include "edit/mask/mask_list_selection.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Id prefix of AI Segmentation Masks; null-terminated for AllocateMaskId.
@@ -1275,4 +1275,4 @@ auto EditorMaskCreationController::CancelCreationMode() -> EditorMaskCreationRes
   return result;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

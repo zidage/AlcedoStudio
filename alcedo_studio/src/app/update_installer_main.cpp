@@ -87,7 +87,7 @@ auto StartApplication(const QString& path) -> bool {
 auto InstallWindows(const QString& package_path, const QString& install_path,
                     const QString& app_executable) -> int {
   const std::wstring package = QDir::toNativeSeparators(package_path).toStdWString();
-  const std::wstring parameters = alcedo::BuildSilentNsisArguments(install_path).toStdWString();
+  const std::wstring parameters = altraw::BuildSilentNsisArguments(install_path).toStdWString();
   SHELLEXECUTEINFOW  launch{};
   launch.cbSize       = sizeof(launch);
   launch.fMask        = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;

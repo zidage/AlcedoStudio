@@ -11,7 +11,7 @@
 #include "edit/operators/utils/color_utils.hpp"
 #include "io/image/export_color_profile_config.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Resolves DRT node parameters into the display output transform used by all GPU
@@ -89,4 +89,4 @@ class DrtOutputResolver {
       std::string_view caller) -> ColorUtils::EOTF;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

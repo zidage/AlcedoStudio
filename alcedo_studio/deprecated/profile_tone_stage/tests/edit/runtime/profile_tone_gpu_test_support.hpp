@@ -33,7 +33,7 @@
 #include "image/dng_color_profile.hpp"
 #include "image/dng_tone_curve.hpp"
 
-namespace alcedo::profile_tone_gpu_test {
+namespace altraw::profile_tone_gpu_test {
 
 struct Rgba {
   float r = 0.0f;
@@ -250,4 +250,4 @@ inline void ExpectDocumentsWithoutTheStageRenderUnchangedBytes(const RenderDrt& 
   }
 }
 
-}  // namespace alcedo::profile_tone_gpu_test
+}  // namespace altraw::profile_tone_gpu_test

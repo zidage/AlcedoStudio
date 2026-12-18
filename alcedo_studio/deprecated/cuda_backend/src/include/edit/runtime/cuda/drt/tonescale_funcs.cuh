@@ -10,7 +10,7 @@
 #include <cuda_runtime.h>
 #include "edit/runtime/cuda/cuda_drt_gpu_params.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 GPU_FUNC float Tonescale_fwd(float x, CudaDrtTonescaleParams& params) {

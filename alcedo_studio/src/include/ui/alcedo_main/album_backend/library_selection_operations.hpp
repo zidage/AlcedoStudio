@@ -10,7 +10,7 @@
 #include "ui/alcedo_main/album_backend/library_selection.hpp"
 #include "ui/alcedo_main/album_backend/search_request_worker.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 // LibraryModule defines this input and owns these operations. Including its header here would
 // form a cycle; only immutable shared pointers appear in this API. The implementation includes it.
 struct LibraryQueryInput;
@@ -41,4 +41,4 @@ class LibrarySelectionOperations final : public QObject {
   // its requested intersection until the worker accepts that read, rather than losing the action.
   bool                                intersect_pending_ = false;
 };
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

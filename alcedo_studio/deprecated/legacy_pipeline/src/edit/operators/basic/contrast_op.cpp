@@ -11,7 +11,7 @@
 #include "edit/operators/color/conversion/Oklab_cvt.hpp"
 #include "edit/operators/operator_factory.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Default construct a new Contrast Op:: Contrast Op object
@@ -86,4 +86,4 @@ void ContrastOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   // Contrast op is still broken, so disable it for now
   params.contrast_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

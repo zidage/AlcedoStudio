@@ -19,7 +19,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/window_display_destination.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 inline constexpr const char* kThumbnailImageProviderId = "alcedo-thumb";
 
@@ -147,4 +147,4 @@ class ThumbnailImageProvider final : public QQuickImageProvider {
   std::shared_ptr<ThumbnailImageStore> store_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

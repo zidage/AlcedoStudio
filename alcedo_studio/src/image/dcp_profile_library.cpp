@@ -14,7 +14,7 @@
 #include "metadata/camera_name_match.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -349,4 +349,4 @@ auto DcpProfileLibrary::ProfileReadCount() const -> std::uint64_t {
   return profile_reads_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

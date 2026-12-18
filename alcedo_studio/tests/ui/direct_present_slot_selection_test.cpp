@@ -15,7 +15,7 @@
 
 #include "ui/editor_rhi/direct_present_queue.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr int kWidth  = 2560;
@@ -229,4 +229,4 @@ TEST(DirectPresentSlotSelectionTest, QueueReplacesTheReadyFrameOfTheSameRoleOnly
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

@@ -15,7 +15,7 @@
 #include "edit/runtime/mask_coverage_texture_cache.hpp"
 #include "edit/runtime/opencl/opencl_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct OpenClMaskResult {
   GraphValueId output;
@@ -111,6 +111,6 @@ void RecordMaskCandidateRangeDisplay(OpenClRenderDevice& device, const Execution
 void RecordMaskValueDisplay(OpenClRenderDevice& device, const OpenClBackend::Texture2D& mask,
                             OpenClBackend::Texture2D& output);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

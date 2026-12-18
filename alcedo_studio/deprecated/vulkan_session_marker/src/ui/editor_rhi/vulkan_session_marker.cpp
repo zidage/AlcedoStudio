@@ -8,7 +8,7 @@
 #include <QSettings>
 #include <QString>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr auto kDriverIdentityKey = "gpu/vulkanSessionMarker/driverIdentity";
@@ -159,4 +159,4 @@ auto ClearVulkanSessionMarkerAtExit(QSettings& settings, int exit_code, bool pho
   return true;
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

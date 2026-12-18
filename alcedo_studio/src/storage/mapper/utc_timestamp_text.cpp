@@ -9,7 +9,7 @@
 #include <sstream>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 auto FormatUtcTimestampText(std::time_t value) -> std::string {
   using namespace std::chrono;
@@ -43,4 +43,4 @@ auto ParseUtcTimestampText(const std::string& text) -> std::time_t {
   return static_cast<std::time_t>(time_point.time_since_epoch().count());
 }
 
-}  // namespace alcedo
+}  // namespace altraw

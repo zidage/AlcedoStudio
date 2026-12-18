@@ -12,7 +12,7 @@
 #include "ui/editor_rhi/direct_frame_sink.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto SameRegion(const ViewportRenderRegion& a, const ViewportRenderRegion& b) -> bool {
@@ -21,7 +21,7 @@ auto SameRegion(const ViewportRenderRegion& a, const ViewportRenderRegion& b) ->
          a.target_width_ == b.target_width_ && a.target_height_ == b.target_height_;
 }
 
-auto SinkId(const alcedo::IFrameSink* sink) -> PresentationSinkId {
+auto SinkId(const altraw::IFrameSink* sink) -> PresentationSinkId {
   // The rule of the editor targets: the sink address names the target.
   return static_cast<PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
 }
@@ -98,7 +98,7 @@ void EditorDetailInspector::unbindViewport(QObject* viewportItem) {
   ReleaseTarget();
 }
 
-void EditorDetailInspector::AttachSink(alcedo::IFrameSink* sink) {
+void EditorDetailInspector::AttachSink(altraw::IFrameSink* sink) {
   if (sink == nullptr || !deps_.registry) {
     return;
   }
@@ -263,4 +263,4 @@ void EditorDetailInspector::ApplyViewportSession() {
   viewport_->setSessionEpoch(session_epoch_);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

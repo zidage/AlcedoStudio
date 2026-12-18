@@ -12,7 +12,7 @@
 #include "ui/alcedo_main/album_backend/editor_adjustment_models.hpp"
 #include "ui/alcedo_main/editor_support/cdl_wheel_state.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Tone color wheel panel model. Owns the Lift / Gamma / Gain / Offset disc positions and Master
 /// values (stops). Submits operator-shaped params matching ParamsForField (ColorWheel):
@@ -116,7 +116,7 @@ class EditorCdlTrackballModel : public EditorAdjustmentModelBase {
   void                      applyMaster(WheelId id, double master);
   void                      submitWheels(std::initializer_list<WheelId> ids, bool settled);
   [[nodiscard]] auto        colorWheelWrite(std::initializer_list<WheelId> ids) const
-      -> alcedo::ColorWheelUpdate;
+      -> altraw::ColorWheelUpdate;
 
   std::array<CdlWheelState, 4> wheels_{};
 
@@ -128,4 +128,4 @@ class EditorCdlTrackballModel : public EditorAdjustmentModelBase {
   bool                         dragMoved_      = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

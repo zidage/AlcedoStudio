@@ -32,7 +32,7 @@
 #include "edit/runtime/metal/metal_scene_work.hpp"
 #include "metal/compute_pipeline_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -478,4 +478,4 @@ TEST(GpuDagMetalDrt, MetalDrtParameterBytesMatchStoredExpectedBytes) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

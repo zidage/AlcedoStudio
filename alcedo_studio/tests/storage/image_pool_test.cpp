@@ -13,7 +13,7 @@
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 TEST(ImagePoolTest, SimpleTest1) {
   // Using default setting, thumbnail cache 64, full img cache 3
   ImagePoolManager                    img_pool{};
@@ -129,4 +129,4 @@ TEST(ImagePoolTest, RandomTest1) {
     std::cout << e.what() << std::endl;
   }
 }
-};  // namespace alcedo
+};  // namespace altraw

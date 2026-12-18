@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 void CollectAiMaskAssetKeys(const nlohmann::json& value, std::set<MaskAssetKey>& keys) {
   // Explicit stack: history batches nest documents several levels deep, and a deep JSON value
@@ -33,4 +33,4 @@ void CollectAiMaskAssetKeys(const nlohmann::json& value, std::set<MaskAssetKey>&
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

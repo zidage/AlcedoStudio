@@ -33,7 +33,7 @@
 #include "edit/operators/models/tone_curve_presets.hpp"
 #include "edit/operators/models/tone_curve_spline.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 
@@ -1123,4 +1123,4 @@ auto ParseEditorParameterValue(std::string_view field_key, const nlohmann::json&
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

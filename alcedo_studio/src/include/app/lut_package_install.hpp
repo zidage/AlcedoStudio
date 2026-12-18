@@ -17,7 +17,7 @@
 #include "app/lut_library_inventory.hpp"
 #include "utils/lut/lut_inventory_digest.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Name of the directory under `packages/<id>/` that holds content directories.
 inline constexpr std::string_view kLutPackageContentDirectoryName  = "content";
@@ -128,4 +128,4 @@ struct LutPackageContentRetirement {
 [[nodiscard]] auto RetireInactiveLutPackageContent(const std::filesystem::path& root)
     -> LutPackageContentRetirement;
 
-}  // namespace alcedo
+}  // namespace altraw

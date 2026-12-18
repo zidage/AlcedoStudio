@@ -13,7 +13,7 @@
 #include "edit/runtime/metal/metal_primary_grade_pass.hpp"
 #include "edit/runtime/pass_encoder.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 template <>
 struct PassEncoder<MetalBackend, GpuPassKind::UploadRaw> {
@@ -100,6 +100,6 @@ struct PassEncoder<MetalBackend, GpuPassKind::Drt> {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

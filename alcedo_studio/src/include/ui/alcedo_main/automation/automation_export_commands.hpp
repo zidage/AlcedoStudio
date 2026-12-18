@@ -9,7 +9,7 @@
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 #include "ui/alcedo_main/automation/automation_task_tracker.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `export.options`, `export.run`, and `export.status`. They use the owners of the
 /// export panel: ExportRecipeBuilder for the defaults, limits, checks, and the export start,
@@ -22,4 +22,4 @@ namespace alcedo::automation {
                                                     AutomationTaskTracker*     tracker,
                                                     QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

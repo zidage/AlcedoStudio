@@ -14,7 +14,7 @@
 
 #include "edit/history/pipeline_history_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 void SetError(std::string* error, std::string message) {
@@ -953,4 +953,4 @@ auto MiniGitWorkingHistory::ReplaySkippingMaterializedPrefix(
                 error);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

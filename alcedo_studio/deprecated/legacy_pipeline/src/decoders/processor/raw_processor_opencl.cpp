@@ -21,7 +21,7 @@
 #include "decoders/processor/raw_processor_internal.hpp"
 #include "opencl/opencl_geometry_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -247,6 +247,6 @@ auto RawProcessor::ProcessOpenCL() -> ImageBuffer {
   return {std::move(process_buffer_)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

@@ -12,7 +12,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 OpenClDisplayToAp1Parameters::~OpenClDisplayToAp1Parameters() {
   if (buffer_ != nullptr) {
@@ -98,6 +98,6 @@ void EnqueueOpenClLinearizeRaster(cl_command_queue queue, cl_mem src,
               "LinearizeRaster enqueue");
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

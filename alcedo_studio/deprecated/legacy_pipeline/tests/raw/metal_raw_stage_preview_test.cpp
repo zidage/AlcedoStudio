@@ -17,7 +17,7 @@
 #include "image/image_buffer.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ReadFileToBuffer(const std::filesystem::path& path) -> std::vector<uint8_t> {
@@ -119,4 +119,4 @@ TEST(MetalRawStagePreview, DecodeStillLifeWithRawStageOnly) {
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

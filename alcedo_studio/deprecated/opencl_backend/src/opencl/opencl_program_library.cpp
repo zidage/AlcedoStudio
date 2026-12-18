@@ -22,7 +22,7 @@
 #include "opencl/opencl_api_counters.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace detail {
 
 auto FormatPathForOpenClDiagnostics(const std::filesystem::path& path) -> std::string {
@@ -370,6 +370,6 @@ auto OpenClProgramLibrary::RegisteredBuildOptions(std::string_view name) const -
   return it->second->descriptor.build_options;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

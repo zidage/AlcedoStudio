@@ -51,7 +51,7 @@ extern "C" {
 #include "ui/alcedo_main/shortcut_registry.hpp"
 #include "image/dcp_test_file_writer.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 namespace fs                 = std::filesystem;
@@ -134,7 +134,7 @@ void Sign(FeedServer& feed, const TestKey& key) {
 // ── Transport and preference doubles ────────────────────────────────────────
 
 /// Records every transfer and holds it until Cancel().
-class HeldArchiveDownloader final : public alcedo::PackageArchiveDownloader {
+class HeldArchiveDownloader final : public altraw::PackageArchiveDownloader {
  public:
   struct State {
     std::vector<QString> started_urls;
@@ -143,7 +143,7 @@ class HeldArchiveDownloader final : public alcedo::PackageArchiveDownloader {
   };
   explicit HeldArchiveDownloader(std::shared_ptr<State> state) : state_(std::move(state)) {}
 
-  auto Start(const alcedo::DownloadRequest& request, ProgressCallback on_progress,
+  auto Start(const altraw::DownloadRequest& request, ProgressCallback on_progress,
              FinishedCallback on_finished) -> bool override {
     if (state_->pending) return false;
     state_->started_urls.push_back(request.items.front().url.toString());
@@ -168,7 +168,7 @@ class HeldArchiveDownloader final : public alcedo::PackageArchiveDownloader {
   std::unique_ptr<QObject> context_ = std::make_unique<QObject>();
 };
 
-class MemoryLibraryPreferences final : public alcedo::LutLibraryPreferences {
+class MemoryLibraryPreferences final : public altraw::LutLibraryPreferences {
  public:
   explicit MemoryLibraryPreferences(fs::path root) : root_(std::move(root)) {}
   [[nodiscard]] auto LoadRoot() const -> std::optional<fs::path> override { return root_; }
@@ -183,7 +183,7 @@ class MemoryLibraryPreferences final : public alcedo::LutLibraryPreferences {
   fs::path root_;
 };
 
-class MemoryPackagePreferences final : public alcedo::LutPackagePreferences {
+class MemoryPackagePreferences final : public altraw::LutPackagePreferences {
  public:
   [[nodiscard]] auto LoadTrustedSequence() const -> quint64 override { return 1; }
   void               SaveTrustedSequence(quint64) override {}
@@ -224,7 +224,7 @@ class LutSettingsHarness {
 
     ApplicationModuleHost::PackageServiceFactories factories;
     factories.library_options = [this, open_url_result] {
-      alcedo::LutLibraryServiceOptions options;
+      altraw::LutLibraryServiceOptions options;
       options.preferences       = std::make_unique<MemoryLibraryPreferences>(root_);
       options.default_root      = root_;
       options.scan_worker_count = 1;
@@ -235,7 +235,7 @@ class LutSettingsHarness {
       return options;
     };
     factories.package_options = [this] {
-      alcedo::LutPackageServiceOptions options;
+      altraw::LutPackageServiceOptions options;
       options.feed_url   = kFeedUrl;
       options.public_key = key_.public_key;
       options.fetch      = [feed = feed_](const QUrl&                              url, qint64,
@@ -296,8 +296,8 @@ class LutSettingsHarness {
     QMetaObject::invokeMethod(dialog(), "close");
     ProcessEvents(150);
   }
-  auto packages() -> alcedo::LutPackageService* { return host_->lut_packages(); }
-  auto library() -> alcedo::LutLibraryService* { return host_->lut_library(); }
+  auto packages() -> altraw::LutPackageService* { return host_->lut_packages(); }
+  auto library() -> altraw::LutLibraryService* { return host_->lut_library(); }
   auto WaitForCheck() -> bool {
     return WaitUntil([this] { return packages()->checked() && !packages()->checking(); });
   }
@@ -425,11 +425,11 @@ TEST(LutSettingsQmlTest, InstalledPackageIsRemovedOnlyAfterConfirmation) {
     std::ofstream cube(harness.root_ / content / "look.cube", std::ios::binary);
     cube << "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n";
   }
-  alcedo::LutPackageReceipt receipt;
+  altraw::LutPackageReceipt receipt;
   receipt.package_id        = kSpectralId;
   receipt.content_directory = content;
   receipt.revision          = "r1";
-  ASSERT_TRUE(alcedo::WriteLutPackageReceiptFile(harness.root_, receipt).empty());
+  ASSERT_TRUE(altraw::WriteLutPackageReceiptFile(harness.root_, receipt).empty());
   ASSERT_TRUE(harness.library()->refresh());
   ASSERT_TRUE(WaitUntil([&] {
     return !harness.library()->busy() && harness.library()->PackageReceipts().size() == 1;
@@ -501,7 +501,7 @@ TEST(LutSettingsQmlTest, FolderOpenFailureAndFolderChoiceAreVisibleBeforeAnyChan
 
   // Choosing the current root is refused before anything starts.
   QObject*      panel    = harness.item(QStringLiteral("lutSettingsPanel"));
-  const QString root_url = alcedo::LutLibraryDirectoryUrl(harness.root_).toString();
+  const QString root_url = altraw::LutLibraryDirectoryUrl(harness.root_).toString();
   ASSERT_TRUE(QMetaObject::invokeMethod(panel, "reviewFolder", Q_ARG(QVariant, root_url)));
   ProcessEvents();
   EXPECT_TRUE(harness.item(QStringLiteral("lutSettingsFolderConfirmation"))->isVisible());
@@ -594,10 +594,10 @@ TEST(LutSettingsQmlTest, DcpFolderIsATileOfTheLutsAndColorManagementPage) {
 
   const fs::path folder = harness.base_ / "dcp profiles";
   fs::create_directories(folder);
-  alcedo::test::MinimalDcpProfile("Canon EOS R6", "Camera Standard")
+  altraw::test::MinimalDcpProfile("Canon EOS R6", "Camera Standard")
       .Write(folder / "standard.dcp");
   auto*      service = harness.host_->camera_profiles();
-  QSignalSpy finished(service, &alcedo::CameraProfileLibraryService::ScanFinished);
+  QSignalSpy finished(service, &altraw::CameraProfileLibraryService::ScanFinished);
   ASSERT_TRUE(QMetaObject::invokeMethod(
       tile, "useFolder",
       Q_ARG(QVariant, QVariant(QUrl::fromLocalFile(QString::fromStdWString(folder.wstring()))))));
@@ -612,4 +612,4 @@ TEST(LutSettingsQmlTest, DcpFolderIsATileOfTheLutsAndColorManagementPage) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

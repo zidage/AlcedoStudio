@@ -15,7 +15,7 @@
 #include "edit/runtime/cuda/cuda_render_device.hpp"
 #include "edit/runtime/parameter_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace cuda_workspace_test {
 
 inline auto HasCudaDevice() -> bool {
@@ -74,4 +74,4 @@ auto UploadPackedModel(CudaRenderDevice& device, ParameterSlotKey key, Model& mo
 }
 
 }  // namespace cuda_workspace_test
-}  // namespace alcedo
+}  // namespace altraw

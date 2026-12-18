@@ -9,7 +9,7 @@
 #include "metadata_values.hpp"
 #include "nikon_lens_id_table.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 using metadata_detail::ContainsCaseInsensitive;
 using metadata_detail::IsNikonCamera;
@@ -118,4 +118,4 @@ auto LensIdentityResolver::FromExif(const ExifData& exif_data) -> LensIdentity {
   return lens;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

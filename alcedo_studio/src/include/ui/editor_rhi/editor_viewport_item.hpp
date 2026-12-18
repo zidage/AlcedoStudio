@@ -23,7 +23,7 @@
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 class EditorViewportRenderer;
 class DirectFrameSink;
@@ -444,4 +444,4 @@ class EditorViewportItem : public QQuickRhiItem {
 
 void RegisterEditorViewportQmlTypes();
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

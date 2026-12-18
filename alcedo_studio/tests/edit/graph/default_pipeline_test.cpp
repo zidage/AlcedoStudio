@@ -19,7 +19,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/tone_curve_presets.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 TEST(GpuDagModelGraph, DefaultPipelineHasDevelopGradeAndDrtNodes) {
   const auto document = CreateDefaultPipelineDocument();
@@ -346,4 +346,4 @@ TEST(GpuDagModelGraph, RawImportLookBuildsAnAldrtOrAnAcesDocument) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 
 #include "utils/string/convert.hpp"
 
-namespace alcedo::sleeve_filter {
+namespace altraw::sleeve_filter {
 namespace {
 
 auto MakeStatsBucketNode(StatsBucketCondition condition) -> FilterNode {
@@ -88,4 +88,4 @@ auto BuildSemanticLabelBucketFilter(const std::string& model_key, const std::str
                                                   .semantic_model_key = model_key});
 }
 
-}  // namespace alcedo::sleeve_filter
+}  // namespace altraw::sleeve_filter

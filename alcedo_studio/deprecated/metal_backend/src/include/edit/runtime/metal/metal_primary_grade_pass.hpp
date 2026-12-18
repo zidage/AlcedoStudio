@@ -15,7 +15,7 @@
 #include "edit/runtime/frame_scene_binding.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct MetalPrimaryGradeResult {
   GraphValueId      output{NodeId{""}, PortId{"image"}};
@@ -63,6 +63,6 @@ struct MetalPrimaryGradeResult {
 
 void               AppendMetalPrimaryGradeWarmup(std::vector<MetalPipelineWarmup>& pipelines);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

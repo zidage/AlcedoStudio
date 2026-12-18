@@ -23,10 +23,10 @@
 #include "ui/alcedo_main/shortcut_registry.hpp"
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
-[[nodiscard]] auto HasQueuedFieldWrites(const alcedo::EditorPendingInputView& view) -> bool {
+[[nodiscard]] auto HasQueuedFieldWrites(const altraw::EditorPendingInputView& view) -> bool {
   for (const auto& sequence : view.sequences) {
     if (!sequence.fields.empty()) {
       return true;
@@ -77,17 +77,17 @@ auto AnyMaskCountGrew(const EditorNodeGraphSnapshot& previous, const EditorNodeG
 
 /// QML-facing key for one Mask source category. Shared by the node-card Mask
 /// rows and the Mask Groups sub-rows.
-[[nodiscard]] auto MaskSourceKindKey(alcedo::MaskSourceKind source_kind) -> QString {
+[[nodiscard]] auto MaskSourceKindKey(altraw::MaskSourceKind source_kind) -> QString {
   switch (source_kind) {
 #ifdef ALCEDO_ENABLE_BRUSH_MASK
-    case alcedo::MaskSourceKind::Brush:
+    case altraw::MaskSourceKind::Brush:
       return QStringLiteral("brush");
 #endif
-    case alcedo::MaskSourceKind::Radial:
+    case altraw::MaskSourceKind::Radial:
       return QStringLiteral("radial");
-    case alcedo::MaskSourceKind::LinearGradient:
+    case altraw::MaskSourceKind::LinearGradient:
       return QStringLiteral("linearGradient");
-    case alcedo::MaskSourceKind::AiSegmentation:
+    case altraw::MaskSourceKind::AiSegmentation:
       return QStringLiteral("aiSegmentation");
   }
   return {};
@@ -579,7 +579,7 @@ auto EditorNodeController::PublishDocument(const PipelineDocument& document,
   }
 }
 
-auto EditorNodeController::PublishMaskGroupSnapshot(alcedo::EditorMaskGroupSnapshot snapshot)
+auto EditorNodeController::PublishMaskGroupSnapshot(altraw::EditorMaskGroupSnapshot snapshot)
     -> bool {
   if (has_mask_group_snapshot_ && snapshot.groups == mask_group_snapshot_.groups) {
     return true;
@@ -710,12 +710,12 @@ void EditorNodeController::BindThumbnailGeometry() {
     return;
   }
   auto* viewport =
-      qobject_cast<alcedo::editor_rhi::EditorViewportItem*>(session_->presentation_viewport());
+      qobject_cast<altraw::editor_rhi::EditorViewportItem*>(session_->presentation_viewport());
   if (viewport == nullptr) {
     return;
   }
   presented_geometry_connection_ =
-      connect(viewport, &alcedo::editor_rhi::EditorViewportItem::PresentedMaskGeometryChanged, this,
+      connect(viewport, &altraw::editor_rhi::EditorViewportItem::PresentedMaskGeometryChanged, this,
               &EditorNodeController::NotePhotographGeometry);
   NotePhotographGeometry();
 }
@@ -725,7 +725,7 @@ void EditorNodeController::NotePhotographGeometry() {
     return;
   }
   auto* viewport =
-      qobject_cast<alcedo::editor_rhi::EditorViewportItem*>(session_->presentation_viewport());
+      qobject_cast<altraw::editor_rhi::EditorViewportItem*>(session_->presentation_viewport());
   if (viewport == nullptr) {
     return;
   }
@@ -870,16 +870,16 @@ auto EditorNodeController::SessionHidesGraph() const -> bool {
     return true;
   }
   switch (session_->session_state()) {
-    case alcedo::EditorSessionState::Interactive:
-    case alcedo::EditorSessionState::Saving:
+    case altraw::EditorSessionState::Interactive:
+    case altraw::EditorSessionState::Saving:
       return false;
-    case alcedo::EditorSessionState::NoImage:
-    case alcedo::EditorSessionState::Acquiring:
-    case alcedo::EditorSessionState::Loading:
-    case alcedo::EditorSessionState::Switching:
-    case alcedo::EditorSessionState::RetainedImageFailure:
-    case alcedo::EditorSessionState::Failed:
-    case alcedo::EditorSessionState::ShuttingDown:
+    case altraw::EditorSessionState::NoImage:
+    case altraw::EditorSessionState::Acquiring:
+    case altraw::EditorSessionState::Loading:
+    case altraw::EditorSessionState::Switching:
+    case altraw::EditorSessionState::RetainedImageFailure:
+    case altraw::EditorSessionState::Failed:
+    case altraw::EditorSessionState::ShuttingDown:
       return true;
   }
   return true;
@@ -1147,7 +1147,7 @@ bool EditorNodeController::renameColorGrade(const QString& node_id, const QStrin
   SetCommandActive(true);
   const auto reset_active = qScopeGuard([this] { SetCommandActive(false); });
   const auto result       = session_->SubmitRenameColorGrade(id, name.toStdString());
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     SetLastError(QString::fromStdString(result.message));
     return false;
   }
@@ -1171,7 +1171,7 @@ bool EditorNodeController::setColorGradeDeletionProtected(const QString& node_id
   SetCommandActive(true);
   const auto reset_active = qScopeGuard([this] { SetCommandActive(false); });
   const auto result       = session_->SubmitSetColorGradeDeletionProtected(id, deletion_protected);
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     SetLastError(QString::fromStdString(result.message));
     return false;
   }
@@ -1193,7 +1193,7 @@ bool EditorNodeController::setColorGradeEnabled(const QString& node_id, bool ena
   SetCommandActive(true);
   const auto reset_active = qScopeGuard([this] { SetCommandActive(false); });
   const auto result       = session_->SubmitSetColorGradeEnabled(id, enabled);
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     SetLastError(QString::fromStdString(result.message));
     return false;
   }
@@ -1384,8 +1384,8 @@ bool EditorNodeController::insertMaskGroupAtTop() {
     return false;
   }
   const auto backbone = CommittedBackboneNodes();
-  if (backbone.size() < 2 || backbone.front().node_kind != alcedo::EditorNodeKind::Develop ||
-      backbone.back().node_kind != alcedo::EditorNodeKind::Drt) {
+  if (backbone.size() < 2 || backbone.front().node_kind != altraw::EditorNodeKind::Develop ||
+      backbone.back().node_kind != altraw::EditorNodeKind::Drt) {
     SetLastError(tr("The node graph has no editable Mask Groups"));
     return false;
   }
@@ -1396,7 +1396,7 @@ bool EditorNodeController::insertMaskGroupAtTop() {
   const auto reset_active = qScopeGuard([this] { SetCommandActive(false); });
   restack_layout_on_next_apply_ = true;
   const auto result             = session_->SubmitInsertColorGradeAtTop(new_id, predecessor);
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     restack_layout_on_next_apply_ = false;
     SetLastError(QString::fromStdString(result.message));
     return false;
@@ -1436,14 +1436,14 @@ bool EditorNodeController::removeMaskGroup(const QString& node_id) {
   // A detached group has no neighbors to bridge: it leaves through the same
   // topology delta a Nodes-page delete stores.
   const bool detached = NodeFor(id)->detached;
-  std::optional<alcedo::NodeGraphTopologyChange> detached_removal;
+  std::optional<altraw::NodeGraphTopologyChange> detached_removal;
   if (detached) {
     const auto document = session_->pipeline_document();
     if (!document) {
       SetLastError(tr("No editable node graph is available"));
       return false;
     }
-    auto       remove_draft = alcedo::EditorNodeGraphDraft::FromDocument(*document);
+    auto       remove_draft = altraw::EditorNodeGraphDraft::FromDocument(*document);
     const auto mutation     = remove_draft.RemoveColorGrade(*document, id);
     if (!mutation.succeeded) {
       SetLastError(PresentNodeGraphDraftMutation(mutation));
@@ -1460,7 +1460,7 @@ bool EditorNodeController::removeMaskGroup(const QString& node_id) {
   const auto result = detached_removal.has_value()
                           ? session_->SubmitNodeGraphTopologyEdit(std::move(*detached_removal))
                           : session_->SubmitRemoveColorGradeAndBridge(id);
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     restack_layout_on_next_apply_ = false;
     SetLastError(QString::fromStdString(result.message));
     const auto document = session_->pipeline_document();
@@ -1494,8 +1494,8 @@ bool EditorNodeController::moveMaskGroupToIndex(const QString& node_id, int targ
     return false;
   }
   const auto backbone = CommittedBackboneNodes();
-  if (backbone.size() < 2 || backbone.front().node_kind != alcedo::EditorNodeKind::Develop ||
-      backbone.back().node_kind != alcedo::EditorNodeKind::Drt) {
+  if (backbone.size() < 2 || backbone.front().node_kind != altraw::EditorNodeKind::Develop ||
+      backbone.back().node_kind != altraw::EditorNodeKind::Drt) {
     SetLastError(tr("The node graph has no editable Mask Groups"));
     return false;
   }
@@ -1506,7 +1506,7 @@ bool EditorNodeController::moveMaskGroupToIndex(const QString& node_id, int targ
   groups.reserve(backbone.size());
   int source = -1;
   for (auto it = backbone.rbegin(); it != backbone.rend(); ++it) {
-    if (it->node_kind != alcedo::EditorNodeKind::ColorGrade) {
+    if (it->node_kind != altraw::EditorNodeKind::ColorGrade) {
       continue;
     }
     if (it->node_id == id) {
@@ -1543,7 +1543,7 @@ bool EditorNodeController::moveMaskGroupToIndex(const QString& node_id, int targ
   reordered_backbone.insert(reordered_backbone.end(), groups.rbegin(), groups.rend());
   reordered_backbone.push_back(backbone.back().node_id);
 
-  auto move_draft = alcedo::EditorNodeGraphDraft::FromDocument(*document);
+  auto move_draft = altraw::EditorNodeGraphDraft::FromDocument(*document);
   for (std::size_t i = 1; i < reordered_backbone.size(); ++i) {
     const auto mutation = move_draft.Connect(reordered_backbone[i - 1], reordered_backbone[i]);
     if (!mutation.succeeded) {
@@ -1561,7 +1561,7 @@ bool EditorNodeController::moveMaskGroupToIndex(const QString& node_id, int targ
   // A layer reorder restacks the cards in the new chain order.
   restack_layout_on_next_apply_ = true;
   const auto result = session_->SubmitNodeGraphTopologyEdit(move_draft.MakeChange());
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     restack_layout_on_next_apply_ = false;
     SetLastError(QString::fromStdString(result.message));
     return false;
@@ -1708,8 +1708,8 @@ auto EditorNodeController::EnsureDraft() -> bool {
     return false;
   }
   try {
-    draft_ = std::make_unique<alcedo::EditorNodeGraphDraft>(
-        alcedo::EditorNodeGraphDraft::FromDocument(*document));
+    draft_ = std::make_unique<altraw::EditorNodeGraphDraft>(
+        altraw::EditorNodeGraphDraft::FromDocument(*document));
   } catch (const std::exception& ex) {
     SetLastError(QString::fromUtf8(ex.what()));
     return false;
@@ -1744,7 +1744,7 @@ void EditorNodeController::AdoptCommittedDocument(const PipelineDocument& docume
 }
 
 auto EditorNodeController::ApplyDraftMutationToAdapter(
-    const alcedo::EditorNodeGraphDraftMutation& mutation) -> bool {
+    const altraw::EditorNodeGraphDraftMutation& mutation) -> bool {
   if (graph_adapter_ == nullptr || graph_adapter_->graph() == nullptr) {
     return true;
   }
@@ -1777,7 +1777,7 @@ auto EditorNodeController::MaybeSubmitDraft() -> bool {
   }
   auto       change = draft_->MakeChange();
   const auto result = session_->SubmitNodeGraphTopologyEdit(change);
-  if (alcedo::EditorSessionResultIsFailure(result.kind)) {
+  if (altraw::EditorSessionResultIsFailure(result.kind)) {
     SetLastError(QString::fromStdString(result.message));
     emit DraftStateChanged();
     return false;
@@ -1866,4 +1866,4 @@ void RegisterEditorNodeQmlTypes() {
   qmlRegisterType<AlcedoQanGraph>("Alcedo.Main", 1, 0, "AlcedoQanGraph");
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -13,7 +13,7 @@
 #include <opencv2/core/utils/logger.hpp>
 
 
-namespace alcedo {
+namespace altraw {
 class PipelineTests : public ::testing::Test {
  protected:
   std::filesystem::path db_path_;
@@ -40,4 +40,4 @@ class PipelineTests : public ::testing::Test {
     }
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

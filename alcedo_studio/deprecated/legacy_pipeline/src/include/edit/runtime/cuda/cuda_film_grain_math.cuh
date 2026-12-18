@@ -14,7 +14,7 @@
 #include "cuda/prng.hpp"
 #include "edit/runtime/film/film_grain_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 __device__ __forceinline__ int FilmGrainReferenceCoord(int coord, int length, int roi_origin,
@@ -91,4 +91,4 @@ __device__ __forceinline__ float4 FilmGrainBlurVertical(int x, int y, const floa
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

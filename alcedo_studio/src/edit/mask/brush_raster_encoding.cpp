@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float kBoundsScaleEpsilon = 1.0e-6f;
@@ -164,4 +164,4 @@ auto SamplePackedR8Bilinear(std::span<const std::uint8_t> pixels, Extent2D exten
   return (a * (1.0f - ty) + b * ty) / 255.0f;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

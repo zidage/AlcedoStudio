@@ -10,7 +10,7 @@
 
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 const std::vector<CurvePoint> kRgbCurve{{0.0f, 0.0f}, {0.25f, 0.18f}, {0.6f, 0.7f}, {1.0f, 1.0f}};
@@ -132,4 +132,4 @@ TEST(CurveModelTest, LoadRefusesCurvesThatTheSplineSolverRefuses) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

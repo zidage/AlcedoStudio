@@ -11,7 +11,7 @@
 #include "json.hpp"
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr const char* kFieldKey = "camera_profile_file";
@@ -146,7 +146,7 @@ auto EditorCameraProfileListModel::submitSelection() -> bool {
     }
   }
   if (!accepted) {
-    qCWarning(alcedo::diag::editorLog).noquote()
+    qCWarning(altraw::diag::editorLog).noquote()
         << "[Camera Profile] selection" << entries().value(row).toMap().value("label").toString()
         << "is not applied:" << QString::fromStdString(error);
     setCurrentIndex(StoredRow());
@@ -239,11 +239,11 @@ bool EditorCameraProfileListModel::submitProfileTone(bool on) {
     }
   }
   if (!accepted) {
-    qCWarning(alcedo::diag::editorLog).noquote()
+    qCWarning(altraw::diag::editorLog).noquote()
         << "[Camera Profile] Tone Curve" << (on ? "on" : "off")
         << "is not applied:" << QString::fromStdString(error);
   }
   return accepted;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

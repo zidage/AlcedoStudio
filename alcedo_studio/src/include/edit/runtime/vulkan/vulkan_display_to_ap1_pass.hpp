@@ -14,7 +14,7 @@
 #include "edit/runtime/vulkan/vulkan_buffer_view.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Records `LinearizeRaster` (plan #1036, phase VK7): the Vulkan form of
@@ -73,6 +73,6 @@ void EncodeVulkanDisplayToAp1(VulkanBackend& backend, VulkanCommandContext& comm
 void ExecuteVulkanDisplayToAp1(VulkanRenderDevice& device, const ExecutionPlan& plan,
                                const PreparedRawInput& input, const PipelineDocument& document);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

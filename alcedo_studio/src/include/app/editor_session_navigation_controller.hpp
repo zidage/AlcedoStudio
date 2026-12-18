@@ -16,7 +16,7 @@
 #include "edit/history/commit_types.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class EditorSessionLifecycle;
 class EditorSessionRenderController;
@@ -274,4 +274,4 @@ class EditorSessionNavigationController final {
   std::string                                seal_error_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

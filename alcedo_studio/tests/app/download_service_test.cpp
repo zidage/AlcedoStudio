@@ -14,7 +14,7 @@
 #define ALCEDO_FAKE_ARIA2_PATH ""
 #endif
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 class Aria2Environment final {
@@ -91,4 +91,4 @@ TEST(DownloadServiceTests, RejectsMalformedRequestsWithoutEnteringRunningState) 
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

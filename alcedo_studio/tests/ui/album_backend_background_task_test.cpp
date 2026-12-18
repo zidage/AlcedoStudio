@@ -10,7 +10,7 @@
 
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostBackgroundTaskTests = ApplicationModuleHostTestFixture;
@@ -277,4 +277,4 @@ TEST_F(ApplicationModuleHostBackgroundTaskTests, EmptyController_HasNoPrimary) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

@@ -22,7 +22,7 @@
 #include "ui/alcedo_main/album_backend/editor_history_version_refs.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_pipeline_port.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 EditorSessionHistoryPort::EditorSessionHistoryPort()
     : state_(std::make_unique<EditorHistoryState>()),
@@ -48,7 +48,7 @@ void EditorSessionHistoryPort::SetPipelinePort(
 }
 
 auto EditorSessionHistoryPort::Acquire(sl_element_id_t element_id, std::string* error)
-    -> alcedo::EditorHistoryGuardHandle {
+    -> altraw::EditorHistoryGuardHandle {
   std::scoped_lock lock(mutex_);
   auto journal_path = state_->JournalPathResolver();
   if (journal_path) {
@@ -64,63 +64,63 @@ auto EditorSessionHistoryPort::Acquire(sl_element_id_t element_id, std::string* 
   return {element_id, true};
 }
 
-auto EditorSessionHistoryPort::PublishAfterWrite(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorSessionHistoryPort::PublishAfterWrite(const altraw::EditorHistoryGuardHandle& guard,
                                                  bool result) -> bool {
   state_->PublishWorkingSnapshots(guard.element_id);
   return result;
 }
 
-void EditorSessionHistoryPort::Release(const alcedo::EditorHistoryGuardHandle& guard) {
+void EditorSessionHistoryPort::Release(const altraw::EditorHistoryGuardHandle& guard) {
   std::scoped_lock lock(mutex_);
   if (!guard.valid) return;
   state_->ReleaseState(guard.element_id);
 }
 
 void EditorSessionHistoryPort::ReleaseDiscardingUnmaterialized(
-    const alcedo::EditorHistoryGuardHandle& guard) {
+    const altraw::EditorHistoryGuardHandle& guard) {
   std::scoped_lock lock(mutex_);
   if (!guard.valid) return;
   state_->ReleaseState(guard.element_id, /*discard_unmaterialized=*/true);
 }
 
 auto EditorSessionHistoryPort::CaptureAdjustmentBeforePreview(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::EditorAdjustmentPatch& patch,
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::EditorAdjustmentPatch& patch,
     std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->CaptureAdjustmentBeforePreview(guard, patch, error));
 }
 
 auto EditorSessionHistoryPort::RestoreUnsettledPreview(
-    const alcedo::EditorHistoryGuardHandle& guard, bool* live_changed, std::string* error)
+    const altraw::EditorHistoryGuardHandle& guard, bool* live_changed, std::string* error)
     -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->RestoreUnsettledPreview(guard, live_changed, error));
 }
 
-auto EditorSessionHistoryPort::CommitAdjustment(const alcedo::EditorHistoryGuardHandle& guard,
-                                                const alcedo::EditorAdjustmentPatch& patch,
+auto EditorSessionHistoryPort::CommitAdjustment(const altraw::EditorHistoryGuardHandle& guard,
+                                                const altraw::EditorAdjustmentPatch& patch,
                                                 std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->CommitAdjustment(guard, patch, error));
 }
 
-auto EditorSessionHistoryPort::CommitPipelineEditBatch(const alcedo::EditorHistoryGuardHandle& guard,
-                                                       alcedo::PipelineEditBatch batch,
+auto EditorSessionHistoryPort::CommitPipelineEditBatch(const altraw::EditorHistoryGuardHandle& guard,
+                                                       altraw::PipelineEditBatch batch,
                                                        std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard,
                            mutation_->CommitPipelineEditBatch(guard, std::move(batch), error));
 }
 
-auto EditorSessionHistoryPort::EditNodeGraph(const alcedo::EditorHistoryGuardHandle& guard,
-                                             alcedo::NodeGraphTopologyChange change,
+auto EditorSessionHistoryPort::EditNodeGraph(const altraw::EditorHistoryGuardHandle& guard,
+                                             altraw::NodeGraphTopologyChange change,
                                              std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->EditNodeGraph(guard, std::move(change), error));
 }
 
-auto EditorSessionHistoryPort::RenameColorGrade(const alcedo::EditorHistoryGuardHandle& guard,
-                                                const alcedo::NodeId& node_id,
+auto EditorSessionHistoryPort::RenameColorGrade(const altraw::EditorHistoryGuardHandle& guard,
+                                                const altraw::NodeId& node_id,
                                                 std::string display_name, std::string* error)
     -> bool {
   std::scoped_lock lock(mutex_);
@@ -129,16 +129,16 @@ auto EditorSessionHistoryPort::RenameColorGrade(const alcedo::EditorHistoryGuard
 }
 
 auto EditorSessionHistoryPort::SetColorGradeDeletionProtected(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::NodeId& node_id,
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::NodeId& node_id,
     bool deletion_protected, std::string* error, bool* changed) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->SetColorGradeDeletionProtected(
                                       guard, node_id, deletion_protected, error, changed));
 }
 
-auto EditorSessionHistoryPort::InsertColorGradeAtTop(const alcedo::EditorHistoryGuardHandle& guard,
-                                                     const alcedo::NodeId&                   new_id,
-                                                     const alcedo::NodeId& expected_predecessor_id,
+auto EditorSessionHistoryPort::InsertColorGradeAtTop(const altraw::EditorHistoryGuardHandle& guard,
+                                                     const altraw::NodeId&                   new_id,
+                                                     const altraw::NodeId& expected_predecessor_id,
                                                      std::string*          error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(
@@ -146,46 +146,46 @@ auto EditorSessionHistoryPort::InsertColorGradeAtTop(const alcedo::EditorHistory
 }
 
 auto EditorSessionHistoryPort::RemoveColorGradeAndBridge(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::NodeId& node_id,
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::NodeId& node_id,
     std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->RemoveColorGradeAndBridge(guard, node_id, error));
 }
 
-auto EditorSessionHistoryPort::SetColorGradeEnabled(const alcedo::EditorHistoryGuardHandle& guard,
-                                                    const alcedo::NodeId& node_id, bool enabled,
+auto EditorSessionHistoryPort::SetColorGradeEnabled(const altraw::EditorHistoryGuardHandle& guard,
+                                                    const altraw::NodeId& node_id, bool enabled,
                                                     std::string* error, bool* changed) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard,
                            mutation_->SetColorGradeEnabled(guard, node_id, enabled, error, changed));
 }
 
-auto EditorSessionHistoryPort::SetColorGradeMix(const alcedo::EditorHistoryGuardHandle& guard,
-                                                const alcedo::NodeId& node_id, float mix,
+auto EditorSessionHistoryPort::SetColorGradeMix(const altraw::EditorHistoryGuardHandle& guard,
+                                                const altraw::NodeId& node_id, float mix,
                                                 std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->SetColorGradeMix(guard, node_id, mix, error));
 }
 
-auto EditorSessionHistoryPort::AddMask(const alcedo::EditorHistoryGuardHandle& guard,
-                                       const alcedo::NodeId& node_id, alcedo::MaskModel mask,
+auto EditorSessionHistoryPort::AddMask(const altraw::EditorHistoryGuardHandle& guard,
+                                       const altraw::NodeId& node_id, altraw::MaskModel mask,
                                        std::uint32_t display_index, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(
       guard, mutation_->AddMask(guard, node_id, std::move(mask), display_index, error));
 }
 
-auto EditorSessionHistoryPort::RemoveMask(const alcedo::EditorHistoryGuardHandle& guard,
-                                          const alcedo::NodeId& node_id,
-                                          const alcedo::MaskId& mask_id, std::string* error)
+auto EditorSessionHistoryPort::RemoveMask(const altraw::EditorHistoryGuardHandle& guard,
+                                          const altraw::NodeId& node_id,
+                                          const altraw::MaskId& mask_id, std::string* error)
     -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->RemoveMask(guard, node_id, mask_id, error));
 }
 
-auto EditorSessionHistoryPort::ReplaceMaskSource(const alcedo::EditorHistoryGuardHandle& guard,
-                                                 const alcedo::NodeId& node_id,
-                                                 const alcedo::MaskId& mask_id,
+auto EditorSessionHistoryPort::ReplaceMaskSource(const altraw::EditorHistoryGuardHandle& guard,
+                                                 const altraw::NodeId& node_id,
+                                                 const altraw::MaskId& mask_id,
                                                  nlohmann::json after_source, std::string* error)
     -> bool {
   std::scoped_lock lock(mutex_);
@@ -193,9 +193,9 @@ auto EditorSessionHistoryPort::ReplaceMaskSource(const alcedo::EditorHistoryGuar
       guard, mutation_->ReplaceMaskSource(guard, node_id, mask_id, std::move(after_source), error));
 }
 
-auto EditorSessionHistoryPort::SetMaskField(const alcedo::EditorHistoryGuardHandle& guard,
-                                            const alcedo::NodeId& node_id,
-                                            const alcedo::MaskId& mask_id, std::string field_key,
+auto EditorSessionHistoryPort::SetMaskField(const altraw::EditorHistoryGuardHandle& guard,
+                                            const altraw::NodeId& node_id,
+                                            const altraw::MaskId& mask_id, std::string field_key,
                                             nlohmann::json after_value, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard,
@@ -203,62 +203,62 @@ auto EditorSessionHistoryPort::SetMaskField(const alcedo::EditorHistoryGuardHand
                                                    std::move(after_value), error));
 }
 
-auto EditorSessionHistoryPort::Undo(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorSessionHistoryPort::Undo(const altraw::EditorHistoryGuardHandle& guard,
                                     std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->Undo(guard, error));
 }
 
-auto EditorSessionHistoryPort::Redo(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorSessionHistoryPort::Redo(const altraw::EditorHistoryGuardHandle& guard,
                                     std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->Redo(guard, error));
 }
 
 auto EditorSessionHistoryPort::LastPublishedRenderReason() const
-    -> std::optional<alcedo::EditorRenderReason> {
+    -> std::optional<altraw::EditorRenderReason> {
   std::scoped_lock lock(mutex_);
   return state_->LastPublishedRenderReason();
 }
 
-auto EditorSessionHistoryPort::MoveHeadToCommit(const alcedo::EditorHistoryGuardHandle& guard,
-                                                const alcedo::commit_hash_t& commit_id,
+auto EditorSessionHistoryPort::MoveHeadToCommit(const altraw::EditorHistoryGuardHandle& guard,
+                                                const altraw::commit_hash_t& commit_id,
                                                 std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->MoveHeadToCommit(guard, commit_id, error));
 }
 
 auto EditorSessionHistoryPort::DiscardUnmaterializedChanges(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->DiscardUnmaterializedChanges(guard, error));
 }
 
-auto EditorSessionHistoryPort::CheckoutVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                                               const alcedo::Hash128& version_id,
+auto EditorSessionHistoryPort::CheckoutVersion(const altraw::EditorHistoryGuardHandle& guard,
+                                               const altraw::Hash128& version_id,
                                                std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->CheckoutVersion(guard, version_id, error));
 }
 
 auto EditorSessionHistoryPort::ReadActiveVersionId(
-    const alcedo::EditorHistoryGuardHandle& guard, alcedo::version_ref_id_t* version_id,
+    const altraw::EditorHistoryGuardHandle& guard, altraw::version_ref_id_t* version_id,
     std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return projection_->ReadActiveVersionId(guard, version_id, error);
 }
 
-auto EditorSessionHistoryPort::ReadHistorySnapshot(const alcedo::EditorHistoryGuardHandle& guard,
-                                                   alcedo::EditorHistorySnapshot* snapshot,
+auto EditorSessionHistoryPort::ReadHistorySnapshot(const altraw::EditorHistoryGuardHandle& guard,
+                                                   altraw::EditorHistorySnapshot* snapshot,
                                                    std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return projection_->ReadHistorySnapshot(guard, snapshot, error);
 }
 
 auto EditorSessionHistoryPort::SnapshotHistorySource(
-    const alcedo::EditorHistoryGuardHandle&          guard,
-    std::shared_ptr<const alcedo::CommitGraph>*      graph,
-    std::shared_ptr<const alcedo::PipelineDocument>* root_document, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle&          guard,
+    std::shared_ptr<const altraw::CommitGraph>*      graph,
+    std::shared_ptr<const altraw::PipelineDocument>* root_document, std::string* error) -> bool {
   if (graph == nullptr || root_document == nullptr) {
     if (error) *error = "History source snapshot requires output storage";
     return false;
@@ -266,19 +266,19 @@ auto EditorSessionHistoryPort::SnapshotHistorySource(
   std::scoped_lock lock(mutex_);
   auto             state = state_->EnsureWorkingState(guard.element_id, error);
   if (!state) return false;
-  *graph = std::make_shared<const alcedo::CommitGraph>(*state->graph);
+  *graph = std::make_shared<const altraw::CommitGraph>(*state->graph);
   // The root is immutable; the caller shares it rather than copying it.
   *root_document =
-      std::shared_ptr<const alcedo::PipelineDocument>(state->root, &state->root->document);
+      std::shared_ptr<const altraw::PipelineDocument>(state->root, &state->root->document);
   return true;
 }
 
 auto EditorSessionHistoryPort::BuildComparisonInputs(
-    const alcedo::EditorHistoryGuardHandle&                     guard,
-    const std::shared_ptr<const alcedo::PipelineGraphSnapshot>& captured_current,
-    const alcedo::EditorComparisonSource& a, const alcedo::EditorComparisonSource& b,
-    alcedo::EditorComparisonDevelopSettings develop_settings,
-    alcedo::EditorComparisonInputPair* pair, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle&                     guard,
+    const std::shared_ptr<const altraw::PipelineGraphSnapshot>& captured_current,
+    const altraw::EditorComparisonSource& a, const altraw::EditorComparisonSource& b,
+    altraw::EditorComparisonDevelopSettings develop_settings,
+    altraw::EditorComparisonInputPair* pair, std::string* error) -> bool {
   if (pair == nullptr) {
     if (error) *error = "Comparison inputs require output storage";
     return false;
@@ -298,7 +298,7 @@ auto EditorSessionHistoryPort::BuildComparisonInputs(
     if (error) *error = "The captured working state belongs to an earlier load of this history";
     return false;
   }
-  auto built = alcedo::BuildEditorComparisonInputs(*state->graph, *state->root, captured_current,
+  auto built = altraw::BuildEditorComparisonInputs(*state->graph, *state->root, captured_current,
                                                    guard.element_id, a, b, develop_settings, error);
   if (!built.has_value()) return false;
   *pair = std::move(*built);
@@ -306,9 +306,9 @@ auto EditorSessionHistoryPort::BuildComparisonInputs(
 }
 
 auto EditorSessionHistoryPort::BuildAiMaskAnalysisDocument(
-    const alcedo::EditorHistoryGuardHandle&                     guard,
-    const std::shared_ptr<const alcedo::PipelineGraphSnapshot>& captured_current,
-    std::shared_ptr<const alcedo::PipelineGraphSnapshot>* analysis, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle&                     guard,
+    const std::shared_ptr<const altraw::PipelineGraphSnapshot>& captured_current,
+    std::shared_ptr<const altraw::PipelineGraphSnapshot>* analysis, std::string* error) -> bool {
   if (analysis == nullptr) {
     if (error) *error = "The AI Mask analysis document requires output storage";
     return false;
@@ -329,7 +329,7 @@ auto EditorSessionHistoryPort::BuildAiMaskAnalysisDocument(
     return false;
   }
   try {
-    *analysis = alcedo::BuildAiMaskAnalysisDocument(*state->graph, *state->root, captured_current,
+    *analysis = altraw::BuildAiMaskAnalysisDocument(*state->graph, *state->root, captured_current,
                                                     guard.element_id);
   } catch (const std::exception& ex) {
     if (error) *error = ex.what();
@@ -339,37 +339,37 @@ auto EditorSessionHistoryPort::BuildAiMaskAnalysisDocument(
 }
 
 auto EditorSessionHistoryPort::BuildLutPreviewDocument(
-    const alcedo::EditorHistoryGuardHandle&                     guard,
-    const std::shared_ptr<const alcedo::PipelineGraphSnapshot>& captured_current,
-    const alcedo::LmtUpdate& write, std::shared_ptr<const alcedo::PipelineGraphSnapshot>* preview,
+    const altraw::EditorHistoryGuardHandle&                     guard,
+    const std::shared_ptr<const altraw::PipelineGraphSnapshot>& captured_current,
+    const altraw::LmtUpdate& write, std::shared_ptr<const altraw::PipelineGraphSnapshot>* preview,
     std::string* error) -> bool {
   return BuildRootPreviewDocument(
       guard, captured_current, "LUT preview",
-      [&](const alcedo::CommitGraph& graph, const alcedo::LoadedRootState& root) {
-        return alcedo::BuildLutPreviewDocument(graph, root, captured_current, guard.element_id,
+      [&](const altraw::CommitGraph& graph, const altraw::LoadedRootState& root) {
+        return altraw::BuildLutPreviewDocument(graph, root, captured_current, guard.element_id,
                                                write);
       },
       preview, error);
 }
 
 auto EditorSessionHistoryPort::BuildPresetPreviewDocument(
-    const alcedo::EditorHistoryGuardHandle&                     guard,
-    const std::shared_ptr<const alcedo::PipelineGraphSnapshot>& captured_current,
-    const alcedo::AdjustmentTransferPackage&                    package,
-    std::shared_ptr<const alcedo::PipelineGraphSnapshot>* preview, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle&                     guard,
+    const std::shared_ptr<const altraw::PipelineGraphSnapshot>& captured_current,
+    const altraw::AdjustmentTransferPackage&                    package,
+    std::shared_ptr<const altraw::PipelineGraphSnapshot>* preview, std::string* error) -> bool {
   return BuildRootPreviewDocument(
       guard, captured_current, "preset preview",
-      [&](const alcedo::CommitGraph& graph, const alcedo::LoadedRootState& root) {
-        return alcedo::BuildPresetPreviewDocument(graph, root, captured_current, guard.element_id,
+      [&](const altraw::CommitGraph& graph, const altraw::LoadedRootState& root) {
+        return altraw::BuildPresetPreviewDocument(graph, root, captured_current, guard.element_id,
                                                   package);
       },
       preview, error);
 }
 
 auto EditorSessionHistoryPort::BuildRootPreviewDocument(
-    const alcedo::EditorHistoryGuardHandle&                     guard,
-    const std::shared_ptr<const alcedo::PipelineGraphSnapshot>& captured_current, const char* noun,
-    const RootPreviewBuilder& build, std::shared_ptr<const alcedo::PipelineGraphSnapshot>* preview,
+    const altraw::EditorHistoryGuardHandle&                     guard,
+    const std::shared_ptr<const altraw::PipelineGraphSnapshot>& captured_current, const char* noun,
+    const RootPreviewBuilder& build, std::shared_ptr<const altraw::PipelineGraphSnapshot>* preview,
     std::string* error) -> bool {
   if (preview == nullptr) {
     if (error) *error = std::string{"The "} + noun + " document requires output storage";
@@ -401,7 +401,7 @@ auto EditorSessionHistoryPort::BuildRootPreviewDocument(
 }
 
 auto EditorSessionHistoryPort::HasUncommittedLiveValues(
-    const alcedo::EditorHistoryGuardHandle& guard) const -> bool {
+    const altraw::EditorHistoryGuardHandle& guard) const -> bool {
   std::scoped_lock lock(mutex_);
   if (!guard.valid) {
     return false;
@@ -411,7 +411,7 @@ auto EditorSessionHistoryPort::HasUncommittedLiveValues(
 }
 
 auto EditorSessionHistoryPort::HasUnmaterializedChanges(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   if (!guard.valid) {
     if (error) *error = "Editor history guard is invalid";
@@ -421,56 +421,56 @@ auto EditorSessionHistoryPort::HasUnmaterializedChanges(
 }
 
 auto EditorSessionHistoryPort::CreateRootVersionAndCheckout(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string display_name,
-    alcedo::version_ref_id_t* version_id, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string display_name,
+    altraw::version_ref_id_t* version_id, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, version_refs_->CreateRootVersionAndCheckout(
                                       guard, std::move(display_name), version_id, error));
 }
 
 auto EditorSessionHistoryPort::BranchFromCommitAndCheckout(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::commit_hash_t& commit_id,
-    std::string display_name, alcedo::version_ref_id_t* version_id, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::commit_hash_t& commit_id,
+    std::string display_name, altraw::version_ref_id_t* version_id, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(
       guard, version_refs_->BranchFromCommitAndCheckout(guard, commit_id, std::move(display_name),
                                                         version_id, error));
 }
 
-auto EditorSessionHistoryPort::RenameVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::Hash128& version_id,
+auto EditorSessionHistoryPort::RenameVersion(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::Hash128& version_id,
                                              std::string display_name, std::string* error)
     -> bool {
   std::scoped_lock lock(mutex_);
   return version_refs_->RenameVersion(guard, version_id, std::move(display_name), error);
 }
 
-auto EditorSessionHistoryPort::RemoveVersion(const alcedo::EditorHistoryGuardHandle& guard,
-                                             const alcedo::Hash128& version_id,
+auto EditorSessionHistoryPort::RemoveVersion(const altraw::EditorHistoryGuardHandle& guard,
+                                             const altraw::Hash128& version_id,
                                              std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, version_refs_->RemoveVersion(guard, version_id, error));
 }
 
 auto EditorSessionHistoryPort::PasteLiveRootRelativeVersion(
-    const alcedo::EditorHistoryGuardHandle& guard, const alcedo::AdjustmentTransferPackage& package,
-    std::string version_display_name, alcedo::AdjustmentPasteResult* result, std::string* error,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, const altraw::AdjustmentTransferPackage& package,
+    std::string version_display_name, altraw::AdjustmentPasteResult* result, std::string* error,
+    std::optional<altraw::EditCommitAttribution> attribution) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, transfer_->PasteLiveRootRelativeVersion(
                                       guard, package, std::move(version_display_name), result,
                                       error, std::move(attribution)));
 }
 
-auto EditorSessionHistoryPort::ReadPanelProjection(const alcedo::EditorHistoryGuardHandle& guard,
-                                                   alcedo::EditorPanelProjection* projection,
+auto EditorSessionHistoryPort::ReadPanelProjection(const altraw::EditorHistoryGuardHandle& guard,
+                                                   altraw::EditorPanelProjection* projection,
                                                    std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return projection_->ReadPanelProjection(guard, projection, error);
 }
 
-auto EditorSessionHistoryPort::SetPanelProjectionNode(const alcedo::EditorHistoryGuardHandle& guard,
-                                                      const alcedo::NodeId& node_id,
+auto EditorSessionHistoryPort::SetPanelProjectionNode(const altraw::EditorHistoryGuardHandle& guard,
+                                                      const altraw::NodeId& node_id,
                                                       std::uint64_t session_generation,
                                                       std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
@@ -478,30 +478,30 @@ auto EditorSessionHistoryPort::SetPanelProjectionNode(const alcedo::EditorHistor
 }
 
 auto EditorSessionHistoryPort::WithWorkingDocument(
-    const alcedo::EditorHistoryGuardHandle&           guard,
-    const alcedo::IEditorHistoryPort::MaskDocumentOp& op, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle&           guard,
+    const altraw::IEditorHistoryPort::MaskDocumentOp& op, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return PublishAfterWrite(guard, mutation_->WithWorkingDocument(guard, op, error));
 }
 
-auto EditorSessionHistoryPort::CaptureSaveCheckpoint(const alcedo::EditorHistoryGuardHandle& guard,
+auto EditorSessionHistoryPort::CaptureSaveCheckpoint(const altraw::EditorHistoryGuardHandle& guard,
                                                      std::string* error)
-    -> std::shared_ptr<const alcedo::EditorMiniGitSaveCapture> {
+    -> std::shared_ptr<const altraw::EditorMiniGitSaveCapture> {
   std::scoped_lock lock(mutex_);
   return checkpoint_->CaptureSaveCheckpoint(guard, error);
 }
 
 auto EditorSessionHistoryPort::DiscardMaterializedJournalThrough(
-    const alcedo::EditorHistoryGuardHandle& guard, std::uint64_t last_sequence,
+    const altraw::EditorHistoryGuardHandle& guard, std::uint64_t last_sequence,
     std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return checkpoint_->DiscardMaterializedJournalThrough(guard, last_sequence, error);
 }
 
 auto EditorSessionHistoryPort::SyncMaterializedStateAfterCheckpoint(
-    const alcedo::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
+    const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);
   return checkpoint_->SyncMaterializedStateAfterCheckpoint(guard, error);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

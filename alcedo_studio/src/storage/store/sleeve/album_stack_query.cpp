@@ -23,7 +23,7 @@
 #include "storage/store/sleeve/album_query_sql.hpp"
 #include "storage/store/sleeve/photo_stack_store.hpp"
 
-namespace alcedo::album_stack_query {
+namespace altraw::album_stack_query {
 namespace {
 namespace expr = duckorm::expr;
 namespace sql  = album_query_sql;
@@ -446,4 +446,4 @@ auto ReadFragmentKeys(duckorm::Connection connection, const AlbumScope& scope,
         {scope, options.group_field_, GroupKey(options.group_field_, row.group), row.stack});
   return result;
 }
-}  // namespace alcedo::album_stack_query
+}  // namespace altraw::album_stack_query

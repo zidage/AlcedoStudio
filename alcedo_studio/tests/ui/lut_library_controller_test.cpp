@@ -34,7 +34,7 @@
 #include "ui/alcedo_main/album_backend/editor_lut_encoding_model.hpp"
 #include "ui/alcedo_main/album_backend/lut_library_model.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto NodeJson(const PipelineDocument& document, const NodeId& node) -> nlohmann::json {
@@ -730,4 +730,4 @@ TEST(LutLibraryControllerTest, ShaperLutIsUnsupportedWithShaperReasonAndIsNotApp
   EXPECT_EQ(source.submit_count, 0);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

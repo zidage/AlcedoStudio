@@ -12,7 +12,7 @@
 #include "decoders/processor/nn/overlap_tile_jobs.hpp"
 #include "decoders/processor/nn/utnet2_tile_loop.hpp"
 
-namespace alcedo::nn {
+namespace altraw::nn {
 
 /// The adapter that the session selects (DXGI GPU preference; software adapters are skipped).
 /// The product uses `HighPerformance`; `MinimumPower` selects the integrated GPU of a laptop
@@ -128,4 +128,4 @@ class UtNet2DirectMlSession final : public UtNet2TileSession {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace alcedo::nn
+}  // namespace altraw::nn

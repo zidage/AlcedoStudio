@@ -9,7 +9,7 @@
 
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::string_view kRdfNamespace = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
@@ -412,4 +412,4 @@ auto FindXmpProperty(std::span<const XmpProperty> properties, std::string_view n
   return nullptr;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

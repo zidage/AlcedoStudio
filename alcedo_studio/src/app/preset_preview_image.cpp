@@ -17,7 +17,7 @@
 #include "edit/graph/develop_node_model.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// The Develop fields that PipelineDocument::UseSensorSettingsFrom keeps from the preview
@@ -83,4 +83,4 @@ auto PresetPreviewSensorKey(const PipelineDocument& current) -> std::string {
   return std::string{hex.data()};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

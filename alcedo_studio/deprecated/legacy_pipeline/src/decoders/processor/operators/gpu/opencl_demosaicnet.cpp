@@ -29,7 +29,7 @@
 #include "opencl/opencl_context.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo::OpenCL {
+namespace altraw::OpenCL {
 namespace {
 
 std::uint64_t g_success_count         = 0;
@@ -399,6 +399,6 @@ auto DemosaicWithNeuralEngine(const opencl::OpenClImage& linear_cfa,
   }
 }
 
-}  // namespace alcedo::OpenCL
+}  // namespace altraw::OpenCL
 
 #endif  // HAVE_OPENCL

@@ -11,7 +11,7 @@
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_task_port.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ApplicationModuleHostInteractionPolicyTests = ApplicationModuleHostTestFixture;
@@ -403,4 +403,4 @@ TEST_F(ApplicationModuleHostInteractionPolicyTests,
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

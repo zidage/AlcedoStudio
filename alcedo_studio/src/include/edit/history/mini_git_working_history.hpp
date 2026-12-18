@@ -15,7 +15,7 @@
 #include "edit/history/edit_commit_attribution.hpp"
 #include "edit/history/pipeline_edit_batch.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// One append-only recovery-journal operation for the mini-Git history model.
 ///
@@ -321,4 +321,4 @@ class MiniGitWorkingHistory final {
   std::vector<commit_hash_t>               redo_stack_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

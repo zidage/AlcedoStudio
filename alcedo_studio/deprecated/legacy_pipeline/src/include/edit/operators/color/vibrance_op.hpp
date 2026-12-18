@@ -5,7 +5,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 class VibranceOp : public OperatorBase<VibranceOp> {
  private:
   /**
@@ -34,4 +34,4 @@ class VibranceOp : public OperatorBase<VibranceOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

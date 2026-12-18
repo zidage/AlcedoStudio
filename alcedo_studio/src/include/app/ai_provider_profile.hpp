@@ -13,7 +13,7 @@
 
 #include "app/ai_credential_store.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The provider profiles that the user saved for Advanced Content Analysis, and the deletion of
 /// their saved credentials (issue #710).
@@ -73,4 +73,4 @@ class AiProviderProfileController final : public QObject {
   QJsonObject                         store_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

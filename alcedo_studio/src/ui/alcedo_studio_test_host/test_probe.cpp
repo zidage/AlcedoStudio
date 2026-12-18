@@ -11,7 +11,7 @@
 
 #include "probe_json.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 TestProbe::TestProbe(QQmlApplicationEngine* engine, QQuickWindow* window, QObject* parent)
     : QObject(parent),
@@ -289,4 +289,4 @@ auto TestProbe::HandleRequest(const QJsonObject& request) -> QJsonObject {
           "typeText, drag, pointer, wait, screenshot, and ping."));
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

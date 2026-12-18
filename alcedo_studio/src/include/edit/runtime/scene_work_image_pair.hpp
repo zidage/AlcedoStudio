@@ -13,7 +13,7 @@
 #include "edit/runtime/scene_work_member.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Two RGBA32F scene working images owned by one render workspace.
@@ -127,4 +127,4 @@ class SceneWorkImagePair {
   bool                 allocated_        = false;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 #include "edit/operators/GPU_kernels/param.cuh"
 #include "edit/operators/op_kernel.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 GPU_FUNC float4 HalationReadClamped(const float4* __restrict src, int x, int y, int width,
@@ -167,4 +167,4 @@ struct GPU_HalationApplyVerticalKernel : GPUNeighborOpTag {
 };
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

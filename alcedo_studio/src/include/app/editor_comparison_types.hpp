@@ -16,7 +16,7 @@
  *        current sensor settings. EditorComparisonInputs builds them. The preview images of
  *        `render.preview` use the same sides with the Develop settings of each replayed state.
  */
-namespace alcedo {
+namespace altraw {
 
 /// Develop settings of a replayed comparison side: a side that is not the captured working values.
 enum class EditorComparisonDevelopSettings : std::uint8_t {
@@ -136,4 +136,4 @@ struct EditorComparisonState {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

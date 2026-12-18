@@ -23,7 +23,7 @@
 #include "edit/history/pipeline_edit_batch.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 const std::string kVersion(64, 'a');
@@ -208,4 +208,4 @@ TEST(EditorAiDenoiseSwitchTest, PasteOfRawDecodeCarriesTheSwitch) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

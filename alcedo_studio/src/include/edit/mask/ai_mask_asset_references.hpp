@@ -8,7 +8,7 @@
 #include "edit/mask/mask_asset.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Add the asset key of every AI Segmentation Mask source in @p value to @p keys.
@@ -23,4 +23,4 @@ namespace alcedo {
  */
 void CollectAiMaskAssetKeys(const nlohmann::json& value, std::set<MaskAssetKey>& keys);
 
-}  // namespace alcedo
+}  // namespace altraw

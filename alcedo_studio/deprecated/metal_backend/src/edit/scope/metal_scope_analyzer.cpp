@@ -20,7 +20,7 @@
 #include "metal/compute_pipeline_cache.hpp"
 #include "metal/metal_context.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr int      kScopeSlotCount      = 3;
@@ -680,6 +680,6 @@ auto CreateMetalScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   return std::make_shared<MetalScopeAnalyzerImpl>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif

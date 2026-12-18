@@ -12,7 +12,7 @@
 
 #include "utils/diagnostics/preview_performance_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class IPreviewMonotonicClock {
  public:
@@ -25,9 +25,9 @@ class SteadyPreviewMonotonicClock final : public IPreviewMonotonicClock {
   [[nodiscard]] auto NowNs() const -> std::int64_t override;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::diag {
+namespace altraw::diag {
 
 namespace detail {
 [[nodiscard]] auto PreviewPerformanceModeAtomic() -> std::atomic<PreviewPerformanceMode>&;
@@ -234,4 +234,4 @@ class PreviewSubStageInterval {
   bool active_ = false;
 };
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

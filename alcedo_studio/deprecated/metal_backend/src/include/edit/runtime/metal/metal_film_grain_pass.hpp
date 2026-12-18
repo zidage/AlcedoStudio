@@ -14,7 +14,7 @@
 #include "edit/runtime/film_grain_plan.hpp"
 #include "edit/runtime/metal/metal_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Record the DRT/Post Film Grain of ACES 2.0 and OpenDRT: @p src to @p dst, both display
@@ -92,6 +92,6 @@ void RecordMetalFilmGrainNegative(MetalRenderDevice& device, const FilmGrainPlan
                                   std::span<const double> reversal_dye_max, void* amounts,
                                   std::size_t offset, std::uint32_t width, std::uint32_t height);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

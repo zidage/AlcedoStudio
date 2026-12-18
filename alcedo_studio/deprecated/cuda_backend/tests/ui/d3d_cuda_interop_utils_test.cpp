@@ -9,7 +9,7 @@
 
 #include "ui/edit_viewer/d3d_cuda_interop_utils.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(D3DCudaInteropUtilsTest, DedicatedExternalMemoryDescCarriesD3D12SharedHandle) {
@@ -72,5 +72,5 @@ TEST(D3DCudaInteropUtilsTest, WriteSlotSelectionPrefersReusableFreeSlotOverResiz
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw
 #endif

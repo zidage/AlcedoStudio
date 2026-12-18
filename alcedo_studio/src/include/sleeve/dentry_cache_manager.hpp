@@ -17,7 +17,7 @@
 
 #pragma once
 
-namespace alcedo {
+namespace altraw {
 class DCacheManager {
   using ListIterator = std::list<std::pair<sl_path_t, sl_element_id_t>>::iterator;
 
@@ -43,4 +43,4 @@ class DCacheManager {
   void Flush();
   void Resize(uint32_t new_capacity);
 };
-};  // namespace alcedo
+};  // namespace altraw

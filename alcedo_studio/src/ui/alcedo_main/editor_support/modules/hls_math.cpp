@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui::hls {
+namespace altraw::ui::hls {
 
 auto WrapHueDegrees(float hue) -> float {
   hue = std::fmod(hue, 360.0f);
@@ -29,4 +29,4 @@ auto HueMapPosition(float display_hue) -> float {
   return WrapHueDegrees(display_hue - kHueMapStartDisplayHue) / 360.0f;
 }
 
-}  // namespace alcedo::ui::hls
+}  // namespace altraw::ui::hls

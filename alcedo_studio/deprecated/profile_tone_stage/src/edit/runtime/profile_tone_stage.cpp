@@ -10,7 +10,7 @@
 #include "edit/runtime/profile_tone_gpu_math.h"
 #include "edit/runtime/profile_tone_reference.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 static_assert(PROFILE_TONE_TABLE_INTERVALS == kDngToneTableIntervals);
 static_assert(PROFILE_TONE_TABLE_INTERVALS + 1 == kProfileToneInverseTableEntries);
@@ -56,4 +56,4 @@ auto PackProfileToneGpuData(const ProfileToneStage& stage) -> std::vector<float>
   return data;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

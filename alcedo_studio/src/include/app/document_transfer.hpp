@@ -11,7 +11,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Capture every transferable Develop field, geometry, Color Grade, Mask,
@@ -53,4 +53,4 @@ namespace alcedo {
  */
 void ValidateDocumentTransfer(const AdjustmentTransferPackage& package);
 
-}  // namespace alcedo
+}  // namespace altraw

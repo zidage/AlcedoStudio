@@ -12,7 +12,7 @@
 #include "edit/operators/models/operator_type_id.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief User-assemblable graph node. Does not execute GPU work.
@@ -47,4 +47,4 @@ class INodeModel {
   [[nodiscard]] virtual auto Clone() const -> std::shared_ptr<INodeModel> = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

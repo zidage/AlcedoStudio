@@ -14,7 +14,7 @@
 #include "opencl/opencl_geometry_programs.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo::OpenCL::Geometry {
+namespace altraw::OpenCL::Geometry {
 namespace {
 
 struct DngWarpRectilinearParams {
@@ -372,6 +372,6 @@ void Rotate90CCW(opencl::OpenClImage& image) {
   image = std::move(dst);
 }
 
-}  // namespace alcedo::OpenCL::Geometry
+}  // namespace altraw::OpenCL::Geometry
 
 #endif

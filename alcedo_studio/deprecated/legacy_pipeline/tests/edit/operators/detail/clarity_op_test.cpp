@@ -8,7 +8,7 @@
 
 
 
-using namespace alcedo;
+using namespace altraw;
 TEST_F(OperationTests, ClarityAdjustmentTest) {
   {
     SleeveManager manager{db_path_};

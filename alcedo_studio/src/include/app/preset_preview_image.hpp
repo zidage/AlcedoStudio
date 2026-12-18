@@ -23,7 +23,7 @@
  * the current Version, so the editor executor reuses the sensor result that it holds (plan D6).
  * Edits of the current Version outside these settings do not change a preview.
  */
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Build the frozen preset preview document of one image from its held history.
@@ -57,4 +57,4 @@ namespace alcedo {
  */
 [[nodiscard]] auto PresetPreviewSensorKey(const PipelineDocument& current) -> std::string;
 
-}  // namespace alcedo
+}  // namespace altraw

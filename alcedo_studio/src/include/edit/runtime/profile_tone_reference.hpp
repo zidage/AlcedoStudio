@@ -19,7 +19,7 @@
 // of the neutral response of the active DRT, so that the DRT renders a neutral as the profile curve
 // does.
 
-namespace alcedo {
+namespace altraw {
 
 /// Exposure anchor `E_a` between Alcedo and ACR: Alcedo +1.5 EV equals ACR 0 EV (study 3.3).
 inline constexpr float       kProfileToneExposureAnchorEv     = kDefaultPipelineExposureEv;
@@ -94,4 +94,4 @@ class ProfileToneNeutralResponse {
   float                                        scene_at_black_ = 0.0f;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

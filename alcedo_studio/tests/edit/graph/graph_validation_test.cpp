@@ -8,7 +8,7 @@
 
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 
@@ -117,4 +117,4 @@ TEST(GpuDagModelGraph, ValidateImageBackboneRejectsSceneImageFanOut) {
   EXPECT_TRUE(HasCode(errors, GraphValidationCode::BrokenImageBackbone));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

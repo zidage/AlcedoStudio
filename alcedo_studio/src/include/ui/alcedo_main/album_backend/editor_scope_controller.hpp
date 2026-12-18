@@ -17,7 +17,7 @@
 #include "edit/scope/scope_analyzer.hpp"
 #include "ui/alcedo_main/album_backend/editor_color_probe_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class EditorNavigatorItem;
 class EditorScopeItem;
@@ -38,7 +38,7 @@ class EditorScopeControllerTestPeer;
 /// kPrimarySlot observes the editor target (side A of a comparison), and kComparisonSlot
 /// observes side B. Each tap has its own analyzer, scope mask, and snapshot.
 ///
-/// The scope mask (`alcedo::ScopeType` bits) of a slot names the plots to compute from the
+/// The scope mask (`altraw::ScopeType` bits) of a slot names the plots to compute from the
 /// frames of that slot; the Inspect cards model gives the masks of the expanded cards. All the
 /// plots of one mask come from one analysis pass, and the slot's snapshot keeps all of them. A
 /// slot with an empty mask stages and computes nothing. When the mask of kComparisonSlot becomes
@@ -83,10 +83,10 @@ class EditorScopeController final : public QObject {
 
   explicit EditorScopeController(QObject* parent = nullptr);
   /// @p analyzer analyzes the frames of kPrimarySlot; kComparisonSlot gets a default analyzer.
-  EditorScopeController(std::shared_ptr<alcedo::IScopeAnalyzer> analyzer,
+  EditorScopeController(std::shared_ptr<altraw::IScopeAnalyzer> analyzer,
                         QObject*                                parent = nullptr);
-  EditorScopeController(std::shared_ptr<alcedo::IScopeAnalyzer> primary_analyzer,
-                        std::shared_ptr<alcedo::IScopeAnalyzer> comparison_analyzer,
+  EditorScopeController(std::shared_ptr<altraw::IScopeAnalyzer> primary_analyzer,
+                        std::shared_ptr<altraw::IScopeAnalyzer> comparison_analyzer,
                         QObject*                                parent = nullptr);
   ~EditorScopeController() override;
 
@@ -99,9 +99,9 @@ class EditorScopeController final : public QObject {
   /// refresh frame. An empty mask of kComparisonSlot releases the device resources of its
   /// analyzer. An invalid @p slot changes nothing.
   void               SetScopeMask(uint mask, int slot = kPrimarySlot);
-  /// Whether the snapshot of @p slot holds data of the plot @p type (an `alcedo::ScopeType` bit).
-  [[nodiscard]] auto has_plot(alcedo::ScopeType type, int slot = kPrimarySlot) const -> bool;
-  /// The `alcedo::ScopeType` bits the analyzer computes (IScopeAnalyzer::SupportedScopeMask).
+  /// Whether the snapshot of @p slot holds data of the plot @p type (an `altraw::ScopeType` bit).
+  [[nodiscard]] auto has_plot(altraw::ScopeType type, int slot = kPrimarySlot) const -> bool;
+  /// The `altraw::ScopeType` bits the analyzer computes (IScopeAnalyzer::SupportedScopeMask).
   [[nodiscard]] auto supported_scope_mask() const -> std::uint32_t;
   [[nodiscard]] auto image_identity() const -> qulonglong {
     return static_cast<qulonglong>(image_identity_);
@@ -115,18 +115,18 @@ class EditorScopeController final : public QObject {
     return static_cast<qulonglong>(snapshot_view(slot).generation);
   }
 
-  void               SetDownstreamSink(alcedo::IFrameSink* sink);
+  void               SetDownstreamSink(altraw::IFrameSink* sink);
   /// The scope tap of kPrimarySlot as a frame sink.
-  [[nodiscard]] auto frame_sink() const -> alcedo::IFrameSink*;
+  [[nodiscard]] auto frame_sink() const -> altraw::IFrameSink*;
   /// The scope tap of @p slot as an observer of a presentation target (#1326); the presentation
   /// registry lets it observe the frames of the target it is attached to. Null for an invalid
   /// slot.
-  [[nodiscard]] auto frame_tap(int slot = kPrimarySlot) const -> alcedo::IFrameSinkTap*;
+  [[nodiscard]] auto frame_tap(int slot = kPrimarySlot) const -> altraw::IFrameSinkTap*;
   void               SetImageIdentity(qulonglong image_identity, qulonglong session_epoch);
 
   /// Return a copied snapshot of @p slot for the QSG item; the analyzer output handles never
   /// cross into QML or remain borrowed by the scene graph. Empty for an invalid slot.
-  [[nodiscard]] auto snapshot(int slot = kPrimarySlot) const -> alcedo::ScopeRenderSnapshot;
+  [[nodiscard]] auto snapshot(int slot = kPrimarySlot) const -> altraw::ScopeRenderSnapshot;
 
   /// Whether the analyzer of kPrimarySlot reads color probe values.
   [[nodiscard]] auto probe_supported() const -> bool;
@@ -168,15 +168,15 @@ class EditorScopeController final : public QObject {
   void ImageIdentityChanged();
   /// The color probe read @p readings from the staged frame of @p slot: one reading per point
   /// of the read, which may be older than the current points.
-  void ProbeReadingsReady(int slot, const std::vector<alcedo::ui::ColorProbeReading>& readings);
+  void ProbeReadingsReady(int slot, const std::vector<altraw::ui::ColorProbeReading>& readings);
 
  private:
   /// The scope tap of one photo slot.
   struct SlotTap {
-    std::shared_ptr<alcedo::IScopeAnalyzer>           analyzer;
-    std::unique_ptr<alcedo::FinalDisplayFrameTapSink> frame_tap;
-    alcedo::ScopeRequest                              request{};
-    alcedo::ScopeRenderSnapshot                       snapshot{};
+    std::shared_ptr<altraw::IScopeAnalyzer>           analyzer;
+    std::unique_ptr<altraw::FinalDisplayFrameTapSink> frame_tap;
+    altraw::ScopeRequest                              request{};
+    altraw::ScopeRenderSnapshot                       snapshot{};
     std::uint64_t                                     request_revision                  = 0;
     std::uint64_t                                     last_scheduled_display_generation = 0;
     std::uint64_t                                     last_scheduled_frame_id           = 0;
@@ -189,9 +189,9 @@ class EditorScopeController final : public QObject {
     /// The staged frame of the last probe read.
     std::uint64_t last_probed_frame_id = 0;
     /// The host copy of a staged frame, with the frame it copies.
-    std::shared_ptr<const alcedo::ScopeProbeImage> probe_image;
+    std::shared_ptr<const altraw::ScopeProbeImage> probe_image;
     std::uint64_t                                  probe_image_frame_id = 0;
-    alcedo::FrameRoiRect                           probe_image_roi{};
+    altraw::FrameRoiRect                           probe_image_roi{};
   };
 
   [[nodiscard]] static auto IsValidSlot(int slot) -> bool { return slot >= 0 && slot < kSlotCount; }
@@ -216,20 +216,20 @@ class EditorScopeController final : public QObject {
   /// The result of a read on the probe worker: a host copy of the frame @p frame_id, or (an
   /// analyzer without copies) the @p readings of the points of the read.
   struct ProbeReadResult {
-    std::shared_ptr<const alcedo::ScopeProbeImage> image;
+    std::shared_ptr<const altraw::ScopeProbeImage> image;
     std::uint64_t                                  frame_id = 0;
-    alcedo::FrameRoiRect                           roi{};
+    altraw::FrameRoiRect                           roi{};
     std::vector<ColorProbeReading>                 readings;
   };
   void finishProbeRead(int slot, ProbeReadResult result, std::uint64_t expected_image_identity,
                        std::uint64_t expected_session_epoch);
   auto               refreshSnapshotNow(int slot) -> bool;
-  auto               publishSnapshot(int slot, alcedo::ScopeRenderSnapshot snapshot,
+  auto               publishSnapshot(int slot, altraw::ScopeRenderSnapshot snapshot,
                                      std::uint64_t expected_image_identity, std::uint64_t expected_session_epoch,
                                      std::uint64_t expected_request_revision) -> bool;
   /// The snapshot of @p slot; an empty snapshot for an invalid slot.
   [[nodiscard]] auto snapshot_view(int slot = kPrimarySlot) const
-      -> const alcedo::ScopeRenderSnapshot&;
+      -> const altraw::ScopeRenderSnapshot&;
   void clearSnapshots();
 
   friend class EditorScopeItem;
@@ -248,4 +248,4 @@ class EditorScopeController final : public QObject {
   bool                            comparison_active_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

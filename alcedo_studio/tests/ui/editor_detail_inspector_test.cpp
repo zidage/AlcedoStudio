@@ -21,7 +21,7 @@
 #include "ui/alcedo_main/album_backend/editor_detail_inspector.hpp"
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 constexpr float  kRoiTolerance      = 1.0e-3F;
@@ -356,4 +356,4 @@ TEST_F(EditorDetailInspectorTest, ReleaseWithARenderInFlightLeavesTheEditorRende
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

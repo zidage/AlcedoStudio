@@ -524,7 +524,7 @@ pub trait ImageAnalysisProvider: Send + Sync {
     }
     /// The descriptor this provider advertises via `ListCapabilities` (mock only
     /// in Phase 5b; real providers advertise via provider configs in 5a).
-    fn capability(&self) -> crate::proto::alcedo::ai::AiCapability;
+    fn capability(&self) -> crate::proto::altraw::ai::AiCapability;
     async fn describe_image(
         &self,
         image_bytes: &[u8],
@@ -745,8 +745,8 @@ impl ImageAnalysisProvider for MockImageAnalysisProvider {
         self.max_payload_bytes
     }
 
-    fn capability(&self) -> crate::proto::alcedo::ai::AiCapability {
-        use crate::proto::alcedo::ai::{AiCapability, AiInputKind, AiOutputKind};
+    fn capability(&self) -> crate::proto::altraw::ai::AiCapability {
+        use crate::proto::altraw::ai::{AiCapability, AiInputKind, AiOutputKind};
         let inputs = vec![
             AiInputKind::AiInputThumbnail as i32,
             AiInputKind::AiInputPreview as i32,

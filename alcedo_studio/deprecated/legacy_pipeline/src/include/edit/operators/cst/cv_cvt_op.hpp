@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Already deprecated. Use CSTOp instead.
@@ -37,4 +37,4 @@ class CVCvtColorOp : public OperatorBase<CVCvtColorOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

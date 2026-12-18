@@ -11,7 +11,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Cache of static ExecutionPlan values keyed by topology and source layout.
@@ -56,4 +56,4 @@ class StaticExecutionPlanCache {
   Stats                             stats_{};
 };
 
-}  // namespace alcedo
+}  // namespace altraw

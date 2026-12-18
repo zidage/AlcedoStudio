@@ -16,7 +16,7 @@
 #include "edit/runtime/curve_input_histogram.hpp"
 #include "edit/scope/scope_analyzer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// A point of the color probe (#1388): its number (kLiveNumber for the live sample, 1 to
 /// kMaxPins for a pin) and its image UV (0..1 over the render reference).
@@ -33,7 +33,7 @@ struct ColorProbePoint {
 struct ColorProbeReading {
   ColorProbePoint         point  = {};
   bool                    inside = false;
-  alcedo::ScopeProbeValue value  = {};
+  altraw::ScopeProbeValue value  = {};
   /// Where the pixel of the point lies across the frame, 0 (left column) to 1 (right column):
   /// x / (frame width - 1), as the waveform kernels place a pixel in their columns.
   float                   column = 0.0f;
@@ -133,7 +133,7 @@ class EditorColorProbeModel final : public QObject {
 
   /// The value of a sample in one photo slot.
   struct SlotValue {
-    alcedo::ScopeProbeValue value   = {};
+    altraw::ScopeProbeValue value   = {};
     /// A reading has set `value`.
     bool                    valid   = false;
     /// The last reading found the point outside the frame of the slot; `value` is older.
@@ -192,7 +192,7 @@ class EditorColorProbeModel final : public QObject {
   void               ApplyReadings(int slot, const std::vector<ColorProbeReading>& readings);
 
   /// The map that the curve inputs of the samples come from; null removes them.
-  void               SetCurveInputMap(std::shared_ptr<const alcedo::CurveInputMap> map);
+  void               SetCurveInputMap(std::shared_ptr<const altraw::CurveInputMap> map);
 
  signals:
   void AvailableChanged();
@@ -243,7 +243,7 @@ class EditorColorProbeModel final : public QObject {
   std::vector<Sample>                          pins_;
   /// The pins while the probe is off, in order of number.
   std::vector<Sample>                          pins_aside_;
-  std::shared_ptr<const alcedo::CurveInputMap> curve_map_;
+  std::shared_ptr<const altraw::CurveInputMap> curve_map_;
   std::uint64_t                                next_pin_order_    = 1;
   bool                                         available_         = false;
   bool                                         enabled_           = true;
@@ -259,4 +259,4 @@ class EditorColorProbeModel final : public QObject {
   int                                          last_pin_count_  = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

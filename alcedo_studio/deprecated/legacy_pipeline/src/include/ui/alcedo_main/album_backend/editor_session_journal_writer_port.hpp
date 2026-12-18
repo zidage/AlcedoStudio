@@ -14,16 +14,16 @@
 #include "app/editor_session_ports.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 class EditorJournalWriter;
 }
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Owns per-image journal writers, image locks, append operations, and the
 /// durability barrier. It does not materialize history, recover storage,
 /// invalidate thumbnails, or publish tasks.
-class EditorSessionJournalWriterPort final : public alcedo::IEditorJournalPort {
+class EditorSessionJournalWriterPort final : public altraw::IEditorJournalPort {
  public:
   struct Services {
     /// Resolve the per-image append-only journal path.
@@ -45,22 +45,22 @@ class EditorSessionJournalWriterPort final : public alcedo::IEditorJournalPort {
                     std::string* error) -> bool override;
   /// Flush queued records for one image to durable journal storage.
   auto CommitJournal(sl_element_id_t element_id, std::uint64_t session_generation,
-                     std::string* error) -> alcedo::EditorJournalCommitOutcome override;
+                     std::string* error) -> altraw::EditorJournalCommitOutcome override;
   /// Schedule the journal durability barrier and report its terminal outcome.
   auto CommitJournalAsync(sl_element_id_t element_id, std::uint64_t session_generation,
-                          alcedo::EditorJournalCommitCallback callback) -> bool override;
+                          altraw::EditorJournalCommitCallback callback) -> bool override;
   /// Discard records that have not crossed the durability barrier.
   auto DiscardUnflushed(sl_element_id_t element_id, std::string* error) -> bool override;
  private:
   auto WriterFor(sl_element_id_t element_id, std::uint64_t session_generation, std::string* error)
-      -> std::shared_ptr<alcedo::EditorJournalWriter>;
+      -> std::shared_ptr<altraw::EditorJournalWriter>;
   auto               ImageLockFor(sl_element_id_t element_id) -> std::shared_ptr<std::mutex>;
   [[nodiscard]] auto HasJournalPathResolver() const -> bool;
 
   Services           services_{};
   mutable std::mutex mutex_;
-  std::unordered_map<sl_element_id_t, std::shared_ptr<alcedo::EditorJournalWriter>> writers_;
+  std::unordered_map<sl_element_id_t, std::shared_ptr<altraw::EditorJournalWriter>> writers_;
   std::unordered_map<sl_element_id_t, std::shared_ptr<std::mutex>>                  image_locks_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

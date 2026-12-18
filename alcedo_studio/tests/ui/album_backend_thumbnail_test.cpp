@@ -33,7 +33,7 @@
 #include "ui/alcedo_main/album_backend/thumbnail_image_provider.hpp"
 #include "ui/alcedo_main/album_backend/thumbnail_manager.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using ThumbnailTests = ApplicationModuleHostTestFixture;
@@ -497,7 +497,7 @@ TEST_F(ThumbnailTests, RequestedThumbnailIsConvertedToTheDestination) {
   auto                      store = std::make_shared<ThumbnailImageStore>();
   ThumbnailImageProvider    provider(store);
   const ViewerDisplayConfig encoding{ColorUtils::ColorSpace::REC709, ColorUtils::EOTF::GAMMA_2_2};
-  const QString             url = store->Put(7, 256, alcedo::test::GradientImage(32, 24), encoding);
+  const QString             url = store->Put(7, 256, altraw::test::GradientImage(32, 24), encoding);
   ASSERT_FALSE(url.isEmpty());
   const QString provider_id = url.mid(QStringLiteral("image://alcedo-thumb/").size());
   const QImage  source      = store->Get(7, 256);
@@ -507,38 +507,38 @@ TEST_F(ThumbnailTests, RequestedThumbnailIsConvertedToTheDestination) {
   // Without a destination the provider gives the source pixels.
   EXPECT_EQ(provider.requestImage(provider_id, nullptr, {}), source);
 
-  const auto p3_bytes = alcedo::test::P3DisplayProfileBytes();
+  const auto p3_bytes = altraw::test::P3DisplayProfileBytes();
   store->SetDestination(
-      alcedo::test::MakeDestination(DisplayDestinationKind::MonitorProfile, p3_bytes));
+      altraw::test::MakeDestination(DisplayDestinationKind::MonitorProfile, p3_bytes));
   const QImage shown = provider.requestImage(provider_id, nullptr, {});
-  EXPECT_EQ(shown, alcedo::test::ExpectedDisplayImage(source, encoding, p3_bytes));
+  EXPECT_EQ(shown, altraw::test::ExpectedDisplayImage(source, encoding, p3_bytes));
   EXPECT_NE(shown, source);
   EXPECT_EQ(store->Get(7, 256), source) << "the store keeps the source pixels";
   EXPECT_NE(store->CurrentUrl(7, 256), url) << "a new destination gives the entry a new revision";
 
   // An opaque image in another 8-bit format is stored as RGBA8888 with the same codes.
   const QImage premultiplied =
-      alcedo::test::GradientImage(32, 24).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+      altraw::test::GradientImage(32, 24).convertToFormat(QImage::Format_ARGB32_Premultiplied);
   (void)store->Put(8, 256, premultiplied, encoding);
   EXPECT_EQ(store->Get(8, 256).format(), QImage::Format_RGBA8888);
-  EXPECT_EQ(store->Get(8, 256), alcedo::test::GradientImage(32, 24));
+  EXPECT_EQ(store->Get(8, 256), altraw::test::GradientImage(32, 24));
   EXPECT_EQ(store->GetForDisplay(8, 256),
-            alcedo::test::ExpectedDisplayImage(store->Get(8, 256), encoding, p3_bytes));
+            altraw::test::ExpectedDisplayImage(store->Get(8, 256), encoding, p3_bytes));
 
   // Unusable and NoWindow destinations give the source pixels.
-  store->SetDestination(alcedo::test::MakeDestination(DisplayDestinationKind::Unusable));
+  store->SetDestination(altraw::test::MakeDestination(DisplayDestinationKind::Unusable));
   EXPECT_EQ(provider.requestImage(provider_id, nullptr, {}), source);
-  store->SetDestination(alcedo::test::MakeDestination(DisplayDestinationKind::NoWindow));
+  store->SetDestination(altraw::test::MakeDestination(DisplayDestinationKind::NoWindow));
   EXPECT_EQ(provider.requestImage(provider_id, nullptr, {}), source);
 }
 
 TEST_F(ThumbnailTests, HdrThumbnailIsNotConverted) {
   auto                   store = std::make_shared<ThumbnailImageStore>();
   ThumbnailImageProvider provider(store);
-  store->SetDestination(alcedo::test::MakeDestination(DisplayDestinationKind::MonitorProfile,
-                                                      alcedo::test::P3DisplayProfileBytes()));
+  store->SetDestination(altraw::test::MakeDestination(DisplayDestinationKind::MonitorProfile,
+                                                      altraw::test::P3DisplayProfileBytes()));
   const ViewerDisplayConfig pq{ColorUtils::ColorSpace::REC2020, ColorUtils::EOTF::ST2084, 1000.0f};
-  const QString             url = store->Put(9, 512, alcedo::test::GradientImage(16, 16), pq);
+  const QString             url = store->Put(9, 512, altraw::test::GradientImage(16, 16), pq);
   ASSERT_FALSE(url.isEmpty());
   const QImage source = store->Get(9, 512);
   EXPECT_EQ(
@@ -600,10 +600,10 @@ TEST_F(ThumbnailTests, NewDestinationPublishesNewUrlsForLoadedRows) {
 
   // The main window moves to a monitor with a P3 profile (the test main has no QGuiApplication,
   // so the destination comes without a window).
-  const auto p3_bytes = alcedo::test::P3DisplayProfileBytes();
+  const auto p3_bytes = altraw::test::P3DisplayProfileBytes();
   QSignalSpy row_spy(backend.library(), &LibraryModule::ThumbnailUpdated);
   backend.library()->SetDisplayDestination(
-      alcedo::test::MakeDestination(DisplayDestinationKind::MonitorProfile, p3_bytes));
+      altraw::test::MakeDestination(DisplayDestinationKind::MonitorProfile, p3_bytes));
 
   const QVariantMap converted_row = WaitForThumbnailRow(
       backend, element_id,
@@ -615,7 +615,7 @@ TEST_F(ThumbnailTests, NewDestinationPublishesNewUrlsForLoadedRows) {
   const QString url_after = converted_row.value("thumbUrl").toString();
   EXPECT_FALSE(converted_row.value("thumbLoading").toBool());
   EXPECT_EQ(provider.requestImage(provider_id(url_after), nullptr, {}),
-            alcedo::test::ExpectedDisplayImage(source, *encoding, p3_bytes));
+            altraw::test::ExpectedDisplayImage(source, *encoding, p3_bytes));
   // No request reached the service: the row never went to loading, and the stored pixels are the
   // same image.
   for (const auto& arguments : row_spy) {
@@ -839,4 +839,4 @@ TEST_F(ThumbnailTests, AReplacementThatKeepsAShownPhotoStartsNoRequestForIt) {
   EXPECT_EQ(stats.pinned_entries, 0u);
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

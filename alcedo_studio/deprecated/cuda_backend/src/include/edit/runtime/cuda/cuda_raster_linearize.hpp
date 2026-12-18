@@ -9,7 +9,7 @@
 
 #include "edit/input/prepared_raw_input.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief LinearizeRaster on CUDA: read tightly packed RGBA host-format pixels at @p source and
@@ -21,4 +21,4 @@ void LaunchCudaLinearizeRaster(const void* source, HostPixelFormat format, std::
                                std::uint32_t height, const float* params, float* linear_rgb,
                                cudaStream_t stream);
 
-}  // namespace alcedo
+}  // namespace altraw

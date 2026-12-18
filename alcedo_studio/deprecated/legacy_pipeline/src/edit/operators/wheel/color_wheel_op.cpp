@@ -11,7 +11,7 @@
 
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 constexpr float kSopEpsilon = 1e-6f;
 
@@ -189,4 +189,4 @@ void ColorWheelOp::SetGlobalParams(OperatorParams& params) const {
 void ColorWheelOp::EnableGlobalParams(OperatorParams& params, bool enable) {
   params.color_wheel_enabled_ = enable;
 }
-};  // namespace alcedo
+};  // namespace altraw

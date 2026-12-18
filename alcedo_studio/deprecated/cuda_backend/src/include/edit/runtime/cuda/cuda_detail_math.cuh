@@ -10,7 +10,7 @@
 
 #include <cstddef>
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 __device__ __forceinline__ float detail_luminance(const float4& c) {
@@ -77,4 +77,4 @@ __device__ __forceinline__ float detail_smoothstep(float edge0, float edge1, flo
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

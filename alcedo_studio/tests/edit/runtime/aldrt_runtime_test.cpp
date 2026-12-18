@@ -17,7 +17,7 @@
 #include "aldrt_test_support.hpp"
 #include "edit/runtime/drt/aldrt_constants.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using aldrt_test::Display;
@@ -236,4 +236,4 @@ TEST(AldrtRuntime, HeadroomAndDisplayScaleFollowTheEotf) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

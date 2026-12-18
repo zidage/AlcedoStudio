@@ -18,7 +18,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/album_types.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class AlbumThumbnailModel : public QAbstractListModel {
   Q_OBJECT
@@ -182,4 +182,4 @@ class AlbumThumbnailModel : public QAbstractListModel {
   bool                                     replacing_   = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

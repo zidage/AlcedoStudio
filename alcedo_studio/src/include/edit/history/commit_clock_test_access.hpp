@@ -10,7 +10,7 @@
 
 #include "edit/history/edit_commit.hpp"
 
-namespace alcedo::edit_history_test {
+namespace altraw::edit_history_test {
 
 struct CommitClockAccess {
   static void ResetGlobal(std::uint64_t previous_ns = 0) {
@@ -27,4 +27,4 @@ struct EditCommitAccess {
   }
 };
 
-}  // namespace alcedo::edit_history_test
+}  // namespace altraw::edit_history_test

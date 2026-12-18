@@ -12,7 +12,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_controller.hpp"
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief QML projection of the editor comparison.
@@ -109,10 +109,10 @@ class EditorComparisonController final : public QObject {
   void               Refresh();
 
   /// Encoding of a source for QML: "root", "current", or "version:<id>".
-  [[nodiscard]] static auto SourceValue(const alcedo::EditorComparisonSource& source) -> QString;
+  [[nodiscard]] static auto SourceValue(const altraw::EditorComparisonSource& source) -> QString;
   /// Parse SourceValue output. False for an unknown value.
   [[nodiscard]] static auto ParseSourceValue(const QString&                  value,
-                                             alcedo::EditorComparisonSource* source) -> bool;
+                                             altraw::EditorComparisonSource* source) -> bool;
 
  signals:
   void ComparisonChanged();
@@ -120,19 +120,19 @@ class EditorComparisonController final : public QObject {
   void AvailabilityChanged();
 
  private:
-  [[nodiscard]] auto Backend() const -> alcedo::IEditorSessionBackend*;
-  [[nodiscard]] auto SourceLabel(const alcedo::EditorComparisonSource& source) const -> QString;
-  void               Open(alcedo::EditorComparisonKind kind);
-  void               SelectSources(alcedo::EditorComparisonKind kind,
-                                   const alcedo::EditorComparisonSource& a,
-                                   const alcedo::EditorComparisonSource& b);
+  [[nodiscard]] auto Backend() const -> altraw::IEditorSessionBackend*;
+  [[nodiscard]] auto SourceLabel(const altraw::EditorComparisonSource& source) const -> QString;
+  void               Open(altraw::EditorComparisonKind kind);
+  void               SelectSources(altraw::EditorComparisonKind kind,
+                                   const altraw::EditorComparisonSource& a,
+                                   const altraw::EditorComparisonSource& b);
   void               RebuildSourceOptions();
   void               ResetViewOptions();
   /// Give the session controller the comparison state and @ref slot_layout.
   void               ApplyPresentation();
 
   QPointer<EditorSessionController> session_;
-  alcedo::EditorComparisonState     state_{};
+  altraw::EditorComparisonState     state_{};
   QVariantList                      source_options_;
   QString                           display_mode_     = QStringLiteral("divider");
   QString                           orientation_      = QStringLiteral("horizontal");
@@ -140,4 +140,4 @@ class EditorComparisonController final : public QObject {
   bool                              swapped_          = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

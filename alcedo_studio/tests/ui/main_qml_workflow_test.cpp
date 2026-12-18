@@ -30,7 +30,7 @@
 
 Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using MainQmlWorkflowTests = ApplicationModuleHostTestFixture;
@@ -47,13 +47,13 @@ auto MainQmlUrl() -> QUrl {
 
 TEST_F(MainQmlWorkflowTests, ProductionWindowLoadsAndRoutesCoreWorkspaceActions) {
   ASSERT_TRUE(QCoreApplication::instance());
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
 
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
 
-  alcedo::ui::LanguageManager language_manager(QCoreApplication::instance());
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::LanguageManager language_manager(QCoreApplication::instance());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QQmlApplicationEngine engine;
@@ -63,7 +63,7 @@ TEST_F(MainQmlWorkflowTests, ProductionWindowLoadsAndRoutesCoreWorkspaceActions)
   host.AttachQmlEngine(&engine);
   engine.rootContext()->setContextProperty(QStringLiteral("appModules"), &host);
   engine.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                           &alcedo::ui::AppTheme::Instance());
+                                           &altraw::ui::AppTheme::Instance());
   engine.rootContext()->setContextProperty(QStringLiteral("languageManager"), &language_manager);
 
   std::vector<QQmlError> qml_warnings;
@@ -308,7 +308,7 @@ auto LoadMainQml(ApplicationModuleHost& host, LanguageManager& language_manager,
   host.AttachQmlEngine(&engine);
   engine.rootContext()->setContextProperty(QStringLiteral("appModules"), &host);
   engine.rootContext()->setContextProperty(QStringLiteral("appTheme"),
-                                           &alcedo::ui::AppTheme::Instance());
+                                           &altraw::ui::AppTheme::Instance());
   engine.rootContext()->setContextProperty(QStringLiteral("languageManager"), &language_manager);
   QObject::connect(&engine, &QQmlEngine::warnings,
                    [&warnings](const QList<QQmlError>& emitted) {
@@ -350,12 +350,12 @@ TEST_F(MainQmlWorkflowTests, SettingsDoneDoesNotOverwriteCommittedShortcutChange
                      PathToQString(temp_dir_ / "settings"));
   QCoreApplication::setOrganizationName(QStringLiteral("AlcedoTests"));
   QCoreApplication::setApplicationName(QStringLiteral("MainQmlWorkflowTest"));
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
 
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
-  alcedo::ui::LanguageManager language_manager(QCoreApplication::instance());
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::LanguageManager language_manager(QCoreApplication::instance());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QQmlApplicationEngine  engine;
@@ -413,12 +413,12 @@ TEST_F(MainQmlWorkflowTests, SettingsDoneDoesNotOverwriteCommittedShortcutChange
 // stay usable while Settings is open, and the toolbar under it stays blocked.
 TEST_F(MainQmlWorkflowTests, CaptionButtonsStayUsableWhileSettingsIsOpen) {
   ASSERT_TRUE(QCoreApplication::instance());
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
 
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
-  alcedo::ui::LanguageManager language_manager(QCoreApplication::instance());
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::LanguageManager language_manager(QCoreApplication::instance());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QQmlApplicationEngine  engine;
@@ -471,12 +471,12 @@ TEST_F(MainQmlWorkflowTests, TextInputAndCapturePriorityPreventProductCommandAct
                      PathToQString(temp_dir_ / "settings"));
   QCoreApplication::setOrganizationName(QStringLiteral("AlcedoTests"));
   QCoreApplication::setApplicationName(QStringLiteral("MainQmlWorkflowTest"));
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
 
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
-  alcedo::ui::LanguageManager language_manager(QCoreApplication::instance());
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::LanguageManager language_manager(QCoreApplication::instance());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QQmlApplicationEngine  engine;
@@ -557,12 +557,12 @@ TEST_F(MainQmlWorkflowTests, ConnectionsHandlersReachOwnerSignalsAndApplicationC
                      PathToQString(temp_dir_ / "settings"));
   QCoreApplication::setOrganizationName(QStringLiteral("AlcedoTests"));
   QCoreApplication::setApplicationName(QStringLiteral("MainQmlWorkflowTest"));
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
 
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
-  alcedo::ui::LanguageManager language_manager(QCoreApplication::instance());
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::LanguageManager language_manager(QCoreApplication::instance());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QQmlApplicationEngine  engine;
@@ -602,12 +602,12 @@ TEST_F(MainQmlWorkflowTests, ExportPanelUsesRecipeDefaultsChecksAndQueue) {
                      PathToQString(temp_dir_ / "settings"));
   QCoreApplication::setOrganizationName(QStringLiteral("AlcedoTests"));
   QCoreApplication::setApplicationName(QStringLiteral("MainQmlWorkflowTest"));
-  alcedo::ui::AppTheme::RegisterFonts();
+  altraw::ui::AppTheme::RegisterFonts();
 
   ApplicationModuleHost host;
   ASSERT_TRUE(CreateTestProject(host));
-  alcedo::ui::LanguageManager language_manager(QCoreApplication::instance());
-  alcedo::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
+  altraw::ui::LanguageManager language_manager(QCoreApplication::instance());
+  altraw::ui::AppTheme::SetEffectiveLanguageCode(language_manager.EffectiveLanguageCode());
   QQuickStyle::setStyle(QStringLiteral("Material"));
 
   QQmlApplicationEngine  engine;
@@ -708,4 +708,4 @@ TEST_F(MainQmlWorkflowTests, ExportPanelUsesRecipeDefaultsChecksAndQueue) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

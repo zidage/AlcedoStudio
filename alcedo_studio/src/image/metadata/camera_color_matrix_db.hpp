@@ -7,7 +7,7 @@
 
 #include "decoders/processor/raw_color_context.hpp"
 
-namespace alcedo::metadata_detail {
+namespace altraw::metadata_detail {
 
 /// Look up Adobe DNG colour matrices for a camera make/model pair and store
 /// the result directly into the provided double[9] arrays.
@@ -18,4 +18,4 @@ auto LookupCameraColorMatrices(const std::string& camera_make, const std::string
 /// and D65.
 void MarkAdobeCameraMatrixDatabaseIlluminants(RawRuntimeColorContext& ctx);
 
-}  // namespace alcedo::metadata_detail
+}  // namespace altraw::metadata_detail

@@ -18,7 +18,7 @@
 #include "vulkan/vulkan_compute_pipeline_cache.hpp"
 #include "vulkan/vulkan_raw_pack_kernels.hpp"
 
-namespace alcedo::vulkan::demosaicnet_kernels {
+namespace altraw::vulkan::demosaicnet_kernels {
 
 inline constexpr std::string_view kPackBayer        = "demosaicnet_pack_bayer_mono";
 inline constexpr std::string_view kPackXTrans       = "demosaicnet_pack_xtrans_mono";
@@ -119,4 +119,4 @@ static_assert(sizeof(AssembleOrientedPushConstants) == 104);
           Descriptor(kAssembleRgba, sizeof(AssemblePushConstants)), AssembleOrientedDescriptor()};
 }
 
-}  // namespace alcedo::vulkan::demosaicnet_kernels
+}  // namespace altraw::vulkan::demosaicnet_kernels

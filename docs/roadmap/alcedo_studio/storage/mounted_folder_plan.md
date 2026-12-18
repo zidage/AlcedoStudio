@@ -1963,7 +1963,7 @@ Date: 2026-11-23. Issue #1076; closes #999. Parent of the sidebar work #1077 and
 Mount: Import menu or root row menu -> FolderDialog -> FolderController::MountFolder(url)
   -> StartCreateMount -> MountScanCoordinator::RunMountOperation (worker)
   -> MountService::CreateMount: canonical, nested check, ReadVolumeIdentity, ReadVolumeLabel
-  -> SleeveServiceImpl::CreateMountRootFolder(name, id) -> alcedo::CreateMountRootFolder
+  -> SleeveServiceImpl::CreateMountRootFolder(name, id) -> altraw::CreateMountRootFolder
      (kLibraryRootFolderId) -> MountStore::InsertMountRoot (volume_name)
 Scan that reaches the volume: MountService::ScanMount -> ListRootOnRecordedVolume
   -> RecordVolumeReached: ReadVolumeLabel -> SetOnline(mount point)

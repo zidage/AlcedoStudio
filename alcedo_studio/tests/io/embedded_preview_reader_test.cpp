@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SampleRoot() -> std::filesystem::path { return std::filesystem::path(TEST_IMG_PATH); }
@@ -181,4 +181,4 @@ TEST(EmbeddedPreviewReaderTest, MissingFileThrowsWithThePath) {
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -8,7 +8,7 @@
 #include "image/image.hpp"
 #include "io/image/image_loader.hpp"
 
-namespace alcedo::ui::controllers {
+namespace altraw::ui::controllers {
 
 auto LoadImageInputBuffer(const std::shared_ptr<ImagePoolService>& image_pool, image_id_t image_id)
     -> std::shared_ptr<ImageBuffer> {
@@ -26,4 +26,4 @@ auto LoadImageInputBuffer(const std::shared_ptr<ImagePoolService>& image_pool, i
   return std::make_shared<ImageBuffer>(std::move(*bytes));
 }
 
-}  // namespace alcedo::ui::controllers
+}  // namespace altraw::ui::controllers

@@ -36,7 +36,7 @@
 #include "ui/editor_rhi/editor_viewport_item.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr auto   kFilmstripCollapsedKey          = "editor/filmstripCollapsed";
@@ -53,29 +53,29 @@ constexpr double kFilmstripExpandedHeightMin     = 168.0;
 constexpr double kFilmstripExpandedHeightMax     = 4096.0;
 constexpr double kFilmstripExpandedHeightDefault = 168.0;
 
-auto RenderStepToken(alcedo::RenderStep step) -> QString {
+auto RenderStepToken(altraw::RenderStep step) -> QString {
   switch (step) {
-    case alcedo::RenderStep::ReadRaw:
+    case altraw::RenderStep::ReadRaw:
       return QStringLiteral("read_raw");
-    case alcedo::RenderStep::AiDenoise:
+    case altraw::RenderStep::AiDenoise:
       return QStringLiteral("ai_denoise");
-    case alcedo::RenderStep::Develop:
+    case altraw::RenderStep::Develop:
       return QStringLiteral("develop");
   }
   return {};
 }
 
-auto DevelopGroupToken(alcedo::DevelopGroup group) -> QString {
+auto DevelopGroupToken(altraw::DevelopGroup group) -> QString {
   switch (group) {
-    case alcedo::DevelopGroup::Sensor:
+    case altraw::DevelopGroup::Sensor:
       return QStringLiteral("sensor");
-    case alcedo::DevelopGroup::LensAndGeometry:
+    case altraw::DevelopGroup::LensAndGeometry:
       return QStringLiteral("lens_and_geometry");
-    case alcedo::DevelopGroup::Color:
+    case altraw::DevelopGroup::Color:
       return QStringLiteral("color");
-    case alcedo::DevelopGroup::ColorGrade:
+    case altraw::DevelopGroup::ColorGrade:
       return QStringLiteral("color_grade");
-    case alcedo::DevelopGroup::Display:
+    case altraw::DevelopGroup::Display:
       return QStringLiteral("display");
   }
   return {};
@@ -84,7 +84,7 @@ auto DevelopGroupToken(alcedo::DevelopGroup group) -> QString {
 /// The QML form of the render progress (DN14): `steps` (the tokens of the steps of the render, in
 /// order), `step`, `completed`, `total`, and for `develop` `group`, `gradeIndex`, `gradeCount`.
 /// Empty without a progress.
-auto RenderProgressToVariant(const std::optional<alcedo::RenderProgress>& progress)
+auto RenderProgressToVariant(const std::optional<altraw::RenderProgress>& progress)
     -> QVariantMap {
   QVariantMap out;
   if (!progress.has_value()) {
@@ -92,17 +92,17 @@ auto RenderProgressToVariant(const std::optional<alcedo::RenderProgress>& progre
   }
   QStringList steps;
   if (progress->read_raw) {
-    steps.append(RenderStepToken(alcedo::RenderStep::ReadRaw));
+    steps.append(RenderStepToken(altraw::RenderStep::ReadRaw));
   }
   if (progress->ai_denoise) {
-    steps.append(RenderStepToken(alcedo::RenderStep::AiDenoise));
+    steps.append(RenderStepToken(altraw::RenderStep::AiDenoise));
   }
-  steps.append(RenderStepToken(alcedo::RenderStep::Develop));
+  steps.append(RenderStepToken(altraw::RenderStep::Develop));
   out.insert(QStringLiteral("steps"), steps);
   out.insert(QStringLiteral("step"), RenderStepToken(progress->step));
   out.insert(QStringLiteral("completed"), progress->completed);
   out.insert(QStringLiteral("total"), progress->total);
-  if (progress->step == alcedo::RenderStep::Develop) {
+  if (progress->step == altraw::RenderStep::Develop) {
     out.insert(QStringLiteral("group"), DevelopGroupToken(progress->group));
     out.insert(QStringLiteral("gradeIndex"), progress->grade_index);
     out.insert(QStringLiteral("gradeCount"), progress->grade_count);
@@ -115,7 +115,7 @@ auto RenderProgressToVariant(const std::optional<alcedo::RenderProgress>& progre
 EditorSessionController::EditorSessionController(QObject* parent)
     : EditorSessionController(nullptr, parent) {}
 
-EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* session_backend,
+EditorSessionController::EditorSessionController(altraw::IEditorSessionBackend* session_backend,
                                                  QObject*                       parent)
     : QObject(parent), session_backend_(session_backend), actions_(this) {
   connect(&actions_, &EditorActionAvailabilityModel::AvailabilityChanged, this,
@@ -142,12 +142,12 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   // controller; the main view gives the center at which it opens.
   EditorDetailInspector::Dependencies detail_deps;
   detail_deps.registry     = presentation_registry_;
-  detail_deps.show_region  = [this](alcedo::PresentationSinkId          target,
-                                   const alcedo::ViewportRenderRegion& region) {
+  detail_deps.show_region  = [this](altraw::PresentationSinkId          target,
+                                   const altraw::ViewportRenderRegion& region) {
     ShowDetailRegion(target, region);
   };
-  detail_deps.close_region = [this](alcedo::PresentationSinkId target) { CloseDetailRegion(target); };
-  detail_deps.region_error = [this](alcedo::PresentationSinkId target) -> std::string {
+  detail_deps.close_region = [this](altraw::PresentationSinkId target) { CloseDetailRegion(target); };
+  detail_deps.region_error = [this](altraw::PresentationSinkId target) -> std::string {
     return session_backend_ ? session_backend_->detail_region_error(target) : std::string{};
   };
   detail_deps.visible_center = [this]() -> std::optional<QPointF> {
@@ -207,15 +207,15 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
   // change of photograph disarms the armed tool: its point is a point of another frame.
   eyedropper_ = std::make_unique<EditorEyedropperController>(this);
   eyedropper_->SetSampleFunction(
-      [this](const alcedo::PipelinePointSampleRequest& request, std::string* error) {
+      [this](const altraw::PipelinePointSampleRequest& request, std::string* error) {
         if (!session_backend_) {
           *error = "no editor session";
           return false;
         }
         const auto result = session_backend_->SamplePipelinePoint(
             request.stage, request.grade_id, request.u, request.v, request.sink);
-        if (result.kind == alcedo::EditorSessionResultKind::Rejected ||
-            result.kind == alcedo::EditorSessionResultKind::Failed) {
+        if (result.kind == altraw::EditorSessionResultKind::Rejected ||
+            result.kind == altraw::EditorSessionResultKind::Failed) {
           *error = result.message;
           return false;
         }
@@ -223,7 +223,7 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
       });
   eyedropper_->SetDevelopSolveFunction(
       [this](const std::array<double, 3>& camera_rgb,
-             std::string* error) -> std::optional<alcedo::WhiteBalanceTemperatureTint> {
+             std::string* error) -> std::optional<altraw::WhiteBalanceTemperatureTint> {
         if (!session_backend_) {
           *error = "no editor session";
           return std::nullopt;
@@ -240,12 +240,12 @@ EditorSessionController::EditorSessionController(alcedo::IEditorSessionBackend* 
           &EditorSessionController::SyncMaskAdjustmentPanel);
   connect(scope_controller_.get(), &EditorScopeController::FrameRequested, this, [this]() {
     if (!session_backend_ || !has_image() ||
-        session_backend_->state() != alcedo::EditorSessionState::Interactive) {
+        session_backend_->state() != altraw::EditorSessionState::Interactive) {
       return;
     }
     // The scopes and the Navigator analyze the whole photograph: the frame covers the whole edit
     // frame, never the region of a zoomed view (#1596).
-    session_backend_->RequestViewChange(alcedo::EditorRenderReason::ScopeRefresh, std::nullopt);
+    session_backend_->RequestViewChange(altraw::EditorRenderReason::ScopeRefresh, std::nullopt);
     // That frame is newer than the detail patch of a zoomed view, which then no longer shows: the
     // view renders its region again.
     auto* interaction =
@@ -327,7 +327,7 @@ void EditorSessionController::InstallBackendNotifier() {
   // Failed / Rejected outcomes reach QML as correlated HistoryOperationFinished
   // events. ChangeNotifier alone only mirrors state; it does not carry action
   // identity or the exact backend message for the initiating create/branch/checkout.
-  session_backend_->SetResultObserver([self](const alcedo::EditorSessionResult& result) {
+  session_backend_->SetResultObserver([self](const altraw::EditorSessionResult& result) {
     if (!self) {
       return;
     }
@@ -345,7 +345,7 @@ void EditorSessionController::InstallBackendNotifier() {
         Qt::QueuedConnection);
   });
   session_backend_->SetActionAvailabilityObserver(
-      [self](const alcedo::EditorActionAvailability& availability) {
+      [self](const altraw::EditorActionAvailability& availability) {
         if (!self) {
           return;
         }
@@ -364,7 +364,7 @@ void EditorSessionController::InstallBackendNotifier() {
       });
 }
 
-void EditorSessionController::SetSessionBackend(alcedo::IEditorSessionBackend* session_backend) {
+void EditorSessionController::SetSessionBackend(altraw::IEditorSessionBackend* session_backend) {
   if (session_backend_ == session_backend) {
     return;
   }
@@ -395,7 +395,7 @@ void EditorSessionController::SetSessionBackend(alcedo::IEditorSessionBackend* s
 }
 
 void EditorSessionController::SyncCurveHistogramGrade(
-    const alcedo::EditorPanelProjection& projection) {
+    const altraw::EditorPanelProjection& projection) {
   // The Tone Curve section shows and writes the curve of the node that the projection read the
   // `curve` field from; its histogram is the input of that Grade's Curve.
   QString grade_node_id;
@@ -409,10 +409,10 @@ void EditorSessionController::SyncCurveHistogramGrade(
   curve_histogram_controller_->set_grade_node_id(grade_node_id);
 }
 
-void EditorSessionController::SyncEyedropperGrade(const alcedo::EditorPanelProjection& projection) {
+void EditorSessionController::SyncEyedropperGrade(const altraw::EditorPanelProjection& projection) {
   // The Selective Color section shows the bands of the node that the projection read the `hls`
   // field from; the HSL eyedropper samples the HLS input of that node.
-  alcedo::NodeId hls_node_id;
+  altraw::NodeId hls_node_id;
   for (const auto& field : projection.fields) {
     if (field.field_key == "hls") {
       hls_node_id = field.source.node_id;
@@ -468,21 +468,21 @@ void EditorSessionController::SetAlbumCatalog(IAlbumCatalog* album_catalog) {
 }
 
 void EditorSessionController::SetMaskThumbnailService(
-    std::shared_ptr<alcedo::MaskThumbnailService> service) {
+    std::shared_ptr<altraw::MaskThumbnailService> service) {
   mask_thumbnail_service_ = std::move(service);
 }
 
 void EditorSessionController::NotifyLutResourcesChanged() {
   if (!session_backend_ || !has_image() ||
-      session_backend_->state() != alcedo::EditorSessionState::Interactive) {
+      session_backend_->state() != altraw::EditorSessionState::Interactive) {
     return;
   }
-  session_backend_->RequestViewChange(alcedo::EditorRenderReason::ResourceChanged,
+  session_backend_->RequestViewChange(altraw::EditorRenderReason::ResourceChanged,
                                       presentation_view_region());
 }
 
 auto EditorSessionController::mask_thumbnail_service() const
-    -> std::shared_ptr<alcedo::MaskThumbnailService> {
+    -> std::shared_ptr<altraw::MaskThumbnailService> {
   return mask_thumbnail_service_;
 }
 
@@ -490,7 +490,7 @@ void EditorSessionController::SyncBackgroundActionRestrictions() {
   if (!session_backend_ || !interaction_policy_) {
     return;
   }
-  alcedo::EditorBackgroundActionRestrictions restrictions;
+  altraw::EditorBackgroundActionRestrictions restrictions;
   restrictions.blocks_select_image = !interaction_policy_->CanSelectEditorImage();
   restrictions.blocks_paste        = !interaction_policy_->CanPasteAdjustments();
   restrictions.blocks_checkout     = !interaction_policy_->CanCheckoutVersion();
@@ -504,9 +504,9 @@ auto EditorSessionController::UserStateChangeRefusalText() const -> QString {
 }
 
 auto EditorSessionController::RejectedResult(const QString& message) const
-    -> alcedo::EditorSessionResult {
-  alcedo::EditorSessionResult rejected;
-  rejected.kind    = alcedo::EditorSessionResultKind::Rejected;
+    -> altraw::EditorSessionResult {
+  altraw::EditorSessionResult rejected;
+  rejected.kind    = altraw::EditorSessionResultKind::Rejected;
   rejected.state   = session_state();
   rejected.message = message.toStdString();
   return rejected;
@@ -517,19 +517,19 @@ void EditorSessionController::ApplyActionAvailability() {
     actions_.Apply({});
     return;
   }
-  alcedo::EditorActionAvailability availability = session_backend_->action_availability();
+  altraw::EditorActionAvailability availability = session_backend_->action_availability();
   // While an automation agent holds control, the QML projection disables the user actions that
   // change the session state. The backend admission stays as it is: the agent runs the same
   // operations. The editor controls and the viewport tools read the policy themselves, so that
   // the user can still pan and zoom.
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
-    for (const alcedo::EditorAction action :
-         {alcedo::EditorAction::SelectImage, alcedo::EditorAction::Undo, alcedo::EditorAction::Redo,
-          alcedo::EditorAction::MoveHead, alcedo::EditorAction::DiscardChanges,
-          alcedo::EditorAction::CheckoutVersion, alcedo::EditorAction::CreateRootVersion,
-          alcedo::EditorAction::BranchVersion, alcedo::EditorAction::RenameVersion,
-          alcedo::EditorAction::RemoveVersion, alcedo::EditorAction::ApplyPaste,
-          alcedo::EditorAction::DiscardAndContinue}) {
+    for (const altraw::EditorAction action :
+         {altraw::EditorAction::SelectImage, altraw::EditorAction::Undo, altraw::EditorAction::Redo,
+          altraw::EditorAction::MoveHead, altraw::EditorAction::DiscardChanges,
+          altraw::EditorAction::CheckoutVersion, altraw::EditorAction::CreateRootVersion,
+          altraw::EditorAction::BranchVersion, altraw::EditorAction::RenameVersion,
+          altraw::EditorAction::RemoveVersion, altraw::EditorAction::ApplyPaste,
+          altraw::EditorAction::DiscardAndContinue}) {
       auto& decision   = availability.decisions[static_cast<std::size_t>(action)];
       decision.allowed = false;
       decision.reason  = refusal.toStdString();
@@ -551,21 +551,21 @@ void EditorSessionController::OnBackendChanged() {
 
   const auto state = session_state();
   if (close_in_flight_) {
-    if (state == alcedo::EditorSessionState::NoImage ||
-        state == alcedo::EditorSessionState::Failed ||
-        state == alcedo::EditorSessionState::RetainedImageFailure ||
-        state == alcedo::EditorSessionState::ShuttingDown) {
+    if (state == altraw::EditorSessionState::NoImage ||
+        state == altraw::EditorSessionState::Failed ||
+        state == altraw::EditorSessionState::RetainedImageFailure ||
+        state == altraw::EditorSessionState::ShuttingDown) {
       SetCloseInFlight(false);
     }
   }
   if (persist_in_flight_) {
-    if (state == alcedo::EditorSessionState::Saving ||
-        state == alcedo::EditorSessionState::Switching) {
+    if (state == altraw::EditorSessionState::Saving ||
+        state == altraw::EditorSessionState::Switching) {
       persist_observed_saving_ = true;
-    } else if (persist_observed_saving_ || state == alcedo::EditorSessionState::Failed ||
-               state == alcedo::EditorSessionState::RetainedImageFailure ||
-               state == alcedo::EditorSessionState::NoImage ||
-               state == alcedo::EditorSessionState::ShuttingDown) {
+    } else if (persist_observed_saving_ || state == altraw::EditorSessionState::Failed ||
+               state == altraw::EditorSessionState::RetainedImageFailure ||
+               state == altraw::EditorSessionState::NoImage ||
+               state == altraw::EditorSessionState::ShuttingDown) {
       persist_observed_saving_ = false;
       SetPersistInFlight(false);
     }
@@ -578,7 +578,7 @@ void EditorSessionController::OnBackendChanged() {
   // generations are dropped here.
   const auto projection = session_backend_->panel_projection();
   const auto epoch      = static_cast<std::uint64_t>(SessionEpoch());
-  if (alcedo::EditorPanelProjectionIsCurrent(projection, epoch)) {
+  if (altraw::EditorPanelProjectionIsCurrent(projection, epoch)) {
     QVariantMap panel_snapshot;
     if (projection.session_generation != last_applied_panel_generation_) {
       panel_snapshot = PanelProjectionToVariantMap(projection);
@@ -637,10 +637,10 @@ void EditorSessionController::SyncRenderError() {
   if (current.has_value() && error_records_ != nullptr) {
     // The AI Denoise alert of the viewport shows the AI Denoise records itself (DN7).
     const auto category   = current->category;
-    const bool ai_denoise = category == alcedo::ErrorCategory::AiDenoiseModelNotInstalled ||
-                            category == alcedo::ErrorCategory::AiDenoiseDeviceTooSlow ||
-                            category == alcedo::ErrorCategory::AiDenoiseRunFailed ||
-                            category == alcedo::ErrorCategory::AiDenoiseSensorNotSupported;
+    const bool ai_denoise = category == altraw::ErrorCategory::AiDenoiseModelNotInstalled ||
+                            category == altraw::ErrorCategory::AiDenoiseDeviceTooSlow ||
+                            category == altraw::ErrorCategory::AiDenoiseRunFailed ||
+                            category == altraw::ErrorCategory::AiDenoiseSensorNotSupported;
     error_records_->Report(*current, ai_denoise ? FunctionErrorDisplay::ReportingPath
                                                 : FunctionErrorDisplay::ServiceMessage);
   }
@@ -724,7 +724,7 @@ auto EditorSessionController::viewport_identity_key() const -> QString {
   return QStringLiteral("%1:%2:%3").arg(image_id()).arg(SessionEpoch()).arg(active_ ? 1 : 0);
 }
 
-auto EditorSessionController::session_state() const -> alcedo::EditorSessionState {
+auto EditorSessionController::session_state() const -> altraw::EditorSessionState {
   if (session_backend_) {
     return session_backend_->state();
   }
@@ -732,7 +732,7 @@ auto EditorSessionController::session_state() const -> alcedo::EditorSessionStat
 }
 
 auto EditorSessionController::session_state_name() const -> QString {
-  return QString::fromUtf8(alcedo::EditorSessionStateName(session_state()));
+  return QString::fromUtf8(altraw::EditorSessionStateName(session_state()));
 }
 
 void EditorSessionController::SyncIdentityFromBackend() {
@@ -756,7 +756,7 @@ void EditorSessionController::RefreshImageExifDisplay() {
   }
   exif_image_id_           = image_id_;
   exif_session_generation_ = session_generation_;
-  alcedo::EditorImageExifDisplay display;
+  altraw::EditorImageExifDisplay display;
   if (image_id_ != 0 && image_exif_reader_) {
     try {
       display = image_exif_reader_(image_id_);
@@ -765,10 +765,10 @@ void EditorSessionController::RefreshImageExifDisplay() {
     }
   }
   ApplyImageIdentity(display);
-  ApplyExifRowText(alcedo::FormatEditorImageExifDisplay(display));
+  ApplyExifRowText(altraw::FormatEditorImageExifDisplay(display));
 }
 
-void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDisplay& display) {
+void EditorSessionController::ApplyImageIdentity(const altraw::EditorImageExifDisplay& display) {
   const auto lens_make    = QString::fromStdString(display.auto_lens_make);
   const auto lens_model   = QString::fromStdString(display.auto_lens_model);
   const auto camera_make  = QString::fromStdString(display.camera_make);
@@ -789,14 +789,14 @@ void EditorSessionController::ApplyImageIdentity(const alcedo::EditorImageExifDi
   emit ImageExifChanged();
 }
 
-void EditorSessionController::ApplyExifRowText(const alcedo::EditorExifRowText& text) {
+void EditorSessionController::ApplyExifRowText(const altraw::EditorExifRowText& text) {
   const auto shutter =
       QString::fromUtf8(text.shutter.data(), static_cast<int>(text.shutter.size()));
   const auto iso = QString::fromUtf8(text.iso.data(), static_cast<int>(text.iso.size()));
   const auto aperture =
       QString::fromUtf8(text.aperture.data(), static_cast<int>(text.aperture.size()));
   const auto focal     = QString::fromUtf8(text.focal.data(), static_cast<int>(text.focal.size()));
-  const auto line_utf8 = alcedo::FormatEditorImageExifLine(text);
+  const auto line_utf8 = altraw::FormatEditorImageExifLine(text);
   const auto line      = QString::fromUtf8(line_utf8.data(), static_cast<int>(line_utf8.size()));
   if (exif_line_text_ == line && exif_shutter_text_ == shutter && exif_iso_text_ == iso &&
       exif_aperture_text_ == aperture && exif_focal_text_ == focal) {
@@ -814,8 +814,8 @@ void EditorSessionController::ApplyOpenLocal(uint elementId, uint imageId) {
   active_        = true;
   element_id_    = elementId;
   image_id_      = imageId;
-  session_state_ = (elementId > 0 && imageId > 0) ? alcedo::EditorSessionState::Loading
-                                                  : alcedo::EditorSessionState::NoImage;
+  session_state_ = (elementId > 0 && imageId > 0) ? altraw::EditorSessionState::Loading
+                                                  : altraw::EditorSessionState::NoImage;
   if (elementId > 0 && imageId > 0 &&
       (last_element_id_ != elementId || last_image_id_ != imageId)) {
     last_element_id_ = elementId;
@@ -828,13 +828,13 @@ void EditorSessionController::ApplyOpenLocal(uint elementId, uint imageId) {
 
 void EditorSessionController::ApplyCloseLocal() {
   if (!active_ && element_id_ == 0 && image_id_ == 0 &&
-      session_state_ == alcedo::EditorSessionState::NoImage) {
+      session_state_ == altraw::EditorSessionState::NoImage) {
     return;
   }
   active_        = false;
   element_id_    = 0;
   image_id_      = 0;
-  session_state_ = alcedo::EditorSessionState::NoImage;
+  session_state_ = altraw::EditorSessionState::NoImage;
   RefreshImageExifDisplay();
 }
 
@@ -845,7 +845,7 @@ void EditorSessionController::SyncViewportIdentity() {
     if (const auto pending = session_backend_->pending_presentation_target()) {
       target_image_id   = static_cast<qulonglong>(pending->image_id);
       target_generation = static_cast<qulonglong>(pending->image_load_request.value);
-    } else if (session_state() == alcedo::EditorSessionState::Saving) {
+    } else if (session_state() == altraw::EditorSessionState::Saving) {
       // Preserve the Open() pre-stamp until the backend publishes a pending target.
       if (auto* item =
               qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
@@ -896,7 +896,7 @@ void EditorSessionController::Open(uint elementId, uint imageId) {
                               session_backend_->identity().element_id == elementId &&
                               session_backend_->identity().image_id == imageId;
       bool skip_prestamp = false;
-      if (session_state() == alcedo::EditorSessionState::Saving) {
+      if (session_state() == altraw::EditorSessionState::Saving) {
         if (auto* item =
                 qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data())) {
           skip_prestamp =
@@ -957,7 +957,7 @@ void EditorSessionController::CheckoutVersion(const QString& versionId) {
 }
 
 auto EditorSessionController::RequestCheckoutVersion(const QString& versionId)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   const QString action = QStringLiteral("checkoutVersion");
   if (!session_backend_) {
     return RejectHistoryAction(action, QStringLiteral("Editor session backend is unavailable"),
@@ -968,7 +968,7 @@ auto EditorSessionController::RequestCheckoutVersion(const QString& versionId)
     return RejectHistoryAction(action, QStringLiteral("Version id is required"));
   }
   try {
-    const auto version_id = alcedo::Hash128::FromString(trimmed.toStdString());
+    const auto version_id = altraw::Hash128::FromString(trimmed.toStdString());
     auto       result     = session_backend_->CheckoutVersion(version_id);
     SyncIdentityFromBackend();
     emit StateChanged();
@@ -990,12 +990,12 @@ void EditorSessionController::CreateRootVersion(const QString& displayName) {
 }
 
 auto EditorSessionController::RequestCreateRootVersion(const QString& displayName)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   const QString action = QStringLiteral("createRootVersion");
   if (!session_backend_) {
     return RejectHistoryAction(action, QStringLiteral("Editor session backend is unavailable"));
   }
-  auto name = alcedo::NormalizeVersionName(displayName.toStdString());
+  auto name = altraw::NormalizeVersionName(displayName.toStdString());
   if (!name.has_value()) {
     return RejectHistoryAction(action, QStringLiteral("Version name is required"));
   }
@@ -1017,14 +1017,14 @@ void EditorSessionController::BranchFromCommit(const QString& commitId,
 
 auto EditorSessionController::RequestBranchFromCommit(const QString& commitId,
                                                       const QString& displayName)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   const QString action = QStringLiteral("branchFromCommit");
   if (!session_backend_) {
     return RejectHistoryAction(action, QStringLiteral("Editor session backend is unavailable"),
                                commitId);
   }
   const QString trimmed_commit = commitId.trimmed();
-  auto          name           = alcedo::NormalizeVersionName(displayName.toStdString());
+  auto          name           = altraw::NormalizeVersionName(displayName.toStdString());
   if (trimmed_commit.isEmpty()) {
     return RejectHistoryAction(action, QStringLiteral("Commit id is required"));
   }
@@ -1032,7 +1032,7 @@ auto EditorSessionController::RequestBranchFromCommit(const QString& commitId,
     return RejectHistoryAction(action, QStringLiteral("Branch name is required"), trimmed_commit);
   }
   try {
-    const auto id     = alcedo::Hash128::FromString(trimmed_commit.toStdString());
+    const auto id     = altraw::Hash128::FromString(trimmed_commit.toStdString());
     auto       result = session_backend_->BranchFromCommit(id, std::move(*name));
     SyncIdentityFromBackend();
     emit StateChanged();
@@ -1111,14 +1111,14 @@ void EditorSessionController::RenameVersion(const QString& versionId, const QStr
 
 auto EditorSessionController::RequestRenameVersion(const QString& versionId,
                                                    const QString& displayName)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   const QString action = QStringLiteral("renameVersion");
   if (!session_backend_) {
     return RejectHistoryAction(action, QStringLiteral("Editor session backend is unavailable"),
                                versionId);
   }
   const QString trimmed = versionId.trimmed();
-  auto          name    = alcedo::NormalizeVersionName(displayName.toStdString());
+  auto          name    = altraw::NormalizeVersionName(displayName.toStdString());
   if (trimmed.isEmpty()) {
     return RejectHistoryAction(action, QStringLiteral("Version id is required"));
   }
@@ -1126,7 +1126,7 @@ auto EditorSessionController::RequestRenameVersion(const QString& versionId,
     return RejectHistoryAction(action, QStringLiteral("Version name is required"), trimmed);
   }
   try {
-    const auto id     = alcedo::Hash128::FromString(trimmed.toStdString());
+    const auto id     = altraw::Hash128::FromString(trimmed.toStdString());
     auto       result = session_backend_->RenameVersion(id, std::move(*name));
     emit       StateChanged();
     PublishHistoryInvokableReturn(action, result, trimmed);
@@ -1147,7 +1147,7 @@ void EditorSessionController::RemoveVersion(const QString& versionId) {
 }
 
 auto EditorSessionController::RequestRemoveVersion(const QString& versionId)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   const QString action = QStringLiteral("removeVersion");
   if (!session_backend_) {
     return RejectHistoryAction(action, QStringLiteral("Editor session backend is unavailable"),
@@ -1158,7 +1158,7 @@ auto EditorSessionController::RequestRemoveVersion(const QString& versionId)
     return RejectHistoryAction(action, QStringLiteral("Version id is required"));
   }
   try {
-    const auto id     = alcedo::Hash128::FromString(trimmed.toStdString());
+    const auto id     = altraw::Hash128::FromString(trimmed.toStdString());
     auto       result = session_backend_->RemoveVersion(id);
     emit       StateChanged();
     PublishHistoryInvokableReturn(action, result, trimmed);
@@ -1186,19 +1186,19 @@ void EditorSessionController::Redo() {
   (void)RequestRedo();
 }
 
-auto EditorSessionController::RequestUndo() -> alcedo::EditorSessionResult {
+auto EditorSessionController::RequestUndo() -> altraw::EditorSessionResult {
   return RequestUndoRedo(true);
 }
 
-auto EditorSessionController::RequestRedo() -> alcedo::EditorSessionResult {
+auto EditorSessionController::RequestRedo() -> altraw::EditorSessionResult {
   return RequestUndoRedo(false);
 }
 
-auto EditorSessionController::RequestUndoRedo(bool undo) -> alcedo::EditorSessionResult {
+auto EditorSessionController::RequestUndoRedo(bool undo) -> altraw::EditorSessionResult {
   const QString action = undo ? QStringLiteral("undo") : QStringLiteral("redo");
   if (!session_backend_) {
-    alcedo::EditorSessionResult rejected;
-    rejected.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult rejected;
+    rejected.kind    = altraw::EditorSessionResultKind::Rejected;
     rejected.message = "Editor session backend is unavailable";
     PublishHistoryRejected(action, QString::fromStdString(rejected.message));
     return rejected;
@@ -1209,15 +1209,15 @@ auto EditorSessionController::RequestUndoRedo(bool undo) -> alcedo::EditorSessio
   return result;
 }
 
-auto EditorSessionController::SubmitRenameColorGrade(const alcedo::NodeId& node_id,
+auto EditorSessionController::SubmitRenameColorGrade(const altraw::NodeId& node_id,
                                                      std::string           display_name)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
   }
   if (!session_backend_) {
-    alcedo::EditorSessionResult result;
-    result.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult result;
+    result.kind    = altraw::EditorSessionResultKind::Rejected;
     result.state   = session_state();
     result.message = "Editor session backend is unavailable";
     return result;
@@ -1226,13 +1226,13 @@ auto EditorSessionController::SubmitRenameColorGrade(const alcedo::NodeId& node_
 }
 
 auto EditorSessionController::SubmitSetColorGradeDeletionProtected(
-    const alcedo::NodeId& node_id, bool deletion_protected) -> alcedo::EditorSessionResult {
+    const altraw::NodeId& node_id, bool deletion_protected) -> altraw::EditorSessionResult {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
   }
   if (!session_backend_) {
-    alcedo::EditorSessionResult result;
-    result.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult result;
+    result.kind    = altraw::EditorSessionResultKind::Rejected;
     result.state   = session_state();
     result.message = "Editor session backend is unavailable";
     return result;
@@ -1240,21 +1240,21 @@ auto EditorSessionController::SubmitSetColorGradeDeletionProtected(
   return session_backend_->SetColorGradeDeletionProtected(node_id, deletion_protected);
 }
 
-auto EditorSessionController::SubmitSetColorGradeEnabled(const alcedo::NodeId& node_id,
+auto EditorSessionController::SubmitSetColorGradeEnabled(const altraw::NodeId& node_id,
                                                          bool enabled)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
   }
   return RequestSetColorGradeEnabled(node_id, enabled);
 }
 
-auto EditorSessionController::RequestSetColorGradeEnabled(const alcedo::NodeId& node_id,
+auto EditorSessionController::RequestSetColorGradeEnabled(const altraw::NodeId& node_id,
                                                           bool                  enabled)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   if (!session_backend_) {
-    alcedo::EditorSessionResult result;
-    result.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult result;
+    result.kind    = altraw::EditorSessionResultKind::Rejected;
     result.state   = session_state();
     result.message = "Editor session backend is unavailable";
     return result;
@@ -1263,13 +1263,13 @@ auto EditorSessionController::RequestSetColorGradeEnabled(const alcedo::NodeId& 
 }
 
 auto EditorSessionController::SubmitNodeGraphTopologyEdit(
-    const alcedo::NodeGraphTopologyChange& change) -> alcedo::EditorSessionResult {
+    const altraw::NodeGraphTopologyChange& change) -> altraw::EditorSessionResult {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
   }
   if (!session_backend_) {
-    alcedo::EditorSessionResult result;
-    result.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult result;
+    result.kind    = altraw::EditorSessionResultKind::Rejected;
     result.state   = session_state();
     result.message = "Editor session backend is unavailable";
     return result;
@@ -1278,14 +1278,14 @@ auto EditorSessionController::SubmitNodeGraphTopologyEdit(
 }
 
 auto EditorSessionController::SubmitInsertColorGradeAtTop(
-    const alcedo::NodeId& new_id, const alcedo::NodeId& expected_predecessor_id)
-    -> alcedo::EditorSessionResult {
+    const altraw::NodeId& new_id, const altraw::NodeId& expected_predecessor_id)
+    -> altraw::EditorSessionResult {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
   }
   if (!session_backend_) {
-    alcedo::EditorSessionResult result;
-    result.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult result;
+    result.kind    = altraw::EditorSessionResultKind::Rejected;
     result.state   = session_state();
     result.message = "Editor session backend is unavailable";
     return result;
@@ -1293,14 +1293,14 @@ auto EditorSessionController::SubmitInsertColorGradeAtTop(
   return session_backend_->InsertColorGradeAtTop(new_id, expected_predecessor_id);
 }
 
-auto EditorSessionController::SubmitRemoveColorGradeAndBridge(const alcedo::NodeId& node_id)
-    -> alcedo::EditorSessionResult {
+auto EditorSessionController::SubmitRemoveColorGradeAndBridge(const altraw::NodeId& node_id)
+    -> altraw::EditorSessionResult {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
   }
   if (!session_backend_) {
-    alcedo::EditorSessionResult result;
-    result.kind    = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult result;
+    result.kind    = altraw::EditorSessionResultKind::Rejected;
     result.state   = session_state();
     result.message = "Editor session backend is unavailable";
     return result;
@@ -1325,7 +1325,7 @@ void EditorSessionController::MoveHeadToCommit(const QString& commitId) {
     return;
   }
   try {
-    const auto id     = alcedo::Hash128::FromString(trimmed.toStdString());
+    const auto id     = altraw::Hash128::FromString(trimmed.toStdString());
     auto       result = session_backend_->MoveHeadToCommit(id);
     SyncIdentityFromBackend();
     emit StateChanged();
@@ -1352,25 +1352,25 @@ void EditorSessionController::PublishHistoryRejected(const QString& action, cons
 
 auto EditorSessionController::RejectHistoryAction(const QString& action, const QString& message,
                                                   const QString& selected_id)
-    -> alcedo::EditorSessionResult {
+    -> altraw::EditorSessionResult {
   PublishHistoryRejected(action, message, selected_id);
-  alcedo::EditorSessionResult rejected;
-  rejected.kind    = alcedo::EditorSessionResultKind::Rejected;
+  altraw::EditorSessionResult rejected;
+  rejected.kind    = altraw::EditorSessionResultKind::Rejected;
   rejected.state   = session_state();
   rejected.message = message.toStdString();
   return rejected;
 }
 
 void EditorSessionController::PublishHistoryInvokableReturn(
-    const QString& action, const alcedo::EditorSessionResult& result, const QString& selected_id) {
+    const QString& action, const altraw::EditorSessionResult& result, const QString& selected_id) {
   const auto operation_id = history_ops_.AllocateOperationId();
   ApplyPublishedHistory(
       history_ops_.PublishInvokableReturn(operation_id, action, result, selected_id));
 }
 
-void EditorSessionController::OnBackendSessionResult(const alcedo::EditorSessionResult& result) {
-  const bool failed = result.kind == alcedo::EditorSessionResultKind::Rejected ||
-                      result.kind == alcedo::EditorSessionResultKind::Failed;
+void EditorSessionController::OnBackendSessionResult(const altraw::EditorSessionResult& result) {
+  const bool failed = result.kind == altraw::EditorSessionResultKind::Rejected ||
+                      result.kind == altraw::EditorSessionResultKind::Failed;
   if (failed && (close_in_flight_ || persist_in_flight_)) {
     if (!result.message.empty()) {
       if (close_in_flight_) {
@@ -1386,7 +1386,7 @@ void EditorSessionController::OnBackendSessionResult(const alcedo::EditorSession
     emit StateChanged();
   } else if (persist_in_flight_ && persist_operation_id_ != 0 &&
              result.operation_id == persist_operation_id_ &&
-             alcedo::EditorSessionResultIsTerminal(result.kind)) {
+             altraw::EditorSessionResultIsTerminal(result.kind)) {
     // The persist's own terminal result is authoritative. State notifications
     // are queued and read live state, so a fast checkpoint can return to
     // Interactive before the Saving transition is ever observed here.
@@ -1412,7 +1412,7 @@ void EditorSessionController::Close() {
     scope_controller_->Shutdown();
   }
   if (!active_ && element_id_ == 0 && image_id_ == 0 &&
-      session_state_ == alcedo::EditorSessionState::NoImage) {
+      session_state_ == altraw::EditorSessionState::NoImage) {
     return;
   }
   if (session_backend_) {
@@ -1446,7 +1446,7 @@ void EditorSessionController::Shutdown() {
     SyncIdentityFromBackend();
   } else {
     ApplyCloseLocal();
-    session_state_ = alcedo::EditorSessionState::ShuttingDown;
+    session_state_ = altraw::EditorSessionState::ShuttingDown;
   }
   active_ = false;
   emit StateChanged();
@@ -1481,7 +1481,7 @@ void EditorSessionController::Finalize(bool persistChanges) {
   const auto result = session_backend_->Close(persistChanges);
   SyncIdentityFromBackend();
 
-  if (result.kind == alcedo::EditorSessionResultKind::Rejected) {
+  if (result.kind == altraw::EditorSessionResultKind::Rejected) {
     if (!result.message.empty()) {
       close_error_ = QString::fromStdString(result.message);
     }
@@ -1492,13 +1492,13 @@ void EditorSessionController::Finalize(bool persistChanges) {
   active_ = false;
 
   const bool close_waiting =
-      result.kind == alcedo::EditorSessionResultKind::SaveStarted ||
-      (result.kind == alcedo::EditorSessionResultKind::Accepted && session_backend_->has_image());
+      result.kind == altraw::EditorSessionResultKind::SaveStarted ||
+      (result.kind == altraw::EditorSessionResultKind::Accepted && session_backend_->has_image());
   SetCloseInFlight(close_waiting);
 
   // Synchronous close can drop presentation now. Async SaveStarted or a queued
   // owner-thread Close keeps the viewport until the backend publishes NoImage.
-  if (result.kind != alcedo::EditorSessionResultKind::SaveStarted && !close_waiting) {
+  if (result.kind != altraw::EditorSessionResultKind::SaveStarted && !close_waiting) {
     if (scope_controller_) {
       scope_controller_->SetImageIdentity(0, 0);
       curve_histogram_controller_->SetImageIdentity(0, 0);
@@ -1518,8 +1518,8 @@ void EditorSessionController::PersistCurrentImage() {
   persist_error_.clear();
   persist_observed_saving_ = false;
   const auto result        = session_backend_->PersistCurrentImage();
-  if (result.kind == alcedo::EditorSessionResultKind::Rejected ||
-      result.kind == alcedo::EditorSessionResultKind::Failed) {
+  if (result.kind == altraw::EditorSessionResultKind::Rejected ||
+      result.kind == altraw::EditorSessionResultKind::Failed) {
     if (!result.message.empty()) {
       persist_error_ = QString::fromStdString(result.message);
     }
@@ -1527,16 +1527,16 @@ void EditorSessionController::PersistCurrentImage() {
     return;
   }
   const auto state = session_backend_->state();
-  if (result.kind == alcedo::EditorSessionResultKind::SaveStarted ||
-      state == alcedo::EditorSessionState::Saving ||
-      state == alcedo::EditorSessionState::Switching) {
+  if (result.kind == altraw::EditorSessionResultKind::SaveStarted ||
+      state == altraw::EditorSessionState::Saving ||
+      state == altraw::EditorSessionState::Switching) {
     persist_observed_saving_ = true;
   }
   const bool persist_waiting =
-      result.kind == alcedo::EditorSessionResultKind::SaveStarted ||
-      state == alcedo::EditorSessionState::Saving ||
-      state == alcedo::EditorSessionState::Switching ||
-      (result.kind == alcedo::EditorSessionResultKind::Accepted &&
+      result.kind == altraw::EditorSessionResultKind::SaveStarted ||
+      state == altraw::EditorSessionState::Saving ||
+      state == altraw::EditorSessionState::Switching ||
+      (result.kind == altraw::EditorSessionResultKind::Accepted &&
        result.message == "Editor session command queued");
   persist_operation_id_ = persist_waiting ? result.operation_id : 0;
   SetPersistInFlight(persist_waiting);
@@ -1604,7 +1604,7 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
   if (auto* item = qobject_cast<editor_rhi::EditorViewportItem*>(viewportItem)) {
     // The viewport item names its target (#1326); the scope observes it.
     const auto target_id =
-        static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item));
+        static_cast<altraw::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item));
     RegisterPresentationTarget(
         target_id,
         PresentationTarget{.frame_sink                = item->frameSink(),
@@ -1675,7 +1675,7 @@ void EditorSessionController::bindPresentationViewport(QObject* viewportItem) {
     if (session_backend_) {
       session_backend_->SetPresentationSuspended(item->presentationSuspended());
       session_backend_->SetPresentationSinkId(
-          static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item)));
+          static_cast<altraw::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(item)));
     }
   }
   emit PresentationBindingChanged();
@@ -1736,13 +1736,13 @@ void EditorSessionController::SyncAlbumEditStateFromHistory() {
   // A closed history (image switch or close in progress) reads as an empty snapshot; the card
   // keeps its last state, which the close checkpoint writes to storage.
   const auto snapshot = session_backend_->history_snapshot();
-  if (snapshot.active_version_id == alcedo::version_ref_id_t{}) {
+  if (snapshot.active_version_id == altraw::version_ref_id_t{}) {
     return;
   }
   std::optional<std::int64_t> edited_at_ns;
   if (snapshot.active_head.has_value()) {
     const auto head = std::find_if(snapshot.commits.begin(), snapshot.commits.end(),
-                                   [&snapshot](const alcedo::EditorHistoryCommit& commit) {
+                                   [&snapshot](const altraw::EditorHistoryCommit& commit) {
                                      return commit.commit_hash == *snapshot.active_head;
                                    });
     if (head == snapshot.commits.end()) {
@@ -1847,13 +1847,13 @@ void EditorSessionController::SetWorkspacePresentationActive(bool active) {
   item->refreshPresentationAvailability();
 }
 
-auto EditorSessionController::BindHeadlessPresentationSink(alcedo::IFrameSink* sink, int width,
+auto EditorSessionController::BindHeadlessPresentationSink(altraw::IFrameSink* sink, int width,
                                                            int height) -> bool {
   if (session_backend_ == nullptr || sink == nullptr || width <= 0 || height <= 0) {
     return false;
   }
   // The same identity rule as bindPresentationViewport: the sink address names the target.
-  const auto id = static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
+  const auto id = static_cast<altraw::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
   RegisterPresentationTarget(id, PresentationTarget{.frame_sink = sink}, /*observe_scope=*/false);
   session_backend_->SetPresentationSinkId(id);
   session_backend_->SetPresentationSize(width, height);
@@ -1865,20 +1865,20 @@ auto EditorSessionController::presentation_viewport() const -> QObject* {
   return presentation_viewport_.data();
 }
 
-auto EditorSessionController::presentation_frame_sink() const -> alcedo::IFrameSink* {
+auto EditorSessionController::presentation_frame_sink() const -> altraw::IFrameSink* {
   return presentation_registry_->FrameSink(presentation_registry_->primary_target());
 }
 
-auto EditorSessionController::presentation_target_frame_sink() const -> alcedo::IFrameSink* {
+auto EditorSessionController::presentation_target_frame_sink() const -> altraw::IFrameSink* {
   return presentation_registry_->TargetFrameSink(presentation_registry_->primary_target());
 }
 
 auto EditorSessionController::presentation_view_region() const
-    -> std::optional<alcedo::ViewportRenderRegion> {
+    -> std::optional<altraw::ViewportRenderRegion> {
   return presentation_registry_->ViewportRenderRegion(presentation_registry_->primary_target());
 }
 
-void EditorSessionController::RegisterPresentationTarget(alcedo::PresentationSinkId id,
+void EditorSessionController::RegisterPresentationTarget(altraw::PresentationSinkId id,
                                                          PresentationTarget         target,
                                                          bool observe_scope) {
   UnregisterPresentationTarget();
@@ -1909,7 +1909,7 @@ void EditorSessionController::UnregisterPresentationTarget() {
 void EditorSessionController::RegisterComparisonTarget(editor_rhi::EditorViewportItem* item) {
   auto*      sink = item->photoSlotFrameSink(1);
   // The same identity rule as the editor target: the sink address names the target.
-  const auto id   = static_cast<alcedo::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
+  const auto id   = static_cast<altraw::PresentationSinkId>(reinterpret_cast<std::uintptr_t>(sink));
   if (!presentation_registry_->Register(id, PresentationTarget{.frame_sink = sink})) {
     return;
   }
@@ -1976,8 +1976,8 @@ auto EditorSessionController::first_frame_time_ms() const -> double {
 
 namespace {
 
-auto ReasonName(alcedo::EditorRenderReason reason) -> const char* {
-  using R = alcedo::EditorRenderReason;
+auto ReasonName(altraw::EditorRenderReason reason) -> const char* {
+  using R = altraw::EditorRenderReason;
   switch (reason) {
     case R::InitialFrame:
       return "InitialFrame";
@@ -2025,13 +2025,13 @@ auto ReasonName(alcedo::EditorRenderReason reason) -> const char* {
   return "Unknown";
 }
 
-auto FrameRoleName(alcedo::FrameRole role) -> const char* {
+auto FrameRoleName(altraw::FrameRole role) -> const char* {
   switch (role) {
-    case alcedo::FrameRole::InteractivePrimary:
+    case altraw::FrameRole::InteractivePrimary:
       return "InteractivePrimary";
-    case alcedo::FrameRole::QualityBase:
+    case altraw::FrameRole::QualityBase:
       return "QualityBase";
-    case alcedo::FrameRole::DetailPatch:
+    case altraw::FrameRole::DetailPatch:
       return "DetailPatch";
   }
   return "Unknown";
@@ -2112,16 +2112,16 @@ void EditorSessionController::submitViewChange(int kind) {
   // Map the UI-level ViewChangeKind to a render reason. The interaction
   // controller owns the geometry; this controller owns only the routing seam,
   // so it must not recompute the view transform or read renderer state (D2/D7).
-  auto reason = alcedo::EditorRenderReason::ZoomPan;
+  auto reason = altraw::EditorRenderReason::ZoomPan;
   switch (static_cast<editor_rhi::EditorInteractionController::ViewChangeKind>(kind)) {
     case editor_rhi::EditorInteractionController::ViewChangeKind::ZoomPan:
-      reason = alcedo::EditorRenderReason::ZoomPan;
+      reason = altraw::EditorRenderReason::ZoomPan;
       break;
     case editor_rhi::EditorInteractionController::ViewChangeKind::Resize:
-      reason = alcedo::EditorRenderReason::Resize;
+      reason = altraw::EditorRenderReason::Resize;
       break;
     case editor_rhi::EditorInteractionController::ViewChangeKind::DetailRefresh:
-      reason = alcedo::EditorRenderReason::DetailRefresh;
+      reason = altraw::EditorRenderReason::DetailRefresh;
       break;
   }
   // Only DetailRefresh carries a requested region (the visible viewport ROI).
@@ -2130,15 +2130,15 @@ void EditorSessionController::submitViewChange(int kind) {
   // interaction controller's applyViewStateToViewport push, which QML runs from
   // onViewStateChanged BEFORE this handler (viewChangeReported is emitted after
   // viewStateChanged), so the region matches the just-applied view (D5).
-  std::optional<alcedo::ViewportRenderRegion> region{std::nullopt};
-  if (reason == alcedo::EditorRenderReason::DetailRefresh) {
+  std::optional<altraw::ViewportRenderRegion> region{std::nullopt};
+  if (reason == altraw::EditorRenderReason::DetailRefresh) {
     region = presentation_view_region();
   }
   if (comparison_target_id_ != 0 && session_backend_->comparison_state().active()) {
     // The frame renders both sides of the pair (#1326 step 3): side B has the region of its own
     // photo slot, which follows the view of slot 0 through the geometry of its frame.
-    std::optional<alcedo::ViewportRenderRegion> comparison_region{std::nullopt};
-    if (reason == alcedo::EditorRenderReason::DetailRefresh) {
+    std::optional<altraw::ViewportRenderRegion> comparison_region{std::nullopt};
+    if (reason == altraw::EditorRenderReason::DetailRefresh) {
       comparison_region = presentation_registry_->ViewportRenderRegion(comparison_target_id_);
     }
     session_backend_->RequestComparisonViewChange(reason, std::move(region),
@@ -2148,14 +2148,14 @@ void EditorSessionController::submitViewChange(int kind) {
   session_backend_->RequestViewChange(reason, std::move(region));
 }
 
-void EditorSessionController::ShowDetailRegion(alcedo::PresentationSinkId          target,
-                                               const alcedo::ViewportRenderRegion& region) {
+void EditorSessionController::ShowDetailRegion(altraw::PresentationSinkId          target,
+                                               const altraw::ViewportRenderRegion& region) {
   if (session_backend_) {
     (void)session_backend_->ShowDetailRegion(target, region);
   }
 }
 
-void EditorSessionController::CloseDetailRegion(alcedo::PresentationSinkId target) {
+void EditorSessionController::CloseDetailRegion(altraw::PresentationSinkId target) {
   if (session_backend_) {
     session_backend_->CloseDetailRegion(target);
   }
@@ -2175,20 +2175,20 @@ auto EditorSessionController::can_discard_current_commit() const -> bool {
   return false;
 }
 
-bool EditorSessionController::submitWrite(QString fieldKey, alcedo::EditorParameterWrite write,
+bool EditorSessionController::submitWrite(QString fieldKey, altraw::EditorParameterWrite write,
                                           bool settled) {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
-    return !alcedo::EditorSessionResultIsFailure(
+    return !altraw::EditorSessionResultIsFailure(
         EnqueueAdjustmentPatch(std::nullopt, settled, refusal.toStdString()).kind);
   }
-  return !alcedo::EditorSessionResultIsFailure(
+  return !altraw::EditorSessionResultIsFailure(
       EnqueueFieldWrite(std::move(fieldKey), std::move(write), settled).kind);
 }
 
 auto EditorSessionController::EnqueueFieldWrite(
-    QString fieldKey, alcedo::EditorParameterWrite write, bool settled,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> alcedo::EditorSessionResult {
-  alcedo::EditorAdjustmentPatch patch;
+    QString fieldKey, altraw::EditorParameterWrite write, bool settled,
+    std::optional<altraw::EditCommitAttribution> attribution) -> altraw::EditorSessionResult {
+  altraw::EditorAdjustmentPatch patch;
   patch.field_key   = fieldKey.toStdString();
   patch.write       = std::move(write);
   patch.settled     = settled;
@@ -2199,9 +2199,9 @@ auto EditorSessionController::EnqueueFieldWrite(
       return EnqueueAdjustmentPatch(std::nullopt, settled, "Editor document is unavailable");
     }
     std::string error;
-    auto        target = alcedo::CompleteSelectedNodeParameterTarget(
+    auto        target = altraw::CompleteSelectedNodeParameterTarget(
         *document,
-        alcedo::PanelWriteOwnerNode(*document, node_controller_->selected_node_id(),
+        altraw::PanelWriteOwnerNode(*document, node_controller_->selected_node_id(),
                                            patch.field_key),
         patch.field_key, &error);
     if (!target.has_value()) {
@@ -2213,13 +2213,13 @@ auto EditorSessionController::EnqueueFieldWrite(
 }
 
 auto EditorSessionController::EnqueueTargetedFieldWrite(
-    alcedo::EditorParameterTarget target, alcedo::EditorParameterWrite write, bool settled,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> alcedo::EditorSessionResult {
-  auto target_error = alcedo::DescribeEditorParameterTargetError(target, target.field_key);
+    altraw::EditorParameterTarget target, altraw::EditorParameterWrite write, bool settled,
+    std::optional<altraw::EditCommitAttribution> attribution) -> altraw::EditorSessionResult {
+  auto target_error = altraw::DescribeEditorParameterTargetError(target, target.field_key);
   if (!target_error.empty()) {
     return EnqueueAdjustmentPatch(std::nullopt, settled, std::move(target_error));
   }
-  alcedo::EditorAdjustmentPatch patch;
+  altraw::EditorAdjustmentPatch patch;
   patch.field_key   = target.field_key;
   patch.write       = std::move(write);
   patch.settled     = settled;
@@ -2228,47 +2228,47 @@ auto EditorSessionController::EnqueueTargetedFieldWrite(
   return EnqueueAdjustmentPatch(std::move(patch), settled, {});
 }
 
-auto EditorSessionController::SubmitTargetedWrite(const alcedo::EditorParameterTarget& target,
-                                                  alcedo::EditorParameterWrite         write,
+auto EditorSessionController::SubmitTargetedWrite(const altraw::EditorParameterTarget& target,
+                                                  altraw::EditorParameterWrite         write,
                                                   bool settled) -> bool {
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
-    return !alcedo::EditorSessionResultIsFailure(
+    return !altraw::EditorSessionResultIsFailure(
         EnqueueAdjustmentPatch(std::nullopt, settled, refusal.toStdString()).kind);
   }
-  auto target_error = alcedo::DescribeEditorParameterTargetError(target, target.field_key);
+  auto target_error = altraw::DescribeEditorParameterTargetError(target, target.field_key);
   if (!target_error.empty()) {
-    return !alcedo::EditorSessionResultIsFailure(
+    return !altraw::EditorSessionResultIsFailure(
         EnqueueAdjustmentPatch(std::nullopt, settled, std::move(target_error)).kind);
   }
-  alcedo::EditorAdjustmentPatch patch;
+  altraw::EditorAdjustmentPatch patch;
   patch.field_key = target.field_key;
   patch.write     = std::move(write);
   patch.settled   = settled;
   patch.target    = target;
-  return !alcedo::EditorSessionResultIsFailure(
+  return !altraw::EditorSessionResultIsFailure(
       EnqueueAdjustmentPatch(std::move(patch), settled, {}).kind);
 }
 
-auto EditorSessionController::selected_node_id() const -> alcedo::NodeId {
-  return node_controller_ != nullptr ? node_controller_->selected_node_id() : alcedo::NodeId{};
+auto EditorSessionController::selected_node_id() const -> altraw::NodeId {
+  return node_controller_ != nullptr ? node_controller_->selected_node_id() : altraw::NodeId{};
 }
 
-auto EditorSessionController::lut_panel_node_id() const -> alcedo::NodeId {
+auto EditorSessionController::lut_panel_node_id() const -> altraw::NodeId {
   return node_controller_ != nullptr
              ? node_controller_->AdjustmentPanelOwnerCandidate(QStringLiteral("lut"))
-             : alcedo::NodeId{};
+             : altraw::NodeId{};
 }
 
 auto EditorSessionController::EnqueueAdjustmentPatch(
-    std::optional<alcedo::EditorAdjustmentPatch> patch, bool settled, std::string rejection)
-    -> alcedo::EditorSessionResult {
+    std::optional<altraw::EditorAdjustmentPatch> patch, bool settled, std::string rejection)
+    -> altraw::EditorSessionResult {
   auto* viewport = qobject_cast<editor_rhi::EditorViewportItem*>(presentation_viewport_.data());
   if (!patch.has_value() || !can_edit() || session_backend_ == nullptr) {
     if (settled && viewport) {
       viewport->endInteractivePresentLoop();
     }
-    alcedo::EditorSessionResult rejected;
-    rejected.kind  = alcedo::EditorSessionResultKind::Rejected;
+    altraw::EditorSessionResult rejected;
+    rejected.kind  = altraw::EditorSessionResultKind::Rejected;
     rejected.state = session_state();
     if (session_backend_ == nullptr) {
       rejected.message = "Editor session backend is unavailable";
@@ -2276,7 +2276,7 @@ auto EditorSessionController::EnqueueAdjustmentPatch(
       rejected.message = std::move(rejection);
     } else {
       rejected.message = session_backend_->action_availability()
-                             .For(alcedo::EditorAction::CommitAdjustment)
+                             .For(altraw::EditorAction::CommitAdjustment)
                              .reason;
     }
     return rejected;
@@ -2289,8 +2289,8 @@ auto EditorSessionController::EnqueueAdjustmentPatch(
     }
     viewport->prepareForAdjustmentFrame();
   }
-  if (alcedo::diag::PreviewPerformanceEnabled()) {
-    patch->qml_write_ns = alcedo::diag::PreviewPerformance::NowNs();
+  if (altraw::diag::PreviewPerformanceEnabled()) {
+    patch->qml_write_ns = altraw::diag::PreviewPerformance::NowNs();
   }
   // An adjustment input hides the Mask range coverage (Mask ranges D12, master plan 10.4).
   if (mask_creation_) {
@@ -2308,7 +2308,7 @@ bool EditorSessionController::submitPatch(QString fieldKey, QString paramsJson, 
     return false;
   }
   std::string error;
-  auto        write = alcedo::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
+  auto        write = altraw::ParseEditorParameterWrite(fieldKey.toStdString(), parsed, &error);
   if (!write.has_value()) {
     return false;
   }
@@ -2320,9 +2320,9 @@ bool EditorSessionController::enqueueNodeSwitchBoundary() {
     return false;
   }
   const auto result = session_backend_->EnqueuePendingInputBoundary(
-      alcedo::EditorPendingInputBoundaryKind::NodeSwitch);
-  return result.kind != alcedo::EditorSessionResultKind::Rejected &&
-         result.kind != alcedo::EditorSessionResultKind::Failed;
+      altraw::EditorPendingInputBoundaryKind::NodeSwitch);
+  return result.kind != altraw::EditorSessionResultKind::Rejected &&
+         result.kind != altraw::EditorSessionResultKind::Failed;
 }
 
 void EditorSessionController::BindNodeSelectionSource(EditorNodeController* nodes) {
@@ -2341,7 +2341,7 @@ void EditorSessionController::BindNodeSelectionSource(EditorNodeController* node
   emit NodeSelectionChanged();
 }
 
-auto EditorSessionController::EnqueueMaskCreation(alcedo::EditorMaskCreationCommand command)
+auto EditorSessionController::EnqueueMaskCreation(altraw::EditorMaskCreationCommand command)
     -> bool {
   if (session_backend_ == nullptr || !UserStateChangeRefusalText().isEmpty()) {
     return false;
@@ -2349,35 +2349,35 @@ auto EditorSessionController::EnqueueMaskCreation(alcedo::EditorMaskCreationComm
   // The AI Mask edit holds the document writes, so can_edit() is false during it. The range edit
   // of its stored Mask still writes (Mask ranges MR4); the session checks the target.
   const bool range_edit_during_ai_edit =
-      session_backend_->ai_mask_edit_open() && alcedo::IsMaskRangeEditCommand(command);
+      session_backend_->ai_mask_edit_open() && altraw::IsMaskRangeEditCommand(command);
   if (!can_edit() && !range_edit_during_ai_edit) {
     return false;
   }
   const auto result = session_backend_->EnqueueMaskCreation(std::move(command));
-  return result.kind != alcedo::EditorSessionResultKind::Rejected &&
-         result.kind != alcedo::EditorSessionResultKind::Failed;
+  return result.kind != altraw::EditorSessionResultKind::Rejected &&
+         result.kind != altraw::EditorSessionResultKind::Failed;
 }
 
-auto EditorSessionController::mask_creation_mask_id() const -> alcedo::MaskId {
-  return session_backend_ ? session_backend_->mask_creation_mask_id() : alcedo::MaskId{};
+auto EditorSessionController::mask_creation_mask_id() const -> altraw::MaskId {
+  return session_backend_ ? session_backend_->mask_creation_mask_id() : altraw::MaskId{};
 }
 
-auto EditorSessionController::mask_creation_node_id() const -> alcedo::NodeId {
-  return session_backend_ ? session_backend_->mask_creation_node_id() : alcedo::NodeId{};
+auto EditorSessionController::mask_creation_node_id() const -> altraw::NodeId {
+  return session_backend_ ? session_backend_->mask_creation_node_id() : altraw::NodeId{};
 }
 
-auto EditorSessionController::mask_creation_state() const -> alcedo::EditorMaskCreationState {
+auto EditorSessionController::mask_creation_state() const -> altraw::EditorMaskCreationState {
   return session_backend_ ? session_backend_->mask_creation_state()
-                          : alcedo::EditorMaskCreationState::Inactive;
+                          : altraw::EditorMaskCreationState::Inactive;
 }
 
-auto EditorSessionController::mask_creation_source() const -> std::optional<alcedo::MaskSource> {
+auto EditorSessionController::mask_creation_source() const -> std::optional<altraw::MaskSource> {
   return session_backend_ ? session_backend_->mask_creation_source() : std::nullopt;
 }
 
-auto EditorSessionController::mask_creation_last_removed_mask_id() const -> alcedo::MaskId {
+auto EditorSessionController::mask_creation_last_removed_mask_id() const -> altraw::MaskId {
   return session_backend_ ? session_backend_->mask_creation_last_removed_mask_id()
-                          : alcedo::MaskId{};
+                          : altraw::MaskId{};
 }
 
 auto EditorSessionController::mask_creation_commands_pending() const -> bool {
@@ -2385,15 +2385,15 @@ auto EditorSessionController::mask_creation_commands_pending() const -> bool {
 }
 
 void EditorSessionController::SetImageExifReader(
-    std::function<alcedo::EditorImageExifDisplay(uint)> reader) {
+    std::function<altraw::EditorImageExifDisplay(uint)> reader) {
   image_exif_reader_       = std::move(reader);
   exif_image_id_           = 0;
   exif_session_generation_ = 0;
   RefreshImageExifDisplay();
 }
 
-void EditorSessionController::ApplySelectedAdjustmentNode(const alcedo::NodeId&  node_id,
-                                                          alcedo::EditorNodeKind kind) {
+void EditorSessionController::ApplySelectedAdjustmentNode(const altraw::NodeId&  node_id,
+                                                          altraw::EditorNodeKind kind) {
   if (mask_creation_ && mask_creation_->mask_controls_active() &&
       node_id != mask_creation_->edit_node_id()) {
     mask_panel_transition_ = true;
@@ -2408,8 +2408,8 @@ void EditorSessionController::ApplySelectedAdjustmentNode(const alcedo::NodeId& 
     return;
   }
   const auto current = active_adjustment_panel_.toStdString();
-  if (!alcedo::AdjustmentPanelIsSupported(kind, current)) {
-    const auto fallback = alcedo::DefaultAdjustmentPanel(kind);
+  if (!altraw::AdjustmentPanelIsSupported(kind, current)) {
+    const auto fallback = altraw::DefaultAdjustmentPanel(kind);
     SetActiveAdjustmentPanel(
         QString::fromLatin1(fallback.data(), static_cast<int>(fallback.size())), false);
     return;
@@ -2420,8 +2420,8 @@ void EditorSessionController::ApplySelectedAdjustmentNode(const alcedo::NodeId& 
   }
 }
 
-auto EditorSessionController::PeekPendingInput() const -> alcedo::EditorPendingInputView {
-  return session_backend_ ? session_backend_->PeekPendingInput() : alcedo::EditorPendingInputView{};
+auto EditorSessionController::PeekPendingInput() const -> altraw::EditorPendingInputView {
+  return session_backend_ ? session_backend_->PeekPendingInput() : altraw::EditorPendingInputView{};
 }
 
 void EditorSessionController::set_filmstrip_collapsed(bool collapsed) {
@@ -2539,7 +2539,7 @@ auto EditorSessionController::active_version_id() const -> QString {
 }
 
 auto EditorSessionController::pipeline_document() const
-    -> std::shared_ptr<const alcedo::PipelineDocument> {
+    -> std::shared_ptr<const altraw::PipelineDocument> {
   return session_backend_ ? session_backend_->pipeline_document() : nullptr;
 }
 
@@ -2619,7 +2619,7 @@ void EditorSessionController::CloseComparison(bool refresh_current_view) {
   if (!session_backend_) {
     return;
   }
-  std::optional<alcedo::ViewportRenderRegion> region;
+  std::optional<altraw::ViewportRenderRegion> region;
   if (refresh_current_view) {
     region = presentation_view_region();
     // Slot 0 still shows side A until the refresh arrives; a zoomed view then renders the detail
@@ -2641,8 +2641,8 @@ void EditorSessionController::SetActiveAdjustmentPanel(const QString& panel, boo
   if (session_backend_) {
     session_backend_->SetGeometryOverlayActive(normalized == QLatin1String("geometry"));
     if (request_view && geometry_changed && session_backend_->has_image() &&
-        session_backend_->state() == alcedo::EditorSessionState::Interactive) {
-      session_backend_->RequestViewChange(alcedo::EditorRenderReason::CropRotate, std::nullopt);
+        session_backend_->state() == altraw::EditorSessionState::Interactive) {
+      session_backend_->RequestViewChange(altraw::EditorRenderReason::CropRotate, std::nullopt);
     }
   }
   emit DesktopUiChanged();
@@ -2684,13 +2684,13 @@ auto EditorSessionController::adjustment_snapshot() const -> QVariantMap {
   return adjustment_snapshot_;
 }
 
-auto EditorSessionController::history_snapshot() const -> alcedo::EditorHistorySnapshot {
-  return session_backend_ ? session_backend_->history_snapshot() : alcedo::EditorHistorySnapshot{};
+auto EditorSessionController::history_snapshot() const -> altraw::EditorHistorySnapshot {
+  return session_backend_ ? session_backend_->history_snapshot() : altraw::EditorHistorySnapshot{};
 }
 
 auto EditorSessionController::PasteAdjustmentPackage(
-    const alcedo::AdjustmentTransferPackage& package, const QString& versionDisplayName)
-    -> alcedo::EditorSessionResult {
+    const altraw::AdjustmentTransferPackage& package, const QString& versionDisplayName)
+    -> altraw::EditorSessionResult {
   if (!session_backend_) return {};
   if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
     return RejectedResult(refusal);
@@ -2699,8 +2699,8 @@ auto EditorSessionController::PasteAdjustmentPackage(
 }
 
 auto EditorSessionController::RequestPasteAdjustmentPackage(
-    const alcedo::AdjustmentTransferPackage& package, const QString& versionDisplayName,
-    std::optional<alcedo::EditCommitAttribution> attribution) -> alcedo::EditorSessionResult {
+    const altraw::AdjustmentTransferPackage& package, const QString& versionDisplayName,
+    std::optional<altraw::EditCommitAttribution> attribution) -> altraw::EditorSessionResult {
   if (!session_backend_)
     return RejectedResult(QStringLiteral("The editor session is not available."));
   return session_backend_->PasteAdjustments(package, versionDisplayName.toStdString(),
@@ -2708,8 +2708,8 @@ auto EditorSessionController::RequestPasteAdjustmentPackage(
 }
 
 auto EditorSessionController::SnapshotHistorySource(
-    std::shared_ptr<const alcedo::CommitGraph>*      graph,
-    std::shared_ptr<const alcedo::PipelineDocument>* root_document, std::string* error) -> bool {
+    std::shared_ptr<const altraw::CommitGraph>*      graph,
+    std::shared_ptr<const altraw::PipelineDocument>* root_document, std::string* error) -> bool {
   if (!session_backend_) {
     if (error != nullptr) *error = "Editor session is unavailable";
     return false;
@@ -2717,4 +2717,4 @@ auto EditorSessionController::SnapshotHistorySource(
   return session_backend_->SnapshotHistorySource(graph, root_document, error);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

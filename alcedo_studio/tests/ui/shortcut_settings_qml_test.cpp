@@ -39,7 +39,7 @@
 #include "ui/alcedo_main/language_manager.hpp"
 #include "ui/alcedo_main/shortcut_registry.hpp"
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 void ProcessEvents(int milliseconds = 40) {
@@ -904,4 +904,4 @@ TEST(ShortcutSettingsQmlTest, KeyboardPageUsesThemeValuesWithoutRawVisualColors)
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

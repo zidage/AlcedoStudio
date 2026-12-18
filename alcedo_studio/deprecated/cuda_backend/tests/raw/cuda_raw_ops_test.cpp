@@ -24,7 +24,7 @@
 #include "decoders/processor/operators/gpu/cuda_demosaicnet.hpp"
 #include "decoders/processor/operators/gpu/cuda_highlight_reconstruct.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto EnsureCudaDevice() -> bool {
@@ -1612,4 +1612,4 @@ TEST(CudaRawOpsTest, PackReflectPaddedCfaTile_XTransMatchesPackThenReflectRefere
 #endif
 }
 
-}  // namespace alcedo
+}  // namespace altraw

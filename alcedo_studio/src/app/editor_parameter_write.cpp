@@ -28,7 +28,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "edit/operators/models/sharpen_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -355,4 +355,4 @@ auto ApplyEditorParameterWrite(PipelineDocument& document, const EditorParameter
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

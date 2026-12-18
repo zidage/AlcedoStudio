@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Load a DuckDB extension that ships with the app, for example `vss` or `fts`.
@@ -28,4 +28,4 @@ namespace alcedo {
 [[nodiscard]] auto LoadPackagedDuckDbExtension(duckdb_connection conn, std::string_view name,
                                                std::string* error = nullptr) -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

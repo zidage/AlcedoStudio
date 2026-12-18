@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Interactive consume cadence: 16 ms total cycle, not a post-frame delay.
@@ -80,4 +80,4 @@ class EditorInteractivePacing {
   std::optional<std::int64_t> next_interactive_eligible_ns_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

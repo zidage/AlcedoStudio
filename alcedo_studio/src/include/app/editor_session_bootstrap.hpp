@@ -15,7 +15,7 @@
 #include "app/editor_session_ports.hpp"
 #include "app/editor_session_service.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Phase 5A production bootstrap ports. They succeed without touching DuckDB or
 /// the GPU so the session state machine and render-intent route can run before
@@ -172,4 +172,4 @@ struct EditorSessionRuntime {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

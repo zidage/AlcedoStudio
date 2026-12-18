@@ -15,7 +15,7 @@
 
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto Label(std::wstring_view query) -> std::string { return conv::ToBytes(std::wstring(query)); }
@@ -176,4 +176,4 @@ TEST(SearchQueryParserTest, QuerySplitsIntoTermsInOrder) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

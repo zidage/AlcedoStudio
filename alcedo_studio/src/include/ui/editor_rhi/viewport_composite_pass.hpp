@@ -21,7 +21,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/editor_rhi/viewport_photo_slots.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 /**
  * @brief Presentation state of the coverage composite (SM8 C10, section 5.3).
@@ -272,4 +272,4 @@ class ViewportCompositePass {
   std::string                 last_error_;
 };
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

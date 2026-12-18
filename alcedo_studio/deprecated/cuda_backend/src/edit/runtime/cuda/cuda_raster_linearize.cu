@@ -7,7 +7,7 @@
 #include "edit/runtime/cuda/cuda_raster_linearize.hpp"
 #include "edit/runtime/raster_linearize_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 template <typename T>
@@ -56,4 +56,4 @@ void LaunchCudaLinearizeRaster(const void* source, HostPixelFormat format, std::
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

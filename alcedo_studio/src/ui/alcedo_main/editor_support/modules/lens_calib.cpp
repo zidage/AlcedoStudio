@@ -8,7 +8,7 @@
 #include <fstream>
 #include <json.hpp>
 
-namespace alcedo::ui::lens_calib {
+namespace altraw::ui::lens_calib {
 
 void SortAndUniqueStrings(std::vector<std::string>* values) {
   if (!values) {
@@ -98,4 +98,4 @@ auto LoadLensCatalog() -> LensCatalog {
   return catalog;
 }
 
-}  // namespace alcedo::ui::lens_calib
+}  // namespace altraw::ui::lens_calib

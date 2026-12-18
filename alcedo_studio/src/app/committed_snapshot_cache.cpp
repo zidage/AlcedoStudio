@@ -19,7 +19,7 @@
 #include "edit/history/pipeline_document_checkpoint.hpp"
 #include "storage/store/storage_session.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MatchesLabel(const PipelineGraphSnapshot& snapshot, const MaterializedHistoryLabel& label)
@@ -466,4 +466,4 @@ void CommittedSnapshotCache::StoreLocked(std::shared_ptr<const PipelineGraphSnap
   stored_[element_id] = std::move(snapshot);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

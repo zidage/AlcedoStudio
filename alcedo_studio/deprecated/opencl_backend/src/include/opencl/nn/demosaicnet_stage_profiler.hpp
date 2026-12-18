@@ -14,7 +14,7 @@
 
 #include "opencl/nn/common.hpp"
 
-namespace alcedo::opencl::nn {
+namespace altraw::opencl::nn {
 
 // Development-only profiler for fixed OpenCL DemosaicNet execution.
 //
@@ -162,6 +162,6 @@ class ScopedStageEvent {
   bool     active_ = false;
 };
 
-}  // namespace alcedo::opencl::nn
+}  // namespace altraw::opencl::nn
 
 #endif  // HAVE_OPENCL

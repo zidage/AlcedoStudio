@@ -25,11 +25,11 @@
 #include "type/type.hpp"
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 class ThumbnailDiskCacheService;
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo {
+namespace altraw {
 
 struct ThumbnailGuard {
   std::unique_ptr<ImageBuffer> thumbnail_buffer_   = nullptr;
@@ -354,4 +354,4 @@ class ThumbnailService {
   [[nodiscard]] auto GetWaitingMasterRenders() const -> std::size_t;
 };
 
-};  // namespace alcedo
+};  // namespace altraw

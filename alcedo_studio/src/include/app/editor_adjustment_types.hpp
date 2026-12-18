@@ -17,7 +17,7 @@
 /// Lives in the application layer so session/render ports never depend on QWidget
 /// control panels (Phase 5A-Fix).
 
-namespace alcedo {
+namespace altraw {
 
 /// Owner of one editor parameter write. Unspecified is filled at history from the
 /// current-panel field_key. ApplyEditorParameterPatch still requires a complete target.
@@ -131,4 +131,4 @@ struct EditorAdjustmentPatch {
   std::optional<EditCommitAttribution> attribution;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

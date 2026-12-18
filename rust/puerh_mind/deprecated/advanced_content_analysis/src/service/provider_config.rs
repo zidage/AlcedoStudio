@@ -42,7 +42,7 @@ use std::path::Path;
 use reqwest::Url;
 use serde_json::Value;
 
-use crate::proto::alcedo::ai::{AiCapability, AiInputKind, AiOutputKind};
+use crate::proto::altraw::ai::{AiCapability, AiInputKind, AiOutputKind};
 
 /// The only schema_version accepted by this loader. Bumping it requires a
 /// coordinated Rust + C++ change, so an unknown version fails closed.

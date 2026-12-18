@@ -21,7 +21,7 @@
 #include "utils/hash/sha256.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto PathText(const std::filesystem::path& path) -> std::string {
@@ -232,4 +232,4 @@ auto ProcessDenoiseModelSession() -> const std::shared_ptr<DenoiseModelSession>&
   return session;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

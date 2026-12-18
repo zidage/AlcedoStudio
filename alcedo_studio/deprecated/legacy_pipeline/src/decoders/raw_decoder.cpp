@@ -21,7 +21,7 @@
 #include "image/metadata_extractor.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 /**
  * @brief A callback used to decode a raw file
  *
@@ -95,4 +95,4 @@ void RawDecoder::Decode(std::vector<char> buffer, std::shared_ptr<Image> source_
   throw std::runtime_error("RawDecoder: Not implemented");
 }
 
-};  // namespace alcedo
+};  // namespace altraw

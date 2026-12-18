@@ -13,7 +13,7 @@
 #include "edit/history/commit_graph.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 /**
  * @brief Editor lease of an image that exists only in memory: an empty history whose root and
@@ -39,4 +39,4 @@ namespace alcedo::test {
   };
 }
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

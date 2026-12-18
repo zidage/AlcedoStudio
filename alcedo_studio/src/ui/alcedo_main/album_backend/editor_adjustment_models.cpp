@@ -37,7 +37,7 @@
 #include "ui/alcedo_main/album_backend/lut_preview_controller.hpp"
 #include "ui/alcedo_main/plot_pane/plot_pane.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 
@@ -70,9 +70,9 @@ auto ToNlohmannJson(const QJsonValue& value) -> nlohmann::json {
   return nullptr;
 }
 
-auto CatalogScalarEntry(const QString& field_key) -> const alcedo::EditorParameterCatalogEntry* {
-  const auto* entry = alcedo::EditorParameterCatalog::Find(field_key.toStdString());
-  if (entry == nullptr || entry->kind != alcedo::EditorParameterValueKind::Scalar) {
+auto CatalogScalarEntry(const QString& field_key) -> const altraw::EditorParameterCatalogEntry* {
+  const auto* entry = altraw::EditorParameterCatalog::Find(field_key.toStdString());
+  if (entry == nullptr || entry->kind != altraw::EditorParameterValueKind::Scalar) {
     return nullptr;
   }
   return entry;
@@ -152,7 +152,7 @@ auto EditorAdjustmentModelBase::resolveParams(const QJSValue& arg, const QString
   return defaultJson;
 }
 
-auto EditorAdjustmentModelBase::submitNow(alcedo::EditorParameterWrite write, bool settled)
+auto EditorAdjustmentModelBase::submitNow(altraw::EditorParameterWrite write, bool settled)
     -> bool {
   if (submitter_ == nullptr || !submitter_->canEdit()) {
     return false;
@@ -175,7 +175,7 @@ auto EditorAdjustmentModelBase::submitJsonBoundary(const QString& paramsJson, bo
     return false;
   }
   std::string error;
-  auto        write = alcedo::ParseEditorParameterWrite(fieldKey_.toStdString(), parsed, &error);
+  auto        write = altraw::ParseEditorParameterWrite(fieldKey_.toStdString(), parsed, &error);
   if (!write.has_value()) {
     return false;
   }
@@ -368,7 +368,7 @@ void EditorAdjustmentValueModel::loadFromSnapshot(const QVariantMap& snapshot) {
   if (entry == nullptr || found == snapshot.constEnd()) {
     return;
   }
-  const auto ui_value = alcedo::EditorParameterCatalog::ToUiValue(
+  const auto ui_value = altraw::EditorParameterCatalog::ToUiValue(
       entry->field, ToNlohmannJson(QJsonValue::fromVariant(found.value())), nullptr);
   if (!ui_value.has_value()) {
     return;
@@ -430,11 +430,11 @@ auto EditorAdjustmentValueModel::applyValue(double v) -> bool {
   return true;
 }
 
-auto EditorAdjustmentValueModel::valueWrite(double v) const -> alcedo::EditorParameterWrite {
+auto EditorAdjustmentValueModel::valueWrite(double v) const -> altraw::EditorParameterWrite {
   const auto*  entry = CatalogScalarEntry(fieldKey());
-  const double model = entry != nullptr ? alcedo::EditorParameterCatalog::ScalarUiToModel(*entry, v)
+  const double model = entry != nullptr ? altraw::EditorParameterCatalog::ScalarUiToModel(*entry, v)
                                         : v;
-  return alcedo::EditorScalarWrite{static_cast<float>(model)};
+  return altraw::EditorScalarWrite{static_cast<float>(model)};
 }
 
 void EditorAdjustmentValueModel::submitInteractive(double v) {
@@ -523,8 +523,8 @@ auto EditorAdjustmentEnumModel::submitSelection() -> bool {
 }
 
 auto EditorAdjustmentEnumModel::selectionWrite(const QString& value) const
-    -> alcedo::EditorParameterWrite {
-  return alcedo::EditorEnumWrite{value.toStdString()};
+    -> altraw::EditorParameterWrite {
+  return altraw::EditorEnumWrite{value.toStdString()};
 }
 
 void EditorAdjustmentEnumModel::reset() {
@@ -568,7 +568,7 @@ void EditorAdjustmentToggleModel::commitValue(bool v) {
     submitJsonBoundary(resolveParams(QJSValue(v), toggleParamsJson(v)), true);
     return;
   }
-  submitNow(alcedo::EditorToggleWrite{v}, true);
+  submitNow(altraw::EditorToggleWrite{v}, true);
 }
 
 void EditorAdjustmentToggleModel::toggle() { commitValue(!value_); }
@@ -603,4 +603,4 @@ void RegisterEditorAdjustmentQmlTypes() {
   PlotPane::RegisterQmlTypes();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

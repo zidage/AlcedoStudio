@@ -17,7 +17,7 @@
 #include "ui/alcedo_main/album_backend/editor_scope_controller.hpp"
 #include "ui/alcedo_main/plot_pane/plot_primitives.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using plot_primitives::AdditiveChannelChroma;
@@ -74,7 +74,7 @@ auto BadgeBeside(const QPointF& anchor, qreal offset, qreal right_bound) -> QPoi
   return {x, anchor.y()};
 }
 
-auto ChannelValue(const alcedo::ScopeProbeValue& value, int channel) -> float {
+auto ChannelValue(const altraw::ScopeProbeValue& value, int channel) -> float {
   return channel == 0 ? value.red : (channel == 1 ? value.green : value.blue);
 }
 
@@ -100,7 +100,7 @@ auto VectorscopePoint(const QRectF& square, float cb, float cr, int gain) -> QPo
 
 /// R, G, B of the display color at @p cb, @p cr with luma 0.5 and the weights @p luma, scaled so
 /// that the largest component is 1: the hue of a Vectorscope cell. A neutral cell is white.
-auto VectorscopeCellHue(float cb, float cr, const alcedo::ScopeVectorscopeLuma& luma)
+auto VectorscopeCellHue(float cb, float cr, const altraw::ScopeVectorscopeLuma& luma)
     -> std::array<float, 3> {
   constexpr float      kLuma = 0.5f;
   const float          red   = kLuma + 2.0f * (1.0f - luma.red) * cr;
@@ -340,11 +340,11 @@ void EditorScopeItem::RegisterQmlType() {
 
 auto EditorScopeItem::plot_type() const -> QString {
   switch (plot_type_) {
-    case alcedo::ScopeType::Waveform:
+    case altraw::ScopeType::Waveform:
       return QStringLiteral("waveform");
-    case alcedo::ScopeType::RgbParade:
+    case altraw::ScopeType::RgbParade:
       return QStringLiteral("rgbParade");
-    case alcedo::ScopeType::Vectorscope:
+    case altraw::ScopeType::Vectorscope:
       return QStringLiteral("vectorscope");
     default:
       return QStringLiteral("histogram");
@@ -352,13 +352,13 @@ auto EditorScopeItem::plot_type() const -> QString {
 }
 
 void EditorScopeItem::set_plot_type(const QString& type) {
-  auto next = alcedo::ScopeType::Histogram;
+  auto next = altraw::ScopeType::Histogram;
   if (type == QLatin1String("waveform")) {
-    next = alcedo::ScopeType::Waveform;
+    next = altraw::ScopeType::Waveform;
   } else if (type == QLatin1String("rgbParade")) {
-    next = alcedo::ScopeType::RgbParade;
+    next = altraw::ScopeType::RgbParade;
   } else if (type == QLatin1String("vectorscope")) {
-    next = alcedo::ScopeType::Vectorscope;
+    next = altraw::ScopeType::Vectorscope;
   }
   if (plot_type_ == next) {
     return;
@@ -429,13 +429,13 @@ void EditorScopeItem::sync_snapshot() {
   vectorscope_image_ = {};
   if (scope_controller_) {
     const auto& source = scope_controller_->snapshot_view(slot_);
-    if (plot_type_ == alcedo::ScopeType::Waveform) {
+    if (plot_type_ == altraw::ScopeType::Waveform) {
       rebuild_waveform_image(source.waveform, false);
-    } else if (plot_type_ == alcedo::ScopeType::RgbParade) {
+    } else if (plot_type_ == altraw::ScopeType::RgbParade) {
       // The parade is in the form of the waveform: each third holds only its channel's density,
       // so the channel tints color the thirds.
       rebuild_waveform_image(source.parade, true);
-    } else if (plot_type_ == alcedo::ScopeType::Vectorscope) {
+    } else if (plot_type_ == altraw::ScopeType::Vectorscope) {
       rebuild_vectorscope_image(source.vectorscope);
     } else {
       histogram_ = source.histogram;
@@ -446,7 +446,7 @@ void EditorScopeItem::sync_snapshot() {
   refresh_probe_overlay();
 }
 
-void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderData& waveform,
+void EditorScopeItem::rebuild_waveform_image(const altraw::ScopeWaveformRenderData& waveform,
                                              bool                                   parade) {
   if (!waveform.valid || waveform.width <= 0 || waveform.height <= 0 ||
       waveform.rgba.size() <
@@ -510,7 +510,7 @@ void EditorScopeItem::rebuild_waveform_image(const alcedo::ScopeWaveformRenderDa
 }
 
 void EditorScopeItem::rebuild_vectorscope_image(
-    const alcedo::ScopeVectorscopeRenderData& vectorscope) {
+    const altraw::ScopeVectorscopeRenderData& vectorscope) {
   const int size = vectorscope.size;
   if (!vectorscope.valid || size <= 0 ||
       vectorscope.density.size() < static_cast<size_t>(size) * static_cast<size_t>(size)) {
@@ -593,7 +593,7 @@ void EditorScopeItem::paint_vectorscope(QPainter* painter) const {
   const QFontMetricsF             metrics(label_font_);
   painter->setFont(label_font_);
   for (const auto& bar : kBars) {
-    const auto    chroma = alcedo::ScopeVectorscopeChroma(bar.rgb[0], bar.rgb[1], bar.rgb[2],
+    const auto    chroma = altraw::ScopeVectorscopeChroma(bar.rgb[0], bar.rgb[1], bar.rgb[2],
                                                           vectorscope_luma_);
     const QPointF point  = VectorscopePoint(square, chroma[0], chroma[1], gain_);
     const QRectF  target(point.x() - half, point.y() - half, kVectorscopeTargetSize,
@@ -630,14 +630,14 @@ void EditorScopeItem::paint(QPainter* painter) {
   const QRectF plot = PlotRect(width(), height(), plot_padding_);
   painter->fillRect(boundingRect(), background_color_);
 
-  if (plot_type_ == alcedo::ScopeType::Vectorscope) {
+  if (plot_type_ == altraw::ScopeType::Vectorscope) {
     // The Vectorscope has a graticule of its own and no baseline.
     paint_vectorscope(painter);
     return;
   }
 
-  const bool parade   = plot_type_ == alcedo::ScopeType::RgbParade;
-  const bool waveform = plot_type_ == alcedo::ScopeType::Waveform || parade;
+  const bool parade   = plot_type_ == altraw::ScopeType::RgbParade;
+  const bool waveform = plot_type_ == altraw::ScopeType::Waveform || parade;
   painter->setPen(QPen(grid_color_, 1.0));
   for (int i = 1; i < 4; ++i) {
     const qreal t = static_cast<qreal>(i) / 4.0;
@@ -765,13 +765,13 @@ void EditorScopeItem::refresh_probe_overlay() {
     if (!markers.empty()) {
       const QRectF plot = PlotRect(width(), height(), plot_padding_);
       switch (plot_type_) {
-        case alcedo::ScopeType::Waveform:
+        case altraw::ScopeType::Waveform:
           append_waveform_probes(shapes, plot, markers);
           break;
-        case alcedo::ScopeType::RgbParade:
+        case altraw::ScopeType::RgbParade:
           append_parade_probes(shapes, plot, markers);
           break;
-        case alcedo::ScopeType::Vectorscope:
+        case altraw::ScopeType::Vectorscope:
           append_vectorscope_probes(shapes, markers);
           break;
         default:
@@ -918,7 +918,7 @@ void EditorScopeItem::append_vectorscope_probes(
   const QPointF center = square.center();
   const int     size   = vectorscope_image_.width();
   for (const auto& marker : markers) {
-    const auto    chroma = alcedo::ScopeVectorscopeChroma(marker.value.red, marker.value.green,
+    const auto    chroma = altraw::ScopeVectorscopeChroma(marker.value.red, marker.value.green,
                                                           marker.value.blue, vectorscope_luma_);
     const QPointF point  = scope_probe::VectorscopePoint(square, chroma[0], chroma[1], size, gain_);
     const qreal   opacity = marker.outside ? scope_probe::kOutsideOpacity : 1.0;
@@ -936,4 +936,4 @@ void EditorScopeItem::append_vectorscope_probes(
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

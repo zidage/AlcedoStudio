@@ -47,7 +47,7 @@ auto ReadFile(const std::filesystem::path& path) -> std::vector<std::byte> {
   return bytes;
 }
 
-auto DownloadRgba(alcedo::MetalRenderDevice& device, const alcedo::GraphValueId& id,
+auto DownloadRgba(altraw::MetalRenderDevice& device, const altraw::GraphValueId& id,
                   const char* tag) -> cv::Mat {
   auto* lease = device.Workspace().Images().Find(id);
   if (lease == nullptr) {
@@ -95,11 +95,11 @@ void WriteOutputs(const std::filesystem::path& prefix, const cv::Mat& rgba) {
   std::fprintf(stderr, "[dump] wrote %s.{pfm,png} %dx%d\n", prefix.c_str(), rgba.cols, rgba.rows);
 }
 
-auto PatternName(const alcedo::RawCfaPattern& p) -> const char* {
+auto PatternName(const altraw::RawCfaPattern& p) -> const char* {
   switch (p.kind) {
-    case alcedo::RawCfaKind::Bayer2x2:
+    case altraw::RawCfaKind::Bayer2x2:
       return "Bayer2x2";
-    case alcedo::RawCfaKind::XTrans6x6:
+    case altraw::RawCfaKind::XTrans6x6:
       return "XTrans6x6";
     default:
       return "Other";
@@ -119,10 +119,10 @@ int main(int argc, char** argv) {
   std::filesystem::create_directories(out_dir);
   const std::string stem = raw_path.stem().string() + "." + method;
 
-  (void)alcedo::BindSystemDefaultMetalPresentationDevice();
+  (void)altraw::BindSystemDefaultMetalPresentationDevice();
 
   const auto encoded  = ReadFile(raw_path);
-  const auto prepared = alcedo::RawInputLoader::LoadEncoded(encoded, alcedo::DecodeRes::FULL);
+  const auto prepared = altraw::RawInputLoader::LoadEncoded(encoded, altraw::DecodeRes::FULL);
 
   std::fprintf(stderr,
                "[dump] input kind=%d pattern=%s host=%ux%u flip=%d margins=(%d,%d) size=(%d,%d)\n",
@@ -150,17 +150,17 @@ int main(int argc, char** argv) {
                prepared.cfa_pattern.bayer_pattern.rgb_fc[1],
                prepared.cfa_pattern.bayer_pattern.rgb_fc[2],
                prepared.cfa_pattern.bayer_pattern.rgb_fc[3],
-               alcedo::RgbColorAt(prepared.cfa_pattern, 0, 0));
+               altraw::RgbColorAt(prepared.cfa_pattern, 0, 0));
 
-  auto document = alcedo::CreateDefaultPipelineDocument();
+  auto document = altraw::CreateDefaultPipelineDocument();
   {
     auto* develop = document.Develop();
     auto  payload = develop->Params().Params();
-    alcedo::BindDevelopCameraProfile(payload, prepared.color_context);
+    altraw::BindDevelopCameraProfile(payload, prepared.color_context);
     if (!payload.camera_profile.color_matrices_valid) {
       std::fprintf(stderr,
                    "[dump] no camera matrices in color_context; using working-space profile\n");
-      alcedo::BindRgbWorkingSpaceCameraProfile(payload);
+      altraw::BindRgbWorkingSpaceCameraProfile(payload);
     }
     payload.demosaic_method        = method;
     payload.highlights_reconstruct = true;
@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
   }
 
   const auto plan =
-      alcedo::GraphCompiler::Compile(document, prepared.CompileSource(), alcedo::RenderRequest{});
+      altraw::GraphCompiler::Compile(document, prepared.CompileSource(), altraw::RenderRequest{});
   std::fprintf(stderr,
                "[dump] plan source: develop_extent=%ux%u full_ref=%ux%u neural_extent=%ux%u "
                "geometry decoded=%ux%u render=%ux%u resample=%d\n",
@@ -179,7 +179,7 @@ int main(int argc, char** argv) {
                plan.geometry.render_extent.width, plan.geometry.render_extent.height,
                static_cast<int>(plan.encode_geometry_resample));
 
-  alcedo::MetalRenderDevice device;
+  altraw::MetalRenderDevice device;
   try {
     (void)device.Execute(plan, prepared, document, /*publish_on_success=*/true);
   } catch (const std::exception& e) {

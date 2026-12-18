@@ -16,7 +16,7 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr auto kDriver     = "NVIDIA GeForce RTX 3080 [10de:2206] 32.0.15.6094";
@@ -214,4 +214,4 @@ TEST(GpuDriverIdentityTest, IdentityIsStableWithinOneProcess) {
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

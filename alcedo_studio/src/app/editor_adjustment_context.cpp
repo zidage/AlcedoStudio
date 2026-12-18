@@ -19,7 +19,7 @@
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "image/image.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr std::array<std::string_view, 3> kDevelopPanels{
@@ -449,4 +449,4 @@ auto MakeDefaultLensCalibrationWriteJson() -> nlohmann::json {
             {"lens_profile_db_path", defaults.lens_profile_db_path}}}};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

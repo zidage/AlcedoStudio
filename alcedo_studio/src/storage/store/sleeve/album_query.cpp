@@ -16,7 +16,7 @@
 #include "storage/store/sleeve/album_edit_state_sql.hpp"
 #include "storage/store/sleeve/album_query_sql.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto IsKnownSortField(AlbumSortField field) -> bool {
@@ -303,4 +303,4 @@ auto OccurrenceOrderTerms(const AlbumQueryOptions& options, bool has_relevance)
 }
 
 }  // namespace album_query_sql
-}  // namespace alcedo
+}  // namespace altraw

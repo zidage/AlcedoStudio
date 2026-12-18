@@ -8,7 +8,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `presets.list`, `presets.save`, and `presets.apply`, the presets of the GUI (edit
 /// presets plan, PS4B).
@@ -30,4 +30,4 @@ namespace alcedo::automation {
                                                     const QString&             host_mode,
                                                     QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

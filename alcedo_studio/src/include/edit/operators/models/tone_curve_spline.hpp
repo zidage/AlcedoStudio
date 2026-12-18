@@ -22,7 +22,7 @@
 //     exact identity for all inputs, also below 0 and above 1.
 // A segment whose two end slopes equal its secant slope is a straight line, and the evaluation
 // gives the same float value as y0 + t * (y1 - y0). A two-point curve thus renders as before.
-namespace alcedo::tone_curve {
+namespace altraw::tone_curve {
 
 inline constexpr std::size_t kMinControlPoints = 2;
 inline constexpr std::size_t kMaxControlPoints = 16;
@@ -52,4 +52,4 @@ struct ToneCurveSpline {
 /// The spline value at @p x. This is the CPU reference of the GPU ApplyCurve.
 [[nodiscard]] auto EvaluateToneCurveSpline(const ToneCurveSpline& spline, float x) -> float;
 
-}  // namespace alcedo::tone_curve
+}  // namespace altraw::tone_curve

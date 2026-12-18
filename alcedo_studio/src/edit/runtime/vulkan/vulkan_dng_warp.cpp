@@ -14,7 +14,7 @@
 #include "edit/runtime/vulkan/vulkan_kernel_dispatch.hpp"
 #include "vulkan/vulkan_dng_warp_kernels.hpp"
 
-namespace alcedo::vulkan::geometry {
+namespace altraw::vulkan::geometry {
 namespace {
 
 [[noreturn]] void ThrowWarpError(const std::string& message) {
@@ -82,6 +82,6 @@ void EncodeWarpRectilinear(VulkanBackend& backend, VulkanCommandContext& command
                          dng_warp_kernels::kGroupSize));
 }
 
-}  // namespace alcedo::vulkan::geometry
+}  // namespace altraw::vulkan::geometry
 
 #endif  // HAVE_VULKAN

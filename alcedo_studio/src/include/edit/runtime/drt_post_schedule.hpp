@@ -12,7 +12,7 @@
 #include "edit/runtime/adjustment_runtime.hpp"
 #include "edit/runtime/execution_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Selected DRT/Post neighborhood launches after disabled adjustments are skipped.
@@ -76,4 +76,4 @@ enum class DrtWriteTarget : std::uint8_t { Display, FreeWorkMember };
  */
 [[nodiscard]] auto DrtWriteSequence(std::size_t neighborhood_count) -> std::vector<DrtWriteTarget>;
 
-}  // namespace alcedo
+}  // namespace altraw

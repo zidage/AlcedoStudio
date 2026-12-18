@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto KindIndex(SearchRequestKind kind) -> std::size_t { return static_cast<std::size_t>(kind); }
@@ -92,4 +92,4 @@ void SearchRequestWorker::Run() {
   }
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

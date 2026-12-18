@@ -14,7 +14,7 @@
 #include "vulkan/vulkan_context.hpp"
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // The build compiles Vulkan only (#1413): the tests that name no backend render on Vulkan. A build
@@ -78,4 +78,4 @@ TEST(PipelineAcceleratorTest, VulkanPreferenceNameIsLowerCaseVulkan) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

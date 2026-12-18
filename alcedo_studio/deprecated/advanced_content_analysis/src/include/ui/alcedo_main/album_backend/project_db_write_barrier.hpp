@@ -6,7 +6,7 @@
 #include <functional>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Phase 2 (Step 4) — a ref-counted "project DB write barrier" held by export
 /// (and other DB-stabilizing reads) so background image-analysis result commits
@@ -67,4 +67,4 @@ class AnalysisResultWriteQueue {
   std::vector<std::function<void()>> drain_completes_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

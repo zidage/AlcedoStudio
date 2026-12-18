@@ -10,7 +10,7 @@
 #include "edit/graph/graph_validation.hpp"
 #include "edit/graph/pipeline_document.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Insert a Color Grade immediately before @p before_node_id on the image backbone.
@@ -115,4 +115,4 @@ namespace alcedo {
 [[nodiscard]] auto FindSceneImageEdge(const PipelineGraph& graph, const NodeId& from,
                                       const NodeId& to) -> const GraphEdge*;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include "op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 inline std::string OperatorTypeToString(OperatorType type) {
   switch (type) {
@@ -149,4 +149,4 @@ class OperatorFactory {
  private:
   std::unordered_map<OperatorType, Creator> creators_;
 };
-}  // namespace alcedo
+}  // namespace altraw

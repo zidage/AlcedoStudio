@@ -9,7 +9,7 @@
 
 #include "edit/operators/models/operator_type_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class IOperatorModel;
 struct ResolvedRenderGeometry;
@@ -211,4 +211,4 @@ static_assert(sizeof(CurveGradeRuntimeParams) == kCurveGradeRecordCount * kGrade
  */
 [[nodiscard]] auto NeighborhoodGridAlignment(const GradeNeighborParams& params) -> std::uint32_t;
 
-}  // namespace alcedo
+}  // namespace altraw

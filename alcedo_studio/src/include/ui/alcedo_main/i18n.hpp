@@ -15,15 +15,15 @@
 
 #define ALCEDO_I18N_CONTEXT "Alcedo"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 inline auto Tr(const char* text) -> QString {
   return QCoreApplication::translate(ALCEDO_I18N_CONTEXT, text);
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
-namespace alcedo::ui::i18n {
+namespace altraw::ui::i18n {
 
 struct LocalizedText {
   const char* context_ = ALCEDO_I18N_CONTEXT;
@@ -78,4 +78,4 @@ class TranslationNotifier final : public QObject {
   explicit TranslationNotifier(QObject* parent = nullptr);
 };
 
-}  // namespace alcedo::ui::i18n
+}  // namespace altraw::ui::i18n

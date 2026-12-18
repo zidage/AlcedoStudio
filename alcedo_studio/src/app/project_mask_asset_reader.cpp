@@ -9,7 +9,7 @@
 
 #include "storage/store/storage_session.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 ProjectMaskAssetReader::ProjectMaskAssetReader(std::shared_ptr<Storage> storage)
     : storage_(std::move(storage)) {}
@@ -24,4 +24,4 @@ auto ProjectMaskAssetReader::Read(const MaskAssetKey& key) const -> MaskAsset {
   return store.Read(key);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

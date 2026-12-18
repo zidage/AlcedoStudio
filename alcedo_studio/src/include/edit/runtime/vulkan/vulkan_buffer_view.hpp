@@ -10,7 +10,7 @@
 
 #include "edit/runtime/vulkan/vulkan_backend.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief A byte offset into a `VulkanBackend::Buffer`: the Vulkan form of `OpenClBufferView`.
@@ -37,6 +37,6 @@ struct VulkanBufferView {
                                       std::size_t alignment, const char* operation,
                                       const char* label) -> VkDeviceAddress;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

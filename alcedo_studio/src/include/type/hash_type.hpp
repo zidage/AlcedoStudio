@@ -12,7 +12,7 @@
 #include <sstream>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 class Hash128 {
  public:
   Hash128() : h_{0, 0} {}
@@ -81,12 +81,12 @@ class Hash128 {
  private:
   XXH128_hash_t h_;
 };
-};  // namespace alcedo
+};  // namespace altraw
 
 namespace std {
 template <>
-struct hash<alcedo::Hash128> {
-  std::size_t operator()(const alcedo::Hash128& h) const noexcept {
+struct hash<altraw::Hash128> {
+  std::size_t operator()(const altraw::Hash128& h) const noexcept {
     // Better hash combining, from Boost
     auto h1 = std::hash<uint64_t>{}(h.low64());
     auto h2 = std::hash<uint64_t>{}(h.high64());

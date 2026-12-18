@@ -5,7 +5,7 @@
 
 #include <opencv2/core/cuda.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 // Rotate the image by 90 degrees on the GPU.
@@ -16,4 +16,4 @@ void Rotate90CW(cv::cuda::GpuMat& img, cv::cuda::Stream* stream = nullptr);
 void Rotate90CCW(cv::cuda::GpuMat& img, cv::cuda::Stream* stream = nullptr);
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

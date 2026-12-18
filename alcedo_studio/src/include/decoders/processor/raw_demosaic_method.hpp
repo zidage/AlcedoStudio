@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 
 // Product-facing demosaic selection; ResolveDevelopDemosaicMethod (develop_demosaic.hpp) gives the
 // method of a CFA. "Lmmse" is the directional LMMSE demosaic of a Bayer CFA (Zhang and Wu, 2005),
@@ -50,4 +50,4 @@ inline auto RawDemosaicMethodFromString(const std::string_view value) -> RawDemo
   throw std::runtime_error("Unknown RAW demosaic method " + std::string(value));
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -16,7 +16,7 @@
 #include <memory>
 #include <vector>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 auto PinNumbers(const EditorColorProbeModel& model) -> std::vector<int> {
@@ -447,4 +447,4 @@ TEST(EditorColorProbeModelTest, PinListKeepsTheRowsOfPinsThatStay) {
   EXPECT_EQ(pins->roleNames().value(EditorColorProbePinListModel::kEntryRole), "entry");
 }
 
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

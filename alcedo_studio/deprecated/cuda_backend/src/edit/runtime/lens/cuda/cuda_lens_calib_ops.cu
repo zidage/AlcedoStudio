@@ -16,7 +16,7 @@
 #include "edit/runtime/lens/cuda/cuda_lens_calib_ops.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 namespace {
 
@@ -754,4 +754,4 @@ void ApplyLensCalibration(cv::cuda::GpuMat& image, const LensCalibGpuParams& par
 }
 
 }  // namespace CUDA
-}  // namespace alcedo
+}  // namespace altraw

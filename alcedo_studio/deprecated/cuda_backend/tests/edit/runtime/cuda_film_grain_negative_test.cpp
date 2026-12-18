@@ -38,7 +38,7 @@
 #include "film_grain_negative_checks.hpp"
 #include "film_print_grain_checks.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace fs = std::filesystem;
@@ -219,4 +219,4 @@ TEST_F(CudaFilmPrintGrainTest, GrainMovesTheMeanOfAGreyRampOnlyInThePrintShadows
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

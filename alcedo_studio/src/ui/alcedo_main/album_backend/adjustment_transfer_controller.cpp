@@ -18,7 +18,7 @@
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ErrorResult(const QString& message) -> QVariantMap {
@@ -33,9 +33,9 @@ auto SuccessResult(const QString& message = {}) -> QVariantMap {
   return result;
 }
 
-auto SessionResultMap(const alcedo::EditorSessionResult& result) -> QVariantMap {
-  const bool success = result.kind != alcedo::EditorSessionResultKind::Rejected &&
-                       result.kind != alcedo::EditorSessionResultKind::Failed;
+auto SessionResultMap(const altraw::EditorSessionResult& result) -> QVariantMap {
+  const bool success = result.kind != altraw::EditorSessionResultKind::Rejected &&
+                       result.kind != altraw::EditorSessionResultKind::Failed;
   return {{"success", success},
           {"message", QString::fromStdString(result.message)},
           {"kind", static_cast<int>(result.kind)}};
@@ -105,8 +105,8 @@ void AdjustmentTransferController::SetEditorSession(EditorSessionController* edi
 }
 
 auto AdjustmentTransferController::ReadSourceHistory(
-    sl_element_id_t element_id, std::shared_ptr<const alcedo::CommitGraph>* graph,
-    std::shared_ptr<const alcedo::PipelineDocument>* root_document, QString* error) -> bool {
+    sl_element_id_t element_id, std::shared_ptr<const altraw::CommitGraph>* graph,
+    std::shared_ptr<const altraw::PipelineDocument>* root_document, QString* error) -> bool {
   auto pipeline_service = project_->handler().pipeline_service();
   if (!pipeline_service) {
     *error = Tr("Pipeline service is unavailable.");
@@ -131,7 +131,7 @@ auto AdjustmentTransferController::ReadSourceHistory(
     auto history = pipeline_service->LoadHistorySnapshot(element_id);
     *graph       = std::move(history.graph_);
     *root_document =
-        std::shared_ptr<const alcedo::PipelineDocument>(history.root_, &history.root_->document);
+        std::shared_ptr<const altraw::PipelineDocument>(history.root_, &history.root_->document);
     return true;
   } catch (...) {
     *error = CurrentExceptionText("Failed to read the source history.");
@@ -145,8 +145,8 @@ auto AdjustmentTransferController::PrepareCopy(uint elementId) -> QVariantMap {
   }
 
   try {
-    std::shared_ptr<const alcedo::CommitGraph>      source_graph;
-    std::shared_ptr<const alcedo::PipelineDocument> source_root;
+    std::shared_ptr<const altraw::CommitGraph>      source_graph;
+    std::shared_ptr<const altraw::PipelineDocument> source_root;
     QString                                         read_error;
     if (!ReadSourceHistory(static_cast<sl_element_id_t>(elementId), &source_graph, &source_root,
                            &read_error)) {
@@ -209,7 +209,7 @@ auto AdjustmentTransferController::Paste(const QVariantList& targetEntries, cons
 }
 
 auto AdjustmentTransferController::PastePackageToTargets(
-    const alcedo::AdjustmentTransferPackage& package, const QVariantList& targetEntries,
+    const altraw::AdjustmentTransferPackage& package, const QVariantList& targetEntries,
     const QString& version_name) -> QVariantMap {
   if (const QString refusal = UserStateChangeRefusal(interaction_policy_); !refusal.isEmpty()) {
     return ErrorResult(refusal);
@@ -273,4 +273,4 @@ void AdjustmentTransferController::Discard() {
   emit PackageChanged();
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

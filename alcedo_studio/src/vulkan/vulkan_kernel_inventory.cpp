@@ -23,7 +23,7 @@
 #include <cstdint>
 #endif
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 namespace {
 
 auto IsRegularFile(const std::filesystem::path& path) -> bool {
@@ -222,4 +222,4 @@ auto VulkanKernelInventory::KernelNames() const -> std::vector<std::string> {
   return names;
 }
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /// What a DisplayToAp1 dispatch writes.
 enum class DisplayToAp1Output : std::uint8_t {
@@ -16,4 +16,4 @@ enum class DisplayToAp1Output : std::uint8_t {
   LinearAp0,
 };
 
-}  // namespace alcedo
+}  // namespace altraw

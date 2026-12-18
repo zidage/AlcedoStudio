@@ -23,7 +23,7 @@
 #include "opencl/opencl_backend_program_registry.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace nn_ocl = opencl::nn;
@@ -1055,6 +1055,6 @@ auto OpenClXTransDemosaicNet::OutputWeightBuffer() const -> cl_mem {
   return impl_ != nullptr ? impl_->state.output_w_.get() : nullptr;
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

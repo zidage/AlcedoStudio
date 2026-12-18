@@ -9,7 +9,7 @@
 #include "edit/operators/op_base.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class HLSOp : public OperatorBase<HLSOp> {
  private:
@@ -49,4 +49,4 @@ class HLSOp : public OperatorBase<HLSOp> {
   void SetGlobalParams(OperatorParams& params) const override;
   void EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-};  // namespace alcedo
+};  // namespace altraw

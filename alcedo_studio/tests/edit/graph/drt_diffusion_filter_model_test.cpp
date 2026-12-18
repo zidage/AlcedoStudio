@@ -13,7 +13,7 @@
 #include "edit/graph/pipeline_document.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(DrtDiffusionFilterModel, DefaultDocumentHasZeroStrengthAndWritesNoDiffusionKey) {
@@ -133,4 +133,4 @@ TEST(DrtParamsModelLoad, PeakLuminanceOutsideTheDisplayRangeFailsTheLoadAndKeeps
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

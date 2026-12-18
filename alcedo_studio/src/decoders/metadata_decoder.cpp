@@ -16,7 +16,7 @@
 #include "type/type.hpp"
 #include "utils/logging/log.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 /// Display values and the EXIF flag of @p image from the file content @p buffer.
 void PopulateDisplayMetadata(Image& image, const std::vector<char>& buffer,
@@ -83,4 +83,4 @@ void MetadataDecoder::Decode(std::vector<char> buffer, std::shared_ptr<Image> so
   promise->set_value(source_img->image_id_);
 }
 
-};  // namespace alcedo
+};  // namespace altraw

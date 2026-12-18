@@ -24,7 +24,7 @@
 #include "edit/input/neural_develop_crop.hpp"
 #include "image/lens_identity_resolver.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// The texels that the Develop of a Bayer CFA leaves out at each side of the CFA. The stored
@@ -784,4 +784,4 @@ auto RawInputLoader::TryLoadEncoded(std::span<const std::byte> encoded, DecodeRe
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

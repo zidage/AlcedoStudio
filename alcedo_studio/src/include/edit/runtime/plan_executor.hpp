@@ -31,7 +31,7 @@
 #include "gpu/transient_allocation_policy.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Shared validity skip, encode, cancel, and publish flow for one plan.
@@ -485,4 +485,4 @@ class PlanExecutor {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

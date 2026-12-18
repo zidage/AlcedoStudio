@@ -11,7 +11,7 @@
 
 #include "ui/editor_rhi/editor_backend.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class ErrorRecordService;
 
@@ -86,4 +86,4 @@ class BackendStartService final : public QObject {
   bool                   restart_requested_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

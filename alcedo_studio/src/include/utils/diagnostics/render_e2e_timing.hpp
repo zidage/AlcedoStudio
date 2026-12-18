@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace alcedo::diag {
+namespace altraw::diag {
 
 /// Compatibility notes for preview timing. Implementation forwards to
 /// PreviewPerformance. Process start turns Detail on.
@@ -62,4 +62,4 @@ void NoteRenderE2eFrameEnd();
 /// Request will never display (replaced, cancelled, failed, present drop).
 void NoteRenderE2eTerminal(std::uint64_t request_id, std::string_view outcome);
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

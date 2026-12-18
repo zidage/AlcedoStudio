@@ -16,63 +16,63 @@
 #include "edit/frame_presentation_types.hpp"
 #include "edit/scope/scope_analyzer.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 using namespace std::chrono_literals;
 
 /// A frame sink that counts the frames it receives and reports a render region.
-class RegionFrameSink : public alcedo::IFrameSink {
+class RegionFrameSink : public altraw::IFrameSink {
  public:
   void EnsureSize(int /*width*/, int /*height*/) override {}
-  auto MapResourceForWrite(alcedo::FrameMemoryDomain /*preferred_domain*/)
-      -> alcedo::FrameWriteMapping override {
+  auto MapResourceForWrite(altraw::FrameMemoryDomain /*preferred_domain*/)
+      -> altraw::FrameWriteMapping override {
     return {};
   }
   void UnmapResource() override {}
-  void BindFrameSubmission(const alcedo::FrameCompletionSubmission& submission) override {
+  void BindFrameSubmission(const altraw::FrameCompletionSubmission& submission) override {
     bound_request_id = submission.metadata.presentation_request_id;
   }
-  void NotifyFrameReady(const alcedo::FrameCompletionSubmission& submission) override {
+  void NotifyFrameReady(const altraw::FrameCompletionSubmission& submission) override {
     ++ready_count;
     ready_request_id = submission.metadata.presentation_request_id;
   }
   [[nodiscard]] auto GetWidth() const -> int override { return 0; }
   [[nodiscard]] auto GetHeight() const -> int override { return 0; }
   [[nodiscard]] auto GetViewportRenderRegion() const
-      -> std::optional<alcedo::ViewportRenderRegion> override {
+      -> std::optional<altraw::ViewportRenderRegion> override {
     return region;
   }
 
-  std::optional<alcedo::ViewportRenderRegion> region;
+  std::optional<altraw::ViewportRenderRegion> region;
   std::uint64_t                               bound_request_id = 0;
   std::uint64_t                               ready_request_id = 0;
   int                                         ready_count      = 0;
 };
 
 /// A tap that records the frames it observes, by request id, in a log shared with other taps.
-class RecordingTap final : public alcedo::IFrameSinkTap {
+class RecordingTap final : public altraw::IFrameSinkTap {
  public:
   RecordingTap(std::string tap_name, std::vector<std::string>* shared_log)
       : name(std::move(tap_name)), log(shared_log) {}
 
-  void SetDownstreamSink(alcedo::IFrameSink* /*downstream_sink*/) override {}
-  void ObserveFrameSubmission(const alcedo::FrameCompletionSubmission& submission) override {
+  void SetDownstreamSink(altraw::IFrameSink* /*downstream_sink*/) override {}
+  void ObserveFrameSubmission(const altraw::FrameCompletionSubmission& submission) override {
     observed_submissions.push_back(submission.metadata.presentation_request_id);
     if (log != nullptr) {
       log->push_back(name);
     }
   }
-  void ObserveFinalDisplayFrame(const alcedo::FinalDisplayFrameView& frame) override {
+  void ObserveFinalDisplayFrame(const altraw::FinalDisplayFrameView& frame) override {
     observed_frames.push_back(frame.display_generation);
   }
   void EnsureSize(int /*width*/, int /*height*/) override {}
-  auto MapResourceForWrite(alcedo::FrameMemoryDomain /*preferred_domain*/)
-      -> alcedo::FrameWriteMapping override {
+  auto MapResourceForWrite(altraw::FrameMemoryDomain /*preferred_domain*/)
+      -> altraw::FrameWriteMapping override {
     return {};
   }
   void UnmapResource() override {}
-  void NotifyFrameReady(const alcedo::FrameCompletionSubmission& /*submission*/) override {}
+  void NotifyFrameReady(const altraw::FrameCompletionSubmission& /*submission*/) override {}
   [[nodiscard]] auto         GetWidth() const -> int override { return 0; }
   [[nodiscard]] auto         GetHeight() const -> int override { return 0; }
 
@@ -82,28 +82,28 @@ class RecordingTap final : public alcedo::IFrameSinkTap {
   std::vector<std::uint64_t> observed_frames;
 };
 
-class CoverageSink final : public alcedo::IMaskCoverageSink {
+class CoverageSink final : public altraw::IMaskCoverageSink {
  public:
-  auto MapCoverageTarget(const alcedo::MaskCoveragePresentation& /*presentation*/, int /*width*/,
-                         int /*height*/, alcedo::FrameMemoryDomain /*preferred_domain*/)
-      -> alcedo::FrameWriteMapping override {
+  auto MapCoverageTarget(const altraw::MaskCoveragePresentation& /*presentation*/, int /*width*/,
+                         int /*height*/, altraw::FrameMemoryDomain /*preferred_domain*/)
+      -> altraw::FrameWriteMapping override {
     return {};
   }
   void UnmapCoverageTarget() override {}
-  auto PublishCoverage() -> alcedo::MaskCoveragePublication override {
-    return alcedo::MaskCoveragePublication::Published;
+  auto PublishCoverage() -> altraw::MaskCoveragePublication override {
+    return altraw::MaskCoveragePublication::Published;
   }
   void AbandonCoverageTarget() override {}
   void ClearCoverage() override {}
 };
 
 /// Present one frame with @p request_id through @p sink, as a renderer does.
-void PresentFrame(alcedo::IFrameSink* sink, std::uint64_t request_id) {
+void PresentFrame(altraw::IFrameSink* sink, std::uint64_t request_id) {
   ASSERT_NE(sink, nullptr);
-  alcedo::FrameCompletionSubmission submission;
+  altraw::FrameCompletionSubmission submission;
   submission.metadata.presentation_request_id = request_id;
   sink->BindFrameSubmission(submission);
-  alcedo::FinalDisplayFrameView frame;
+  altraw::FinalDisplayFrameView frame;
   frame.display_generation = request_id;
   sink->SubmitFinalDisplayFrame(frame);
   sink->NotifyFrameReady(submission);
@@ -302,8 +302,8 @@ TEST(PresentationRegistryTest, RenderRegionComesFromTheRegionSource) {
   PresentationRegistry registry;
   RegionFrameSink      sink;
   RegionFrameSink      source;
-  sink.region   = alcedo::ViewportRenderRegion{.x_ = 1, .y_ = 2};
-  source.region = alcedo::ViewportRenderRegion{.x_ = 30, .y_ = 40};
+  sink.region   = altraw::ViewportRenderRegion{.x_ = 1, .y_ = 2};
+  source.region = altraw::ViewportRenderRegion{.x_ = 30, .y_ = 40};
   ASSERT_TRUE(registry.Register(1, PresentationTarget{.frame_sink = &sink}));
   ASSERT_TRUE(
       registry.Register(2, PresentationTarget{.frame_sink = &sink, .region_source = &source}));
@@ -324,4 +324,4 @@ TEST(PresentationRegistryTest, RenderRegionComesFromTheRegionSource) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

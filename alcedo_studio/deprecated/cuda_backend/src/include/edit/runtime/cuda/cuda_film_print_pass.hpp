@@ -14,7 +14,7 @@
 #include "edit/runtime/film/film_scene_tint.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// GPU time of one group of kernels of the film print, for the cost record of the plan.
 struct FilmPrintPassTime {
@@ -77,4 +77,4 @@ void RecordCudaFilmPrint(CudaRenderDevice& device, const ExecutionPlan& plan,
                          std::vector<FilmPrintPassTime>* pass_times             = nullptr,
                          bool                            separate_narrow_spread = false);
 
-}  // namespace alcedo
+}  // namespace altraw

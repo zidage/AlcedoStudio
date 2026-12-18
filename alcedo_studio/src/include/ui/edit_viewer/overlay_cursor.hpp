@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <optional>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Pointer cursor for a viewer overlay control (Crop or Mask).
@@ -60,4 +60,4 @@ inline constexpr Qt::CursorShape kOverlayRotateCursorShape = Qt::BitmapCursor;
  */
 [[nodiscard]] auto OverlayRotateCursor() -> QCursor;
 
-}  // namespace alcedo
+}  // namespace altraw

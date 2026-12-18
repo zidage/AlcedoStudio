@@ -8,7 +8,7 @@
 
 #include "image/dcp_camera_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Largest DCP file that the reader opens. A larger file fails before any payload read.
 inline constexpr std::uintmax_t kMaxDcpFileBytes = 64ull * 1024 * 1024;
@@ -49,4 +49,4 @@ auto ReadDcpProfileIdentity(const std::filesystem::path& path) -> DcpProfileIden
  */
 auto ReadDcpCameraProfile(const std::filesystem::path& path) -> DcpCameraProfilePtr;
 
-}  // namespace alcedo
+}  // namespace altraw

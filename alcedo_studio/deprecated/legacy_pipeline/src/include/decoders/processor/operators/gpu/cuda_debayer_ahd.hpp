@@ -7,8 +7,8 @@
 
 #include "image/image_buffer.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 void BayerRGGB2RGB_AHD(cv::cuda::GpuMat& image);
 };
-};  // namespace alcedo
+};  // namespace altraw

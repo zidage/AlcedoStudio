@@ -31,7 +31,7 @@
  * `std::invalid_argument` for a pattern that is not a Bayer pattern (red and blue at opposite
  * corners of the 2 x 2 cell) and for a width or a height below 2.
  */
-namespace alcedo::vulkan::raw {
+namespace altraw::vulkan::raw {
 
 /// Bytes of the CFA code of a @p width x @p height CFA: the U16 samples, up to a 32-bit word.
 [[nodiscard]] constexpr auto LmmseCfaCodeBytes(std::uint32_t width, std::uint32_t height)
@@ -107,6 +107,6 @@ void EncodeLmmsePlanes(VulkanBackend& backend, VulkanCommandContext& command_con
                        VulkanBufferView g, VulkanBufferView b, const BayerPattern2x2& pattern,
                        std::uint32_t width, std::uint32_t height, float sample_limit);
 
-}  // namespace alcedo::vulkan::raw
+}  // namespace altraw::vulkan::raw
 
 #endif  // HAVE_VULKAN

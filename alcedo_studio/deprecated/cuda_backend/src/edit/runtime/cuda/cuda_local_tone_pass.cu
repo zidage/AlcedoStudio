@@ -25,7 +25,7 @@
 #include "edit/runtime/runtime_invalidation.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using local_tone_mapping::LlfSample;
@@ -555,4 +555,4 @@ auto ExecuteCudaLocalTone(CudaRenderDevice& device, const FrameSceneBinding& adj
   return tone;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

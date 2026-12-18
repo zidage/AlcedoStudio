@@ -11,10 +11,10 @@
 #include "edit/runtime/renderer.hpp"
 #include "edit/runtime/detail/renderer.inl.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 using OpenClRenderer = Renderer<OpenClBackend>;
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

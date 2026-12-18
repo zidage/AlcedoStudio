@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui::geometry {
+namespace altraw::ui::geometry {
 namespace {
 
 constexpr float                                  kAspectEpsilon           = 1e-4f;
@@ -218,4 +218,4 @@ auto ResolveCropRect(float x, float y, float w, float h, float image_aspect,
   return resolved;
 }
 
-}  // namespace alcedo::ui::geometry
+}  // namespace altraw::ui::geometry

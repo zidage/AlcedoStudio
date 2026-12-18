@@ -16,7 +16,7 @@
 #include "decoders/processor/raw_processor_pattern.hpp"
 #include "edit/input/detail/prepared_input_finish.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 // XYZ to linear Rec.2020 (the matrix of the lab and of the authors, rawproc.py).
@@ -414,4 +414,4 @@ auto AssembleDenoisedPlane(const nn::RgbPlanesView& output, const AiDenoisePacke
   return plane;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

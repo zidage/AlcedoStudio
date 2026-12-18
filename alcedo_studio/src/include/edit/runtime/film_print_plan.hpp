@@ -19,7 +19,7 @@
 #include "edit/runtime/film/film_stock_bundle.hpp"
 #include "edit/runtime/result_persistence.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class PipelineDocument;
 
@@ -199,4 +199,4 @@ struct FilmPrintImagePlan {
                                           bool has_inhibitor_blur, const FilmPrintParams& film,
                                           FilmFormat format) -> FilmPrintImagePlan;
 
-}  // namespace alcedo
+}  // namespace altraw

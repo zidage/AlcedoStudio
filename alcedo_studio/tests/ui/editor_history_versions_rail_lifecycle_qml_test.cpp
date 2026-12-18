@@ -12,7 +12,7 @@
 #include <QRectF>
 #include <QtGlobal>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using rail_harness::Click;
@@ -228,7 +228,7 @@ TEST_F(EditorHistoryVersionsRailLifecycleQmlTest,
   ASSERT_NE(view, nullptr);
   QTRY_VERIFY_WITH_TIMEOUT(view->isVisible(), 2000);
 
-  backend_.SetSessionState(alcedo::EditorSessionState::Loading, true);
+  backend_.SetSessionState(altraw::EditorSessionState::Loading, true);
   ProcessEvents();
   QTRY_VERIFY_WITH_TIMEOUT(!nodes->has_snapshot(), 2000);
   QTRY_VERIFY_WITH_TIMEOUT(!view->isVisible(), 2000);
@@ -244,4 +244,4 @@ TEST_F(EditorHistoryVersionsRailLifecycleQmlTest,
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

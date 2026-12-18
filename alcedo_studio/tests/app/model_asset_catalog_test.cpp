@@ -15,7 +15,7 @@
 #define ALCEDO_CLIP_MODEL_CATALOG_FIXTURE ""
 #endif
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 using Json = nlohmann::json;
@@ -102,4 +102,4 @@ TEST(ModelAssetCatalogTest, SourcePresetsMapToTheirEndpoints) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

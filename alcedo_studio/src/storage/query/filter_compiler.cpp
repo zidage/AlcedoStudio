@@ -16,7 +16,7 @@
 #include "storage/query/stats_dimension.hpp"
 #include "utils/string/convert.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using duckorm::SqlFragment;
@@ -212,4 +212,4 @@ auto CompileFilterPredicate(const std::optional<FilterNode>& node)
   return fragment;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

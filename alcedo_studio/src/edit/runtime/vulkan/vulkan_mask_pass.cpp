@@ -25,7 +25,7 @@
 #include "edit/runtime/vulkan/vulkan_scene_view.hpp"
 #include "vulkan/vulkan_mask_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels = vulkan::mask_kernels;
@@ -365,6 +365,6 @@ void RecordMaskValueDisplay(VulkanRenderDevice& device, const VulkanBackend::Tex
            "RecordMaskValueDisplay");
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

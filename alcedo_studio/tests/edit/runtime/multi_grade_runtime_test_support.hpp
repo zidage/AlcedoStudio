@@ -28,7 +28,7 @@
 #include "edit/operators/models/scalar_operator_model.hpp"
 #include "oklab_contrast_reference.hpp"
 
-namespace alcedo::multi_grade_test {
+namespace altraw::multi_grade_test {
 
 using AcesccRgb = oklab_contrast_reference::Rgb;
 
@@ -196,4 +196,4 @@ inline void WriteConstantRgbCube(const std::filesystem::path& path, float r, flo
   }
 }
 
-}  // namespace alcedo::multi_grade_test
+}  // namespace altraw::multi_grade_test

@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 auto ValidRatio(double device_pixel_ratio) -> bool {
@@ -89,4 +89,4 @@ auto PanDetailInspectCenter(QPointF center_uv, QPointF delta, double device_pixe
                  center_uv.y() - delta.y() * photo_pixels / edit_extent.height());
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

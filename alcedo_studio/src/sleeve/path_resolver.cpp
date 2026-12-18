@@ -21,7 +21,7 @@
 #include "type/type.hpp"
 #include "utils/id/id_generator.hpp"
 
-namespace alcedo {
+namespace altraw {
 PathResolver::PathResolver(NodeStorageHandler& lazy_handler, IncrID::IDGenerator<uint32_t>& id_gen)
     : storage_handler_(lazy_handler), id_gen_(id_gen) {}
 
@@ -241,4 +241,4 @@ auto PathResolver::Tree(const std::filesystem::path& path) -> std::wstring {
   }
   return tree_str.str();
 }
-};  // namespace alcedo
+};  // namespace altraw

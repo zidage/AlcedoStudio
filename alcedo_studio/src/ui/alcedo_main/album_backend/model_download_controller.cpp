@@ -25,7 +25,7 @@
 #include "app/model_asset_catalog.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 #define PL_TEXT(text, ...)                     \
   i18n::MakeLocalizedText(ALCEDO_I18N_CONTEXT, \
@@ -325,7 +325,7 @@ auto LoadLocalResolvedModelManifestImpl(const ModelProfileSpec* profile,
   return manifest;
 }
 
-auto DownloadProgressPercent(const alcedo::ModelDownloadProgress& progress) -> int {
+auto DownloadProgressPercent(const altraw::ModelDownloadProgress& progress) -> int {
   if (progress.bytes_total == 0) {
     return progress.phase == "installed" ? 100 : 0;
   }
@@ -392,12 +392,12 @@ auto LoadLocalResolvedModelManifestForActivation(const QString& profileId,
 
 }  // namespace detail
 
-ModelDownloadController::ModelDownloadController(alcedo::ModelDownloadService& service,
+ModelDownloadController::ModelDownloadController(altraw::ModelDownloadService& service,
                                                  BackgroundTaskController*     background_tasks,
                                                  QObject*                      parent)
     : QObject(parent), service_(service), background_tasks_(background_tasks) {
-  connect(&service_, &alcedo::ModelDownloadService::ProgressChanged, this,
-          [this](const alcedo::ModelDownloadProgress& progress) {
+  connect(&service_, &altraw::ModelDownloadService::ProgressChanged, this,
+          [this](const altraw::ModelDownloadProgress& progress) {
             if (downloading_profile_id_.isEmpty()) {
               return;
             }
@@ -438,7 +438,7 @@ ModelDownloadController::ModelDownloadController(alcedo::ModelDownloadService& s
                                             model_download_bytes_label_, model_download_progress_);
             }
           });
-  connect(&service_, &alcedo::ModelDownloadService::Finished, this,
+  connect(&service_, &altraw::ModelDownloadService::Finished, this,
           [this](bool ok, const QString& error) {
             const QString profile_id = downloading_profile_id_;
             if (profile_id.isEmpty()) {
@@ -580,7 +580,7 @@ void ModelDownloadController::ResetDownloadProgress() {
   last_progress_notify_.reset();
 }
 
-void ModelDownloadController::UpdateDownloadSpeed(const alcedo::ModelDownloadProgress& progress) {
+void ModelDownloadController::UpdateDownloadSpeed(const altraw::ModelDownloadProgress& progress) {
   // Only the "downloading" phase moves bytes across the wire; reused/validated
   // ticks add whole staged files instantly and would otherwise report absurd
   // multi-GB/s spikes. While not downloading we drop the labels (the EMA is
@@ -809,6 +809,6 @@ bool ModelDownloadController::RemoveModel(const QString& profileId) {
   return true;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui
 
 #undef PL_TEXT

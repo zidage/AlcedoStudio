@@ -4,7 +4,7 @@
 #include <array>
 #include <cmath>
 
-namespace alcedo::detail {
+namespace altraw::detail {
 
 constexpr int kSharedToneCurvePointCount  = 4;
 constexpr int kSharedToneCurveStorageCount = 5;
@@ -184,4 +184,4 @@ inline auto ReconstructFromSharedToneLuma(float mapped_luma, float source_luma,
   return out;
 }
 
-}  // namespace alcedo::detail
+}  // namespace altraw::detail

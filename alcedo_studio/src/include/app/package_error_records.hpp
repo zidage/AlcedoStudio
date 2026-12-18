@@ -12,7 +12,7 @@
 
 #include "utils/diagnostics/error_record.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The token of the error category of a package row or of the feed check (#1304), for QML.
 [[nodiscard]] inline auto PackageErrorCategoryToken(ErrorCategory category) -> QString {
@@ -65,4 +65,4 @@ class PackageErrorRecords {
   std::map<QString, QString> reported_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

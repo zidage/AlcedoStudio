@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace alcedo {
+namespace altraw {
 
 #define ALCEDO_HD
 
@@ -323,6 +323,6 @@ inline auto DownsampleRaw2x(const cv::Mat& src, RawCfaPattern& pattern) -> cv::M
   return DownsampleBayer2x(src, pattern.bayer_pattern);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #undef ALCEDO_HD

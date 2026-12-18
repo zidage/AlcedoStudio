@@ -20,7 +20,7 @@
 #include "vulkan/vulkan_context.hpp"
 #include "vulkan/vulkan_film_grain_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 namespace kernels = vulkan::film_grain_kernels;
@@ -226,6 +226,6 @@ void RecordVulkanFilmGrainPost(VulkanRenderDevice& device, const FilmGrainPlan& 
       WorkgroupsCovering(width, height, FILM_GRAIN_TILE, FILM_GRAIN_POST_TILE_ROWS));
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

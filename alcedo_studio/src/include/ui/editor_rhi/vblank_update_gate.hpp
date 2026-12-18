@@ -5,7 +5,7 @@
 
 class QQuickWindow;
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 /// Starts the frames of a Qt Quick window on Vulkan at the vertical blank of its monitor (#1263).
 ///
@@ -25,4 +25,4 @@ void InstallVblankUpdateGate(QQuickWindow* window);
 /// Process settings of the gate; call before the first window requests an update.
 void PrepareVblankUpdateGate();
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

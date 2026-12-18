@@ -9,7 +9,7 @@
 
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo::cuda::nn {
+namespace altraw::cuda::nn {
 
 // Concatenate two rank-4 NCHW tensors along the channel axis.
 //
@@ -32,4 +32,4 @@ void ConcatChannels(const DeviceTensor& a, const DeviceTensor& b, DeviceTensor& 
   return a.shape[1] + b.shape[1];
 }
 
-}  // namespace alcedo::cuda::nn
+}  // namespace altraw::cuda::nn

@@ -16,7 +16,7 @@
 
 #include "edit/operators/GPU_kernels/param.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 template <typename T>
@@ -199,4 +199,4 @@ class GPU_StaticKernelStream {
   }
 };
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

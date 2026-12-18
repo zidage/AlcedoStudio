@@ -17,7 +17,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// User-action kind recorded on one batch. Distinct from the typed change list.
 enum class PipelineEditOperationKind : std::uint8_t {
@@ -397,4 +397,4 @@ struct PipelineEditBatch {
 [[nodiscard]] auto ProjectPipelineEditHistory(const PipelineEditBatch& batch)
     -> PipelineEditHistoryProjection;
 
-}  // namespace alcedo
+}  // namespace altraw

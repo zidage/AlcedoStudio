@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package alcedo.ai;
+package altraw.ai;
 
 import "ai_common.proto";
 

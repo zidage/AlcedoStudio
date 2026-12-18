@@ -24,7 +24,7 @@
 #include "edit/operators/models/i_operator_model.hpp"
 #include "edit/operators/models/parameter_revision.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Color grade node with an ordered adjustment list, mix, and Grade-owned Masks.
@@ -347,4 +347,4 @@ class ColorGradeNodeModel final : public INodeModel {
  */
 [[nodiscard]] auto CreateCleanColorGradeNode(NodeId id) -> std::unique_ptr<ColorGradeNodeModel>;
 
-}  // namespace alcedo
+}  // namespace altraw

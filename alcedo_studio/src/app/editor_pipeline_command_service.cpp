@@ -30,7 +30,7 @@
 #include "edit/runtime/profile_tone_curve_import.hpp"
 #include "image/dcp_camera_profile.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto SetError(std::string* error, std::string message) -> bool {
@@ -503,4 +503,4 @@ auto CompleteCurrentPanelParameterTarget(const PipelineDocument& document, std::
   return target;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -26,7 +26,7 @@
 #include "support/test_temp_directory.hpp"
 #include "utils/clock/time_provider.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr mount_id_t kMount = 1;
@@ -507,4 +507,4 @@ TEST_F(MountTreeTest, RemovedMountTreeKeepsItsFilesAsOrdinaryFiles) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

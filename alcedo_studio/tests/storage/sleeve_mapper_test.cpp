@@ -14,7 +14,7 @@
 #include "storage/mapper/duckorm/duckdb_types.hpp"
 #include "type/type.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 
 std::filesystem::path db_path(
 TEST_DB_PATH);

@@ -25,7 +25,7 @@
 #include "support/render_snapshot_source.hpp"
 #include "ui/editor_rhi/direct_present_queue.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 class RecordingFrameSink final : public IFrameSink {
@@ -395,4 +395,4 @@ TEST(PipelineSchedulerRequestIdTest, PrepareFailureForwardsExceptionMessageInste
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

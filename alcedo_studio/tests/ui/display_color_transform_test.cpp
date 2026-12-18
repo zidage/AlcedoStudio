@@ -30,7 +30,7 @@
 #include "color/color_encoding_catalog.hpp"
 #include "color/color_encoding_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using color::ColorGamutId;
@@ -387,4 +387,4 @@ TEST(DisplayColorTransformTest, PreparedTransformGivesTheOneShotPixelsOnEveryThr
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

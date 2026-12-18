@@ -12,7 +12,7 @@
 
 #include "image/file_metadata.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr uint16_t kExifIfdTag    = 0x8769;
@@ -516,4 +516,4 @@ void WritePngExifChunk(const std::filesystem::path& png_path,
   }
 }
 
-}  // namespace alcedo
+}  // namespace altraw

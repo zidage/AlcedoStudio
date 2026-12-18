@@ -28,7 +28,7 @@
 #include "type/mount_records.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 /// The dirty elements of the node cache whose flag is @p flag.
 auto DirtyElementsWithFlag(const FileSystem& fs, SyncFlag flag)
@@ -1029,4 +1029,4 @@ TEST_F(ImportServiceTests, RawImportRootTakesTheLookOfTheSourceReadOncePerImport
   EXPECT_TRUE(history.root_->document.Develop()->Params().LensEnabled());
 }
 
-};  // namespace alcedo
+};  // namespace altraw

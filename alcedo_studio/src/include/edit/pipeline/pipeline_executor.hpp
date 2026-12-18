@@ -21,7 +21,7 @@
 #include "ui/edit_viewer/frame_sink.hpp"
 #include "ui/edit_viewer/mask_coverage_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 #ifdef HAVE_VULKAN
 // Renderer<Backend> is defined in backend headers that pull in Vulkan device types; this header is
 // included by app and UI code that must not see them. The members below hold renderers only
@@ -232,4 +232,4 @@ class PipelineExecutor {
   }
 #endif
 };
-};  // namespace alcedo
+};  // namespace altraw

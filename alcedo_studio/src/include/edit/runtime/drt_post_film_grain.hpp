@@ -16,7 +16,7 @@
 #include "edit/runtime/film/film_print_resources.hpp"
 #include "edit/runtime/film_grain_plan.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// The display encoding that the post grain decodes and encodes again.
 struct FilmGrainDisplayEncoding {
@@ -92,4 +92,4 @@ struct FilmGrainDisplayEncoding {
   return encoding;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -9,7 +9,7 @@
 
 #include "color/color_encoding_math.h"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr float    kPi = 3.14159265358979323846f;
@@ -158,4 +158,4 @@ auto ApplyHlsToAcescc(const HlsRgb& c, const HlsPayload& payload) -> HlsRgb {
           c[2] + lift - 1.106f * di + 1.703f * dq};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

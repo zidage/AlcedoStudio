@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 auto EditHistoryMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
     -> EditHistoryMapperParams {
   if (data.size() != FieldCount()) {
@@ -55,4 +55,4 @@ auto EditHistoryMapper::GetEditHistoryByFileId(const sl_element_id_t file_id)
 void EditHistoryMapper::UpdateEditHistory(const std::shared_ptr<EditHistory> history) {
   Update(history, history->GetBoundImage());
 }
-}  // namespace alcedo
+}  // namespace altraw

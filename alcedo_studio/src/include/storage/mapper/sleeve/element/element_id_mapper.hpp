@@ -11,7 +11,7 @@
 #include "storage/mapper/mapper.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 // Projection mapper for queries that only return Element.id.
 struct ElementIdMapperParams {
   sl_element_id_t id;
@@ -42,4 +42,4 @@ class ElementIdMapper
   friend struct FieldReflectable<ElementIdMapper>;
   using Mapper::Mapper;
 };
-}  // namespace alcedo
+}  // namespace altraw

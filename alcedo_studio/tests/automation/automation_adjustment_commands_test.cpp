@@ -21,7 +21,7 @@
 #include "support/document_transfer_test_support.hpp"
 #include "ui/album_backend_test_fixture.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::InProcessAutomationSession;
@@ -183,7 +183,7 @@ TEST_F(AutomationAdjustmentCommandsTest, PasteGivesEachPhotoOneAgentVersionAndRe
   // The source look: exposure +1.5 EV, written as a stored Version of the source.
   const QVariantMap source_look =
       session.host().adjustment_transfer()->apply_coordinator()->ApplyToTargets(
-          alcedo::test::MakeExposureTransferPackage(1.5),
+          altraw::test::MakeExposureTransferPackage(1.5),
           {static_cast<sl_element_id_t>(source.toDouble())}, QStringLiteral("Source look"));
   ASSERT_EQ(source_look.value("appliedCount").toInt(), 1);
 
@@ -286,7 +286,7 @@ TEST_F(AutomationAdjustmentCommandsTest, PasteOfExposureOnlyKeepsImportLookOfOth
   // The source look: exposure +0.7 EV; its other adjustments have the import look.
   const QVariantMap source_look =
       session.host().adjustment_transfer()->apply_coordinator()->ApplyToTargets(
-          alcedo::test::MakeExposureTransferPackage(0.7),
+          altraw::test::MakeExposureTransferPackage(0.7),
           {static_cast<sl_element_id_t>(source.toDouble())}, QStringLiteral("Source look"));
   ASSERT_EQ(source_look.value("appliedCount").toInt(), 1);
 
@@ -345,4 +345,4 @@ TEST_F(AutomationAdjustmentCommandsTest, PasteOfExposureOnlyKeepsImportLookOfOth
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

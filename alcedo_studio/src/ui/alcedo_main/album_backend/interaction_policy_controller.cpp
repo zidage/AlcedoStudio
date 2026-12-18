@@ -9,7 +9,7 @@
 
 #include "ui/alcedo_main/i18n.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 namespace {
 // Parse the {elementId, imageId,...} target-entry maps QML pushes into a set of
@@ -358,4 +358,4 @@ auto UserStateChangeRefusal(const InteractionPolicyController* policy) -> QStrin
   return reason.isEmpty() ? Tr("An agent controls the session.") : reason;
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

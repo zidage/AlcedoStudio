@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/automation/automation_command_support.hpp"
 #include "ui/alcedo_main/automation/automation_film_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 constexpr auto kFilmResourcesUnavailable = "film_resources_unavailable";
@@ -187,4 +187,4 @@ auto RegisterAutomationFilmCommands(AutomationCommandRegistry& registry,
   return registry.Register(std::move(list), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

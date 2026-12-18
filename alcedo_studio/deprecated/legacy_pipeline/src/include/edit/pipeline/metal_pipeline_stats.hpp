@@ -7,7 +7,7 @@
 
 #include <cstddef>
 
-namespace alcedo {
+namespace altraw {
 
 struct MetalExecutionStats {
   double input_prepare_ms      = 0.0;
@@ -27,6 +27,6 @@ struct MetalExecutionStats {
   size_t detail_stage_count    = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_METAL

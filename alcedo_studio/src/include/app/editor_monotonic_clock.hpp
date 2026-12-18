@@ -6,7 +6,7 @@
 #include <chrono>
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Monotonic nanosecond clock for Interactive consume pacing.
@@ -35,4 +35,4 @@ class SteadyEditorMonotonicClock final : public IEditorMonotonicClock {
   }
 };
 
-}  // namespace alcedo
+}  // namespace altraw

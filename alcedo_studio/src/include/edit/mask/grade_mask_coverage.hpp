@@ -11,7 +11,7 @@
 #include "edit/mask/mask_id.hpp"
 #include "edit/mask/mask_model.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Current Grade Mix coverage R8 from analytic sources.
@@ -66,4 +66,4 @@ class GradeMaskCoverage {
   std::vector<std::uint8_t> scratch_;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

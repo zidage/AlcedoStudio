@@ -15,7 +15,7 @@
 #include "edit/operators/op_kernel.hpp"
 #include "param.cuh"
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 
 // ============================================================================
@@ -236,4 +236,4 @@ struct GPU_OUTPUT_Kernel : GPUPointOpTag {
   }
 };
 };  // namespace CUDA
-};  // namespace alcedo
+};  // namespace altraw

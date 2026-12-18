@@ -21,7 +21,7 @@
 #include "opencl/opencl_runtime.hpp"
 #include "raster_render_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using raster_render_test::Rgba;
@@ -133,4 +133,4 @@ TEST_F(OpenClRasterDevelopTest, InputProfileOverrideReRunsTheRasterDevelopChain)
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

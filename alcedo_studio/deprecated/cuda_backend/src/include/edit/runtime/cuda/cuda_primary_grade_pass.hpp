@@ -12,7 +12,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/frame_scene_binding.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct CudaPrimaryGradeResult {
   GraphValueId      output{NodeId{""}, PortId{"image"}};
@@ -62,4 +62,4 @@ struct CudaPrimaryGradeResult {
                                            CurveInputHistogramRecord* histogram = nullptr)
     -> CudaPrimaryGradeResult;
 
-}  // namespace alcedo
+}  // namespace altraw

@@ -11,7 +11,7 @@
 #include "opencl/opencl_api_counters.hpp"
 #include "opencl/opencl_program_library.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 OpenClKernelCache::KernelStore::~KernelStore() {
   for (auto& [_, kernel] : kernels) {
@@ -69,6 +69,6 @@ auto OpenClKernelCache::HitCount() const -> std::uint64_t {
   return hit_count_.load(std::memory_order_relaxed);
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

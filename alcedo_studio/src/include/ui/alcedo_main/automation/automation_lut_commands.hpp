@@ -8,7 +8,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `lut.list`. It reads the published inventory of the LutLibraryService of @p host,
 /// the owner that the LUT browser reads, and matches a query with the rules of the LUT browser
@@ -18,4 +18,4 @@ namespace alcedo::automation {
                                                  ui::ApplicationModuleHost* host,
                                                  QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

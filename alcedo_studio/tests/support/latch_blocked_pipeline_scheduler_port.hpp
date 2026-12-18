@@ -14,7 +14,7 @@
 
 #include "app/editor_render_coordinator.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 
 class LatchBlockedPipelineSchedulerPort final : public IEditorPipelineSchedulerPort {
  public:
@@ -92,4 +92,4 @@ class LatchBlockedPipelineSchedulerPort final : public IEditorPipelineSchedulerP
   std::vector<EditorRenderRequest>     scheduled_;
 };
 
-}  // namespace alcedo::test
+}  // namespace altraw::test

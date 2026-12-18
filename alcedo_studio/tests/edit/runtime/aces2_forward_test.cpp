@@ -20,7 +20,7 @@
 #include "edit/runtime/aces2_reference_math.h"
 #include "edit/runtime/drt/aces2_reference_runtime.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using aces2_ocio_reference::Aces2Cases;
@@ -309,4 +309,4 @@ TEST(Aces2ForwardTest, DisplayOutsideAp1RoundTripsNeutralsThroughAp1Limiting) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

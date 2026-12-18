@@ -16,7 +16,7 @@
 #include "storage/store/semantic/semantic_records.hpp"
 #include "type/type.hpp"
 
-namespace alcedo::semantic_label_assignment {
+namespace altraw::semantic_label_assignment {
 
 /// Throws when the prompt configuration hash is empty or a threshold is not finite.
 void ValidateOptions(const SemanticLabelAssignmentOptions& options);
@@ -60,4 +60,4 @@ void AppendLabels(duckdb_connection conn, std::span<const SemanticImageLabelReco
                                 const SemanticLabelAssignmentOptions& options)
     -> std::vector<SemanticImageLabelRecord>;
 
-}  // namespace alcedo::semantic_label_assignment
+}  // namespace altraw::semantic_label_assignment

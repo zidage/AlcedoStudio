@@ -16,7 +16,7 @@
 #include "ui/alcedo_main/album_backend/import_export.hpp"
 #include "ui/alcedo_main/album_backend/interaction_policy_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The option values of one export run, in the units of the export panel and of the
 /// `export.run` command. The map form (ExportRecipeBuilder::FromVariantMap and ToVariantMap)
@@ -202,4 +202,4 @@ class ExportRecipeBuilder final : public QObject {
   InteractionPolicyController*  interaction_policy_ = nullptr;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

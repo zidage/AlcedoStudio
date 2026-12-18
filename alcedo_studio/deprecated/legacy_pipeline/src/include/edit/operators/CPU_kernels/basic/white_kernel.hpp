@@ -4,7 +4,7 @@
 #pragma once
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct WhiteOpKernel : PointOpTag {
   inline void operator()(Pixel& p, OperatorParams& params) const {
     if (!params.white_enabled_) return;
@@ -13,4 +13,4 @@ struct WhiteOpKernel : PointOpTag {
     p.b_ = (p.b_) * params.slope_ + params.black_point_;
   }
 };
-}  // namespace alcedo
+}  // namespace altraw

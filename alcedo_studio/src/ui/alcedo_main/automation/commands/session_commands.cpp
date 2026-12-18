@@ -8,7 +8,7 @@
 #include "automation/automation_protocol.hpp"
 #include "ui/alcedo_main/automation/automation_session_commands.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 auto EmptyParamsSchema() -> QJsonObject {
@@ -61,4 +61,4 @@ auto RegisterAutomationSessionCommands(AutomationCommandRegistry&   registry,
   return registry.Register(std::move(describe), error);
 }
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

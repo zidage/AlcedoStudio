@@ -13,7 +13,7 @@
 
 using namespace hwy::HWY_NAMESPACE;
 
-namespace alcedo {
+namespace altraw {
 namespace CPU {
 void boxblur2(const cv::Mat1f& src, cv::Mat1f& dst, cv::Mat1f& temp, int startY, int startX, int H,
               int W, int box) {
@@ -299,6 +299,6 @@ void boxblur_resamp(const cv::Mat1f& src, cv::Mat1f& dst, cv::Mat1f& temp, int H
   }
 }
 };  // namespace CPU
-};  // namespace alcedo
+};  // namespace altraw
 
 #endif

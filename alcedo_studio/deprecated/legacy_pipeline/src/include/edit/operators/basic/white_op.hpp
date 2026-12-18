@@ -10,7 +10,7 @@
 #include "image/image_buffer.hpp"
 #include "json.hpp"
 
-namespace alcedo {
+namespace altraw {
 class WhiteOp : public OperatorBase<WhiteOp> {
  private:
   float offset_;
@@ -40,4 +40,4 @@ class WhiteOp : public OperatorBase<WhiteOp> {
   void        SetGlobalParams(OperatorParams& params) const override;
   void        EnableGlobalParams(OperatorParams& params, bool enable) override;
 };
-}  // namespace alcedo
+}  // namespace altraw

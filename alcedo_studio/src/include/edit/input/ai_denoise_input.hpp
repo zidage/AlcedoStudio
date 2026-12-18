@@ -16,7 +16,7 @@
 // The input preparation and the gain match of AI Denoise (integration plan, DN6; lab
 // docs/alcedo_integration.md, "Input preparation (version 1)" and "Output and gain match").
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The exposure curve of the model input (integration plan, DN6 addition "input exposure").
@@ -176,4 +176,4 @@ class AiDenoiseOutputSums {
                                          const RawLinearizationParams& linearization)
     -> HostImagePlane;
 
-}  // namespace alcedo
+}  // namespace altraw

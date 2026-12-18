@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo::vulkan {
+namespace altraw::vulkan {
 
 /**
  * @brief Process counters of the Vulkan API operations that a stable render must not repeat.
@@ -60,4 +60,4 @@ void NoteVulkanMemoryFree() noexcept;
 void NoteVulkanImageCreation() noexcept;
 void NoteVulkanResourceDestruction() noexcept;
 
-}  // namespace alcedo::vulkan
+}  // namespace altraw::vulkan

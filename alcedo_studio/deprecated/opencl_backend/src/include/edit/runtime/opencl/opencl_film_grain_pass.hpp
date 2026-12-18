@@ -15,7 +15,7 @@
 #include "edit/runtime/opencl/opencl_backend.hpp"
 #include "edit/runtime/opencl/opencl_scene_work.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Record the DRT/Post Film Grain of ACES 2.0 and OpenDRT: @p src to @p dst, both display
@@ -94,6 +94,6 @@ void RecordOpenClFilmGrainNegative(OpenClRenderDevice& device, const FilmGrainPl
                                    cl_uint amounts_offset, std::uint32_t width,
                                    std::uint32_t height);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

@@ -5,7 +5,7 @@
 
 #include "ui/edit_viewer/frame_sink.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 class ColorManager {
  public:
@@ -21,4 +21,4 @@ class ColorManager {
                                     const ViewerDisplayConfig& config) -> bool;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

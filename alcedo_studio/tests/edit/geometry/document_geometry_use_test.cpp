@@ -9,7 +9,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/graph_compiler.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto MakePlanWithSource() -> ExecutionPlan {
@@ -108,4 +108,4 @@ TEST(GpuDagGeometry, ReferenceSourceRequestIgnoresCropAndRotation) {
   EXPECT_EQ(document.ToJson(), json_before);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

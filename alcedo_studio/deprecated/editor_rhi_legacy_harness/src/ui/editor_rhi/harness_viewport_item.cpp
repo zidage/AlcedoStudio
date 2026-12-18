@@ -5,7 +5,7 @@
 
 #include "ui/editor_rhi/harness_viewport_renderer.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 HarnessViewportItem::HarnessViewportItem(QQuickItem* parent) : QQuickRhiItem(parent) {
   setColorBufferFormat(QQuickRhiItem::TextureFormat::RGBA32F);
@@ -136,4 +136,4 @@ void HarnessViewportItem::noteFramePresented() {
                             Qt::QueuedConnection);
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

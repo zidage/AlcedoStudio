@@ -12,7 +12,7 @@
 #include "io/image/exif_ifd_tags.hpp"
 #include "io/image/export_color_profile_config.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 struct ExportExifOptions {
   std::optional<ExifDisplayMetaData> metadata_;
@@ -62,4 +62,4 @@ auto ReplaceJpegExifApp1Segment(const std::filesystem::path& path,
 auto ApplyJpegExifApp1Metadata(const std::filesystem::path& path, const ExportExifOptions& options)
     -> bool;
 
-}  // namespace alcedo
+}  // namespace altraw

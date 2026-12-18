@@ -22,7 +22,7 @@
 #include "image/lens_identity_resolver.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using Bytes                   = std::vector<uint8_t>;
@@ -506,4 +506,4 @@ TEST(FileMetadataTest, MalformedXmpThrowsAndLeavesTheFileXmpEmpty) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

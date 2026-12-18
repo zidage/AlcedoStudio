@@ -9,11 +9,11 @@
 
 #include "app/editor_session_ports.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct EditorMiniGitSaveCapture;
-}  // namespace alcedo
+}  // namespace altraw
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 struct HistoryWorkingState;
 class EditorHistoryState;
@@ -24,23 +24,23 @@ class EditorHistoryCheckpoint {
   explicit EditorHistoryCheckpoint(EditorHistoryState& state);
 
   /// Return an immutable save capture with all records needed by the store.
-  auto CaptureSaveCheckpoint(const alcedo::EditorHistoryGuardHandle& guard, std::string* error)
-      -> std::shared_ptr<const alcedo::EditorMiniGitSaveCapture>;
+  auto CaptureSaveCheckpoint(const altraw::EditorHistoryGuardHandle& guard, std::string* error)
+      -> std::shared_ptr<const altraw::EditorMiniGitSaveCapture>;
 
   /// Truncate the live Mini-Git journal through last_sequence after a successful
   /// materialize so same-session captures no longer include that prefix.
-  auto DiscardMaterializedJournalThrough(const alcedo::EditorHistoryGuardHandle& guard,
+  auto DiscardMaterializedJournalThrough(const altraw::EditorHistoryGuardHandle& guard,
                                          std::uint64_t last_sequence, std::string* error) -> bool;
 
   /// Reconcile the in-memory ImageEditState.materialized_* with the durable tuple
   /// a successful checkpoint just wrote to DuckDB. Advances the in-memory
   /// materialized head/chain to the active Version's working head so a subsequent
   /// PipelineMgmtService::PersistEditorHistory check accepts the durable state.
-  auto SyncMaterializedStateAfterCheckpoint(const alcedo::EditorHistoryGuardHandle& guard,
+  auto SyncMaterializedStateAfterCheckpoint(const altraw::EditorHistoryGuardHandle& guard,
                                              std::string* error) -> bool;
 
  private:
   EditorHistoryState& state_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

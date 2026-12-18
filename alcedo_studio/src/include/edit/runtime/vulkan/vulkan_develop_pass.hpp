@@ -12,7 +12,7 @@
 #include "edit/runtime/execution_plan.hpp"
 #include "edit/runtime/vulkan/vulkan_render_device.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Records SensorDevelop into `develop.sensor_linear`: the Vulkan form of
@@ -50,6 +50,6 @@ void ExecuteVulkanDevelop(VulkanRenderDevice& device, const ExecutionPlan& plan,
 /// product resolution (`VulkanDemosaicNetModels::ResolveModelDir`).
 void SetVulkanDevelopNeuralModelDirForTesting(std::filesystem::path model_dir);
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

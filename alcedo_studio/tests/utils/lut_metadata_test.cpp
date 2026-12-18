@@ -19,7 +19,7 @@
 #include "utils/lut/lut_inventory_digest.hpp"
 #include "utils/lut/lut_library_scan.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 namespace fs = std::filesystem;
@@ -392,4 +392,4 @@ TEST(LutMetadataTest, DamagedInventoryFileIsRejected) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

@@ -20,7 +20,7 @@
 #include "decoders/processor/nn/demosaicnet_xtrans.hpp"
 #include "decoders/processor/operators/gpu/cuda_demosaicnet.hpp"
 
-namespace alcedo::CUDA {
+namespace altraw::CUDA {
 namespace {
 
 // Host-side wait counter for Phase 8E tests (Enqueue paths never touch this).
@@ -56,7 +56,7 @@ __global__ void PackCfaMosaicKernel(const cv::cuda::PtrStepSz<float> cfa, float*
   mosaic[2 * plane + pixel] = color == 2 ? value : 0.0F;
 }
 
-// Host/device-identical to alcedo::Reflect101 (demosaicnet_preprocess_common.hpp).
+// Host/device-identical to altraw::Reflect101 (demosaicnet_preprocess_common.hpp).
 // Kept as a device function so kernels need no host linkage.
 __device__ auto Reflect101(const int coordinate, const int limit) -> int {
   if (limit <= 1) {
@@ -502,4 +502,4 @@ auto DemosaicStudentTileWithNeuralEngine(const cv::cuda::GpuMat& aligned_cfa,
   return result;
 }
 
-}  // namespace alcedo::CUDA
+}  // namespace altraw::CUDA

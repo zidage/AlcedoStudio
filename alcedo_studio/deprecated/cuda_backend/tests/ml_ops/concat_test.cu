@@ -15,7 +15,7 @@
 #include "cuda/nn/device_buffer.hpp"
 #include "cuda/nn/tensor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto HasCudaDevice() -> bool {
@@ -258,4 +258,4 @@ TEST_F(MlOpsConcatTest, BandwidthSmokeLarge) {
   EXPECT_GT(gbs, kMinGBs);
 }
 
-}  // namespace alcedo
+}  // namespace altraw

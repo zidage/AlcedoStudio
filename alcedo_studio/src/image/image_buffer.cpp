@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace alcedo {
+namespace altraw {
 
 namespace {
 auto DefaultGpuBackend() -> GpuBackendKind {
@@ -345,4 +345,4 @@ void ImageBuffer::ReleaseBuffer() {
   buffer_valid_ = false;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

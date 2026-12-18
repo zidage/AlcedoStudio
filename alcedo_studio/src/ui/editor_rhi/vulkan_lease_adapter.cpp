@@ -26,7 +26,7 @@
 #include "utils/diagnostics/app_logging.hpp"
 #include "utils/diagnostics/preview_performance.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 #if defined(HAVE_VULKAN) && !defined(__APPLE__)
 namespace {
@@ -415,7 +415,7 @@ void VulkanLeaseAdapter::NoteRendererFrameSubmitted() {
   if (result != VK_SUCCESS) {
     // The value does not advance: a producer that waits for it reports the failure after
     // kReuseWaitNanoseconds instead of writing an image that a frame still samples.
-    qCWarning(alcedo::diag::editorPresentLog, "[EditorPresent] Vulkan frame signal failed: %s",
+    qCWarning(altraw::diag::editorPresentLog, "[EditorPresent] Vulkan frame signal failed: %s",
               vulkan::VulkanResultName(result).data());
     return;
   }
@@ -451,7 +451,7 @@ auto VulkanProducerWaitReusable(std::uintptr_t writable_resource) -> bool {
             (PreviewPerformance::NowNs() - start) * 1.0e-6);
   }
   if (result != VK_SUCCESS) {
-    qCWarning(alcedo::diag::editorPresentLog,
+    qCWarning(altraw::diag::editorPresentLog,
               "[EditorPresent] Vulkan frame image is still sampled by display frame %llu: %s",
               static_cast<unsigned long long>(value), vulkan::VulkanResultName(result).data());
     return false;
@@ -500,4 +500,4 @@ auto VulkanProducerWritableIdle(std::uintptr_t) -> bool { return true; }
 
 #endif
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

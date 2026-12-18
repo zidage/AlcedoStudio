@@ -15,7 +15,7 @@
 #include "app/project_service.hpp"
 #include "storage/store/sleeve/project_maintenance_store.hpp"
 
-namespace alcedo {
+namespace altraw {
 enum class MaintenancePackageStage { Backup, Removal, ResultWrite, Publication, Restoration };
 /// Independent package artifacts for one reviewed removal. Backup is immutable recovery data.
 /// Workspace contains an independently editable database for this operation only. It holds no
@@ -70,4 +70,4 @@ class ProjectMaintenancePackage {
   bool                               backup_verified_   = false;
   bool                               cleanup_           = false;
 };
-}  // namespace alcedo
+}  // namespace altraw

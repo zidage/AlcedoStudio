@@ -16,7 +16,7 @@
 #include "storage/image_pool/image_pool_manager.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 DisplayingImage::DisplayingImage(std::weak_ptr<Image> displaying, bool require_thumb,
                                  bool require_full) {
@@ -122,4 +122,4 @@ void SleeveView::LoadPreview(uint32_t range_low, uint32_t range_high,
   }
 }
 
-};  // namespace alcedo
+};  // namespace altraw

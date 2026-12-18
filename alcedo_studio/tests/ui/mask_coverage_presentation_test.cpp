@@ -15,7 +15,7 @@
 #include "edit/scope/final_display_frame_tap.hpp"
 #include "mask_coverage_presentation_test_support.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 using namespace coverage_test;
@@ -307,8 +307,8 @@ TEST_F(MaskCoveragePresentationTest, ClearHidesOnlyFramesPublishedBeforeIt) {
 }
 
 }  // namespace
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi
 
 int main(int argc, char** argv) {
-  return alcedo::editor_rhi::coverage_test::RunCoverageChannelTests(argc, argv);
+  return altraw::editor_rhi::coverage_test::RunCoverageChannelTests(argc, argv);
 }

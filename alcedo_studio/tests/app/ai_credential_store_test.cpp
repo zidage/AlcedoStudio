@@ -12,7 +12,7 @@
 #include <windows.h>
 #endif
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 TEST(AiCredentialStoreTest, InMemoryStoreSavesLoadsAndDeletesCredential) {
@@ -86,4 +86,4 @@ TEST(AiCredentialStoreTest, WinCredStoreSavesLoadsAndDeletesLargeCredentialViaEn
 #endif
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

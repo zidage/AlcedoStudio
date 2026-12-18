@@ -18,7 +18,7 @@
 #include "type/type.hpp"
 #include "ui/alcedo_main/album_backend/preset_preview_controller.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /**
  * @brief The preset previews of one library photo (edit presets plan 2.3, PS4 step 3): the
@@ -38,15 +38,15 @@ namespace alcedo::ui {
  */
 class LibraryPresetPreviewSource final : public PresetPreviewSource {
  public:
-  using PipelineServiceLookup  = std::function<std::shared_ptr<alcedo::PipelineMgmtService>()>;
-  using ThumbnailServiceLookup = std::function<std::shared_ptr<alcedo::ThumbnailService>()>;
+  using PipelineServiceLookup  = std::function<std::shared_ptr<altraw::PipelineMgmtService>()>;
+  using ThumbnailServiceLookup = std::function<std::shared_ptr<altraw::ThumbnailService>()>;
 
   /**
    * @param library The preset folder; must outlive this object or be null.
    * @param pipelines The pipeline service of the open project, or null without one.
    * @param thumbnails The thumbnail service of the open project, or null without one.
    */
-  LibraryPresetPreviewSource(alcedo::PresetLibraryService* library, PipelineServiceLookup pipelines,
+  LibraryPresetPreviewSource(altraw::PresetLibraryService* library, PipelineServiceLookup pipelines,
                              ThumbnailServiceLookup thumbnails);
 
   [[nodiscard]] auto ImageId() const -> std::uint64_t override { return image_id_; }
@@ -74,7 +74,7 @@ class LibraryPresetPreviewSource final : public PresetPreviewSource {
       -> bool override;
 
  private:
-  QPointer<alcedo::PresetLibraryService> library_;
+  QPointer<altraw::PresetLibraryService> library_;
   PipelineServiceLookup                  pipelines_;
   ThumbnailServiceLookup                 thumbnails_;
   sl_element_id_t                        element_id_ = 0;
@@ -82,4 +82,4 @@ class LibraryPresetPreviewSource final : public PresetPreviewSource {
   std::string                            sensor_key_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

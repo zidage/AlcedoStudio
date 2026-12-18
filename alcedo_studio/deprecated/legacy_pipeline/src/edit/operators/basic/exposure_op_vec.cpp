@@ -4,7 +4,7 @@
 #include <hwy/highway.h>
 
 HWY_BEFORE_NAMESPACE();
-namespace alcedo {
+namespace altraw {
 namespace HWY_NAMESPACE {
 namespace {
 namespace hn = hwy::HWY_NAMESPACE;
@@ -31,14 +31,14 @@ HWY_INLINE void PixelOffset(const float* HWY_RESTRICT in, float* HWY_RESTRICT ou
 }
 }  // namespace
 }  // namespace HWY_NAMESPACE
-}  // namespace alcedo
+}  // namespace altraw
 HWY_AFTER_NAMESPACE();
 
 #ifdef HWY_ONCE
-namespace alcedo {
+namespace altraw {
 HWY_INLINE void CallPixelOffset(const float* HWY_RESTRICT in, float* HWY_RESTRICT out,
                                 size_t length, float offset) {
   HWY_NAMESPACE::PixelOffset(in, out, length, offset);
 }
-}  // namespace alcedo
+}  // namespace altraw
 #endif  // HWY_ONCE

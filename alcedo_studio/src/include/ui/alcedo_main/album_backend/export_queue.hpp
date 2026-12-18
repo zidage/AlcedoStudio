@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/album_backend/import_export.hpp"
 #include "ui/alcedo_main/album_backend/project_module.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// The export queue of the export panel: the photos that the next export of the panel writes.
 /// Owned by ApplicationModuleHost. GUI thread only.
@@ -94,4 +94,4 @@ class ExportQueue final : public QObject {
   quint64                       current_run_id_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

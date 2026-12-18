@@ -8,7 +8,7 @@
 #include "image/image.hpp"
 #include "image/metadata_extractor.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto BatchImportDngSamplePath() -> std::filesystem::path {
@@ -46,4 +46,4 @@ TEST(BatchImportDngMetadataTest, ExtractsDisplayAndRuntimeMetadataForImportSampl
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

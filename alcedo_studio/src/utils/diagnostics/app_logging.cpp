@@ -28,7 +28,7 @@
 
 #include "utils/logging/log.hpp"
 
-namespace alcedo::diag {
+namespace altraw::diag {
 
 #define ALCEDO_DEFINE_QT_LOG_CATEGORY_(core_id, qt_category_function, name) \
   Q_LOGGING_CATEGORY(qt_category_function, name)
@@ -141,7 +141,7 @@ void ApplicationMessageHandler(QtMsgType type, const QMessageLogContext& context
   }
 }
 
-/// The QLoggingCategory of each core category, in the order of alcedo::log::Category.
+/// The QLoggingCategory of each core category, in the order of altraw::log::Category.
 auto QtCategories() -> const std::array<const QLoggingCategory*, log::kCategoryCount>& {
   static const std::array<const QLoggingCategory*, log::kCategoryCount> categories = {
 #define ALCEDO_QT_LOG_CATEGORY_ADDRESS_(core_id, qt_category_function, name) \
@@ -467,4 +467,4 @@ TraceScope::~TraceScope() {
       << message;
 }
 
-}  // namespace alcedo::diag
+}  // namespace altraw::diag

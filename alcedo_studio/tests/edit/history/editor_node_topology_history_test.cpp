@@ -35,7 +35,7 @@
 #include "ui/alcedo_main/album_backend/editor_session_history_port.hpp"
 #include "../../support/storage_test_access.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr sl_element_id_t kElementId = 946;
@@ -643,7 +643,7 @@ TEST(NodeGraphTopologyHistory, MaskGroupTopInsertAndBridgeRemoveCommitOnceAndRep
   ASSERT_TRUE(history.RemoveColorGradeAndBridge(handle, NodeId{"grade.top"}, &error)) << error;
   EXPECT_EQ(working()->Document().Graph().ImageBackboneNodeIds(),
             (std::vector<NodeId>{NodeId{"develop"}, NodeId{"grade.primary"}, NodeId{"drt"}}));
-  EXPECT_NE(alcedo::FindSceneImageEdge(working()->Document().Graph(), NodeId{"develop"},
+  EXPECT_NE(altraw::FindSceneImageEdge(working()->Document().Graph(), NodeId{"develop"},
                                        NodeId{"grade.primary"}),
             nullptr);
   EXPECT_EQ(working()->Document().NextColorGradeNameNumber(), 3u);
@@ -655,7 +655,7 @@ TEST(NodeGraphTopologyHistory, MaskGroupTopInsertAndBridgeRemoveCommitOnceAndRep
   EXPECT_EQ(working()->Document().Graph().ImageBackboneNodeIds(),
             (std::vector<NodeId>{NodeId{"develop"}, NodeId{"drt"}}));
   EXPECT_NE(
-      alcedo::FindSceneImageEdge(working()->Document().Graph(), NodeId{"develop"}, NodeId{"drt"}),
+      altraw::FindSceneImageEdge(working()->Document().Graph(), NodeId{"develop"}, NodeId{"drt"}),
       nullptr);
 
   // Endpoints are never removable; failures publish no commit.
@@ -725,4 +725,4 @@ TEST(NodeGraphTopologyHistory, MaskGroupJournalFailureLeavesDocumentHeadAndCount
 }
 
 }  // namespace
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

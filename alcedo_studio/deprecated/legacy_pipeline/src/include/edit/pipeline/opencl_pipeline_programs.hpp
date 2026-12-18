@@ -5,7 +5,7 @@
 
 #ifdef HAVE_OPENCL
 
-namespace alcedo::OpenCL::Pipeline {
+namespace altraw::OpenCL::Pipeline {
 
 inline constexpr const char* kManifestName = "edit_pipeline";
 
@@ -41,6 +41,6 @@ inline constexpr const char* kHsApplyAdjustedLFromReferenceKernelName =
 inline constexpr const char* kValidateFusedParamsKernelName =
     "edit_pipeline_validate_fused_params";
 
-}  // namespace alcedo::OpenCL::Pipeline
+}  // namespace altraw::OpenCL::Pipeline
 
 #endif

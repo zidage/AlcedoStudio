@@ -5,7 +5,7 @@
 
 #include <stdexcept>
 
-namespace alcedo {
+namespace altraw {
 
 auto EditorRecoveryMetadataMapper::FromRawData(std::vector<duckorm::VarTypes>&& data)
     -> EditorRecoveryMetadataMapperParams {
@@ -33,4 +33,4 @@ auto EditorRecoveryMetadataMapper::FromRawData(std::vector<duckorm::VarTypes>&& 
           std::move(*pipeline_parameter_hash)};
 }
 
-}  // namespace alcedo
+}  // namespace altraw

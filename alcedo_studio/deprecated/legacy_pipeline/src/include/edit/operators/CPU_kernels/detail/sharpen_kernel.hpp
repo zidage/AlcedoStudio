@@ -8,7 +8,7 @@
 
 #include "edit/operators/op_base.hpp"
 
-namespace alcedo {
+namespace altraw {
 struct SharpenOpKernel : NeighborOpTag {
   inline void operator()(Tile& in, OperatorParams& params) const {
     if (!params.sharpen_enabled_) return;
@@ -30,4 +30,4 @@ struct SharpenOpKernel : NeighborOpTag {
     cv::scaleAdd(high_pass, params.sharpen_offset_, tile_mat, tile_mat);
   }
 };
-};  // namespace alcedo
+};  // namespace altraw

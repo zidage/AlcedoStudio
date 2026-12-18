@@ -26,7 +26,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/album_backend/background_task_controller.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 namespace {
 
 using test::InProcessAutomationSession;
@@ -1431,4 +1431,4 @@ TEST_F(AutomationLibraryCommandsTest, LinkImportAndDeleteWithFolderIdUseThatFold
 }
 
 }  // namespace
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

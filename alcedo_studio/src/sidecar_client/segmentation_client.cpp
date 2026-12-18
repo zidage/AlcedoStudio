@@ -17,7 +17,7 @@
 #include "ai_common.pb.h"
 #include "segmentation.grpc.pb.h"
 
-namespace alcedo::sidecar_client {
+namespace altraw::sidecar_client {
 namespace {
 
 /// Send and receive limit of the segmentation channel; a 4096 x 4096 RGB8 image is 50.3 MB.
@@ -27,7 +27,7 @@ auto DeadlineFromNow(std::chrono::milliseconds timeout) -> std::chrono::system_c
   return std::chrono::system_clock::now() + timeout;
 }
 
-void FillHeader(alcedo::ai::AiRequestHeader* header, const char* task_id,
+void FillHeader(altraw::ai::AiRequestHeader* header, const char* task_id,
                 std::chrono::milliseconds timeout) {
   header->set_request_id(QUuid::createUuid().toString(QUuid::WithoutBraces).toStdString());
   header->set_task_id(task_id);
@@ -44,39 +44,39 @@ auto TransportFailure(const grpc::Status& status) -> SegmentationCallStatus {
   return result;
 }
 
-auto FromHeader(const alcedo::ai::AiResponseHeader& header) -> SegmentationCallStatus {
+auto FromHeader(const altraw::ai::AiResponseHeader& header) -> SegmentationCallStatus {
   SegmentationCallStatus result;
   result.status     = static_cast<int>(header.status());
   result.error_code = static_cast<int>(header.error_code());
-  result.ok         = header.status() == alcedo::ai::AI_STATUS_OK;
+  result.ok         = header.status() == altraw::ai::AI_STATUS_OK;
   result.error      = header.error_message();
   return result;
 }
 
-auto ToProtoLabel(SegmentationPointLabel label) -> alcedo::ai::SegmentationPointLabel {
-  return label == SegmentationPointLabel::kAdd ? alcedo::ai::SEGMENTATION_POINT_LABEL_ADD
-                                               : alcedo::ai::SEGMENTATION_POINT_LABEL_SUBTRACT;
+auto ToProtoLabel(SegmentationPointLabel label) -> altraw::ai::SegmentationPointLabel {
+  return label == SegmentationPointLabel::kAdd ? altraw::ai::SEGMENTATION_POINT_LABEL_ADD
+                                               : altraw::ai::SEGMENTATION_POINT_LABEL_SUBTRACT;
 }
 
-auto ToProtoTask(SegmentationTask task) -> alcedo::ai::SegmentationTask {
+auto ToProtoTask(SegmentationTask task) -> altraw::ai::SegmentationTask {
   switch (task) {
     case SegmentationTask::kSubject:
-      return alcedo::ai::SEGMENTATION_TASK_SUBJECT;
+      return altraw::ai::SEGMENTATION_TASK_SUBJECT;
     case SegmentationTask::kBackground:
-      return alcedo::ai::SEGMENTATION_TASK_BACKGROUND;
+      return altraw::ai::SEGMENTATION_TASK_BACKGROUND;
     case SegmentationTask::kSky:
-      return alcedo::ai::SEGMENTATION_TASK_SKY;
+      return altraw::ai::SEGMENTATION_TASK_SKY;
     case SegmentationTask::kPeople:
-      return alcedo::ai::SEGMENTATION_TASK_PEOPLE;
+      return altraw::ai::SEGMENTATION_TASK_PEOPLE;
     case SegmentationTask::kPerson:
-      return alcedo::ai::SEGMENTATION_TASK_PERSON;
+      return altraw::ai::SEGMENTATION_TASK_PERSON;
   }
-  return alcedo::ai::SEGMENTATION_TASK_UNSPECIFIED;
+  return altraw::ai::SEGMENTATION_TASK_UNSPECIFIED;
 }
 
 auto FromProtoMaskKind(int kind) -> SegmentationTaskMaskKind {
   switch (kind) {
-    case alcedo::ai::SEGMENTATION_TASK_MASK_KIND_ALPHA:
+    case altraw::ai::SEGMENTATION_TASK_MASK_KIND_ALPHA:
       return SegmentationTaskMaskKind::kAlpha;
     default:
       return SegmentationTaskMaskKind::kNone;
@@ -86,17 +86,17 @@ auto FromProtoMaskKind(int kind) -> SegmentationTaskMaskKind {
 class GrpcSegmentationClient final : public SegmentationClient {
  public:
   explicit GrpcSegmentationClient(const std::string& endpoint)
-      : stub_(alcedo::ai::SegmentationService::NewStub(MakeChannel(endpoint))) {}
+      : stub_(altraw::ai::SegmentationService::NewStub(MakeChannel(endpoint))) {}
 
   auto LoadModels(const std::string& model_directory, const std::string& device,
                   std::chrono::milliseconds timeout) -> SegmentationCallStatus override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::LoadSegmentationModelsRequest request;
+    altraw::ai::LoadSegmentationModelsRequest request;
     FillHeader(request.mutable_header(), "segmentation.load_models", timeout);
     request.set_model_directory(model_directory);
     request.set_device(device);
-    alcedo::ai::LoadSegmentationModelsResponse response;
+    altraw::ai::LoadSegmentationModelsResponse response;
     const auto status = stub_->LoadSegmentationModels(&context, request, &response);
     return status.ok() ? FromHeader(response.header()) : TransportFailure(status);
   }
@@ -104,9 +104,9 @@ class GrpcSegmentationClient final : public SegmentationClient {
   auto UnloadModels(std::chrono::milliseconds timeout) -> SegmentationCallStatus override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::UnloadSegmentationModelsRequest request;
+    altraw::ai::UnloadSegmentationModelsRequest request;
     FillHeader(request.mutable_header(), "segmentation.unload_models", timeout);
-    alcedo::ai::UnloadSegmentationModelsResponse response;
+    altraw::ai::UnloadSegmentationModelsResponse response;
     const auto status = stub_->UnloadSegmentationModels(&context, request, &response);
     return status.ok() ? FromHeader(response.header()) : TransportFailure(status);
   }
@@ -114,9 +114,9 @@ class GrpcSegmentationClient final : public SegmentationClient {
   auto GetStatus(std::chrono::milliseconds timeout) -> SegmentationStatus override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::GetSegmentationStatusRequest request;
+    altraw::ai::GetSegmentationStatusRequest request;
     FillHeader(request.mutable_header(), "segmentation.status", timeout);
-    alcedo::ai::GetSegmentationStatusResponse response;
+    altraw::ai::GetSegmentationStatusResponse response;
     const auto         status = stub_->GetSegmentationStatus(&context, request, &response);
     SegmentationStatus result;
     if (!status.ok()) {
@@ -143,14 +143,14 @@ class GrpcSegmentationClient final : public SegmentationClient {
                     std::chrono::milliseconds timeout) -> SegmentationSessionResult override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::StartSegmentationSessionRequest request;
+    altraw::ai::StartSegmentationSessionRequest request;
     FillHeader(request.mutable_header(), "segmentation.start_session", timeout);
     request.set_width(image.width);
     request.set_height(image.height);
     request.set_rgb8_pixels(reinterpret_cast<const char*>(image.pixels.data()),
                             image.pixels.size());
     request.set_image_key(image_key);
-    alcedo::ai::StartSegmentationSessionResponse response;
+    altraw::ai::StartSegmentationSessionResponse response;
     const auto status = stub_->StartSegmentationSession(&context, request, &response);
     SegmentationSessionResult result;
     if (!status.ok()) {
@@ -164,7 +164,7 @@ class GrpcSegmentationClient final : public SegmentationClient {
     result.image_width  = response.image_width();
     result.image_height = response.image_height();
     result.image_not_cached =
-        response.header().error_code() == alcedo::ai::AI_ERROR_IMAGE_NOT_CACHED;
+        response.header().error_code() == altraw::ai::AI_ERROR_IMAGE_NOT_CACHED;
     return result;
   }
 
@@ -172,7 +172,7 @@ class GrpcSegmentationClient final : public SegmentationClient {
               std::chrono::milliseconds timeout) -> SegmentationDecodeResult override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::DecodeSegmentationPromptRequest request;
+    altraw::ai::DecodeSegmentationPromptRequest request;
     FillHeader(request.mutable_header(), "segmentation.decode_prompt", timeout);
     request.set_session_id(session_id);
     for (const auto& point : prompt.points) {
@@ -189,7 +189,7 @@ class GrpcSegmentationClient final : public SegmentationClient {
       box->set_y1(prompt.box->y1);
     }
     request.mutable_mask_input()->Assign(prompt.mask_input.begin(), prompt.mask_input.end());
-    alcedo::ai::DecodeSegmentationPromptResponse response;
+    altraw::ai::DecodeSegmentationPromptResponse response;
     const auto               status = stub_->DecodeSegmentationPrompt(&context, request, &response);
     SegmentationDecodeResult result;
     if (!status.ok()) {
@@ -215,10 +215,10 @@ class GrpcSegmentationClient final : public SegmentationClient {
       -> SegmentationCallStatus override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::EndSegmentationSessionRequest request;
+    altraw::ai::EndSegmentationSessionRequest request;
     FillHeader(request.mutable_header(), "segmentation.end_session", timeout);
     request.set_session_id(session_id);
-    alcedo::ai::EndSegmentationSessionResponse response;
+    altraw::ai::EndSegmentationSessionResponse response;
     const auto status = stub_->EndSegmentationSession(&context, request, &response);
     return status.ok() ? FromHeader(response.header()) : TransportFailure(status);
   }
@@ -228,14 +228,14 @@ class GrpcSegmentationClient final : public SegmentationClient {
       -> SegmentationTaskResult override {
     grpc::ClientContext context;
     context.set_deadline(DeadlineFromNow(timeout));
-    alcedo::ai::RunSegmentationTaskRequest request;
+    altraw::ai::RunSegmentationTaskRequest request;
     FillHeader(request.mutable_header(), "segmentation.run_task", timeout);
     request.set_session_id(session_id);
     request.set_task(ToProtoTask(task));
     if (person_index.has_value()) {
       request.set_person_index(*person_index);
     }
-    alcedo::ai::RunSegmentationTaskResponse response;
+    altraw::ai::RunSegmentationTaskResponse response;
     const auto             status = stub_->RunSegmentationTask(&context, request, &response);
     SegmentationTaskResult result;
     if (!status.ok()) {
@@ -280,7 +280,7 @@ class GrpcSegmentationClient final : public SegmentationClient {
     return grpc::CreateCustomChannel(endpoint, grpc::InsecureChannelCredentials(), arguments);
   }
 
-  std::unique_ptr<alcedo::ai::SegmentationService::Stub> stub_;
+  std::unique_ptr<altraw::ai::SegmentationService::Stub> stub_;
 };
 
 }  // namespace
@@ -289,4 +289,4 @@ auto MakeGrpcSegmentationClient(std::string endpoint) -> std::unique_ptr<Segment
   return std::make_unique<GrpcSegmentationClient>(endpoint);
 }
 
-}  // namespace alcedo::sidecar_client
+}  // namespace altraw::sidecar_client

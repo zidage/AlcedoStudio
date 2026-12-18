@@ -14,7 +14,7 @@
 
 #include "utils/diagnostics/app_logging.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 namespace {
 
 constexpr Qt::KeyboardModifiers kModifierMask =
@@ -504,7 +504,7 @@ auto ShortcutRegistry::FinalizeRegistration() -> QStringList {
 
   registration_errors_ = errors;
   for (const auto& error : errors) {
-    qCWarning(alcedo::diag::appLog).noquote() << error;
+    qCWarning(altraw::diag::appLog).noquote() << error;
   }
 
   beginResetModel();
@@ -997,10 +997,10 @@ void RegisterShortcutRegistryQmlType() {
                                                RegisterBuiltinShortcuts(registry);
                                                const auto errors = registry->FinalizeRegistration();
                                                for (const auto& error : errors) {
-                                                 qCWarning(alcedo::diag::appLog).noquote() << error;
+                                                 qCWarning(altraw::diag::appLog).noquote() << error;
                                                }
                                                return registry;
                                              });
 }
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

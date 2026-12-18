@@ -12,7 +12,7 @@
 
 #include "ui/alcedo_main/album_backend/editor_cdl_trackball_model.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Pure geometry helpers for the CDL trackball disc (item-local coordinates).
 /// Matches the legacy CdlTrackballDiscWidget padding so tests can assert
@@ -104,4 +104,4 @@ class EditorCdlTrackballItem : public QQuickItem {
   QColor handle_outline_color_  = QColor(0xF2, 0xF2, 0xF2);
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -22,7 +22,7 @@
 #include "ui/edit_viewer/viewport_mapper.hpp"
 #include "ui/viewer/viewer_view_state.hpp"
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 
 // GUI-thread owner of zoom/pan/crop interaction state for the QML editor
 // viewport. Pointer handlers in QML call the typed invokables; pure geometry
@@ -363,4 +363,4 @@ class EditorInteractionController : public QObject {
 
 void RegisterEditorOverlayQmlTypes();
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

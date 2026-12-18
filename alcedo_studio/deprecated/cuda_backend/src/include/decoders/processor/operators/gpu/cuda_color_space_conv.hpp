@@ -6,7 +6,7 @@
 #include <opencv2/core.hpp>
 #include <opencv2/core/cuda.hpp>
 
-namespace alcedo {
+namespace altraw {
 namespace CUDA {
 // Port of CPU::ApplyColorMatrix (camera WB path only).
 // Note: "user-specified" WB is intentionally not supported on the CUDA backend.
@@ -24,4 +24,4 @@ void ApplyInverseCamMulAndPackRGBAOriented(const cv::cuda::GpuMat& src, cv::cuda
                                            const float* cam_mul, int flip,
                                            cv::cuda::Stream* stream = nullptr);
 };
-};  // namespace alcedo
+};  // namespace altraw

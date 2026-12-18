@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief The stable code of an error record (#1299). The token of each value (@ref
@@ -243,4 +243,4 @@ enum class ErrorDisplayPosition : std::uint8_t {
 /// detail=<detail>`. The category is the stable key of the line.
 [[nodiscard]] auto ErrorRecordLogLine(const ErrorRecord& record) -> std::string;
 
-}  // namespace alcedo
+}  // namespace altraw

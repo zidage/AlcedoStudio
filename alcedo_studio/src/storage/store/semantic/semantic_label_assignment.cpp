@@ -21,7 +21,7 @@
 #include "storage/mapper/duckorm/duckdb_expr.hpp"
 #include "storage/mapper/duckorm/duckdb_orm.hpp"
 
-namespace alcedo::semantic_label_assignment {
+namespace altraw::semantic_label_assignment {
 namespace {
 namespace expr = duckorm::expr;
 using semantic_tables::Column;
@@ -341,4 +341,4 @@ auto AssignLabels(duckdb_connection conn, std::span<const SemanticImageEmbedding
   return out_labels;
 }
 
-}  // namespace alcedo::semantic_label_assignment
+}  // namespace altraw::semantic_label_assignment

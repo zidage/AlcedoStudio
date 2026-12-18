@@ -14,7 +14,7 @@
 #include "type/album_scope.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Natural-language search over the image embeddings of one folder scope.
@@ -85,4 +85,4 @@ class SemanticVectorSearch {
                                                 const SemanticQueryEmbedding& embedding)
     -> duckorm::SqlFragment;
 
-}  // namespace alcedo
+}  // namespace altraw

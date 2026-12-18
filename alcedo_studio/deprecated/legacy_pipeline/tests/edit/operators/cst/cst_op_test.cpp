@@ -28,7 +28,7 @@
 #include "sleeve/sleeve_manager.hpp"
 #include "utils/string/convert.hpp"
 
-using namespace alcedo;
+using namespace altraw;
 TEST_F(OperationTests, DISABLED_ColorSpaceTransformTest) {
   {
     SleeveManager             manager{db_path_};

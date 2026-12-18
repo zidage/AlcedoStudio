@@ -13,7 +13,7 @@
 #include <optional>
 #include <utility>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 class ProbeItemTree;
 
@@ -71,4 +71,4 @@ class ProbePropertyWait final : public QObject {
   std::optional<PendingWait> pending_;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

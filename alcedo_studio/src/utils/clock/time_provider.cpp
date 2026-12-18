@@ -7,7 +7,7 @@
 #include <ctime>
 #include <iomanip>
 
-namespace alcedo {
+namespace altraw {
 std::atomic<std::chrono::system_clock::time_point> TimeProvider::cached_sys_time_;
 std::atomic<std::chrono::steady_clock::time_point> TimeProvider::cached_steady_time_;
 
@@ -30,4 +30,4 @@ std::string TimeProvider::TimePointToString(const std::chrono::system_clock::tim
   oss << std::put_time(&tm, "%Y-%m-%d_%H-%M-%S");
   return oss.str();
 }
-}  // namespace alcedo
+}  // namespace altraw

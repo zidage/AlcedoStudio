@@ -18,7 +18,7 @@
 #undef LoadImage
 #endif
 
-namespace alcedo {
+namespace altraw {
 
 class ImageLoader {
  private:
@@ -56,4 +56,4 @@ class ByteBufferLoader {
 
   static auto LoadByteBufferFromPath(const image_path_t& path) -> std::vector<uint8_t>;
 };
-};  // namespace alcedo
+};  // namespace altraw

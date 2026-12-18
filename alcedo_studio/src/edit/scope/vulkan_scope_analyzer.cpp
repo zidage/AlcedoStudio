@@ -42,7 +42,7 @@
 #include "vulkan/vulkan_result.hpp"
 #include "vulkan/vulkan_scope_kernels.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using scope::vulkan_detail::VulkanImageResource;
@@ -837,6 +837,6 @@ auto CreateVulkanScopeAnalyzer() -> std::shared_ptr<IScopeAnalyzer> {
   return std::make_shared<VulkanScopeAnalyzerImpl>();
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_VULKAN

@@ -26,7 +26,7 @@
 #include "edit/operators/models/sharpen_model.hpp"
 #include "support/editor_parameter_target_test.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 /// Instrument only this unrelated Model, so repeated patches cannot hide a graph serialization.
@@ -695,4 +695,4 @@ TEST(EditorPipelineCommandServiceTest, MissingAdjustmentInstanceLeavesDocumentUn
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

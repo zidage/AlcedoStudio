@@ -33,7 +33,7 @@
 #include "opencl/opencl_check.hpp"
 #include "opencl/opencl_kernel_cache.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using OpenClToOutputParams            = OpenCL::Pipeline::OpenClToOutputParams;
@@ -222,6 +222,6 @@ auto ExecuteOpenClDrt(OpenClRenderDevice& device, const ExecutionPlan& plan,
   return {executed.output, executed.display_post, executed.post_neighborhood_count};
 }
 
-}  // namespace alcedo
+}  // namespace altraw
 
 #endif  // HAVE_OPENCL

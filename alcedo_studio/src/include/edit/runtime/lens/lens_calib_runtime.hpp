@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-namespace alcedo {
+namespace altraw {
 
 enum class LensCalibDistortionModel : std::int32_t {
   NONE   = 0,
@@ -117,4 +117,4 @@ struct LensCalibGpuParams {
   std::int32_t low_precision_preview = 0;
 };
 
-}  // namespace alcedo
+}  // namespace altraw

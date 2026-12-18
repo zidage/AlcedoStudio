@@ -22,7 +22,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace alcedo::editor_rhi {
+namespace altraw::editor_rhi {
 namespace {
 
 constexpr const char* kVertexShaderResource   = ":/shaders/editor_rhi/harness_image.vert.qsb";
@@ -379,4 +379,4 @@ void HarnessViewportRenderer::render(QRhiCommandBuffer* cb) {
   update();
 }
 
-}  // namespace alcedo::editor_rhi
+}  // namespace altraw::editor_rhi

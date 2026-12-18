@@ -13,7 +13,7 @@
 #include <span>
 #include <vector>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Kind of a background task surfaced to the UI.
 enum class BackgroundTaskKind {
@@ -266,4 +266,4 @@ class BackgroundTaskController final : public QObject {
   quint64                 next_activity_id_ = 0;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

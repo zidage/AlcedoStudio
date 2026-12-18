@@ -8,7 +8,7 @@
 #include "ui/alcedo_main/album_backend/application_module_host.hpp"
 #include "ui/alcedo_main/automation/automation_command_registry.hpp"
 
-namespace alcedo::automation {
+namespace altraw::automation {
 
 /// Registers `labels.status`, `labels.install_model`, `labels.activate_model`, `labels.generate`,
 /// and `labels.cancel`. The commands go through the owners that the AI label dialog and the AI
@@ -19,4 +19,4 @@ namespace alcedo::automation {
                                                    ui::ApplicationModuleHost* host,
                                                    QString* error = nullptr) -> bool;
 
-}  // namespace alcedo::automation
+}  // namespace altraw::automation

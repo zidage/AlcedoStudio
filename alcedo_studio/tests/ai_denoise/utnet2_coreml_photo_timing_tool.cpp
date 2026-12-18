@@ -44,12 +44,12 @@
 
 namespace {
 
-using alcedo::nn::DenoiseBayerMosaic;
-using alcedo::nn::DenoiseDeviceTooSlowError;
-using alcedo::nn::PackedMosaicView;
-using alcedo::nn::RgbPlanesView;
-using alcedo::nn::UtNet2CoreMlSession;
-using alcedo::nn::UtNet2TileLoopOptions;
+using altraw::nn::DenoiseBayerMosaic;
+using altraw::nn::DenoiseDeviceTooSlowError;
+using altraw::nn::PackedMosaicView;
+using altraw::nn::RgbPlanesView;
+using altraw::nn::UtNet2CoreMlSession;
+using altraw::nn::UtNet2TileLoopOptions;
 
 struct Arguments {
   std::filesystem::path    graph;

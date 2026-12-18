@@ -9,7 +9,7 @@
 #include "cuda/cuda_check.hpp"
 #include "edit/runtime/texture_format.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 __device__ auto ReadBorder(const float4* src, int width, int height, int x, int y, float4 border)
@@ -156,4 +156,4 @@ void GeometryResamplePass::Encode(const ResolvedRenderGeometry& geometry,
   ++launch_count_;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

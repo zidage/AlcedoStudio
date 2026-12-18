@@ -8,7 +8,7 @@
 
 #include "edit/mask/mask_id.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /**
  * @brief Next selected Mask after deleting @p deleted from @p ordered_ids.
@@ -58,4 +58,4 @@ namespace alcedo {
   return selected;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

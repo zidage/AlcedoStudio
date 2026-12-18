@@ -16,7 +16,7 @@ extern "C" {
 
 #include "app/ai_model_package_manifest.hpp"
 
-namespace alcedo::test {
+namespace altraw::test {
 namespace {
 
 const QUrl kFeedUrl(QStringLiteral("https://static.aoraw.org/ai-models/v1/manifest.json"));
@@ -264,4 +264,4 @@ TEST(AiModelPackageManifestTest, PythonPreparedFeedVerifiesInCpp) {
 }
 
 }  // namespace
-}  // namespace alcedo::test
+}  // namespace altraw::test

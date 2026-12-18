@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace alcedo::ui::test {
+namespace altraw::ui::test {
 namespace {
 
 using Row = AlbumSectionModel::Row;
@@ -403,4 +403,4 @@ TEST(AlbumSectionModelTest, RetainedPagesFindEachLabelOccurrenceInItsOwnGroup) {
 }
 
 }  // namespace
-}  // namespace alcedo::ui::test
+}  // namespace altraw::ui::test

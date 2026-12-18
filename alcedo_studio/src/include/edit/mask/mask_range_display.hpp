@@ -5,7 +5,7 @@
 
 #include <array>
 
-namespace alcedo {
+namespace altraw {
 
 /// OkLab lightness of the Hue Range bar colors (Mask ranges MR4).
 inline constexpr float kMaskHueBarLightness = 0.75f;
@@ -35,4 +35,4 @@ inline constexpr float kMaskHueBarChroma    = 0.12f;
  */
 [[nodiscard]] auto     MaskLuminanceBarGray(float lightness) -> float;
 
-}  // namespace alcedo
+}  // namespace altraw

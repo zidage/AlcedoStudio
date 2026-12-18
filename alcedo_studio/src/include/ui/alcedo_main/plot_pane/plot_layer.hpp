@@ -14,7 +14,7 @@
 #include "ui/alcedo_main/plot_pane/plot_view_transform.hpp"
 #include "ui/edit_viewer/mask_overlay_geometry.hpp"
 
-namespace alcedo::ui {
+namespace altraw::ui {
 
 /// Pointer event of a plot pane, in item coordinates and in data coordinates of the view.
 struct PlotPointerEvent {
@@ -126,4 +126,4 @@ class PlotLayer : public QObject {
   bool interactive_ = false;
 };
 
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

@@ -19,7 +19,7 @@
 #include "color/color_encoding_math.h"
 #include "color_encoding_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 constexpr const char* kKernelSource = R"(
@@ -153,4 +153,4 @@ TEST(ColorEncodingOpenCl, EncodeOnOpenClMatchesHostWithin1e6ForEveryCurve) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

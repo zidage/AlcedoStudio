@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace alcedo::ui {
+namespace altraw::ui {
 ProjectMaintenanceModel::ProjectMaintenanceModel(ProjectMaintenanceService& service,
                                                  QObject*                   parent)
     : QAbstractListModel(parent), service_(service) {}
@@ -210,4 +210,4 @@ auto ProjectMaintenanceModel::ReadFindingsPage(int page, int filter, const QStri
     throw std::out_of_range("Maintenance findings page does not exist.");
   return rows;
 }
-}  // namespace alcedo::ui
+}  // namespace altraw::ui

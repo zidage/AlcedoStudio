@@ -58,7 +58,7 @@
 #include "utils/import/import_log.hpp"
 #include "../support/storage_test_access.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 using library_search_test::SyntheticImageSpec;
@@ -2058,4 +2058,4 @@ TEST_F(AlbumQueryRelevanceTest, SemanticReadOfAnUnregisteredModelFails) {
 }
 
 }  // namespace
-}  // namespace alcedo
+}  // namespace altraw

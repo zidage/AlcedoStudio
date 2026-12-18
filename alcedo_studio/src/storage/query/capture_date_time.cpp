@@ -9,7 +9,7 @@
 #include <optional>
 #include <string_view>
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 auto ParseDigits(std::string_view text, size_t pos, size_t count) -> std::optional<int> {
@@ -71,4 +71,4 @@ auto ParseCaptureDateTime(std::string_view text) -> std::optional<CaptureDateTim
   return out;
 }
 
-}  // namespace alcedo
+}  // namespace altraw

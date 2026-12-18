@@ -28,7 +28,7 @@
 #include "grade_order_cost_measurement.hpp"
 #include "multi_grade_runtime_test_support.hpp"
 
-namespace alcedo {
+namespace altraw {
 namespace {
 
 struct Rgba {
@@ -559,4 +559,4 @@ TEST_F(CudaMultiGradeFixture, GradeStageOrderCostMeasurement) {
       });
 }
 
-}  // namespace alcedo
+}  // namespace altraw

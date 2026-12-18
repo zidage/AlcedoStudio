@@ -14,7 +14,7 @@
 #include "app/editor_session_types.hpp"
 #include "type/type.hpp"
 
-namespace alcedo {
+namespace altraw {
 
 /// Editor actions whose enabled state is projected to QML and checked at
 /// command admission by the same pure evaluator.
@@ -156,4 +156,4 @@ class EditorActionPolicy {
 
 [[nodiscard]] auto EditorActionName(EditorAction action) -> const char*;
 
-}  // namespace alcedo
+}  // namespace altraw
