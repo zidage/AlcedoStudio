@@ -314,7 +314,7 @@ timeline's ListView footer draws it below the oldest commit as the row “No
 Adjustments” (large hollow ring; the checked-out double ring when the working
 head has no commit). A click on it moves the head back to the root, like a click
 on any older row. The History toolbar ends with a root menu button
-(arrow-back-up-double with the small menu chevron of `IconActionButton.menuIndicator`)
+(arrow-back-up-double)
 whose menu offers “Back to root” and “Fork new version from root”. The
 Versions header has one + menu button for “Branch from current commit” and
 “Fork new version from root”. Menu rows are `AppIconMenuItem`: icon gutter,

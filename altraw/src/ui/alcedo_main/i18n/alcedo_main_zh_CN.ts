@@ -6482,14 +6482,6 @@ Refresh the library afterwards; they are listed under the User category. Import 
         <translation>粘贴失败</translation>
     </message>
     <message>
-        <source>Compare</source>
-        <translation>对比</translation>
-    </message>
-    <message>
-        <source>Compare Versions</source>
-        <translation>对比版本</translation>
-    </message>
-    <message>
         <source>Drag here to apply this preset</source>
         <translation>拖到这里，使用该预设</translation>
     </message>

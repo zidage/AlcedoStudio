@@ -167,7 +167,6 @@ Item {
                 id: rootMenuButton
                 objectName: "editorHistoryRootMenuButton"
                 compact: true
-                menuIndicator: true
                 enabled: root.canMoveHeadToRoot || root.canForkFromRoot
                 iconSrc: "qrc:/panel_icons/arrow-back-up-double.svg"
                 iconColorDefault: root.colMuted
@@ -186,6 +185,7 @@ Item {
         AppContextMenu {
             id: rootMenu
             objectName: "editorHistoryRootMenu"
+            fitRowWidth: true
             parent: rootMenuButton
             x: rootMenuButton.width - width
             y: rootMenuButton.height + appTheme.spaceXs
@@ -250,9 +250,12 @@ Item {
             objectName: "editorHistoryStatus"
             Layout.fillWidth: true
             visible: text.length > 0
+            // Only a failed history action shows its message; an accepted or queued
+            // action shows nothing (its backend message is not product copy).
             text: {
                 if (root.statusMessage.length > 0) return root.statusMessage
-                if (root.editorSession && root.editorSession.lastHistoryMessage
+                if (root.editorSession && root.editorSession.lastHistoryFailed
+                        && root.editorSession.lastHistoryMessage
                         && root.editorSession.lastHistoryMessage.length > 0) {
                     return root.editorSession.lastHistoryMessage
                 }
