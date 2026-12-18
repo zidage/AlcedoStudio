@@ -3,15 +3,19 @@ set -euo pipefail
 
 install_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/build/install"
 bundle_name="AlcedoStudio"
+app_name=""
 skip_vulkan_assets=0
 require_film_print_resources=0
 
 usage() {
   cat <<USAGE
-Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--skip-vulkan-asset-check]
-          [--require-film-print-resources]
+Usage: $0 [--install-dir PATH] [--bundle-name NAME] [--app-name NAME]
+          [--skip-vulkan-asset-check] [--require-film-print-resources]
 
 Verify that the macOS .app install tree contains the payload needed on a clean user Mac.
+
+--bundle-name is the name of the main executable. --app-name is the file name of the .app
+without the extension (default: the bundle name). The app in the DMG has the product name.
 USAGE
 }
 
@@ -23,6 +27,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --bundle-name)
       bundle_name="$2"
+      shift 2
+      ;;
+    --app-name)
+      app_name="$2"
       shift 2
       ;;
     --skip-vulkan-asset-check)
@@ -45,7 +53,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-app_dir="${install_dir}/${bundle_name}.app"
+app_dir="${install_dir}/${app_name:-$bundle_name}.app"
 contents_dir="${app_dir}/Contents"
 macos_dir="${contents_dir}/MacOS"
 resources_dir="${contents_dir}/Resources"

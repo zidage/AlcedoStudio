@@ -9,6 +9,7 @@ build_dir="${repo_root}/build/macos-release"
 install_dir="${repo_root}/build/install"
 package_out_dir="${repo_root}/build/macos-release/package"
 bundle_name="AlcedoStudio"
+product_name="AltRaw"
 jobs="8"
 qt_prefix=""
 require_vulkan_assets=1
@@ -32,7 +33,11 @@ Options:
   --build-dir PATH           Build directory (default: build/macos-release)
   --install-dir PATH         CMake install prefix (default: build/install)
   --package-out-dir PATH     CPack output directory (default: build/macos-release/package)
-  --bundle-name NAME         App bundle/executable name (default: AlcedoStudio)
+  --bundle-name NAME         Name of the main executable and of the app in the update ZIP
+                             (default: AlcedoStudio). The update helpers of 0.3.8 and earlier
+                             install a ZIP only when its app has the name of the installed app.
+  --product-name NAME        Name of the packages, the DMG volume, and the app in the DMG
+                             (default: AltRaw)
   --qt-prefix PATH           Qt prefix containing bin/, lib/cmake/Qt6, plugins/, qml/
   --codesign-identity ID     macOS signing identity (default: '-' for ad-hoc; empty disables signing)
   --codesign-options VALUE   Semicolon-separated codesign options (default: empty for ad-hoc)
@@ -71,6 +76,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --bundle-name)
       bundle_name="$2"
+      shift 2
+      ;;
+    --product-name)
+      product_name="$2"
       shift 2
       ;;
     --qt-prefix)
@@ -256,6 +265,7 @@ configure_args=(
   "-DCMAKE_INSTALL_PREFIX=${install_dir}"
   "-DALCEDO_MACOS_BUNDLE=ON"
   "-DALCEDO_MACOS_BUNDLE_NAME=${bundle_name}"
+  "-DALCEDO_MACOS_PRODUCT_NAME=${product_name}"
   "-DALCEDO_MACOS_CODESIGN_IDENTITY=${codesign_identity}"
   "-DALCEDO_MACOS_CODESIGN_OPTIONS=${codesign_options}"
   "-DALCEDO_MACOS_CODESIGN_TIMESTAMP=${codesign_timestamp}"
@@ -330,18 +340,25 @@ staging_root="${package_out_dir}/_CPack_Packages"
 if [[ -d "$staging_root" ]]; then
   echo
   echo "Verifying CPack staging apps ..."
+  staged_app_count=0
   while IFS= read -r -d '' staged_app; do
     staged_install_dir="$(dirname "$staged_app")"
     staged_verify_args=(
       --install-dir "$staged_install_dir"
       --bundle-name "$bundle_name"
+      --app-name "$product_name"
       ${film_print_verify_args[@]+"${film_print_verify_args[@]}"}
     )
     if [[ "$require_vulkan_assets" -eq 0 ]]; then
       staged_verify_args+=(--skip-vulkan-asset-check)
     fi
     "${script_dir}/verify_macos_install_tree.sh" "${staged_verify_args[@]}"
-  done < <(find "$staging_root" -name "${bundle_name}.app" -type d -print0)
+    staged_app_count=$((staged_app_count + 1))
+  done < <(find "$staging_root" -name "${product_name}.app" -type d -print0)
+  if [[ "$staged_app_count" -eq 0 ]]; then
+    echo "CPack staged no ${product_name}.app under ${staging_root}" >&2
+    exit 1
+  fi
 fi
 
 [[ -f "$package_dmg" ]] || { echo "Expected DMG was not generated: ${package_dmg}" >&2; exit 1; }
@@ -356,6 +373,8 @@ if [[ "$require_vulkan_assets" -eq 0 ]]; then
 fi
 
 echo
+# The update helpers of 0.3.8 and earlier need ${bundle_name}.app in the ZIP; the verify script
+# stops when the ZIP has another app name.
 echo "Verifying update ZIP as extracted by the in-app updater ..."
 ditto -x -k --sequesterRsrc "$package_zip" "${package_verify_dir}/zip"
 "${script_dir}/verify_macos_install_tree.sh" --install-dir "${package_verify_dir}/zip" \
@@ -366,7 +385,7 @@ echo "Verifying DMG ..."
 hdiutil attach -nobrowse -readonly -mountpoint "${package_verify_dir}/dmg" "$package_dmg" >/dev/null
 dmg_verify_status=0
 "${script_dir}/verify_macos_install_tree.sh" --install-dir "${package_verify_dir}/dmg" \
-  "${package_verify_args[@]}" || dmg_verify_status=$?
+  --app-name "$product_name" "${package_verify_args[@]}" || dmg_verify_status=$?
 # The verify script runs the app from the DMG. macOS can hold the volume for a few seconds after
 # that process exits, and a detach then fails with "Resource busy" (exit 16). Retry, then force.
 dmg_detached=0

@@ -19,13 +19,13 @@ PLATFORMS = {
     "windows": {
         "artifact_key": "windows-x86_64",
         "build_dir": REPO_ROOT / "build" / "release",
-        "package_pattern": "AlcedoStudio-{version}-Windows-*.exe",
+        "package_pattern": "AltRaw-{version}-Windows-*.exe",
     },
     "macos": {
         "artifact_key": "macos-arm64",
         "build_dir": REPO_ROOT / "build" / "macos-release",
-        "package_pattern": "AlcedoStudio-{version}-Darwin-*.zip",
-        "dmg_pattern": "AlcedoStudio-{version}-Darwin-*.dmg",
+        "package_pattern": "AltRaw-{version}-Darwin-*.zip",
+        "dmg_pattern": "AltRaw-{version}-Darwin-*.dmg",
     },
 }
 

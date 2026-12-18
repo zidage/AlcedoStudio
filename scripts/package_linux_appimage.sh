@@ -203,7 +203,7 @@ fetch_tool linuxdeploy-plugin-qt-x86_64.AppImage \
   https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
 
 mkdir -p "$package_out_dir"
-package_name="AlcedoStudio-${version}-Linux-x86_64.AppImage"
+package_name="AltRaw-${version}-Linux-x86_64.AppImage"
 package_file="${package_out_dir}/${package_name}"
 rm -f "$package_file" "${package_file}.commit"
 
@@ -247,7 +247,7 @@ if [ -n "${ALCEDO_APPRUN_REPORT:-}" ]; then
 fi
 
 # The AppImage starts alcedo_main. Through a link with the name of a command line program
-# (ln -s AlcedoStudio.AppImage alcedo-cli), it starts that program. The AppImage runtime gives the
+# (ln -s AltRaw.AppImage alcedo-cli), it starts that program. The AppImage runtime gives the
 # name of the link in ARGV0.
 program="$(basename "${ARGV0:-$0}")"
 case "$program" in

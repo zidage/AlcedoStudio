@@ -268,7 +268,7 @@ the AppImage, a folder that no run path names. `AppRun` compares the newest
 `GLIBCXX` version of that libstdc++ with the one of the computer and puts the
 folder on `LD_LIBRARY_PATH` only when the packaged libstdc++ is newer. A computer
 with a newer libstdc++ keeps its own, which its Vulkan driver needs.
-`ALCEDO_APPRUN_REPORT=1 ./AlcedoStudio-<version>-Linux-x86_64.AppImage` prints the
+`ALCEDO_APPRUN_REPORT=1 ./AltRaw-<version>-Linux-x86_64.AppImage` prints the
 selection and starts no program.
 
 GCC 13 的 C++ 运行库（`libstdc++.so.6`、`libgcc_s.so.1`）比 Ubuntu 22.04 自带的新。
@@ -276,15 +276,15 @@ GCC 13 的 C++ 运行库（`libstdc++.so.6`、`libgcc_s.so.1`）比 Ubuntu 22.04
 `AppRun` 比较其中 libstdc++ 的最高 `GLIBCXX` 版本与本机的版本，仅当包内的 libstdc++
 更新时才把该目录加入 `LD_LIBRARY_PATH`。libstdc++ 更新的电脑继续使用自己的运行库，
 其 Vulkan 驱动需要它。运行
-`ALCEDO_APPRUN_REPORT=1 ./AlcedoStudio-<version>-Linux-x86_64.AppImage`
+`ALCEDO_APPRUN_REPORT=1 ./AltRaw-<version>-Linux-x86_64.AppImage`
 会输出所选的运行库，不启动任何程序。
 
 The AppImage starts `alcedo_main`. Through a link with the name `alcedo-cli` or
-`alcedo-gpu-check` (`ln -s AlcedoStudio-<version>-Linux-x86_64.AppImage alcedo-cli`)
+`alcedo-gpu-check` (`ln -s AltRaw-<version>-Linux-x86_64.AppImage alcedo-cli`)
 it starts that program with the same C++ runtime selection.
 
 AppImage 默认启动 `alcedo_main`。通过名为 `alcedo-cli` 或 `alcedo-gpu-check` 的链接
-（`ln -s AlcedoStudio-<version>-Linux-x86_64.AppImage alcedo-cli`）启动时，它会用同样的
+（`ln -s AltRaw-<version>-Linux-x86_64.AppImage alcedo-cli`）启动时，它会用同样的
 C++ 运行库选择启动对应的程序。
 
 `scripts/verify_linux_appimage.sh --appimage FILE` checks an AppImage on any
