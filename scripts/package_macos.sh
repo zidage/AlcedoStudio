@@ -252,8 +252,16 @@ resolve_duckdb_extension() {
   mkdir -p "$duckdb_extensions_dir"
   duckdb -c "SET extension_directory='${duckdb_extensions_dir}'; INSTALL ${extension_name};" >/dev/null
 
+  # DuckDB installs into a folder named after its version. Read only that folder: the build tree
+  # can still hold the extensions of an earlier DuckDB, and the runtime loads its own version only.
+  local search_dir="$duckdb_extensions_dir"
+  local cli_version
+  cli_version="$(duckdb --version | awk '{print $1}')"
+  if [[ -d "${duckdb_extensions_dir}/${cli_version}" ]]; then
+    search_dir="${duckdb_extensions_dir}/${cli_version}"
+  fi
   local resolved_path
-  resolved_path="$(find "$duckdb_extensions_dir" -name "${extension_file_name}" -type f | head -n1)"
+  resolved_path="$(find "$search_dir" -name "${extension_file_name}" -type f | head -n1)"
   if [[ -z "$resolved_path" ]]; then
     echo "Failed to locate installed ${extension_file_name} under ${duckdb_extensions_dir}" >&2
     find "$duckdb_extensions_dir" -type f >&2 || true
