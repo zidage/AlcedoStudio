@@ -140,9 +140,11 @@ auto InstallMac(const QString& package_path, const QString& bundle_path) -> int 
     return WriteFailure(package_path,
                         QStringLiteral("The macOS update ZIP could not be extracted."));
   }
+  // The app of the ZIP replaces the installed app at the installed path. The two file names can
+  // differ: the DMG holds AltRaw.app, and the ZIP holds the bundle name that the helpers of 0.3.8
+  // and earlier require (#1602).
   const QString staged_bundle = FindStagedBundle(staging.path());
-  if (staged_bundle.isEmpty() ||
-      QFileInfo(staged_bundle).fileName() != QFileInfo(bundle_path).fileName()) {
+  if (staged_bundle.isEmpty()) {
     StartApplication(bundle_path);
     return WriteFailure(package_path,
                         QStringLiteral("The update ZIP has an unexpected app bundle."));

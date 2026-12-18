@@ -279,7 +279,7 @@ def main() -> int:
     package_name = Path(manifest["artifacts"][platform_key]["url"]).name
     if not (artifacts_dir / package_name).is_file():
         raise SystemExit(f"missing artifact: {artifacts_dir / package_name}")
-    macos_dmg_name = f"AlcedoStudio-{version}-Darwin-arm64.dmg" if args.platform == "macos" else ""
+    macos_dmg_name = f"AltRaw-{version}-Darwin-arm64.dmg" if args.platform == "macos" else ""
     has_dmg = bool(macos_dmg_name) and (artifacts_dir / macos_dmg_name).is_file()
 
     keys = planned_keys(build, sequence, platform_key, package_name,

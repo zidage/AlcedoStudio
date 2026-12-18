@@ -9,6 +9,7 @@ build_dir="${repo_root}/build/macos-release"
 install_dir="${repo_root}/build/install"
 package_out_dir="${repo_root}/build/macos-release/package"
 bundle_name="AlcedoStudio"
+product_name="AltRaw"
 jobs="8"
 qt_prefix=""
 require_vulkan_assets=1
@@ -19,6 +20,7 @@ codesign_timestamp="OFF"
 codesign_timestamp_set=0
 channel="stable"
 build_number=""
+duckdb_dir=""
 film_print_resource_dir="${ALCEDO_FILM_PRINT_RESOURCE_DIR:-}"
 
 usage() {
@@ -32,7 +34,11 @@ Options:
   --build-dir PATH           Build directory (default: build/macos-release)
   --install-dir PATH         CMake install prefix (default: build/install)
   --package-out-dir PATH     CPack output directory (default: build/macos-release/package)
-  --bundle-name NAME         App bundle/executable name (default: AlcedoStudio)
+  --bundle-name NAME         Name of the main executable and of the app in the update ZIP
+                             (default: AlcedoStudio). The update helpers of 0.3.8 and earlier
+                             install a ZIP only when its app has the name of the installed app.
+  --product-name NAME        Name of the packages, the DMG volume, and the app in the DMG
+                             (default: AltRaw)
   --qt-prefix PATH           Qt prefix containing bin/, lib/cmake/Qt6, plugins/, qml/
   --codesign-identity ID     macOS signing identity (default: '-' for ad-hoc; empty disables signing)
   --codesign-options VALUE   Semicolon-separated codesign options (default: empty for ad-hoc)
@@ -42,6 +48,11 @@ Options:
   --skip-vulkan-asset-check  Do not require MoltenVK and the Vulkan kernels in verification
   --channel stable|beta      Update channel the build checks (default: stable). Use beta for test builds.
   --build-number N           Override the automatically incremented build number.
+  --duckdb-dir PATH          Build with the DuckDB release of this directory (made by
+                             scripts/install_duckdb_macos.sh) and use its duckdb CLI for the
+                             extensions. Default: the DuckDB of the CMake cache, then the
+                             DuckDB that CMake finds. The duckdb CLI in PATH must be 1.5.0 or
+                             later: project saves write DuckDB storage version v1.5.0.
   --film-print-resource-dir PATH
                              Ship the film print resources of this directory, and require them in
                              each verification. Default: ALCEDO_FILM_PRINT_RESOURCE_DIR, then the
@@ -71,6 +82,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --bundle-name)
       bundle_name="$2"
+      shift 2
+      ;;
+    --product-name)
+      product_name="$2"
       shift 2
       ;;
     --qt-prefix)
@@ -105,6 +120,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --film-print-resource-dir)
       film_print_resource_dir="$2"
+      shift 2
+      ;;
+    --duckdb-dir)
+      duckdb_dir="$2"
       shift 2
       ;;
     --channel)
@@ -183,6 +202,31 @@ if [[ -n "$codesign_identity" && "$codesign_identity" != "-" ]]; then
   fi
 fi
 
+if [[ -n "$duckdb_dir" ]]; then
+  duckdb_dir="$(cd "$duckdb_dir" && pwd)"
+  for duckdb_file in duckdb duckdb.h duckdb.hpp libduckdb.dylib; do
+    if [[ ! -f "${duckdb_dir}/${duckdb_file}" ]]; then
+      echo "--duckdb-dir has no ${duckdb_file}: ${duckdb_dir}" >&2
+      echo "  Run scripts/install_duckdb_macos.sh ${duckdb_dir}" >&2
+      exit 1
+    fi
+  done
+  export PATH="${duckdb_dir}:${PATH}"
+fi
+
+# Project saves write DuckDB storage version v1.5.0. An older DuckDB builds, and then each save
+# fails, so stop before the long build. The duckdb CLI comes from the same install as the library.
+if command -v duckdb >/dev/null 2>&1; then
+  duckdb_cli_version="$(duckdb --version | awk '{print $1}')"
+  if [[ "$duckdb_cli_version" =~ ^v([0-9]+)\.([0-9]+)\. ]]; then
+    if (( BASH_REMATCH[1] < 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] < 5) )); then
+      echo "DuckDB ${duckdb_cli_version} is older than v1.5.0: $(command -v duckdb)" >&2
+      echo "  Run scripts/install_duckdb_macos.sh DIR and pass --duckdb-dir DIR." >&2
+      exit 1
+    fi
+  fi
+fi
+
 duckdb_extensions_dir="${build_dir}/duckdb_extensions"
 
 resolve_duckdb_extension() {
@@ -208,8 +252,16 @@ resolve_duckdb_extension() {
   mkdir -p "$duckdb_extensions_dir"
   duckdb -c "SET extension_directory='${duckdb_extensions_dir}'; INSTALL ${extension_name};" >/dev/null
 
+  # DuckDB installs into a folder named after its version. Read only that folder: the build tree
+  # can still hold the extensions of an earlier DuckDB, and the runtime loads its own version only.
+  local search_dir="$duckdb_extensions_dir"
+  local cli_version
+  cli_version="$(duckdb --version | awk '{print $1}')"
+  if [[ -d "${duckdb_extensions_dir}/${cli_version}" ]]; then
+    search_dir="${duckdb_extensions_dir}/${cli_version}"
+  fi
   local resolved_path
-  resolved_path="$(find "$duckdb_extensions_dir" -name "${extension_file_name}" -type f | head -n1)"
+  resolved_path="$(find "$search_dir" -name "${extension_file_name}" -type f | head -n1)"
   if [[ -z "$resolved_path" ]]; then
     echo "Failed to locate installed ${extension_file_name} under ${duckdb_extensions_dir}" >&2
     find "$duckdb_extensions_dir" -type f >&2 || true
@@ -256,6 +308,7 @@ configure_args=(
   "-DCMAKE_INSTALL_PREFIX=${install_dir}"
   "-DALCEDO_MACOS_BUNDLE=ON"
   "-DALCEDO_MACOS_BUNDLE_NAME=${bundle_name}"
+  "-DALCEDO_MACOS_PRODUCT_NAME=${product_name}"
   "-DALCEDO_MACOS_CODESIGN_IDENTITY=${codesign_identity}"
   "-DALCEDO_MACOS_CODESIGN_OPTIONS=${codesign_options}"
   "-DALCEDO_MACOS_CODESIGN_TIMESTAMP=${codesign_timestamp}"
@@ -268,6 +321,12 @@ configure_args=(
 )
 if [[ -n "$qt_prefix" ]]; then
   configure_args+=("-DALCEDO_QT_PREFIX=${qt_prefix}")
+fi
+if [[ -n "$duckdb_dir" ]]; then
+  configure_args+=(
+    "-DDUCKDB_INC=${duckdb_dir}"
+    "-DDUCKDB_LIB=${duckdb_dir}/libduckdb.dylib"
+  )
 fi
 film_print_verify_args=(--require-film-print-resources)
 
@@ -330,18 +389,25 @@ staging_root="${package_out_dir}/_CPack_Packages"
 if [[ -d "$staging_root" ]]; then
   echo
   echo "Verifying CPack staging apps ..."
+  staged_app_count=0
   while IFS= read -r -d '' staged_app; do
     staged_install_dir="$(dirname "$staged_app")"
     staged_verify_args=(
       --install-dir "$staged_install_dir"
       --bundle-name "$bundle_name"
+      --app-name "$product_name"
       ${film_print_verify_args[@]+"${film_print_verify_args[@]}"}
     )
     if [[ "$require_vulkan_assets" -eq 0 ]]; then
       staged_verify_args+=(--skip-vulkan-asset-check)
     fi
     "${script_dir}/verify_macos_install_tree.sh" "${staged_verify_args[@]}"
-  done < <(find "$staging_root" -name "${bundle_name}.app" -type d -print0)
+    staged_app_count=$((staged_app_count + 1))
+  done < <(find "$staging_root" -name "${product_name}.app" -type d -print0)
+  if [[ "$staged_app_count" -eq 0 ]]; then
+    echo "CPack staged no ${product_name}.app under ${staging_root}" >&2
+    exit 1
+  fi
 fi
 
 [[ -f "$package_dmg" ]] || { echo "Expected DMG was not generated: ${package_dmg}" >&2; exit 1; }
@@ -356,6 +422,8 @@ if [[ "$require_vulkan_assets" -eq 0 ]]; then
 fi
 
 echo
+# The update helpers of 0.3.8 and earlier need ${bundle_name}.app in the ZIP; the verify script
+# stops when the ZIP has another app name.
 echo "Verifying update ZIP as extracted by the in-app updater ..."
 ditto -x -k --sequesterRsrc "$package_zip" "${package_verify_dir}/zip"
 "${script_dir}/verify_macos_install_tree.sh" --install-dir "${package_verify_dir}/zip" \
@@ -366,7 +434,7 @@ echo "Verifying DMG ..."
 hdiutil attach -nobrowse -readonly -mountpoint "${package_verify_dir}/dmg" "$package_dmg" >/dev/null
 dmg_verify_status=0
 "${script_dir}/verify_macos_install_tree.sh" --install-dir "${package_verify_dir}/dmg" \
-  "${package_verify_args[@]}" || dmg_verify_status=$?
+  --app-name "$product_name" "${package_verify_args[@]}" || dmg_verify_status=$?
 # The verify script runs the app from the DMG. macOS can hold the volume for a few seconds after
 # that process exits, and a detach then fails with "Resource busy" (exit 16). Retry, then force.
 dmg_detached=0

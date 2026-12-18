@@ -9,7 +9,7 @@ endif()
 #set(CMAKE_CXX_COMPILER "clang++")
 # Compiler flags.
 
-project(alcedo VERSION 0.3.8 LANGUAGES C CXX)
+project(alcedo VERSION 0.3.9 LANGUAGES C CXX)
 
 # Update metadata is compiled into the application. Release builds must set a
 # real Ed25519 public key. An empty key disables network update checks instead
@@ -171,6 +171,13 @@ else()
         CACHE STRING
         "Display/executable name for the packaged macOS .app bundle.")
 endif()
+# The product name on macOS: the menu bar (CFBundleName), the package file names, the DMG volume,
+# and the app in the DMG. ALCEDO_MACOS_BUNDLE_NAME stays the name of the main executable and of
+# the app in the update ZIP: the update helpers of 0.3.8 and earlier install a ZIP only when its
+# app has the file name of the installed app (#1602).
+set(ALCEDO_MACOS_PRODUCT_NAME "AltRaw"
+    CACHE STRING
+    "Product name of the macOS packages, the DMG volume, and the app in the DMG.")
 if(NOT DEFINED ALCEDO_MACOS_BUNDLE_IDENTIFIER OR
    "${ALCEDO_MACOS_BUNDLE_IDENTIFIER}" STREQUAL "" OR
    "${ALCEDO_MACOS_BUNDLE_IDENTIFIER}" STREQUAL "studio.alcedo.AlcedoStudio")
@@ -1149,35 +1156,30 @@ if(TARGET ${ALCEDO_MAIN_BIN})
                 DESTINATION "${_bundle_frameworks_dest}")
         endif()
         if(DEFINED ALCEDO_LENSFUN_LIBRARY_DIR AND NOT "${ALCEDO_LENSFUN_LIBRARY_DIR}" STREQUAL "")
-            set(_lensfun_soname_path "${ALCEDO_LENSFUN_LIBRARY_DIR}/liblensfun.2.dylib")
-            file(REAL_PATH "${_lensfun_soname_path}" _lensfun_real_path)
-            if(EXISTS "${_lensfun_real_path}")
-                install(FILES "${_lensfun_real_path}"
-                    DESTINATION "${_bundle_frameworks_dest}"
-                    OPTIONAL
-                )
-                get_filename_component(_lensfun_real_name "${_lensfun_real_path}" NAME)
-                if(NOT "${_lensfun_real_name}" STREQUAL "liblensfun.2.dylib")
-                    install(CODE
-                        "set(_frameworks_dir \"\${CMAKE_INSTALL_PREFIX}/${_bundle_frameworks_dest}\")
-                         file(MAKE_DIRECTORY \"\${_frameworks_dir}\")
-                         file(REMOVE \"\${_frameworks_dir}/liblensfun.2.dylib\")
+            # liblensfun.2.dylib is a link to the versioned library. Resolve it at install
+            # time: the Lensfun build runs in the build step, so at the first configure of a
+            # new build tree the library does not exist yet, and a rule made then would install
+            # the link without its target.
+            install(CODE
+                "set(_lensfun_soname_path \"${ALCEDO_LENSFUN_LIBRARY_DIR}/liblensfun.2.dylib\")
+                 if(EXISTS \"\${_lensfun_soname_path}\")
+                     file(REAL_PATH \"\${_lensfun_soname_path}\" _lensfun_real_path)
+                     get_filename_component(_lensfun_real_name \"\${_lensfun_real_path}\" NAME)
+                     set(_frameworks_dir \"\${CMAKE_INSTALL_PREFIX}/${_bundle_frameworks_dest}\")
+                     file(REMOVE \"\${_frameworks_dir}/liblensfun.2.dylib\")
+                     file(INSTALL \"\${_lensfun_real_path}\" DESTINATION \"\${_frameworks_dir}\")
+                     if(NOT \"\${_lensfun_real_name}\" STREQUAL \"liblensfun.2.dylib\")
                          execute_process(
-                             COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"${_lensfun_real_name}\" \"\${_frameworks_dir}/liblensfun.2.dylib\"
+                             COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"\${_lensfun_real_name}\" \"\${_frameworks_dir}/liblensfun.2.dylib\"
                              RESULT_VARIABLE _alcedo_lensfun_symlink_result
                          )
                          if(NOT _alcedo_lensfun_symlink_result EQUAL 0)
                              message(FATAL_ERROR \"Failed to create lensfun soname symlink in \${_frameworks_dir}\")
                          endif()
-                        "
-                    )
-                endif()
-            else()
-                install(FILES "${_lensfun_soname_path}"
-                    DESTINATION "${_bundle_frameworks_dest}"
-                    OPTIONAL
-                )
-            endif()
+                     endif()
+                 endif()
+                "
+            )
         endif()
 
         # Ensure JPEG XL runtime deps are present for OpenImageIO/Homebrew builds.
@@ -1914,9 +1916,9 @@ set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CM
 if(APPLE AND ALCEDO_MACOS_BUNDLE)
     # The update ZIP is created from the same bundle by create_macos_update_zip.cmake.
     set(CPACK_GENERATOR "DragNDrop")
-    set(CPACK_PACKAGE_NAME "${ALCEDO_MACOS_BUNDLE_NAME}")
+    set(CPACK_PACKAGE_NAME "${ALCEDO_MACOS_PRODUCT_NAME}")
     set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
-    set(CPACK_DMG_VOLUME_NAME "${ALCEDO_MACOS_BUNDLE_NAME}")
+    set(CPACK_DMG_VOLUME_NAME "${ALCEDO_MACOS_PRODUCT_NAME}")
     set(CPACK_DMG_FORMAT "UDBZ")
     # Package / DMG volume icon (same brand mark as the .app bundle).
     set(_alcedo_macos_pkg_icns
@@ -1931,7 +1933,13 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     set(CPACK_PACKAGE_NAME "AltRaw")
     set(CPACK_PACKAGE_VENDOR "AltRaw")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "AltRaw")
-    set(CPACK_PACKAGE_FILE_NAME "AlcedoStudio-${PROJECT_VERSION}-Windows-${CMAKE_SYSTEM_PROCESSOR}")
+    # The registry key of the installation keeps the name of the releases up to 0.3.8. The
+    # installer finds the installed version by this key: it removes that version and its
+    # shortcuts, and it installs into the same folder. With a new key, an installation of
+    # 0.3.8 or earlier would stay registered next to the new one (#1602). The user sees
+    # CPACK_NSIS_DISPLAY_NAME, not this key.
+    set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "Alcedo Studio")
+    set(CPACK_PACKAGE_FILE_NAME "AltRaw-${PROJECT_VERSION}-Windows-${CMAKE_SYSTEM_PROCESSOR}")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
         "AltRaw — RAW photo editor and digital asset manager")
     set(CPACK_PACKAGE_DESCRIPTION
@@ -2051,7 +2059,9 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE AND TARGET ${ALCEDO_MAIN_BIN})
     # and the packages would not be the verified bundle.
     set(CPACK_ALCEDO_MACOS_APP "${CMAKE_INSTALL_PREFIX}/${ALCEDO_MACOS_BUNDLE_NAME}.app")
     set(CPACK_INSTALL_CMAKE_PROJECTS "")
-    set(CPACK_INSTALLED_DIRECTORIES "${CPACK_ALCEDO_MACOS_APP};${ALCEDO_MACOS_BUNDLE_NAME}.app")
+    # The DMG holds the app with the product name. The update ZIP keeps the bundle name
+    # (create_macos_update_zip.cmake).
+    set(CPACK_INSTALLED_DIRECTORIES "${CPACK_ALCEDO_MACOS_APP};${ALCEDO_MACOS_PRODUCT_NAME}.app")
     set(CPACK_POST_BUILD_SCRIPTS "${CMAKE_SOURCE_DIR}/scripts/cmake/create_macos_update_zip.cmake")
 endif()
 include(CPack)

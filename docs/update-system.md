@@ -361,7 +361,7 @@ replace the `.app` in place.
    ```
 
    Open the generated DMG under `build/macos-release/package/`, copy
-   `AlcedoStudio.app` to a writable location (for example `~/Applications`), and
+   `AltRaw.app` to a writable location (for example `~/Applications`), and
    launch that copy. If Gatekeeper blocks the ad-hoc-signed build, open it once
    with Finder **Open** (right-click) and confirm. Note the build number printed
    by the package script.
@@ -412,14 +412,14 @@ replace the `.app` in place.
    - the downloader rejects any size/hash mismatch and changes to Install and
      restart only after verification;
    - Install and restart closes A, runs
-     `AlcedoStudio.app/Contents/Helpers/alcedo_update_installer`, extracts the
+     `Contents/Helpers/alcedo_update_installer` of the installed app, extracts the
      ZIP with `ditto`, replaces the same `.app` path, and relaunches with
      `/usr/bin/open`;
    - the updated app remains at the same path as A (for example under
      `~/Applications`); the helper must not create a second copy under
      `/Applications` or another default location;
    - a backup bundle named
-     `AlcedoStudio.app.update-backup-<UTC timestamp>` remains next to the new
+     `<installed app name>.app.update-backup-<UTC timestamp>` remains next to the new
      app after a successful install;
    - if A was installed in a non-writable folder, Install and restart fails
      cleanly, opens the verified ZIP for manual install, and does not delete the
@@ -449,6 +449,39 @@ The website should fetch
 `https://static.aoraw.org/updates/v1/stable/<platform>/manifest.json` and use
 `artifacts.<platform>.url` (Windows exe or macOS zip) or
 `artifacts.macos-arm64.manualUrl` (DMG).
+
+## Names that the update depends on
+
+The product name changed from Alcedo Studio to AltRaw after 0.3.8. An installed
+app of 0.3.8 or earlier installs the next update with its own update helper, so
+these names keep the value that those helpers and installers know. Change one of
+them only together with a migration for the installed apps.
+
+| Name | Value | Why it stays |
+|---|---|---|
+| Feed URL | `https://static.aoraw.org/updates/v1/<channel>/<platform>/manifest.json` | It is compiled into each installed app. |
+| Signing key | `altraw/src/config/update_public_key.txt` | Installed apps accept only this key. |
+| Windows registry key of the installation (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY`) | `Alcedo Studio` | The installer finds the installed version by this key. It removes that version with its shortcuts and installs into the same folder. With another key, the old version stays registered and a manual installation makes a second copy. |
+| App in the macOS update ZIP (`ALCEDO_MACOS_BUNDLE_NAME`) | `AlcedoStudio.app` | The helpers of 0.3.8 and earlier install a ZIP only when its app has the file name of the installed app. |
+| macOS bundle identifier | `studio.alcedo.Studio` | The macOS permissions are bound to it. |
+| Qt organization and application name | `Alcedo` | They select the settings and the data folders. |
+
+These names are free, because the app reads the package URL from the signed
+manifest and the installers show their display name:
+
+- The package file names (`AltRaw-<version>-Windows-AMD64.exe`,
+  `AltRaw-<version>-Darwin-arm64.zip` and `.dmg`).
+- The Windows display name, the default installation folder of a new
+  installation, and the shortcut names (`AltRaw`). An existing installation
+  keeps its folder, for example `C:\Program Files\Alcedo Studio`.
+- The name of the app in the DMG (`AltRaw.app`, `ALCEDO_MACOS_PRODUCT_NAME`),
+  the DMG volume name, and the name in the macOS menu bar.
+
+Since 0.3.9 the macOS helper installs the app of the ZIP at the path of the
+installed app, whatever the two file names are. An app that was installed from
+the DMG as `AltRaw.app` therefore keeps that name after an update, and an app
+that was installed as `AlcedoStudio.app` keeps that name. On macOS, an automatic
+update does not rename the installed app.
 
 ## Platform limits
 
