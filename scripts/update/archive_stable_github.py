@@ -233,7 +233,7 @@ def compose_github_release(
     macos_build = int(pair["macos_build"])
     windows_commit = str(pair["windows_commit"])
     macos_commit = str(pair["macos_commit"])
-    heading = f"Alcedo Studio {version} (windows {windows_build}/macOS {macos_build})"
+    heading = f"AltRaw {version} (windows {windows_build}/macOS {macos_build})"
     windows_notes = pair["windows"]["changelogs"]
     macos_notes = pair["macos"]["changelogs"]
     if not isinstance(windows_notes, dict) or not isinstance(macos_notes, dict):

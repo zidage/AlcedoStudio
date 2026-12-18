@@ -5,12 +5,12 @@
     <name>AboutPage</name>
     <message>
         <location filename="../qml/AboutPage.qml" line="+82"/>
-        <source>Welcome to Alcedo Studio</source>
+        <source>Welcome to AltRaw</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+10"/>
-        <source>The documentation walks you through importing, editing, and managing your photos step by step. Follow development on GitHub, and if Alcedo Studio is useful to you, consider supporting it with a donation.</source>
+        <source>The documentation walks you through importing, editing, and managing your photos step by step. Follow development on GitHub, and if AltRaw is useful to you, consider supporting it with a donation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -35,8 +35,8 @@
     </message>
     <message>
         <location line="+11"/>
-        <source>Alcedo Studio</source>
-        <translation type="unfinished">Alcedo Studio</translation>
+        <source>AltRaw</source>
+        <translation type="unfinished">AltRaw</translation>
     </message>
     <message>
         <location line="+9"/>
@@ -80,7 +80,7 @@
     </message>
     <message>
         <location line="+11"/>
-        <source>Alcedo Studio builds on research, open-source implementations, and community data from the wider imaging ecosystem:</source>
+        <source>AltRaw builds on research, open-source implementations, and community data from the wider imaging ecosystem:</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -619,7 +619,7 @@
     </message>
     <message>
         <location line="+21"/>
-        <source>This build does not include Codex OAuth import. Rebuild Alcedo Studio.</source>
+        <source>This build does not include Codex OAuth import. Rebuild AltRaw.</source>
         <translation type="obsolete"></translation>
     </message>
     <message>
@@ -922,7 +922,7 @@
         <translation type="unfinished">Cancel</translation>
     </message>
     <message>
-        <source>Advanced Content Analysis is removed from this version. The next version also removes this page. Delete your saved API keys and the Codex login now. After that, Alcedo Studio can no longer delete them for you.</source>
+        <source>Advanced Content Analysis is removed from this version. The next version also removes this page. Delete your saved API keys and the Codex login now. After that, AltRaw can no longer delete them for you.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1174,25 +1174,25 @@
     </message>
     <message>
         <location line="+1"/>
-        <source>This machine has an NVIDIA graphics card, but it does not meet Alcedo&apos;s CUDA runtime requirements. CUDA requires an NVIDIA graphics driver with CUDA %1 or newer.
+        <source>This machine has an NVIDIA graphics card, but it does not meet AltRaw&apos;s CUDA runtime requirements. CUDA requires an NVIDIA graphics driver with CUDA %1 or newer.
 
 %2
 
-Alcedo will use %3 instead.</source>
-        <translation>This machine has an NVIDIA graphics card, but it does not meet Alcedo&apos;s CUDA runtime requirements. CUDA requires an NVIDIA graphics driver with CUDA %1 or newer.
+AltRaw will use %3 instead.</source>
+        <translation>This machine has an NVIDIA graphics card, but it does not meet AltRaw&apos;s CUDA runtime requirements. CUDA requires an NVIDIA graphics driver with CUDA %1 or newer.
 
 %2
 
-Alcedo will use %3 instead.</translation>
+AltRaw will use %3 instead.</translation>
     </message>
     <message>
         <location line="+4"/>
         <source>CUDA acceleration is not supported on this machine because no NVIDIA graphics card was detected.
 
-Alcedo will use %1 instead.</source>
+AltRaw will use %1 instead.</source>
         <translation>CUDA acceleration is not supported on this machine because no NVIDIA graphics card was detected.
 
-Alcedo will use %1 instead.</translation>
+AltRaw will use %1 instead.</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -1210,12 +1210,12 @@ Alcedo will use %1 instead.</translation>
 
 %1
 
-Alcedo uses %2 instead.</source>
+AltRaw uses %2 instead.</source>
         <translation>Vulkan cannot start on this computer.
 
 %1
 
-Alcedo uses %2 instead.</translation>
+AltRaw uses %2 instead.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -1264,7 +1264,7 @@ Alcedo uses %2 instead.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>The accelerator change will apply after Alcedo restarts.</source>
+        <source>The accelerator change will apply after AltRaw restarts.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1877,16 +1877,6 @@ Alcedo uses %2 instead.</translation>
         <location line="+34"/>
         <source>全部图片</source>
         <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+119"/>
-        <source>Alcedo</source>
-        <translation type="unfinished">Alcedo</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Studio</source>
-        <translation type="unfinished">Studio</translation>
     </message>
     <message>
         <location line="+87"/>
@@ -5210,7 +5200,7 @@ Original source files on disk will be kept.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The default adjustment node applies Alcedo&apos;s default adjustments, so it is locked. A Mask drawn on it also limits those default adjustments to the masked area, which differs from traditional editing software.
+        <source>The default adjustment node applies AltRaw&apos;s default adjustments, so it is locked. A Mask drawn on it also limits those default adjustments to the masked area, which differs from traditional editing software.
 
 Create a new layer above it and draw the Mask there?</source>
         <translation type="unfinished"></translation>
@@ -5267,8 +5257,8 @@ Create a new layer above it and draw the Mask there?</source>
     <name>Main</name>
     <message>
         <location filename="../qml/Main.qml" line="+48"/>
-        <source>Alcedo Studio</source>
-        <translation type="unfinished">Alcedo Studio</translation>
+        <source>AltRaw</source>
+        <translation type="unfinished">AltRaw</translation>
     </message>
     <message>
         <location line="+292"/>
@@ -5423,7 +5413,7 @@ Create a new layer above it and draw the Mask there?</source>
 <context>
     <name>SavedAiKeysReminder</name>
     <message>
-        <source>Alcedo Studio still holds AI keys that you saved for Advanced Content Analysis, which this version removes. Delete them in Settings &gt; Saved AI Keys.</source>
+        <source>AltRaw still holds AI keys that you saved for Advanced Content Analysis, which this version removes. Delete them in Settings &gt; Saved AI Keys.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -5792,8 +5782,8 @@ Create a new layer above it and draw the Mask there?</source>
     </message>
     <message>
         <location line="+21"/>
-        <source>Restart Alcedo yourself to apply this backend change.</source>
-        <translation>Restart Alcedo yourself to apply this backend change.</translation>
+        <source>Restart AltRaw yourself to apply this backend change.</source>
+        <translation>Restart AltRaw yourself to apply this backend change.</translation>
     </message>
     <message>
         <location line="-562"/>
@@ -5818,7 +5808,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="-185"/>
-        <source>高级内容识别会通过你配置的 Anthropic / OpenAI 兼容提供商，与指定 agent 交互来识别图像内容并进行评分。数据保留、隐私与合规政策请咨询你使用的 AI 提供商；Alcedo Studio 不会保留任何内容。
+        <source>高级内容识别会通过你配置的 Anthropic / OpenAI 兼容提供商，与指定 agent 交互来识别图像内容并进行评分。数据保留、隐私与合规政策请咨询你使用的 AI 提供商；AltRaw 不会保留任何内容。
 
 这个设置界面的灵感来自 ccswitch，使用方式也类似。</source>
         <translation type="unfinished"></translation>
@@ -5881,7 +5871,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>The default adjustment node applies Alcedo&apos;s default adjustments, so it is locked. A Mask drawn on it also limits those defaults to the masked area. Layers you add yourself are not locked and are never affected by this setting.</source>
+        <source>The default adjustment node applies AltRaw&apos;s default adjustments, so it is locked. A Mask drawn on it also limits those defaults to the masked area. Layers you add yourself are not locked and are never affected by this setting.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6148,7 +6138,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+1"/>
-        <source>Alcedo Studio is up to date</source>
+        <source>AltRaw is up to date</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6168,12 +6158,12 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+2"/>
-        <source>The package is verified. Install will close Alcedo Studio, replace this copy, and reopen.</source>
+        <source>The package is verified. Install will close AltRaw, replace this copy, and reopen.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+2"/>
-        <source>Alcedo Studio is closing so the installer can replace this copy.</source>
+        <source>AltRaw is closing so the installer can replace this copy.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6314,18 +6304,8 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location filename="../qml/WelcomeDialog.qml" line="338"/>
-        <source>Alcedo Studio</source>
-        <translation>Alcedo Studio</translation>
-    </message>
-    <message>
-        <location filename="../qml/WelcomeDialog.qml" line="341"/>
-        <source>Alcedo</source>
-        <translation>Alcedo</translation>
-    </message>
-    <message>
-        <location filename="../qml/WelcomeDialog.qml" line="357"/>
-        <source>Studio</source>
-        <translation>Studio</translation>
+        <source>AltRaw</source>
+        <translation>AltRaw</translation>
     </message>
     <message>
         <location filename="../qml/WelcomeDialog.qml" line="369"/>
@@ -6350,8 +6330,8 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location filename="../qml/WelcomeDialog.qml" line="483"/>
-        <source>Choose a folder for the project file, then import your photos. Alcedo does not move or change the original photos.</source>
-        <translation>Choose a folder for the project file, then import your photos. Alcedo does not move or change the original photos.</translation>
+        <source>Choose a folder for the project file, then import your photos. AltRaw does not move or change the original photos.</source>
+        <translation>Choose a folder for the project file, then import your photos. AltRaw does not move or change the original photos.</translation>
     </message>
     <message>
         <location filename="../qml/WelcomeDialog.qml" line="515"/>
@@ -6584,12 +6564,12 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+39"/>
-        <source>Alcedo Studio is up to date.</source>
+        <source>AltRaw is up to date.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
-        <source>Alcedo Studio %1 is available.</source>
+        <source>AltRaw %1 is available.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6604,7 +6584,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+3"/>
-        <source>Downloading Alcedo Studio %1…</source>
+        <source>Downloading AltRaw %1…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6620,7 +6600,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     <message>
         <location line="+7"/>
         <location line="+126"/>
-        <source>Alcedo Studio %1 is ready to install.</source>
+        <source>AltRaw %1 is ready to install.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6640,7 +6620,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="+22"/>
-        <source>Alcedo Studio cannot replace the app in this folder. The update ZIP was opened for manual installation.</source>
+        <source>AltRaw cannot replace the app in this folder. The update ZIP was opened for manual installation.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6661,7 +6641,7 @@ CLIP / SigLIP 这类视觉语言模型会把图像和文字映射到同一语义
     </message>
     <message>
         <location line="-12"/>
-        <source>Alcedo Studio will close and install the update.</source>
+        <source>AltRaw will close and install the update.</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

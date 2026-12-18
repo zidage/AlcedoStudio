@@ -159,7 +159,7 @@ if (-not $SkipVulkanAssetCheck) {
     # The Vulkan loader (vulkan-1.dll) comes with the GPU driver; the package does not ship it.
     $systemVulkanLoader = Join-Path $env:SystemRoot 'System32\vulkan-1.dll'
     if (-not (Test-Path -LiteralPath $systemVulkanLoader -PathType Leaf)) {
-        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it cannot start Alcedo Studio." -ForegroundColor Yellow
+        Write-Host "[alcedo] Warning: vulkan-1.dll not found in System32. This computer cannot run the Vulkan check; a user PC without it cannot start AltRaw." -ForegroundColor Yellow
     } else {
         $savedGpuPath = $env:Path
         try {

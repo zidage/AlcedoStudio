@@ -4,7 +4,7 @@ Date: 2026-09-24
 
 Status: Phases S0, S1, S2, and S3 complete (2026-09-24); S4, S5, S6, S7, and S8 complete (2026-09-25); S9 qualification: benchmark re-measured after S8 (step 4), steps 1–3 open
 
-Primary owner: Alcedo Studio storage (Image schema, import, sleeve filter SQL) and library search.
+Primary owner: AltRaw storage (Image schema, import, sleeve filter SQL) and library search.
 
 Affected areas:
 

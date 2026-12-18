@@ -2,7 +2,7 @@
 
 AI Denoise removes the sensor noise of a RAW photo with a neural network. The network reads the
 RAW mosaic of the photo and gives a full-color image, so it does the demosaic of the photo as
-well. Alcedo Studio runs it in the Develop stage of the full-size render: in the editor and in
+well. AltRaw runs it in the Develop stage of the full-size render: in the editor and in
 the export. The RAW file stays the photo; the denoised image lives in the render cache of the
 running application.
 
@@ -75,7 +75,7 @@ the queue.
 | Card | Cause | What to do |
 | --- | --- | --- |
 | AI Denoise model not installed | The model folder lacks the AI Denoise model | **Open AI Models** and download it, or **Turn Off AI Denoise** |
-| This GPU is too slow for AI Denoise | The projected time of the photo is above the slow-device limit | **Turn Off AI Denoise**; the device stays marked as slow until Alcedo Studio restarts |
+| This GPU is too slow for AI Denoise | The projected time of the photo is above the slow-device limit | **Turn Off AI Denoise**; the device stays marked as slow until AltRaw restarts |
 | AI Denoise does not support this sensor | A pasted switch reached an X-Trans or monochrome RAW file, or a raster image | **Turn Off AI Denoise** |
 | AI Denoise failed | The runtime reported an error, for example of the GPU or of its memory | Read the text of the card; **Turn Off AI Denoise** renders the photo with the standard demosaic |
 

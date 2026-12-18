@@ -12,7 +12,7 @@
     (scripts/setup_linux_appimage_build_ubuntu2204.sh) pin the same release. Project saves write
     DuckDB storage version v1.5.0, so the runtime must be 1.5.0 or later.
 
-    Close Alcedo Studio and test executables first: Windows keeps a loaded duckdb.dll locked.
+    Close AltRaw and test executables first: Windows keeps a loaded duckdb.dll locked.
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/install_duckdb_windows.ps1
 #>

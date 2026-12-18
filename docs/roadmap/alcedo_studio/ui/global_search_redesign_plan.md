@@ -7,7 +7,7 @@ check of GS2 and GS4 in `alcedo_main` is open (see the GS4 completion record).
 
 Source revision of the audit: `main` at `ada6f002c`.
 
-Primary owner: Alcedo Studio library search (search palette, Library search results, and
+Primary owner: AltRaw library search (search palette, Library search results, and
 natural-language ranking).
 
 Tracking issue: [#423](https://github.com/zidage/AlcedoStudio/issues/423). Sub-issues: [#420](https://github.com/zidage/AlcedoStudio/issues/420) (GS1), [#421](https://github.com/zidage/AlcedoStudio/issues/421) (GS2), [#422](https://github.com/zidage/AlcedoStudio/issues/422) (GS3 to GS5). Related: [#424](https://github.com/zidage/AlcedoStudio/issues/424) (sidecar residency).

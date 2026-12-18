@@ -1,4 +1,4 @@
-# Alcedo Studio QML per-file VI
+# AltRaw QML per-file VI
 
 This catalog records approved visual decisions for individual QML files. It
 complements the global token, spacing, typography, icon, and motion rules in
@@ -40,7 +40,7 @@ surface must use those values.
 
 ### Review evidence (2026-11-09)
 
-The native Windows test host showed the real dialog in Alcedo and Classic at 1200 x 760.
+The native Windows test host showed the real dialog in AltRaw and Classic at 1200 x 760.
 Long Unicode paths wrap; the rated survivor stays unselected; a missing source uses AlertBadge.
 Space toggles a row. A search hiding all rows preserves the 105-entry count and the confirmation's
 104-duplicate / one-missing split. Cancel applies no removal. The editor launcher reopens the same
@@ -52,7 +52,7 @@ The native host did not resize during this review, so 960 x 640 appearance is no
 Backup/restore error states and scan cancellation were verified through C++ owner/controller tests.
 
 
-The revised dialog was reviewed natively in Alcedo and Classic after the UI revision. Sidebar icons,
+The revised dialog was reviewed natively in AltRaw and Classic after the UI revision. Sidebar icons,
 labels, and vertical centers align; the X closes and reopening retains the scan. The compact progress
 card showed the real backup stage and `0 / 105`; successful reopening reported 105 removed and one
 retained, with a verified backup. The four-star survivor remained, and a repeat scan had no findings.
@@ -63,7 +63,7 @@ Update the relevant file entry whenever an approved visual decision changes.
 Do not add automated tests whose purpose is to freeze colors, fills, borders,
 icon tint, shadows, or screenshots. Functional tests can verify interaction,
 state ownership, accessibility, clipping, and persistence. Review appearance
-manually in all documented states and in both Alcedo and Classic themes.
+manually in all documented states and in both AltRaw and Classic themes.
 
 ## Mask Groups panel
 
@@ -213,7 +213,7 @@ Review the panel at 260 px, 320 px, and 460 px widths in both themes:
 
 ### Manual review
 
-Review the dialog at 260 px / 320 px / 460 px pane widths, in both Alcedo and
+Review the dialog at 260 px / 320 px / 460 px pane widths, in both AltRaw and
 Classic themes, and at DPR 1.0, 1.5, and 2.0:
 
 1. Copy mode: confirm the Version, node, and item panes render with stable
@@ -396,7 +396,7 @@ move with Cancel, the removal confirmation, and a removal error badge.
 
 ### Manual review
 
-Review at 1280 x 800 and at the minimum window size, in both Alcedo and
+Review at 1280 x 800 and at the minimum window size, in both AltRaw and
 Classic themes, in Simplified Chinese and English:
 
 1. Ready state with three cover thumbnails, with fewer than three photos, and
@@ -532,7 +532,7 @@ labels.
   and All Photos rows, the Collections section with its tree, and the Import
   button at the foot. The edge in the gap to the workspace sets the width;
   a double-click sets the default width.
-- The "Alcedo" wordmark keeps the theme accent (documented use).
+- "Alt" of the AltRaw wordmark keeps the theme accent (documented use).
 - The selected row (tree or navigation) is the quiet `controlHoveredFillColor`
   well with unchanged `textColor` text in `fontWeightStrong`. No side stripe.
 - Tree rows: chevron column, icon column (`folder-symlink.svg` for a mount
@@ -686,7 +686,7 @@ labels.
 
 ### Manual review
 
-Review in Alcedo and Classic themes, at a narrow Inspector width, with the
+Review in AltRaw and Classic themes, at a narrow Inspector width, with the
 Inspector closed, with collapsed groups, with a failed query, and with an empty
 filtered result. Switch to a large collection and change a filter on it: the
 placeholder grid and the compact mark appear, never No Photos Yet. No accent color is visible in the Library workspace except the
@@ -732,7 +732,7 @@ image root, star overlay, editing tile ink).
 ### Manual review
 
 Import a folder with tens of thousands of files of which most are not RAW, in
-Alcedo and Classic themes: the dialog appears at once, the count and folder
+AltRaw and Classic themes: the dialog appears at once, the count and folder
 line move while scanning, Import is available only after the scan, the overlay
 appears immediately after Import, the expected total shrinks, the track keeps
 moving, and the saving phase shows a spinning ring.
@@ -784,7 +784,7 @@ moving, and the saving phase shows a spinning ring.
 
 ### Manual review
 
-In Alcedo and Classic themes: open the palette with and without the settings
+In AltRaw and Classic themes: open the palette with and without the settings
 drawer, in a wide and in a narrow window; the disabled check boxes with
 natural-language search on; empty query with and without recent
 searches; a field query (loading frames, three previews, no matches, error); a
@@ -823,7 +823,7 @@ a recommendation row, a recent search, and a photo click.
 
 ### Manual review
 
-In Alcedo and Classic themes, English and Chinese: each AI Denoise kind over a
+In AltRaw and Classic themes, English and Chinese: each AI Denoise kind over a
 light and a dark photo, and over a viewport with no frame yet; the minimum
 window (960 x 640) and a wide window; Show Details closed and open with a long
 error (the well scrolls), Copy, and a narrow viewport where the title wraps.
@@ -857,7 +857,7 @@ error (the well scrolls), Copy, and a narrow viewport where the title wraps.
 
 ### Manual review
 
-In Alcedo and Classic themes, English and Chinese: the dialog with a short and
+In AltRaw and Classic themes, English and Chinese: the dialog with a short and
 a long detail (the well scrolls), Copy Details, and the narrow window; two
 backend categories one after the other; the error notice over the Library and
 over the editor. `alcedo_main --test-error-record=device_lost` opens the dialog

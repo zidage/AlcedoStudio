@@ -20,7 +20,7 @@ git submodule update --init --recursive alcedo_studio/src/third_party/libultrahd
 
 ## How about `LibRaw`?
 
-Alcedo uses the pinned custom LibRaw submodule in `alcedo_studio/src/third_party/libraw` so Nikon HE/HE* compressed RAW support is available on both macOS and Windows. The Windows presets require this bundled checkout and intentionally do not fall back to the vcpkg LibRaw package.
+AltRaw uses the pinned custom LibRaw submodule in `alcedo_studio/src/third_party/libraw` so Nikon HE/HE* compressed RAW support is available on both macOS and Windows. The Windows presets require this bundled checkout and intentionally do not fall back to the vcpkg LibRaw package.
 
 ```powershell
 git submodule update --init --recursive alcedo_studio/src/third_party/libraw

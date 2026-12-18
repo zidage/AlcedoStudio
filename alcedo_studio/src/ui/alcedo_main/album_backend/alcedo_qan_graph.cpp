@@ -531,8 +531,8 @@ auto AlcedoQanGraph::InsertNodeVisual(const EditorNodeProjection& node,
   if (qan_node == nullptr) {
     if (ComponentFor(node.node_kind) == nullptr) {
       return node.node_kind == EditorNodeKind::ColorGrade
-                 ? QStringLiteral("Alcedo color-grade node delegate is not set")
-                 : QStringLiteral("Alcedo endpoint node delegate is not set");
+                 ? QStringLiteral("AltRaw color-grade node delegate is not set")
+                 : QStringLiteral("AltRaw endpoint node delegate is not set");
     }
     return QStringLiteral("Qan node creation failed");
   }
@@ -616,7 +616,7 @@ auto AlcedoQanGraph::InsertEdgeVisual(const EditorNodeEdgeProjection& edge, bool
     return QStringLiteral("Qan edge already exists");
   }
   if (delegate_library_.EdgeComponent() == nullptr) {
-    return QStringLiteral("Alcedo edge delegate is not loaded");
+    return QStringLiteral("AltRaw edge delegate is not loaded");
   }
   auto* source = NodeFor(edge.source_node_id);
   auto* dest   = NodeFor(edge.destination_node_id);

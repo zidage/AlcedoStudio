@@ -856,7 +856,7 @@ int main(int argc, char** argv) {
   using namespace altraw::ui;
   using namespace altraw::ui::frametime;
 
-  // The settings of the run: an INI file in the work folder, so the settings of Alcedo Studio do
+  // The settings of the run: an INI file in the work folder, so the settings of AltRaw do
   // not change. The thumbnail disk cache and the photo layout of the run are written there.
   QCoreApplication::setOrganizationName(QStringLiteral("Alcedo"));
   QCoreApplication::setOrganizationDomain(QStringLiteral("alcedo.app"));

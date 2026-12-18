@@ -2,7 +2,7 @@
 
 ## Component Overview
 
-`AdjustmentTransferDialog` is the Alcedo Studio modal for copying selected adjustment
+`AdjustmentTransferDialog` is the AltRaw modal for copying selected adjustment
 values from a named image Version or confirming a previously captured package for one or more
 target images. In copy mode it presents three panes bound to a C++ dialog model: source
 Versions, transferable nodes, and the focused node's transferable items. In paste mode it

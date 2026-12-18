@@ -1,6 +1,6 @@
 # Embedded DNG color profiles
 
-Alcedo applies embedded DNG camera calibration and color correction tables before its
+AltRaw applies embedded DNG camera calibration and color correction tables before its
 ACES output transform. This fixes the desaturated appearance caused by using a
 ForwardMatrix without its accompanying HueSatMap and LookTable.
 
@@ -31,9 +31,9 @@ LookTable in that order, then converts back to AP1 and encodes ACEScc. CUDA, Ope
 and Metal compile the same table evaluation code. Table buffers belong to the render
 workspace and remain alive through GPU submission. No CPU rendering substitute is used.
 
-Alcedo retains positive scene values above one for its floating-point pipeline. Table
+AltRaw retains positive scene values above one for its floating-point pipeline. Table
 lookup coordinates stop at the table boundary; table corrections do not clip the
-resulting positive scene values. This is an Alcedo scene-linear extension, not a claim
+resulting positive scene values. This is an AltRaw scene-linear extension, not a claim
 of pixel equivalence to the SDK's bounded reference renderer. Negative ProPhoto
 channels are clamped before HSV table evaluation.
 
@@ -86,7 +86,7 @@ The profile tables are runtime data:
 A DCP file (DNG Camera Profile file) from a folder that the user supplies can replace the import
 profile of a RAW or DNG image
 ([DCP Camera Profile Plan](roadmap/alcedo_studio/raw-processing/dcp_camera_profile_plan.md)).
-Alcedo Studio ships no DCP files. An example folder is `Resources/CameraProfiles/Camera` of a
+AltRaw ships no DCP files. An example folder is `Resources/CameraProfiles/Camera` of a
 Lightroom Classic installation.
 
 ### Library folder and camera match
@@ -142,7 +142,7 @@ of Color Grade 1, in the Tone Curve section, where the user sees and edits it
 section 11, #911). Its symbols:
 
 - `x` is the curve input on the ACEScc axis of the Tone Curve, and `v(x)` its scene value.
-- `E_a` is the exposure anchor, 1.5 EV: Alcedo +1.5 EV renders mid grey as ACR 0 EV.
+- `E_a` is the exposure anchor, 1.5 EV: AltRaw +1.5 EV renders mid grey as ACR 0 EV.
 - `C` is the profile curve as a 4097-entry spline table.
 - `H` is the highlight shoulder at the input of `C`: identity up to the knee `k` = 0.5 (one stop
   below raw white), then `1 - (1 - k)^2 / (v + 1 - 2k)` for an input `v`. It has slope 1 at the
@@ -177,7 +177,7 @@ switch is on, and the DRT method is ALDRT or ACES 2.0:
 ## Scope and verification
 
 This support covers the single/dual-illuminant color path described above, from an embedded DNG
-profile or a DCP file. Alcedo renders through its own output transform; a DCP tone curve enters
+profile or a DCP file. AltRaw renders through its own output transform; a DCP tone curve enters
 as points of the RGB curve. Outside this scope: triple-illuminant profiles, the
 `ProfileToneCurve` of an embedded DNG profile, the ACR3 default curve, and Adobe process-version
 rendering. A DCP file with `ColorMatrix3`, `RGBTables`, or a `ReductionMatrix` fails to load with
@@ -223,14 +223,14 @@ and [table import](https://android.googlesource.com/platform/external/dng_sdk/+/
 
 | Symbol or parameter | Meaning | Unit | Value | Source |
 | --- | --- | --- | --- | --- |
-| `x` | Curve input of the Tone Curve | ACEScc | 0 to 1 | Alcedo |
-| `E_a` | Exposure anchor between Alcedo and ACR | EV | 1.5 | Data, study section 3.3 |
+| `x` | Curve input of the Tone Curve | ACEScc | 0 to 1 | AltRaw |
+| `E_a` | Exposure anchor between AltRaw and ACR | EV | 1.5 | Data, study section 3.3 |
 | `C` | Profile tone curve as a spline table | display light | 4097 entries on [0, 1] | DNG SDK |
 | `H` | Highlight shoulder at the curve input | ACR scale (raw white 1) | identity to `k`, limit 1 | Study section 6.6 |
 | `k` | Knee of `H` (`kProfileToneHighlightKnee`) | ACR scale | 0.5, one stop below raw white | Study section 6.6 |
 | Fit goal | Error at which the fit stops adding points | CIE L* of display light | 0.2 | `kProfileToneCurveFitGoalLightness` |
 | Fit points | Largest number of points of the fitted curve | points | 16 | Tone Curve limit |
-| `N_m^-1` | Inverse neutral response of DRT method `m` | relative scene light | 4097 entries | Alcedo DRT, default parameters, 100 nits |
+| `N_m^-1` | Inverse neutral response of DRT method `m` | relative scene light | 4097 entries | AltRaw DRT, default parameters, 100 nits |
 | `profile_tone` | Develop key of `camera_profile_file`; written only as `false` | boolean | default true | Study section 6.3 |
 | Entry contrast | Contrast of Color Grade 1 after a profile curve entry | slider value | 0 | User decision, study section 6.5 |
 | Entry saturation | Saturation of Color Grade 1 after a profile curve entry | multiplier | 1.0 | User decision, study section 6.5 |

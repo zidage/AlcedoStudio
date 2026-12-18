@@ -916,20 +916,14 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 0
                     Label {
-                        text: qsTr("Alcedo")
+                        text: "Alt"
                         font.family: theme ? theme.headlineFontFamily : appTheme.headlineFontFamily
                         font.pixelSize: 17
                         font.weight: 700
                         color: theme ? theme.colAccentPrimary : appTheme.accentColor
                     }
                     Label {
-                        text: " "
-                        font.family: theme ? theme.headlineFontFamily : appTheme.headlineFontFamily
-                        font.pixelSize: 17
-                        font.weight: 700
-                    }
-                    Label {
-                        text: qsTr("Studio")
+                        text: "Raw"
                         font.family: theme ? theme.headlineFontFamily : appTheme.headlineFontFamily
                         font.pixelSize: 17
                         font.weight: 700

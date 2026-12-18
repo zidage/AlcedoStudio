@@ -45,7 +45,7 @@ auto QanDelegateLibrary::EnsureLoaded(QQmlEngine& engine, qan::Graph& graph) -> 
 
   if (!color_grade_component_) {
     auto loaded = LoadComponent(engine, color_grade_delegate_url_,
-                                QStringLiteral("Alcedo color-grade node delegate"));
+                                QStringLiteral("AltRaw color-grade node delegate"));
     if (!loaded.component) {
       return loaded.error;
     }
@@ -53,14 +53,14 @@ auto QanDelegateLibrary::EnsureLoaded(QQmlEngine& engine, qan::Graph& graph) -> 
   }
   if (!endpoint_component_) {
     auto loaded = LoadComponent(engine, endpoint_delegate_url_,
-                                QStringLiteral("Alcedo endpoint node delegate"));
+                                QStringLiteral("AltRaw endpoint node delegate"));
     if (!loaded.component) {
       return loaded.error;
     }
     endpoint_component_ = std::move(loaded.component);
   }
   if (!edge_component_) {
-    auto loaded = LoadComponent(engine, edge_delegate_url_, QStringLiteral("Alcedo edge delegate"));
+    auto loaded = LoadComponent(engine, edge_delegate_url_, QStringLiteral("AltRaw edge delegate"));
     if (!loaded.component) {
       return loaded.error;
     }
@@ -120,13 +120,13 @@ auto QanDelegateLibrary::InstallPortDelegate(QQmlEngine& engine, qan::Graph& gra
   if (port_delegate_graph_.data() == &graph) {
     return {};
   }
-  auto loaded = LoadComponent(engine, port_delegate_url_, QStringLiteral("Alcedo port delegate"));
+  auto loaded = LoadComponent(engine, port_delegate_url_, QStringLiteral("AltRaw port delegate"));
   if (!loaded.component) {
     return loaded.error;
   }
   auto* component = loaded.component.get();
   if (!graph.setProperty("portDelegate", QVariant::fromValue(component))) {
-    return QStringLiteral("Alcedo port delegate installation failed");
+    return QStringLiteral("AltRaw port delegate installation failed");
   }
   loaded.component.release();
   port_delegate_graph_ = &graph;
@@ -138,13 +138,13 @@ auto QanDelegateLibrary::InstallPortDockDelegate(QQmlEngine& engine, qan::Graph&
     return {};
   }
   auto loaded =
-      LoadComponent(engine, port_dock_delegate_url_, QStringLiteral("Alcedo port dock delegate"));
+      LoadComponent(engine, port_dock_delegate_url_, QStringLiteral("AltRaw port dock delegate"));
   if (!loaded.component) {
     return loaded.error;
   }
   auto* component = loaded.component.get();
   if (!graph.setProperty("horizontalDockDelegate", QVariant::fromValue(component))) {
-    return QStringLiteral("Alcedo port dock delegate installation failed");
+    return QStringLiteral("AltRaw port dock delegate installation failed");
   }
   loaded.component.release();
   port_dock_delegate_graph_ = &graph;
@@ -159,7 +159,7 @@ auto QanDelegateLibrary::InstallInvisibleSelectionDelegate(QQmlEngine& engine, q
   auto component = std::make_unique<QQmlComponent>(&engine);
   component->setData(QByteArrayLiteral("import QtQuick\nItem {}\n"), QUrl());
   if (component->isError() || !component->isReady()) {
-    QString error = QStringLiteral("Alcedo selection delegate failed to load");
+    QString error = QStringLiteral("AltRaw selection delegate failed to load");
     if (!component->errorString().isEmpty()) {
       error += QStringLiteral(": ") + component->errorString().trimmed();
     }
@@ -167,7 +167,7 @@ auto QanDelegateLibrary::InstallInvisibleSelectionDelegate(QQmlEngine& engine, q
   }
   auto* raw_component = component.get();
   if (!graph.setProperty("selectionDelegate", QVariant::fromValue(raw_component))) {
-    return QStringLiteral("Alcedo selection delegate installation failed");
+    return QStringLiteral("AltRaw selection delegate installation failed");
   }
   component.release();
   selection_delegate_graph_ = &graph;

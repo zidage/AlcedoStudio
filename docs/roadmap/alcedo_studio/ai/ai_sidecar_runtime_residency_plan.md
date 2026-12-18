@@ -8,7 +8,7 @@ the GUI checks).
 
 Source revision of the audit: `main` at `ada6f002c`.
 
-Primary owner: Alcedo Studio AI runtime (`AiSidecarRuntimeService` and the `alcedo_mind` Rust
+Primary owner: AltRaw AI runtime (`AiSidecarRuntimeService` and the `alcedo_mind` Rust
 sidecar).
 
 Issue: [#424](https://github.com/zidage/AlcedoStudio/issues/424). Related: [#423](https://github.com/zidage/AlcedoStudio/issues/423) (global search redesign).

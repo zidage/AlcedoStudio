@@ -1,6 +1,6 @@
-# Contributing to Alcedo Studio
+# Contributing to AltRaw
 
-Thank you for your interest in Alcedo Studio. Read this guide before you open an
+Thank you for your interest in AltRaw. Read this guide before you open an
 issue, a discussion, or a pull request. Contributions that do not follow these rules
 can be closed without review.
 
@@ -113,7 +113,7 @@ use issues to plan and track all work, so the rules above do not apply to them.
 ### Progress tracking
 
 - Maintainers add each issue that is planned or in work to the
-  [Alcedo Studio development roadmap](https://github.com/users/zidage/projects/1)
+  [AltRaw development roadmap](https://github.com/users/zidage/projects/1)
   project, and keep its `Status` field current: `Todo`, `In progress`, `Done`.
 - User feedback goes into the same project. When a maintainer accepts a `[FEATURE]`
   issue or an idea from Discussions, or confirms a `[BUG]` issue from a user, the
@@ -170,7 +170,7 @@ area it touches.
 
 ## Licence of contributions
 
-Alcedo Studio is licensed under the Apache License, Version 2.0. A contribution that you
+AltRaw is licensed under the Apache License, Version 2.0. A contribution that you
 submit to this repository is licensed under the same licence (section 5 of the
 [LICENSE](LICENSE)).
 

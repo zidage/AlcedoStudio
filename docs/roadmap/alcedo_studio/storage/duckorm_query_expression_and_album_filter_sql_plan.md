@@ -4,7 +4,7 @@ Date: 2026-08-08
 
 Status: Phase 1–3 complete; deferred checks complete
 
-Primary owner: Alcedo Studio storage (`duckorm`, Mapper, Store) and sleeve filter SQL.
+Primary owner: AltRaw storage (`duckorm`, Mapper, Store) and sleeve filter SQL.
 
 Affected areas:
 

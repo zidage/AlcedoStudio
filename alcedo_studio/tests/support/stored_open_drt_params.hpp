@@ -10,7 +10,7 @@
 namespace altraw::test {
 
 /**
- * The DRT params of a document written by Alcedo Studio 0.3.8, before ALDRT: method `open_drt`,
+ * The DRT params of a document written by AltRaw 0.3.8, before ALDRT: method `open_drt`,
  * look Arriba, tonescale Custom with a changed contrast `tn_con`, and Rec.2020 with ST 2084 at
  * 1000 nits. The numbers have the text that 0.3.8 wrote: the decimal text of each float.
  * ALDRT plan, section 2.3: this object reads as ALDRT and writes back to these bytes.

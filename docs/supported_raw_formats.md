@@ -1,6 +1,6 @@
 # Supported RAW and Image Formats
 
-Alcedo Studio can import the RAW and general image formats listed below. The RAW pipeline is built on a patched fork of [LibRaw](https://github.com/zidage/LibRaw), which provides the underlying decoder, metadata extraction, and camera-specific handling.
+AltRaw can import the RAW and general image formats listed below. The RAW pipeline is built on a patched fork of [LibRaw](https://github.com/zidage/LibRaw), which provides the underlying decoder, metadata extraction, and camera-specific handling.
 
 ## Import File Extensions
 
@@ -73,21 +73,21 @@ The bundled LibRaw fork covers the major vendor formats, including:
 
 Nikon High-Efficiency (`HE`) and High-Efficiency★ (`HE*`) NEFs use a JPEG-XS-like compressed codestream inside the standard TIFF/NEF container. As of the upstream LibRaw 0.22 release, these files are **not supported** for the affected cameras.
 
-Alcedo Studio ships a patched LibRaw fork that decodes HE / HE\* NEFs without relying on Nikon NX Studio or any closed SDK. Validated samples include:
+AltRaw ships a patched LibRaw fork that decodes HE / HE\* NEFs without relying on Nikon NX Studio or any closed SDK. Validated samples include:
 
 - Nikon Z 8
 - Nikon Z 9
 - Nikon Z 6 III
 - Nikon Z 50 II
 
-The decoder handles the dynamic per-precinct `Bp/Br` regimes that Nikon uses across these models, so both the smaller `HE` files and the even more compact `HE*` files can be opened, demosaiced, and graded inside Alcedo Studio.
+The decoder handles the dynamic per-precinct `Bp/Br` regimes that Nikon uses across these models, so both the smaller `HE` files and the even more compact `HE*` files can be opened, demosaiced, and graded inside AltRaw.
 
 The patched decoder lives in the project's LibRaw fork:  
 **https://github.com/zidage/LibRaw**
 
 ## Export Formats
 
-For export, Alcedo Studio supports:
+For export, AltRaw supports:
 
 | Format | Notes |
 | --- | --- |

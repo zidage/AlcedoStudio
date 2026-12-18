@@ -294,7 +294,7 @@ No model file changes. The model directory of SM3.C serves SM3.D.
 
 ## 7. Implementation phases
 
-SM3.D is one pull request in the Alcedo Studio repository and one in the lab repository. The proto
+SM3.D is one pull request in the AltRaw repository and one in the lab repository. The proto
 change removes `person_indices`, so the Rust part and the C++ part must change together.
 
 ### 7.1 SM3.D.1 — Lab rule, user check, Rust service, and port check
@@ -341,7 +341,7 @@ DirectML and on the CPU.
 **Exit criteria.** Step 4 accepted by the user; all tests of section 8.1 and 8.3 pass; the
 measurements are recorded.
 
-**Expected diff.** Alcedo Studio: 1,050-1,350 lines (Rust production 300-400, Rust tests
+**Expected diff.** AltRaw: 1,050-1,350 lines (Rust production 300-400, Rust tests
 450-550, port check 120-180, Python reference 80-120, documents 100). Lab: 300-450 lines in the lab
 repository.
 
@@ -541,7 +541,7 @@ alpha is the arm of the subject).
 | Port check criterion of the person crop alpha (section 8.3) | 0.998 on the CPU devices, as planned. On the float16 devices (DirectML, Core ML `All`): IoU >= 0.99, or at most 0.05 % of the crop grid pixels different. | With the bit-exact input, DirectML gives IoUs down to 0.9926, and onnxruntime-directml in Python on the same inputs gives the same values (a temporary check script on the port reference crops). Small upscaled crops have wide edges near 0.5. `DSC_1535` person 5 (the subject arm, 1,719 inside pixels) has IoU 0.954 with 82 different pixels (0.022 %). The plan assumed the Subject tolerance; it does not hold for float16 crop runs. |
 | Lab measurement scripts of issues #5 and #8 | The old People rule stays in the lab as `select_people_sam_boxes`, used only by `compare_providers.py` and `compare_with_measurement_scripts.py`. | These scripts reproduce recorded results of earlier issues. The People tool and the check use the new rule. |
 
-**Actual changed modules and diff:** Alcedo Studio about 2,230 changed lines (1,753 added, 473
+**Actual changed modules and diff:** AltRaw about 2,230 changed lines (1,753 added, 473
 removed): Rust production about 560 (task rules, image entry, engine, server, proto), Rust unit tests
 about 700, port check 345, Python reference 77, C++ 90 and its tests 86, documents. Lab: 2,700
 added lines, of which 1,879 are the result JSON (scripts 700, report 122). The estimate (1,300 to

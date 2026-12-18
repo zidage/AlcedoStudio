@@ -14,7 +14,7 @@ That plan also executes the OpenCL O6 and Metal M7 removal and performance accep
 
 Delivery: Stacked PR。当前文档分支 `feature/gpu-pipeline-dag-redesign` 是整个堆栈的根。
 
-Primary owner: Alcedo Studio 编辑管线。
+Primary owner: AltRaw 编辑管线。
 
 Affected areas:
 

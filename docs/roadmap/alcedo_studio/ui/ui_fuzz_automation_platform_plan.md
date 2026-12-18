@@ -12,7 +12,7 @@ Status: Phase 0–5 complete on 2026-08-03; Phase 6 (Seeded fuzzing and hardenin
 
 ## Problem
 
-Alcedo Studio has no automated end-to-end UI exercising. Deadlocks, crashes, and correctness
+AltRaw has no automated end-to-end UI exercising. Deadlocks, crashes, and correctness
 regressions in the QML shell are found manually. Existing tests are GoogleTest unit/integration
 suites plus targeted Qt Quick Tests; nothing drives the real QML shell through realistic input
 sequences. Two OS-modal flows block unattended runs: `WelcomeDialog.qml` (project open/create)
@@ -114,7 +114,7 @@ One line per message. Requests carry `id`; replies echo it. The runner is the on
 
 ```
 ->  {"id":17,"method":"snapshot"}
-<-  {"id":17,"result":{"window":"Alcedo Studio","elements":[...]}}
+<-  {"id":17,"result":{"window":"AltRaw","elements":[...]}}
 ->  {"id":18,"method":"click","target":"project.import"}
 <-  {"id":18,"result":"ok"}
 ->  {"id":19,"method":"wait","target":"photoGrid","property":"count","gte":1}

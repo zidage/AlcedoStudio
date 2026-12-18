@@ -114,10 +114,10 @@ void ReportBackendStartFailure(const altraw::ErrorRecord& record, const QString&
     return;
   }
   const QString release_url = QString::fromLatin1(altraw::kLastMultiBackendReleaseUrl);
-  QMessageBox box(QMessageBox::Critical, QStringLiteral("Alcedo"), QString{}, QMessageBox::Ok);
+  QMessageBox box(QMessageBox::Critical, QStringLiteral("AltRaw"), QString{}, QMessageBox::Ok);
   box.setTextFormat(Qt::RichText);
   box.setText(QStringLiteral("<p><b>%1</b></p><p>%2</p>")
-                  .arg(altraw::ui::Tr("Alcedo cannot start a GPU backend.").toHtmlEscaped(),
+                  .arg(altraw::ui::Tr("AltRaw cannot start a GPU backend.").toHtmlEscaped(),
                        altraw::ui::ErrorRecordTitle(record).Render().toHtmlEscaped()));
   box.setInformativeText(
       QStringLiteral("<p>%1</p><p><a href=\"%2\">%3</a></p>")

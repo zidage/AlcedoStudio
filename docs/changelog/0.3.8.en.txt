@@ -1,4 +1,4 @@
-Alcedo Studio 0.3.8
+AltRaw 0.3.8
 
 !!! WARNING: BACK UP ALL YOUR PROJECT FILES BEFORE YOU UPDATE !!!
 -----------------------------------------------------------------
@@ -24,7 +24,7 @@ Vulkan is the only GPU backend
 - Your GPU and its driver must support Vulkan 1.3. Update the GPU driver
   before the first start. The first start checks Vulkan on your GPU and can
   take some seconds longer.
-- If Vulkan cannot start, Alcedo Studio shows the error and the log file,
+- If Vulkan cannot start, AltRaw shows the error and the log file,
   and then closes. No other backend starts. The Previous Release button of
   the dialog opens the page of the 0.3.8 preview, the last version with
   CUDA, OpenCL, and Metal.
@@ -47,13 +47,13 @@ Rendering changes
 
 Apache-2.0 licence
 ------------------
-- Alcedo Studio is now under the Apache License 2.0. The versions from 0.1.2
+- AltRaw is now under the Apache License 2.0. The versions from 0.1.2
   to the 0.3.8 preview were under GPL-3.0.
 - The code that came from GPLv3 projects is replaced with our own code: the
   demosaic and the highlight reconstruction are written from published
   papers (Zhang and Wu, 2005; Zhang and Brainard, 2004), ALDRT replaces
   OpenDRT, and an own reader for EXIF and XMP replaces Exiv2.
-- The AI models that Alcedo Studio downloads stay under GPL-3.0.
+- The AI models that AltRaw downloads stay under GPL-3.0.
 
 New
 ---

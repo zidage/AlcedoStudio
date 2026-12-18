@@ -1549,7 +1549,7 @@ void AppTheme::setCurrentThemeIndex(int index) {
 
 auto AppTheme::availableThemes() const -> QVariantList {
   return QVariantList{
-      QVariantMap{{QStringLiteral("label"), tr("Alcedo")}, {QStringLiteral("index"), 0}},
+      QVariantMap{{QStringLiteral("label"), tr("AltRaw")}, {QStringLiteral("index"), 0}},
       QVariantMap{{QStringLiteral("label"), tr("Classic")}, {QStringLiteral("index"), 1}},
   };
 }

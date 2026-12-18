@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/header.png" alt="Alcedo Studio" width="25%"/>
+  <img src="docs/header.png" alt="AltRaw" width="25%"/>
 </p>
 
 <p align="center">
@@ -12,14 +12,14 @@
 ![C++](https://img.shields.io/badge/C++-20-blue)
 ![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Linux%20(x86__64)-lightgrey)
 
-**Alcedo Studio** 是一款免费、开源的 RAW 编辑器与照片图库。
+**AltRaw** 是一款免费、开源的 RAW 编辑器与照片图库。
 
 照片导入后，你可以在同一个项目里浏览、评分和搜索，再用全程 32 位浮点的 GPU 管线冲洗 RAW，高像素的中画幅文件也能流畅编辑。影集和每张照片的完整编辑历史都存在一个项目文件里，备份就是复制这个文件。
 
 支持 Windows 10/11（x64）、搭载 Apple Silicon 的 Mac，从 0.3.8 起也支持 x86_64 Linux（实验性的 AppImage）。三个平台都用 Vulkan 在 GPU 上渲染。
 
 <p align="center">
-  <img src="docs/images/editor.jpg" alt="Alcedo Studio 编辑器：草地上的羊群，左侧是检视卡片，右侧是色调和色调曲线面板" width="100%"/>
+  <img src="docs/images/editor.jpg" alt="AltRaw 编辑器：草地上的羊群，左侧是检视卡片，右侧是色调和色调曲线面板" width="100%"/>
   <br/><sub>照片：zidage</sub>
 </p>
 
@@ -49,12 +49,12 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 - **项目维护**：找出重复条目、丢失的源文件，以及导入后发生变化的源文件。由 ClearSights 贡献。
 - **Vulkan 成为唯一的 GPU 后端。** 显卡没有 Vulkan 1.3 驱动时，请使用 [0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)，它是最后一个带 CUDA、OpenCL 和 Metal 的版本。
 - **Linux AppImage（实验性）。** Linux 移植由 steveyang137 开始。
-- **Apache-2.0。** Alcedo Studio 的许可证由 GPL-3.0 改为 Apache-2.0，见[许可证](#许可证)。
+- **Apache-2.0。** AltRaw 的许可证由 GPL-3.0 改为 Apache-2.0，见[许可证](#许可证)。
 
 ## 核心特性
 
 - **场景参考的节点式色彩管线**  
-  从解码到显示渲染变换，全链路以 32 位浮点保留 RAW 文件的完整动态范围。调色过程组织为直观的节点图：`Develop` 节点完成 RAW 解码与色彩空间转换，输出场景参考的 AP1 图像；后续可串联任意数量带独立蒙版的 `Color Grade` 节点，在 ACEScc（同一组场景值的对数编码）中调色。最终画面由 ALDRT（Alcedo 显示变换）或内置的 ACES 2.0 输出变换形成，也可以交给光谱胶片模拟 Film Print（胶片印片）。
+  从解码到显示渲染变换，全链路以 32 位浮点保留 RAW 文件的完整动态范围。调色过程组织为直观的节点图：`Develop` 节点完成 RAW 解码与色彩空间转换，输出场景参考的 AP1 图像；后续可串联任意数量带独立蒙版的 `Color Grade` 节点，在 ACEScc（同一组场景值的对数编码）中调色。最终画面由 ALDRT（AltRaw 显示变换）或内置的 ACES 2.0 输出变换形成，也可以交给光谱胶片模拟 Film Print（胶片印片）。
 
 - **基于 DAG 的 GPU 交互管线**  
   调色处理采用有向无环图（DAG）架构，在 Windows、Linux 和 macOS（通过 MoltenVK）上都以 Vulkan 做全程 32 位浮点计算。RAW 解码、几何变换、蒙版和阴影/高光的局部色调图都会缓存，因此调整 Color Grade 节点的滑块时，只重算各个 Color Grade 节点和显示变换，不会重新解码 RAW。拖动时预览即时更新，松开后呈现完整画质；放大查看时只计算屏幕上可见的区域，最高按 1:1 计算，打开大文件也不需要离线代理。
@@ -162,7 +162,7 @@ RAW 解码、节点调色、LUT、导出和 alcedo-cli 的介绍见[功能详解
 - **Windows** 10 或 11，x64，GPU 及其驱动需支持 Vulkan 1.3。
 - **macOS** 13.3 或更高版本，Apple Silicon（M1 或更新）。Vulkan 通过应用内附带的 MoltenVK 运行。
 - **Linux（实验性）**：x86_64，需要 Vulkan 1.3 驱动，可用于 Wayland 和 X11 会话。AppImage 在 Ubuntu 22.04 上构建，可以在 glibc 2.35 及以上的发行版上启动。它使用发行版自带的 Vulkan 加载器和 libOpenGL（Ubuntu 上是 `libvulkan1` 和 `libopengl0`）。目前只在软件 Vulkan 驱动上运行过，非常欢迎在真实 Linux 显卡上试用并反馈。Linux 上暂不支持所有 AI 功能。应用内更新覆盖 Windows 和 macOS；Linux 上请从发布页下载新的 AppImage。
-- 0.3.8 预览版是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [Alcedo Studio 0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)。
+- 0.3.8 预览版是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [AltRaw 0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)。
 - 内存至少 8 GB，大型图库建议 16 GB 或以上。
 
 在 Linux 上启动 AppImage：
@@ -184,11 +184,11 @@ chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
 
 ## 文档
 
-用户指南和开发者说明请见[文档网站](https://zidage.github.io/AlcedoStudio_docs/docs/intro)，各项功能的详细介绍见[功能详解](docs/features.zh-CN.md)。从源码构建请参阅 [docs/build_from_source.md](docs/build_from_source.md)，各版本的更新说明位于 [docs/changelog/](docs/changelog/)。如需从终端、脚本或 AI 智能体控制 Alcedo Studio，请参阅 [alcedo-cli 文档](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md)（英文）。该文档属于 [alcedo-skills](https://github.com/zidage/alcedo-skills) 仓库中的智能体技能。
+用户指南和开发者说明请见[文档网站](https://zidage.github.io/AlcedoStudio_docs/docs/intro)，各项功能的详细介绍见[功能详解](docs/features.zh-CN.md)。从源码构建请参阅 [docs/build_from_source.md](docs/build_from_source.md)，各版本的更新说明位于 [docs/changelog/](docs/changelog/)。如需从终端、脚本或 AI 智能体控制 AltRaw，请参阅 [alcedo-cli 文档](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md)（英文）。该文档属于 [alcedo-skills](https://github.com/zidage/alcedo-skills) 仓库中的智能体技能。
 
 ## 致谢
 
-Alcedo Studio 基于许多开源项目及其作者的工作。
+AltRaw 基于许多开源项目及其作者的工作。
 
 - 社区贡献：ClearSights 编写了项目维护（[#1236](https://github.com/zidage/AlcedoStudio/pull/1236)）和导入时跳过重复文件（[#798](https://github.com/zidage/AlcedoStudio/pull/798)）；steveyang137 开始了 Linux 移植（[#87](https://github.com/zidage/AlcedoStudio/pull/87)）。
 - 截图中的照片来自 Ryan Breitkreutz（Signature Edits 免费 RAW 素材）、[pixls.us](https://discuss.pixls.us/c/processing/playraw/) 的 Play Raw 社区（CC BY-SA 4.0）和 zidage，每张截图下方都写明了作者。
@@ -200,15 +200,15 @@ Alcedo Studio 基于许多开源项目及其作者的工作。
 - 神经网络去马赛克模型蒸馏自 [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet)（[Gharbi 等，2016](https://groups.csail.mit.edu/graphics/demosaicnet/)）。
 - LMMSE 去马赛克依据 Zhang 与 Wu，"Color demosaicking via directional linear minimum mean square-error estimation"（IEEE Transactions on Image Processing，2005）编写。
 - 高光重建依据 [Zhang 与 Brainard，"Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301)（JOSA A，2004）编写。
-- ALDRT（Alcedo 显示变换）依据公开发表的论文和规范编写：[Naka 与 Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001)（1966）的色调曲线、[ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) 和 [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408)，以及 ACES Reference Gamut Compression。
+- ALDRT（AltRaw 显示变换）依据公开发表的论文和规范编写：[Naka 与 Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001)（1966）的色调曲线、[ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) 和 [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408)，以及 ACES Reference Gamut Compression。
 - ACES 2.0 输出变换依据 [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core) 实现。
 - 胶片颗粒基于 [Realistic Film Grain Rendering](https://doi.org/10.5201/ipol.2017.192)（IPOL 2017）。
 - RAW 解码使用 [LibRaw](https://www.libraw.org/)，镜头校正使用 [Lensfun](https://lensfun.github.io/)，图像读写使用 [OpenImageIO](https://github.com/AcademySoftwareFoundation/OpenImageIO) 和 [OpenCV](https://opencv.org/)，色彩管理使用 [OpenColorIO](https://opencolorio.org/)，图库使用 [DuckDB](https://duckdb.org/)，界面使用 [Qt](https://www.qt.io/) 和 [QuickQanava](https://github.com/cneben/QuickQanava)。
 
 完整的第三方组件及其许可证列表请参阅 [THIRD_PARTY_NOTICE.txt](THIRD_PARTY_NOTICE.txt) 和 [third_party_licenses/](third_party_licenses/)。
 
-ACES 是美国电影艺术与科学学院（A.M.P.A.S.）的商标。Alcedo Studio 是独立项目，与 A.M.P.A.S.、Academy Software Foundation 以及上文提到的其他上游作者均无关联，也未获得其认证或背书。文中提及这些名称仅用于标明相应的技术。Kodak、Fujifilm 等胶片名称是其所有者的商标，在此仅用于标明胶片印片所模拟的胶片。
+ACES 是美国电影艺术与科学学院（A.M.P.A.S.）的商标。AltRaw 是独立项目，与 A.M.P.A.S.、Academy Software Foundation 以及上文提到的其他上游作者均无关联，也未获得其认证或背书。文中提及这些名称仅用于标明相应的技术。Kodak、Fujifilm 等胶片名称是其所有者的商标，在此仅用于标明胶片印片所模拟的胶片。
 
 ## 许可证
 
-Alcedo Studio 使用 Apache 许可证 2.0 版（Apache-2.0）。v0.1.2 至 v0.3.8-preview 版本使用 GPL-3.0-only 许可证。请参阅 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。
+AltRaw 使用 Apache 许可证 2.0 版（Apache-2.0）。v0.1.2 至 v0.3.8-preview 版本使用 GPL-3.0-only 许可证。请参阅 [LICENSE](LICENSE) 和 [NOTICE](NOTICE)。

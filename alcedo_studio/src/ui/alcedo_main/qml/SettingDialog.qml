@@ -230,7 +230,7 @@ Dialog {
             return qsTr("The AI model runs on this computer, and no photo is uploaded. The labeling speed depends on the CPU, the GPU, and the disk.")
         }
         if (currentCategory === 4) {
-            return qsTr("高级内容识别会通过你配置的 Anthropic / OpenAI 兼容提供商，与指定 agent 交互来识别图像内容并进行评分。数据保留、隐私与合规政策请咨询你使用的 AI 提供商；Alcedo Studio 不会保留任何内容。\n\n这个设置界面的灵感来自 ccswitch，使用方式也类似。")
+            return qsTr("高级内容识别会通过你配置的 Anthropic / OpenAI 兼容提供商，与指定 agent 交互来识别图像内容并进行评分。数据保留、隐私与合规政策请咨询你使用的 AI 提供商；AltRaw 不会保留任何内容。\n\n这个设置界面的灵感来自 ccswitch，使用方式也类似。")
         }
         return ""
     }
@@ -890,7 +890,7 @@ Dialog {
                                         Label {
                                             Layout.fillWidth: true
                                             Layout.leftMargin: 176
-                                            text: qsTr("The default adjustment node applies Alcedo's default adjustments, so it is locked. A Mask drawn on it also limits those defaults to the masked area. Layers you add yourself are not locked and are never affected by this setting.")
+                                            text: qsTr("The default adjustment node applies AltRaw's default adjustments, so it is locked. A Mask drawn on it also limits those defaults to the masked area. Layers you add yourself are not locked and are never affected by this setting.")
                                             wrapMode: Text.WordWrap
                                             color: dialog.mutedTextColor
                                             font.pixelSize: appTheme.fontSizeBody

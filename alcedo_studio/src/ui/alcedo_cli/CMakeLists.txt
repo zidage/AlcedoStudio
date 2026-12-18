@@ -7,7 +7,7 @@ add_executable(alcedo_cli
     "${CMAKE_CURRENT_SOURCE_DIR}/cli_commands.hpp"
 )
 target_link_libraries(alcedo_cli PRIVATE AutomationProtocol Qt6::Core Qt6::Network)
-# `alcedo-cli --version` prints the Alcedo Studio version of the package.
+# `alcedo-cli --version` prints the AltRaw version of the package.
 target_compile_definitions(alcedo_cli PRIVATE ALCEDO_APP_VERSION="${PROJECT_VERSION}")
 # Keep the client beside alcedo_main, where `session start` looks for the host program.
 set_target_properties(alcedo_cli PROPERTIES

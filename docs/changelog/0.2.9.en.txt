@@ -1,4 +1,4 @@
-Alcedo Studio 0.2.9
+AltRaw 0.2.9
 
 New
 ---
@@ -16,7 +16,7 @@ New
 - Export preserves EXIF metadata such as rating, capture date, camera, lens,
   exposure, focal length, and orientation, and writing EXIF and embedding the
   output ICC profile are explicit options.
-- Exported images now carry the Alcedo Studio version in their EXIF metadata,
+- Exported images now carry the AltRaw version in their EXIF metadata,
   and metadata handling is verified for every supported export format. WebP is
   no longer offered as an export format.
 - File names can be composed from patterns with inline presets: source name,

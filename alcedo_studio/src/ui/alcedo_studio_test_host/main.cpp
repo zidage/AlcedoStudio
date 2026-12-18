@@ -58,7 +58,7 @@ auto BuildArgumentList(int argc, char** argv) -> QStringList {
 auto ParseOptions(int argc, char** argv) -> std::optional<HostOptions> {
   QCommandLineParser parser;
   parser.setApplicationDescription(
-      QStringLiteral("Alcedo Studio GUI host with a JSON Lines inspection probe."));
+      QStringLiteral("AltRaw GUI host with a JSON Lines inspection probe."));
   parser.addHelpOption();
   parser.addVersionOption();
   parser.addOption(QCommandLineOption(
@@ -169,7 +169,7 @@ auto StartProject(altraw::ui::ApplicationModuleHost& modules,
 int main(int argc, char* argv[]) {
   QCoreApplication::setOrganizationName(QStringLiteral("Alcedo"));
   QCoreApplication::setOrganizationDomain(QStringLiteral("alcedo.app"));
-  QCoreApplication::setApplicationName(QStringLiteral("Alcedo Studio Test Host"));
+  QCoreApplication::setApplicationName(QStringLiteral("AltRaw Test Host"));
 
   const auto options = ParseOptions(argc, argv);
   if (!options.has_value()) {

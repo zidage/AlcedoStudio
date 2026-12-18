@@ -1,6 +1,6 @@
-# 胶片模拟：原理、流程与 Alcedo Studio 的实现
+# 胶片模拟：原理、流程与 AltRaw 的实现
 
-> **文档性质：说明性文档。** 本文记录 Alcedo Studio 中光谱胶片模拟（Film Print DRT）的现状：它模拟的物理过程、每一步的理由、
+> **文档性质：说明性文档。** 本文记录 AltRaw 中光谱胶片模拟（Film Print DRT）的现状：它模拟的物理过程、每一步的理由、
 > 数据的来源、在 GPU 上的实现，以及它和 spektrafilm 的对比。它是技术积累，供以后的开发者查阅。
 > 计划、阶段记录和验收证据在 [Film Print DRT Plan](../film_print_drt_plan.md)；实验和测量在
 > [alcedo-film-lab](https://github.com/zidage/alcedo-film-lab) 的 `docs/exploration/` 报告中。
@@ -666,7 +666,7 @@ Negative Scan 另有两组控件：
 
 最后一列：**相同**，做法基本一致；**各异**，两边做法有区别；**仅 Alcedo**、**仅 spektrafilm**，只有一方具备，另一方的单元格为"—"。
 
-| 方面 | Alcedo Studio Film Print | spektrafilm `3bb2c2d2` | |
+| 方面 | AltRaw Film Print | spektrafilm `3bb2c2d2` | |
 | --- | --- | --- | --- |
 | **定位** | RAW 编辑器中的一个 DRT 方法；交互编辑，参数进入历史，可撤销 | 独立的 Python 工具（napari + PySide6 GUI）和 LUT 生成器 | 各异 |
 | **运行环境** | CUDA、OpenCL、Metal；24 MP 改滑块约 21 ms（CUDA） | CPU（NumPy、Numba）；README 给出约 10 s / 6 MP；GUI 预览 640 像素 | 各异 |

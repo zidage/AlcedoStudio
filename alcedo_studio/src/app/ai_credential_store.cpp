@@ -243,7 +243,7 @@ auto ProtectSecret(const std::string& secret, std::vector<unsigned char>* encryp
   input.cbData = static_cast<DWORD>(secret.size());
 
   DATA_BLOB output{};
-  if (!CryptProtectData(&input, L"Alcedo Studio AI credential", nullptr, nullptr, nullptr,
+  if (!CryptProtectData(&input, L"AltRaw AI credential", nullptr, nullptr, nullptr,
                         CRYPTPROTECT_UI_FORBIDDEN, &output)) {
     if (error) *error = "CryptProtectData failed (code " + std::to_string(GetLastError()) + ")";
     return false;

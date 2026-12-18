@@ -5,7 +5,7 @@
 // ApplicationModuleHost:
 // - Open Log Folder opens the log directory through the LogFolderController stand-in.
 // - Every Text and Label of every Settings page uses a theme size token and no weight above 600
-//   (the Alcedo Studio wordmark of About keeps its heading weight).
+//   (the AltRaw wordmark of About keeps its heading weight).
 // - The acknowledgements of About list every link of README.md "Acknowledgments".
 // Buttons are activated through their `clicked` signal (offscreen pointer delivery into the
 // dialog's scrolled page is not reliable, AGENTS.md).

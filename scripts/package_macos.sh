@@ -25,7 +25,7 @@ usage() {
   cat <<USAGE
 Usage: $0 [options]
 
-Build and package the macOS Alcedo Studio .app, DMG, and ZIP.
+Build and package the macOS AltRaw .app, DMG, and ZIP.
 
 Options:
   --preset NAME              CMake configure/build preset (default: macos_release)
@@ -242,7 +242,7 @@ for model in bayer.safetensors xtrans.safetensors; do
 done
 
 echo "========================================"
-echo "  Alcedo Studio macOS Packager"
+echo "  AltRaw macOS Packager"
 echo "========================================"
 echo
 echo "DuckDB VSS extension: ${ALCEDO_DUCKDB_VSS_EXTENSION}"

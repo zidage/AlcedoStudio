@@ -7,7 +7,7 @@ this repository. It states each rule in short form and links the document with t
 
 ## Project Overview
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in
+**AltRaw** is a RAW photo editor and digital asset management (DAM) system written in
 C++20. Image processing runs on Vulkan, the only GPU backend (Windows, Linux, and macOS through
 MoltenVK). The library ("Sleeve") is a virtual file system in a DuckDB project file. The whole UI
 is Qt 6 QML / Qt Quick with C++ backends.

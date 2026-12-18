@@ -4,14 +4,14 @@ Roadmap documents are grouped by product area. The directory structure does not 
 tree. Project-wide release planning stays at this directory root, and plans for external projects
 use their own top-level category.
 
-## Alcedo Studio — AI
+## AltRaw — AI
 
 - [AI Sidecar Backend Integration Plan](alcedo_studio/ai/ai_sidecar_backend_plan.md)
 - [AI Sidecar Phase 0 Requirements](alcedo_studio/ai/ai_sidecar_phase0_requirements.md)
 - [Semantic Generation and Search Integration Plan](alcedo_studio/ai/semantic_generation_search_plan.md)
 - [AI Sidecar Runtime Residency Plan](alcedo_studio/ai/ai_sidecar_runtime_residency_plan.md)
 
-## Alcedo Studio — RAW processing and DemosaicNet
+## AltRaw — RAW processing and DemosaicNet
 
 - [CUDA CNN Forward Framework + DemosaicNet Plan](alcedo_studio/raw-processing/demosaicnet/cuda_nn_forward_demosaicnet_plan.md)
 - [CUDA DemosaicNet Performance Follow-up](alcedo_studio/raw-processing/demosaicnet/cuda_demosaicnet_performance_next.md)
@@ -23,7 +23,7 @@ use their own top-level category.
   profiles from a user folder; shipped behavior in [Embedded DNG color profiles](../dng_color_profiles.md)
 - [DCP Profile Tone Curve Study](alcedo_studio/raw-processing/dcp_profile_tone_curve_study.md)
 
-## Alcedo Studio — Storage
+## AltRaw — Storage
 
 - [Background Project Save Scheduling](alcedo_studio/storage/background_save_scheduling_plan.md)
 - [duckorm Query Expression and Album Filter SQL Plan](alcedo_studio/storage/duckorm_query_expression_and_album_filter_sql_plan.md)
@@ -34,7 +34,7 @@ use their own top-level category.
   tree, file entries on demand, and a dirty list for the sleeve file system; tracking issue #1148
 - [Project Maintenance Plan](alcedo_studio/storage/project_maintenance_plan.md)
 
-## Alcedo Studio — Image editing pipeline
+## AltRaw — Image editing pipeline
 
 - [GPU DAG Pipeline Rebuild Phase Plan](alcedo_studio/edit/gpu_dag_pipeline_rebuild_phase_plan.md)
 - [GPU DAG OpenCL Migration Phase Plan](alcedo_studio/edit/gpu_dag_opencl_migration_phase_plan.md)
@@ -52,7 +52,7 @@ use their own top-level category.
   the spectral film model, its main flow, the GPU implementation, and a comparison with spektrafilm
 - [Film Grain Format and Stock Granularity Plan](alcedo_studio/edit/film_grain_format_and_stock_plan.md)
 
-## Alcedo Studio — UI
+## AltRaw — UI
 
 - [Library Photo Stacking Plan](alcedo_studio/ui/library_photo_stacking_plan.md) — PS1 through PS9
   implemented; Windows targeted tests and native UI review recorded, with local verification limits.
@@ -71,14 +71,14 @@ use their own top-level category.
 - [Global Search Redesign Plan](alcedo_studio/ui/global_search_redesign_plan.md)
 - [Windows Display ICC Color Management Plan](alcedo_studio/ui/windows_display_icc_color_management_plan.md)
 
-## Alcedo Studio — Automation
+## AltRaw — Automation
 
 - [CLI, MCP, and Shared-Session Automation Plan](alcedo_studio/automation/cli_mcp_automation_plan.md)
 
 ## External website
 
-- [Alcedo Studio Website Redesign Plan](website/alcedo_website_redesign_plan.md)
-- [Alcedo Studio Website Public Copy](website/alcedo_website_public_copy.md)
+- [AltRaw Website Redesign Plan](website/alcedo_website_redesign_plan.md)
+- [AltRaw Website Public Copy](website/alcedo_website_public_copy.md)
 
 ## Project-wide
 

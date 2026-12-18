@@ -1,7 +1,7 @@
 ---
 name: alcedo-qml-ui
 description: >
-  Alcedo Studio QML UI implementation skill for the unified workspace and editor
+  AltRaw QML UI implementation skill for the unified workspace and editor
   adjustment panels. Use when adding or editing QML under alcedo_main, AppTheme
   tokens, DESIGN.md VI, IconActionButton, adjustment panels (Tone/Look/LUT/…),
   snapshot load/restore, toolbar SVGs, or when the agent might reach for Material
@@ -12,7 +12,7 @@ description: >
 
 # Alcedo QML UI
 
-Project-specific rules for Alcedo Studio’s Qt Quick UI. Distilled from LUT-panel
+Project-specific rules for AltRaw’s Qt Quick UI. Distilled from LUT-panel
 and adjustment-stack work. Prefer this skill over generic “Material” or
 marketing UI skills when touching `alcedo_studio/src/ui/alcedo_main/`.
 

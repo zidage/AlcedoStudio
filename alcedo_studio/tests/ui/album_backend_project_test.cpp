@@ -165,7 +165,7 @@ TEST_F(ProjectTests, AcceleratorSettingsShowTheVulkanStartInfo) {
   project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
                                   ProjectModule::StartCheckState::PassSaved);
   EXPECT_EQ(project.AcceleratorStartCheck(),
-            QStringLiteral("Passed for this driver and Alcedo version"));
+            QStringLiteral("Passed for this driver and AltRaw version"));
   project.SetAcceleratorStartInfo(QStringLiteral("Test GPU"), QStringLiteral("1.2.3"),
                                   ProjectModule::StartCheckState::NotRun);
   EXPECT_EQ(project.AcceleratorStartCheck(), QStringLiteral("Not run at this start"));

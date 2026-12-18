@@ -192,7 +192,7 @@ TEST(ErrorRecordTest, SmallestRenderOutOfDeviceMemoryHasTheBackendScope) {
 TEST(ErrorRecordTest, BackendStartFailureIsADeviceCreationFailure) {
   for (const std::string& error :
        {std::string("no Vulkan device matches ALCEDO_VULKAN_DEVICE=no-such-device"),
-        std::string("QVulkanInstance::create failed for the Vulkan instance of Alcedo"),
+        std::string("QVulkanInstance::create failed for the Vulkan instance of AltRaw"),
         std::string("CUDA adapter discovery failed"),
         std::string("vkCreateDevice (display device, Intel(R) Iris(R) Xe Graphics) failed: "
                     "VK_ERROR_EXTENSION_NOT_PRESENT (-7)"),

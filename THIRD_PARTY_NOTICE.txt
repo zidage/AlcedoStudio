@@ -199,7 +199,7 @@ License text file: third_party_licenses/DINOv3-LICENSE.md
 Usage note: the license text is distributed with the weights (DINOv3 License, section 1.b.i).
 
 26) People and sky locator, Sky model (AI Mask: People and Sky)
-Upstream: trained by Alcedo Studio (alcedo-ai-mask-lab)
+Upstream: trained by AltRaw (alcedo-ai-mask-lab)
 License: GPL-3.0 (these models keep the licence of their r1 release)
 License text file: third_party_licenses/GPL-3.0.txt
 Usage note: the people and sky locator is trained on COCO 2017 and Open Images V7. The Sky model
@@ -236,7 +236,7 @@ License text files:
 - third_party_licenses/DirectML-LICENSE.txt
 - third_party_licenses/DirectML-ThirdPartyNotices.txt
 
-31) AI Denoise model: UtNet2 Bayer denoiser, fine-tuned by Alcedo Studio (alcedo-denoise-lab)
+31) AI Denoise model: UtNet2 Bayer denoiser, fine-tuned by AltRaw (alcedo-denoise-lab)
 from the public RawNIND weights (downloaded at run time, see the beginning of this section)
 Upstream: https://github.com/zidage/alcedo-denoise-lab; starting weights
 https://github.com/trougnouf/rawnind_jddc (Benoit Brummer and Christophe De Vleeschouwer)

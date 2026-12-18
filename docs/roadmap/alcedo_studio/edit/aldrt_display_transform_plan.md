@@ -34,7 +34,7 @@ These are user decisions of 2026-12-03.
 
 | Item | Decision |
 | --- | --- |
-| Goal | ALDRT (Alcedo Display Transform) replaces OpenDRT in Alcedo Studio. ALDRT is the default method. |
+| Goal | ALDRT (Alcedo Display Transform) replaces OpenDRT in AltRaw. ALDRT is the default method. |
 | Stored OpenDRT documents | Each document with method OpenDRT opens as an ALDRT document. The encoding parameters stay. All OpenDRT parameters are discarded. |
 | Controls | The ALDRT parameters are open to the user. Each slider is its own adjustment item with its own history row. |
 | Backend | ALDRT has a Vulkan implementation only. The other backends are to be deprecated. |

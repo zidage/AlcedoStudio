@@ -3,7 +3,7 @@
 Date: 2026-09-29  
 Status: L1, L2, and L3 complete (2026-09-29); L4 complete on Windows CUDA/OpenCL, Metal pixel tests written but not run (2026-09-29); L5 complete (2026-09-29; old panel model removal moves with L6A); L6 split into L6A (LUT browser) and L6B (LUT Settings and payload-free installers) on 2026-09-29; L6A implemented with automated evidence on Windows, manual visual checks pending (2026-09-29); L6B implemented on Windows with automated and live-feed evidence, feed published to R2, manual and macOS checks pending (2026-09-30)  
 Source revision: `dc73591020ef917fed089db7e4f454839d82051f`  
-Primary area: Alcedo Studio UI and application services  
+Primary area: AltRaw UI and application services  
 Parent: Standalone feature plan, indexed by the [roadmap index](../../README.md)  
 Issues: [#213](https://github.com/zidage/AlcedoStudio/issues/213) and
 [#215](https://github.com/zidage/AlcedoStudio/issues/215)
@@ -2033,7 +2033,7 @@ move canceled before the staging rename -> kCanceled, current root active, stagi
 | Windows install tree: stale `bin/LUTs` removed; 684 entries, no `.cube`; `plugins/tls` present | `cmake --install build/release` + inspection script | PASS |
 | Windows NSIS installer `AlcedoStudio-0.3.0-Windows-AMD64.exe`: 376 entries, no `.cube` | CPack NSIS + inspection script (7-Zip listing) | PASS |
 | Previous install tree (2026-09-26), for comparison | inspection script | 41 `.cube` payloads (expected before L6B) |
-| `ApplicationUpdatePreservesHomeLutLibrary` | inspection only: the NSIS script deletes only `$INSTDIR` files, shortcuts, and `Software\Alcedo Studio` keys; QSettings uses `HKCU\Software\Alcedo\Alcedo`; the library is `~/.alcedo/luts` | not run as a real update |
+| `ApplicationUpdatePreservesHomeLutLibrary` | inspection only: the NSIS script deletes only `$INSTDIR` files, shortcuts, and `Software\AltRaw` keys; QSettings uses `HKCU\Software\Alcedo\Alcedo`; the library is `~/.alcedo/luts` | not run as a real update |
 
 Publication (AWS CLI 2.36.20 through `publish_lut_packages.py --upload`): feed sequence
 `20260930054001`, revision `2026.09.30`; `spectral_film_lut` 44 LUTs, inventory `1ebf0fbb…ee8c`,

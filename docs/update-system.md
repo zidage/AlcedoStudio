@@ -1,4 +1,4 @@
-# Alcedo Studio update release steps
+# AltRaw update release steps
 
 The application accepts only a signed schema-1 manifest. Keep the Ed25519 private
 key offline. Do not put it in this repository or in GitHub Actions.
@@ -133,9 +133,9 @@ For a version release, commit one pair as the last commit of that version on
 - `docs/changelog/<version>.en.txt`
 - `docs/changelog/<version>.zh-CN.txt`
 
-The exact first line of both files is `Alcedo Studio <version>`. Each platform
+The exact first line of both files is `AltRaw <version>`. Each platform
 publisher then stamps its own build into the signed manifest heading
-(`Alcedo Studio <version> (Build <n>)` / `Alcedo Studio <version>（构建 <n>）`).
+(`AltRaw <version> (Build <n>)` / `AltRaw <version>（构建 <n>）`).
 
 A later one-platform hotfix may add `docs/changelog/<build>.en.txt` and
 `docs/changelog/<build>.zh-CN.txt`. If that pair exists, it overrides the
@@ -245,7 +245,7 @@ fails unless they share the same `version` and each `commit` already exists on
 `origin/main`. Build numbers and commits may differ. If `v<version>` does not
 exist, it is created on the newer of the two packaged commits. An existing tag
 is left in place. The GitHub release title is
-`Alcedo Studio <version> (windows <win-build>/macOS <mac-build>)`. The job
+`AltRaw <version> (windows <win-build>/macOS <mac-build>)`. The job
 copies the reviewed notes, appends the official `updates/` download URLs, and
 attaches the packages as archive assets.
 

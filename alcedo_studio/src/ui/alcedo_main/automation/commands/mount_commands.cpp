@@ -349,7 +349,7 @@ auto RegisterAutomationMountCommands(AutomationCommandRegistry& registry,
   mount.description = QStringLiteral(
       "Mounts the disk directory 'path' as a new collection in the library root, then waits "
       "for the first scan, which imports the supported files of the directory and its "
-      "subdirectories by reference. Alcedo Studio never writes to the directory. Returns the "
+      "subdirectories by reference. AltRaw never writes to the directory. Returns the "
       "mount id, the folder id of the new collection, and the scan counts. With 'wait' false it "
       "answers after the mount is stored, with the task id of the first scan ('task_id') for "
       "tasks.wait and tasks.cancel instead of the counts. A large directory needs a larger "

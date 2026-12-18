@@ -6,14 +6,14 @@ On macOS, export uses a CoreGraphics named color space only when its primaries, 
 
 ## Runtime-mapped profiles
 
-- `rec709_bt1886.icc`: generated with LittleCMS 2 as the Alcedo Studio Rec.709 / BT.1886 export profile approximation.
+- `rec709_bt1886.icc`: generated with LittleCMS 2 as the AltRaw Rec.709 / BT.1886 export profile approximation.
 - `rec709_gamma22.icc`: generated with LittleCMS 2.
 - `srgb_piecewise.icc`: Rec.709 primaries with the IEC 61966-2-1 piecewise sRGB curve (ICC parametric type 3), written by `alcedo_studio/tests/resources/raster/generate_raster_fixtures.py`. Used for the `srgb_piecewise` display EOTF.
 - `p3_d65_gamma22.icc`: generated with LittleCMS 2.
 - `p3_d65_pq.icc`: generated with LittleCMS 2.
 - `p3_d60_gamma26.icc`: generated with LittleCMS 2.
 - `p3_dci_gamma26.icc`: downloaded from `https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/DCI-P3-v4.icc` and redistributed under CC0-1.0.
-- `xyz_gamma26.icc`: generated with LittleCMS 2 for Alcedo Studio's XYZ / gamma 2.6 export path.
+- `xyz_gamma26.icc`: generated with LittleCMS 2 for AltRaw's XYZ / gamma 2.6 export path.
 - `rec2020_pq.icc`: generated with LittleCMS 2.
 - `rec2020_hlg.icc`: generated with LittleCMS 2.
 
@@ -29,5 +29,5 @@ Each encoding space is valid with each EOTF (ALDRT plan, section 2.4). A pair wi
 ## Notes
 
 - The Compact ICC Profiles repository is released under CC0-1.0: [https://github.com/saucecontrol/Compact-ICC-Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles)
-- Generated profiles were created locally with LittleCMS 2 using the color primaries and transfer functions required by Alcedo Studio's current export UI combinations.
+- Generated profiles were created locally with LittleCMS 2 using the color primaries and transfer functions required by AltRaw's current export UI combinations.
 - A direct download of ICC's Rec.709 reference display profile was attempted, but the registry endpoint is currently protected by Cloudflare's browser challenge in this environment. The shipped `rec709_bt1886.icc` is therefore generated locally instead of mirrored from ICC's binary download.

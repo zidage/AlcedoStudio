@@ -1,4 +1,4 @@
-# Alcedo Studio QML Visual Identity (VI)
+# AltRaw QML Visual Identity (VI)
 
 **Read this file before changing or adding any QML visual.** Feature QML must
 consume named `appTheme` properties or shared components listed below. Do not
@@ -55,7 +55,7 @@ Drift checklist: `docs/roadmap/alcedo_studio/ui/qml_visual_literal_review_checkl
 | Data / numeric | `headlineFontFamily` (Manrope) with `font.features: { "tnum": 1 }` | body to display | DemiBold for inline counts, ExtraLight for display counts | matching | Counts, sizes, revisions, progress values, and remaining times. `dataFontFamily` (IBM Plex Sans) is retired page by page: a new or changed surface uses Manrope. Counts use the digit grouping of the locale (`DataFormat.grouped`); see "Settings bento pages" for large counts. |
 | Mono | `monoFontFamily` | body/caption | regular | matching | Minigit history/Versions data (commit hashes, before/after delta lines). Family is **DM Mono** (`data_DMMono.ttf`). Do **not** use for general metrics, filmstrip counts, zoom, crop degrees, or the selected node display name. |
 
-Families resolve at runtime from registered Alcedo fonts (`AppTheme::RegisterFonts`).
+Families resolve at runtime from registered AltRaw fonts (`AppTheme::RegisterFonts`).
 `uiFontFamily` is Inter in every language; Chinese glyphs come from the Inter ->
 Noto Sans SC substitution. Do not make Noto Sans SC the primary UI family: its taller line
 box (ascent 1.160 / descent 0.288 em) puts Latin text below the vertical center of a row.
@@ -84,7 +84,7 @@ on `uiFontFamily`. Active Version is outline-only (1 px text-color border); no
 ### Hard ban: `xx · xx` labels
 
 Do not join independent names, values, counts, modes, or states with a centered
-dot in Alcedo-owned UI copy. This ban applies to panel titles, node chrome,
+dot in AltRaw-owned UI copy. This ban applies to panel titles, node chrome,
 metadata, badges, toolbars, list rows, and status text.
 
 Forbidden examples include `On · 2 masks`, `RAW · Active`, and
@@ -148,7 +148,7 @@ them into a new or changed surface without an explicit user request.
 
 ### Hard ban: self-drawn SVG assets
 
-Do not invent, trace, or generate SVG path data for Alcedo UI icons. When work
+Do not invent, trace, or generate SVG path data for AltRaw UI icons. When work
 requires adding, replacing, or newly assigning an SVG, report the exact need
 and intended source to the user before editing. Continue only after the user
 provides the SVG or explicitly approves an existing repository or external
@@ -184,7 +184,7 @@ updating its height binding.
 
 ## Color and surface hierarchy
 
-Semantic colors follow the active theme (`currentThemeIndex` 0 Alcedo / 1 Classic)
+Semantic colors follow the active theme (`currentThemeIndex` 0 AltRaw / 1 Classic)
 and notify via `ThemeChanged`.
 
 ### Monochrome selection and restrained theme blue
@@ -487,7 +487,7 @@ picker reuses `AdjustmentCombo`. The day hover tip follows the pointer.
 ### Library workspace chrome
 
 The Library workspace (grid, collections sidebar, Inspector, toolbar) is
-monochrome in both themes. A theme accent appears only on the "Alcedo"
+monochrome in both themes. A theme accent appears only on "Alt" of the AltRaw
 wordmark and the small import progress ring.
 
 | Surface | Treatment |
@@ -807,7 +807,7 @@ delegate rebuild or a scroll move.
 
 | Token | px | Use |
 | --- | --- | --- |
-| `panelRadius` | theme (10 Alcedo / 8 Classic) | Editor cards, filmstrip, rail shells |
+| `panelRadius` | theme (10 AltRaw / 8 Classic) | Editor cards, filmstrip, rail shells |
 | `controlRadius` | 10 | Icon actions, nav pills |
 | `controlRadiusSmall` | 8 | Inner wells, collapsible section |
 | `badgeRadius` | 6 | Crop angle badge, small chips |
@@ -876,12 +876,12 @@ welcome surface adds no color token):
 | Backdrop | blurred shell + `overlayColor` (same modal shell as Settings) |
 | Card | `cardSurfaceColor`, 1 px `cardBorderColor`, `panelRadius` |
 | Recent list well, no-recent-project well | `bgBaseColor`, `controlRadiusSmall` (sunken track rule) |
-| Recent row hover | `hoverColor` (the well is `bgBaseColor`, so `buttonHoveredFillColor` would not show in the Alcedo theme) |
+| Recent row hover | `hoverColor` (the well is `bgBaseColor`, so `buttonHoveredFillColor` would not show in the AltRaw theme) |
 | Primary action (Continue Editing, Create Project, empty-state New Project…) | `editorListSelectedFillColor` fill, `editorListSelectedInkColor` ink |
 | Secondary action (Open Project…, New Project…) | `cardSurfaceColor` fill, 1 px `cardBorderColor`, hover `buttonHoveredFillColor` |
 | Quiet action (Back, Quit) | no fill, `textMutedColor`; hover `buttonHoveredFillColor` + `textColor` |
 | Keyboard focus | 1 px `textMutedColor` outline on the focused action or row |
-| "Alcedo" in the wordmark | `accentColor` (the wordmark is the documented accent use) |
+| "Alt" in the wordmark | `accentColor` (the wordmark is the documented accent use) |
 | Preview error | `dangerColor` body text |
 | Cover tile without a photo, skeleton base | `bgBaseColor` |
 | Wordmark | `headlineFontFamily`, `fontSizeHeadline`, `fontWeightHeading` |
@@ -1380,7 +1380,7 @@ Do not put raw graph colors in QML.
 | `graphEdgeWidth` | 2 | Backbone stroke |
 | `graphSelectionOutlineWidth` | 1 | Selected outline (inside the card; does not change node size) |
 
-Ports are hollow green-outlined squares. The Alcedo horizontal dock delegate
+Ports are hollow green-outlined squares. The AltRaw horizontal dock delegate
 (`EditorNodePortDock.qml`) uses zero outer margin, so port squares sit directly
 against the node card edge; do not reintroduce the QuickQanava default dock
 margin. The dock forwards its own position changes to
@@ -1537,7 +1537,7 @@ another backend.
 
 A start that cannot start its backend ends before the window (#1409): the start
 check (#1302), the Vulkan context, and the Qt Quick device of the window. It
-shows a native message box with "Alcedo cannot start a GPU backend.", the title
+shows a native message box with "AltRaw cannot start a GPU backend.", the title
 of the record, the log file, a Previous Release link to the same page, and the
 error text under Show Details, then exits with a nonzero code.
 
@@ -1797,7 +1797,7 @@ Group icons are documented 2 px exceptions.
 license) is the preferred source for structural SVG actions. The Versions rail
 button uses `panel_icons/versions.svg` (Tabler `versions`). A custom-drawn
 icon requires a documented reason that no suitable Tabler symbol exists.
-Non-Tabler assets are preserved for established Alcedo-specific actions
+Non-Tabler assets are preserved for established AltRaw-specific actions
 (adjustments, aperture, etc.) and for the history operation set.
 
 ---
@@ -2018,9 +2018,9 @@ the count tile) and a weight of 600 or less; `SettingsAboutQmlTest` checks every
 
 The dialog chrome is neutral: the selected navigation item is a `textColor` wash at 0.08 (rows
 36 px, icons 16 px), the header is 72 px, and Done is the light `DialogActionButton` (34 px) in a
-64 px footer. The Alcedo Studio wordmark on About is the one exception to the weight limit: it
+64 px footer. The AltRaw wordmark on About is the one exception to the weight limit: it
 is the wordmark of the welcome dialog (`headlineFontFamily`, `fontSizeHeadline`,
-`fontWeightHeading`, "Alcedo" in `accentColor`).
+`fontWeightHeading`, "Alt" in `accentColor`).
 
 **About** (`AboutPage.qml`): row 1 is the wordmark tile (copyright and license as muted name and
 value rows; Sponsor, GitHub, and Docs with `heart.svg`, `github.svg`, and `book.svg`, Docs as the
@@ -2119,7 +2119,7 @@ disabled states where applicable:
 For new or changed selection, verify both themes: no blue picture-frame
 decoration or generic accent selection; selected text/icons remain legible;
 hover, selected state, and keyboard focus remain distinguishable. Check
-framework-provided selection items as well as Alcedo-painted chrome. Existing
+framework-provided selection items as well as AltRaw-painted chrome. Existing
 accent tokens do not count as an exception to these acceptance checks.
 
 DPR coverage: inspect icon optical/source sizing at logical 1.0, 1.5, and 2.0.

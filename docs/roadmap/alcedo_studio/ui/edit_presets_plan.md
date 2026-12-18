@@ -20,7 +20,7 @@ after this plan.
 
 ### 1.1 User goal (2026-11-24)
 
-Alcedo Studio gets presets. The user gave these eight requirements.
+AltRaw gets presets. The user gave these eight requirements.
 
 | Id | Requirement |
 | --- | --- |

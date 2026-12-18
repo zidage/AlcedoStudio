@@ -3,7 +3,7 @@
 **Status:** Phase 6 complete — product path retained; X-Trans still above the 500 ms gate  
 **Date:** 2026-07-15  
 **Updated:** 2026-07-16 after Phase 6 cleanup  
-**Primary roadmap area:** Alcedo Studio RAW processing  
+**Primary roadmap area:** AltRaw RAW processing  
 **Target platform:** macOS 13.3 or newer, Apple Silicon, Metal backend  
 **Local performance machine:** Apple M4 MacBook Air, 8-core GPU, 16 GB unified memory
 

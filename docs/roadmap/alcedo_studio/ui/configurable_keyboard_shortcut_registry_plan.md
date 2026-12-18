@@ -3,7 +3,7 @@
 Date: 2026-09-19  
 Status: Planned  
 Source revision: `796f1f90`  
-Primary area: Alcedo Studio UI  
+Primary area: AltRaw UI  
 Affected areas: UI input routing, settings persistence, editor history, Library selection,
 filmstrip navigation, Versions, LUT, mask editing, and Nodes selection
 
@@ -16,7 +16,7 @@ Related plans:
 
 ## 1. Outcome
 
-Alcedo Studio will have one named keyboard shortcut registry for basic UI commands. The registry
+AltRaw will have one named keyboard shortcut registry for basic UI commands. The registry
 will own default bindings, current user bindings, input type, scope metadata, conflict validation,
 display text, and persistence. UI components will keep ownership of the actions that the bindings
 invoke.

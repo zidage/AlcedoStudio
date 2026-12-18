@@ -1,4 +1,4 @@
-Alcedo Studio 0.3.4
+AltRaw 0.3.4
 
 Before you upgrade
 ------------------

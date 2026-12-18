@@ -1,6 +1,6 @@
 # Lensfun 内置构建说明（Windows）
 
-Alcedo Studio 现在会直接从上游子模块构建 Lensfun，源码位置在：
+AltRaw 现在会直接从上游子模块构建 Lensfun，源码位置在：
 
 - `alcedo_studio/src/third_party/lensfun`
 
@@ -18,7 +18,7 @@ git submodule update --init alcedo_studio/src/third_party/lensfun
 
 2. 确保 Windows 下的 GLib2 依赖可用。
 
-如果你使用仓库自带的 vcpkg toolchain 来配置 Alcedo Studio，bundled Lensfun 会优先尝试使用：
+如果你使用仓库自带的 vcpkg toolchain 来配置 AltRaw，bundled Lensfun 会优先尝试使用：
 
 - `vcpkg/installed/<triplet>`
 
@@ -28,9 +28,9 @@ git submodule update --init alcedo_studio/src/third_party/lensfun
 .\vcpkg\vcpkg.exe install glib:x64-windows
 ```
 
-不要安装 vcpkg 的 `lensfun` 端口。Alcedo 从 `alcedo_studio/src/third_party/lensfun` 构建 Lensfun。`vcpkg-overlays/lensfun` 会阻止该端口再安装一份互相冲突的 `lensfun.dll`。
+不要安装 vcpkg 的 `lensfun` 端口。AltRaw 从 `alcedo_studio/src/third_party/lensfun` 构建 Lensfun。`vcpkg-overlays/lensfun` 会阻止该端口再安装一份互相冲突的 `lensfun.dll`。
 
-如果你想改用非 vcpkg 的 GLib2 包，请在配置 Alcedo Studio 时显式传入 `ALCEDO_LENSFUN_GLIB2_BASE_DIR`。
+如果你想改用非 vcpkg 的 GLib2 包，请在配置 AltRaw 时显式传入 `ALCEDO_LENSFUN_GLIB2_BASE_DIR`。
 
 ## 顶层配置示例
 
@@ -40,7 +40,7 @@ cmd /c scripts\msvc_env.cmd --preset win_debug `
   -Deasy_profiler_DIR="$PWD/alcedo/third_party/easy_profiler-v2.1.0-msvc15-win64/lib/cmake/easy_profiler"
 ```
 
-然后照常构建 Alcedo Studio：
+然后照常构建 AltRaw：
 
 ```powershell
 cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 4

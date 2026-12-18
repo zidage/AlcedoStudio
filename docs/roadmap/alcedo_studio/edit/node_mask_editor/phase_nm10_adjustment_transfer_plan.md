@@ -14,7 +14,7 @@ Direct prerequisites:
 - [NM4 — History, Version, Recovery, and Paste](phase_nm4_history_version_paste_plan.md)
 - [NM6 — Node-aware Adjustment Stack](phase_nm6_node_aware_adjustments_plan.md)
 - [NM9 — Twin Mask Groups Panel](phase_nm9_mask_group_panel_plan.md)
-- [Alcedo Studio QML Visual Identity](../../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md)
+- [AltRaw QML Visual Identity](../../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md)
 
 Source audit revision: `9dbba2c1` on `main`.
 

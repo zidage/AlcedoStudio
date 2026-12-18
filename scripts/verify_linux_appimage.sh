@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Verifies a Linux AppImage of Alcedo Studio from its extracted content: the required files, the
+# Verifies a Linux AppImage of AltRaw from its extracted content: the required files, the
 # files that must not be there, the glibc and libstdc++ versions that its programs need, the shared
 # library closure, the Vulkan kernels with the packaged kernel folder, the QML imports, and a
 # headless alcedo-cli session. No window opens.

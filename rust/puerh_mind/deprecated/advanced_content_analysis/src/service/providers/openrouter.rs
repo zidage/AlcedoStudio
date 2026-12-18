@@ -76,7 +76,7 @@ mod tests {
             .and(path("/chat/completions"))
             .and(header("authorization", format!("Bearer {TEST_SECRET}")))
             .and(header("http-referer", "https://alcedo.studio"))
-            .and(header("x-openrouter-title", "Alcedo Studio"))
+            .and(header("x-openrouter-title", "AltRaw"))
             .respond_with(ResponseTemplate::new(200).set_body_json(ok_understanding_body(
                 r#"{"caption":"a small image","tags":["test"],"scene":"studio","confidence":0.7}"#,
             )))

@@ -123,7 +123,7 @@ def replace_extension(text: str) -> tuple[str, int]:
 
 def replace_display_lab(text: str) -> tuple[str, int]:
     def repl(match: re.Match[str]) -> str:
-        return preserve_phrase_case(match.group(0), "Alcedo Studio")
+        return preserve_phrase_case(match.group(0), "AltRaw")
 
     return DISPLAY_LAB_PATTERN.subn(repl, text)
 

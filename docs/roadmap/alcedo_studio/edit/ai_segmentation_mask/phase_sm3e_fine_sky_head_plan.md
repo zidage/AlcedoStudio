@@ -24,7 +24,7 @@ Source of the model: lab issue zidage/alcedo-ai-mask-lab#10, lab PR zidage/alced
 
 ### 1.1 User request (2026-10-26)
 
-- Bring the new sky head of `alcedo-ai-mask-lab` into Alcedo Studio. One issue tracks the Rust
+- Bring the new sky head of `alcedo-ai-mask-lab` into AltRaw. One issue tracks the Rust
   side (#536); one issue tracks the C++ side (#537).
 - The first step is a Windows MVP. macOS is not verified yet.
 
@@ -249,7 +249,7 @@ backend returns no sky head, so the macOS Sky does not change).
 | Port check limits | `MIN_SKY_IOU` 0.999 and `MAX_SKY_ALPHA_DIFFERENCE` 1e-3. | Measured IoU 1.0 on all 12 photos with sky on both devices; largest difference 3.1e-4 (CPU) and 3.9e-4 (DirectML). 1e-3 is the export tolerance that the user accepted for the sky head. |
 | Core ML follow-up | Issue #538 opened. | S5 needs a tracked item for the Core ML model. |
 
-**Actual changed lines:** about 1,150 in Alcedo Studio (1,039 added, 109 removed; of these, the
+**Actual changed lines:** about 1,150 in AltRaw (1,039 added, 109 removed; of these, the
 Rust service and its unit tests about 640, the port check 168, the Python reference 29, the
 documents about 310), plus 160 in the lab without the result JSON (10,628 lines). Estimate 900 to
 1,300.
@@ -409,7 +409,7 @@ the ONNX Runtime CPU device, and the C++ tests pass. The GUI on macOS was not ru
 | `CpuOnly` port check | Sky passes; the S3OD failures are the accepted deviation of #477 (closed as not planned: the `cpu` device is for development and tests). | The failure list is the same as in #477. |
 | Core ML model hash | The table of master plan section 8.2.1 records the directory SHA-256 of the compiled model and the SHA-256 of `model.mil` and `weights/weight.bin`. | `coremldata.bin` and `analytics/coremldata.bin` change at every compile (two conversions of the same checkpoint were compared); `model.mil` and the weights are equal. The directory SHA-256 identifies one compiled copy only. The models of the set were converted again on the Mac for this check (the earlier copies were deleted): the same sizes as in section 8.2.1, other directory SHA-256 values for the same reason. |
 
-**Actual changed lines:** Alcedo Studio 264 added and 939 removed in code, tests, and scripts (Rust
+**Actual changed lines:** AltRaw 264 added and 939 removed in code, tests, and scripts (Rust
 service, server, and unit tests +168 / -601, port check and reference script +48 / -197, proto +10 /
 -13, host and C++ tests +38 / -128), plus the documents; lab about 300 lines (conversion, probe,
 README, report) plus the result JSON. No estimate in this plan.

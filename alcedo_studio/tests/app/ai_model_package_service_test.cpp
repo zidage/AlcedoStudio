@@ -781,8 +781,8 @@ TEST_F(AiModelPackageServiceTest, AiMaskToolReadinessFollowsTheSupportedRange) {
                                        AiModelPackageStatus::kUpdateRequired)
                 .availability,
             AiMaskModelSetAvailability::kUpdateRequired);
-  // A build that supports only an older range finds only version 1: Needs a newer Alcedo
-  // Studio, also before a feed check.
+  // A build that supports only an older range finds only version 1: Needs a newer AltRaw
+  // , also before a feed check.
   const AiModelInstallation above = ReadAiModelInstallation(models_, "alcedo-ai-mask", 0, 0);
   ASSERT_TRUE(above.above_maximum_version.has_value());
   EXPECT_EQ(AiMaskModelSetReadinessFor(above, AiModelPackageStatus::kNotInstalled).availability,
@@ -1258,7 +1258,7 @@ TEST_F(AiModelPackageServiceTest, AiDenoiseGraphComesOnlyFromACompleteSupportedI
   EXPECT_NE(location.problem.find("needs a newer version"), std::string::npos) << location.problem;
 }
 
-// Alcedo Studio 0.3.4 to 0.3.6 read the same feed with this parser and know only the AI Mask
+// AltRaw 0.3.4 to 0.3.6 read the same feed with this parser and know only the AI Mask
 // package. The AI Denoise entry must not change what they offer or report for AI Mask (DN12).
 TEST_F(AiModelPackageServiceTest, AiDenoiseEntryKeepsTheAiMaskStateOfReleasedBuilds) {
   StartService();

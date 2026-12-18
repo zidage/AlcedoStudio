@@ -1,6 +1,6 @@
-# Alcedo Studio localization
+# AltRaw localization
 
-Alcedo Studio uses Qt Linguist catalogs for the QML shell and its C++ services.
+AltRaw uses Qt Linguist catalogs for the QML shell and its C++ services.
 The source catalogs are versioned here:
 
 - `alcedo_studio/src/ui/alcedo_main/i18n/alcedo_main_en.ts`

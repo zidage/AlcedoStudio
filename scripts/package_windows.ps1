@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Build Windows installer packages (WiX MSI / NSIS EXE) for Alcedo Studio.
+    Build Windows installer packages (WiX MSI / NSIS EXE) for AltRaw.
 .DESCRIPTION
     This script automates the CMake install + CPack workflow on Windows.
     It detects available packaging tools and prints installation hints if they are missing.
@@ -144,7 +144,7 @@ function Resolve-DuckDbExtension {
 }
 
 Write-Host "========================================" -ForegroundColor Cyan
-Write-Host "  Alcedo Studio Windows Packager" -ForegroundColor Cyan
+Write-Host "  AltRaw Windows Packager" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 

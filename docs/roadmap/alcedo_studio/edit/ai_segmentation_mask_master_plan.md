@@ -4,7 +4,7 @@ Date: 2026-10-19. Revised: 2026-10-24.
 
 Status: SM1 complete on 2026-10-22. The EfficientSAM3 quality review failed (section 8.1). The
 re-evaluation in the `alcedo-ai-mask-lab` repository accepted the model set SAM 2.1 Hiera tiny, the
-people and sky head, and S3OD `s3od-synth` (section 8.2). Alcedo Studio does not use EfficientSAM3
+people and sky head, and S3OD `s3od-synth` (section 8.2). AltRaw does not use EfficientSAM3
 or SAM3. SM3 is split into SM3.A, SM3.B, SM3.C, and SM3.D. SM3.A is complete on 2026-10-22
 ([phase plan](ai_segmentation_mask/phase_sm3a_segmentation_service_plan.md)); its macOS port check
 ran with the SM3.B macOS run. SM3.B is complete on Windows and macOS on 2026-10-22
@@ -25,7 +25,7 @@ SM9 and the later SM7 have a [detailed follow-on plan](ai_segmentation_mask/phas
 SM8.1 is complete on 2026-10-24; the later SM8 phases, SM9, and SM7 are planned. The SM6 host
 implementation and its completion evidence remain historical facts.
 
-Target release: Alcedo Studio 0.3.4. The AI Segmentation Mask is the main feature of that release.
+Target release: AltRaw 0.3.4. The AI Segmentation Mask is the main feature of that release.
 
 Parent context:
 
@@ -65,12 +65,12 @@ decision.
 | D1 | The 0.3.4 main feature is the AI Segmentation Mask. CFA-domain neural denoise and DAG node blending by luminance or color are not the main feature of this release. |
 | D2 | Changed on 2026-10-22 by the user. The model set is SAM 2.1 Hiera tiny (stroke, click, box, add and subtract, and the final masks of Sky and People), the people and sky head on the SAM 2.1 image embedding (Sky and People localization), and S3OD `s3od-synth` (Subject; Background is the inverted Subject). EfficientSAM3 and SAM3 are not used. No model of the set takes text, so text prompts are not part of this plan. Evidence: section 8.2. Changed on 2026-10-26 by D24: Sky uses the fine sky head on the ONNX Runtime backend. |
 | D3 | The interaction is visually rich. The exact interaction set is decided in the UI phase. The Python MVP of `alcedo-ai-mask-lab` is a reference for SM9, not a specification: SM9 decides each change to it (D15). |
-| D4 | The installer does not contain model weights. Alcedo Studio supplies a built-in downloader and the inference runtime. The weights come from the user-owned Cloudflare R2 bucket or from a Hugging Face repository. |
+| D4 | The installer does not contain model weights. AltRaw supplies a built-in downloader and the inference runtime. The weights come from the user-owned Cloudflare R2 bucket or from a Hugging Face repository. |
 | D5 | Changed on 2026-10-22 with D2. Each published model directory contains the license text of its models: Apache-2.0 for SAM 2.1, MIT and the DINOv3 License for S3OD. The people and sky head is an own model (training data COCO 2017 and Open Images V7). Model licenses must permit commercial use (lab decision U2). Exception (lab decision U18, 2026-10-25; wording replaced by [AI Models plan](../ai/external_ai_model_download_plan.md) decision A7, 2026-10-27): the sky head is an own model trained on MaSS13K, whose license is not clear. The download statement of the AI Models page says so, and the Sky notice of the AI Mask tool says that the license of the training data is not clear, that the user decides before commercial use, and points to Settings > AI Models (#537, #578). Neither forbids commercial use. |
 | D6 | The AI Segmentation Mask reuses the current R8 Mask logic: one R8 coverage per Mask, Union by per-pixel maximum, and Grade Mix. |
 | D7 | The model always reads the whole source image. It does not read the image after the document crop and rotation. A later crop or rotation change must not make an existing AI Mask incomplete. |
 | D8 | The analysis render disables the document crop in the same way that the Geometry panel does. See the source finding in section 5.3: the current Geometry panel mode keeps the rotation. |
-| D9 | A change to Lens correction or to RAW decode parameters can move image content relative to an existing AI Mask. Alcedo Studio does not correct the Mask. The AI Mask UI tells the user that such a change can misalign a Mask. The user deletes the Mask and makes a new one. |
+| D9 | A change to Lens correction or to RAW decode parameters can move image content relative to an existing AI Mask. AltRaw does not correct the Mask. The AI Mask UI tells the user that such a change can misalign a Mask. The user deletes the Mask and makes a new one. |
 | D10 | This release does not include a color picker. The viewport pointer only supplies the prompt coordinates for the model. The coordinate rule must also be usable by a future color picker. |
 | D11 | The first phase is a feasibility and measurement phase. Later design decisions are made as the plan advances. |
 | D12 | 2026-10-22. The `alcedo_mind` sidecar runs the models, as it runs the CLIP encoders. Windows uses ONNX Runtime with DirectML. macOS uses compiled native Core ML models (`.mlmodelc`) through the `coreml` crate, as the SigLIP2 encoders do; it does not use the ONNX Runtime Core ML execution provider. The two paths share one service and one set of host rules. ONNX Runtime must be 1.28 or later (section 8.2.3). |
@@ -166,16 +166,16 @@ refined.
 1. The user selects a Color Grade node.
 2. The user selects the AI Mask tool.
 3. Before the sidecar starts, the tool reads the installed AI Mask model set. When no complete set
-   of a supported version is installed (not installed, update required, needs a newer Alcedo
-   Studio, or repair), the tool shows that state and an "Open AI Models" button that opens Settings
+   of a supported version is installed (not installed, update required, needs a newer AltRaw
+   , or repair), the tool shows that state and an "Open AI Models" button that opens Settings
    at the AI Models page. The tool does not download; the AI Models page installs the set
    ([AI Models plan](../ai/external_ai_model_download_plan.md), decision A8 and AM5).
-4. When the model is installed, Alcedo Studio starts a segmentation session for the current image.
+4. When the model is installed, AltRaw starts a segmentation session for the current image.
    The viewport shows a busy state until the image embedding exists.
 5. The user adds prompts and task masks. Each change is one step of the AI Mask edit session (D16)
    and produces a new Candidate Mask. The viewport shows the Candidate Mask over the photo. Undo
    and Redo move through the session steps.
-6. The user commits the Candidate Mask. Alcedo Studio stores the composed R8 coverage as one
+6. The user commits the Candidate Mask. AltRaw stores the composed R8 coverage as one
    project asset (D17) and adds one Mask, or replaces the source of the edited Mask, in one history
    operation. Feather and Expand are fields of the Mask (D20). There is no edge refinement stage
    (D15, U3).
@@ -199,7 +199,7 @@ Candidate and committed coverage use the same display composite.
 
 | Failure | Required result |
 | --- | --- |
-| No complete AI Mask model set of a supported version is installed. | The tool shows the state (not installed, update required, needs a newer Alcedo Studio, or repair) and "Open AI Models". It does not start the sidecar or a session. |
+| No complete AI Mask model set of a supported version is installed. | The tool shows the state (not installed, update required, needs a newer AltRaw, or repair) and "Open AI Models". It does not start the sidecar or a session. |
 | The download fails or a file checksum is wrong. | The AI Models page shows the real error. The installed model set does not change (AI Models plan, AM1). |
 | The model directory has no `model_set.json`, or its version is outside the range of the sidecar. | The sidecar rejects the load with `AI_ERROR_MODEL_NOT_READY` and the reason. The tool shows that error. |
 | The sidecar does not start. | The tool shows the start error. The document does not change. |
@@ -380,7 +380,7 @@ decisions from section 1.3 that the phase closes.
 
 SM1 started on 2026-10-19 with EfficientSAM3 and continued with a model re-evaluation. The export
 scripts, the runtime measurement program, and the step reports of this work are in the
-[`alcedo-ai-mask-lab`](https://github.com/zidage/alcedo-ai-mask-lab) repository. Alcedo Studio does not keep
+[`alcedo-ai-mask-lab`](https://github.com/zidage/alcedo-ai-mask-lab) repository. AltRaw does not keep
 them. Issues: #448 (SM1), #449 (quality review), #458 (re-evaluation), all closed.
 
 - **EfficientSAM3 proof of concept** (2026-10-19, lab
@@ -461,7 +461,7 @@ differ):
 
 - ONNX Runtime 1.24.4 to 1.27.0 fold the two `If` nodes of the SAM 2.1 tiny encoder into freed
   memory (microsoft/onnxruntime#29071, fixed in 1.28.0). On the Mac the encoder output was wrong in
-  every process; on Windows the result depends on the memory reuse. Alcedo Studio used ONNX Runtime
+  every process; on Windows the result depends on the memory reuse. AltRaw used ONNX Runtime
   1.24 (`ort` 2.0.0-rc.12, `api-24`). SM3.A raises it to 1.28 (`ort` 2.0.0-rc.13, `api-28`).
   `ort` 2.0.0-rc.14 and later need Rust 1.92.
 - MVP session settings on ONNX Runtime: one execution provider per session and no other provider
@@ -493,7 +493,7 @@ All models loaded in one process, warm p50 (lab README, section "Cost of the MVP
 | Head (once per photo) | 2.0 ms | 2.1 ms |
 | Decoder: box; 10 points with `mask_input` | 23.2; 22.2 ms | 33.5; 34.1 ms |
 | S3OD (once per photo) | 191.1 ms | 531 ms |
-| Sky head (once per photo, at the first Sky request; SM3.E port check, Alcedo Studio sidecar) | 54 ms | 82 ms |
+| Sky head (once per photo, at the first Sky request; SM3.E port check, AltRaw sidecar) | 54 ms | 82 ms |
 | Memory with all models loaded | 2,666 MB dedicated GPU memory | 3,190 MB peak footprint of the Python process |
 
 #### 8.2.5 Lab MVP

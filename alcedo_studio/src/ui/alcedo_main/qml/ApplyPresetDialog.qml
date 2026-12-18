@@ -322,7 +322,7 @@ Dialog {
         id: openFileDialog
         title: qsTr("Apply Preset File")
         fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("Alcedo presets (*.alcpreset)"), qsTr("All Files (*)")]
+        nameFilters: [qsTr("AltRaw presets (*.alcpreset)"), qsTr("All Files (*)")]
         onAccepted: {
             if (dialog.presets)
                 dialog.finish(dialog.presets.ApplyFileToTargets(selectedFile.toString(),

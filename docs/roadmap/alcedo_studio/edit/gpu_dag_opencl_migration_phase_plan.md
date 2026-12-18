@@ -9,7 +9,7 @@ Branch: `feature/gpu-dag-opencl`
 
 Base: `feature/gpu-dag-workspace-vram`
 
-Primary owner: Alcedo Studio 编辑管线 OpenCL 后端。
+Primary owner: AltRaw 编辑管线 OpenCL 后端。
 
 ## 1. 必读设计文档
 

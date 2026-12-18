@@ -4,7 +4,7 @@ Date: 2026-11-09
 
 Status: complete. S1 and S2 complete (2026-11-09); S3, S4, S5, and S6 complete (2026-11-10).
 
-Primary owner: Alcedo Studio storage (`duckorm`, Mapper, Store) and the callers of storage in
+Primary owner: AltRaw storage (`duckorm`, Mapper, Store) and the callers of storage in
 `app/` and `sleeve/`.
 
 Source revision of the audit: `main` at `307d68737`.

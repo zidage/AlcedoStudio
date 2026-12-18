@@ -168,7 +168,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
   if (altraw::vulkan::ConsumeVulkanTestFault(ErrorCategory::DeviceCreateFailed)) {
     // The test switch of #1301: a device start that fails after the context check.
     result.error =
-        "QVulkanInstance::create failed for the Vulkan instance of Alcedo (test fault "
+        "QVulkanInstance::create failed for the Vulkan instance of AltRaw (test fault "
         "ALCEDO_VULKAN_TEST_FAULT=device_create_failed)";
     return result;
   }
@@ -184,7 +184,7 @@ auto ApplyEditorBackendBeforeWindow() -> EditorStartupResult {
       instance->setExtensions(extensions);
       instance->setApiVersion(QVersionNumber(1, 3));
       if (!instance->create()) {
-        result.error = "QVulkanInstance::create failed for the Vulkan instance of Alcedo";
+        result.error = "QVulkanInstance::create failed for the Vulkan instance of AltRaw";
         return result;
       }
     }

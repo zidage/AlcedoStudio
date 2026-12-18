@@ -10,7 +10,7 @@ complete; Phase 5b complete; Phase 5c complete; Phase 5d complete; Phase 5e
 complete; Phase 5f complete; Phase 5g deferred; Phase 6a
 complete; Phase 6e Qt wiring complete; Phase 6 planning updated
 
-This document proposes how to integrate `rust/puerh_mind` into Alcedo Studio as
+This document proposes how to integrate `rust/puerh_mind` into AltRaw as
 project-level semantic image generation and semantic search services.
 
 ## Current State

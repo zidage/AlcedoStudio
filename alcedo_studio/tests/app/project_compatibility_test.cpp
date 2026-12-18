@@ -9,7 +9,7 @@
 // the committed document. The current build reads that document as ALDRT and renders it on
 // Vulkan.
 //
-// tests/resources/compat/raw_project_0_3_8_open_drt.alcd was written by Alcedo Studio 0.3.8 (the
+// tests/resources/compat/raw_project_0_3_8_open_drt.alcd was written by AltRaw 0.3.8 (the
 // release install of main cc4154892, through alcedo-cli on Vulkan): it imported the same CI RAW
 // image and wrote five `odt` history rows on the import root: look Arriba, tonescale Custom,
 // Rec.2020 with ST 2084 at 1000 nits, method ACES 2.0, and method OpenDRT again

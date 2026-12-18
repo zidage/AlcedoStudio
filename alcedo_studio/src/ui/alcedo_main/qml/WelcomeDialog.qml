@@ -342,10 +342,10 @@ Dialog {
 
                 Row {
                     Accessible.role: Accessible.Heading
-                    Accessible.name: qsTr("Alcedo Studio")
+                    Accessible.name: qsTr("AltRaw")
 
                     Label {
-                        text: qsTr("Alcedo")
+                        text: "Alt"
                         color: appTheme.accentColor
                         font.family: appTheme.headlineFontFamily
                         font.pixelSize: appTheme.fontSizeHeadline
@@ -354,14 +354,7 @@ Dialog {
                     }
 
                     Label {
-                        text: " "
-                        font.family: appTheme.headlineFontFamily
-                        font.pixelSize: appTheme.fontSizeHeadline
-                        Accessible.ignored: true
-                    }
-
-                    Label {
-                        text: qsTr("Studio")
+                        text: "Raw"
                         color: appTheme.textColor
                         font.family: appTheme.headlineFontFamily
                         font.pixelSize: appTheme.fontSizeHeadline
@@ -487,7 +480,7 @@ Dialog {
 
                             Label {
                                 Layout.fillWidth: true
-                                text: qsTr("Choose a folder for the project file, then import your photos. Alcedo does not move or change the original photos.")
+                                text: qsTr("Choose a folder for the project file, then import your photos. AltRaw does not move or change the original photos.")
                                 color: appTheme.textMutedColor
                                 font.family: appTheme.uiFontFamily
                                 font.pixelSize: appTheme.fontSizeBody

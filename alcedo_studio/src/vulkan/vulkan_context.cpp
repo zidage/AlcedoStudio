@@ -360,8 +360,8 @@ void VulkanContext::CreateInstance(const VulkanInitializationOptions& options) {
 
   VkApplicationInfo application{};
   application.sType            = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-  application.pApplicationName = "Alcedo Studio";
-  application.pEngineName      = "Alcedo";
+  application.pApplicationName = "AltRaw";
+  application.pEngineName      = "AltRaw";
   application.apiVersion       = kRequiredVulkanApiVersion;
 
   std::vector<const char*>           layers;

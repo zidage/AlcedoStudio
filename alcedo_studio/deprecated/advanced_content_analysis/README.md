@@ -1,7 +1,7 @@
 # Advanced Content Analysis (archived)
 
 This directory keeps the C++ and QML sources of Advanced Content Analysis, kept for reference
-only. Alcedo Studio 0.3.4 is the last release with the feature. The release after 0.3.4 removes it
+only. AltRaw 0.3.4 is the last release with the feature. The release after 0.3.4 removes it
 ([#710](https://github.com/zidage/AlcedoStudio/issues/710)). The Rust sidecar and proto sources of
 the feature are archived in `rust/puerh_mind/deprecated/advanced_content_analysis/`.
 

@@ -1,4 +1,4 @@
-# Alcedo Studio 官网重制方案
+# AltRaw 官网重制方案
 
 Date: 2026-07-13
 
@@ -19,7 +19,7 @@ Public copy (Phase 1 deliverable): [`alcedo_website_public_copy.md`](alcedo_webs
 将 `docs/alcedo-website/` 重制为一个简单、快速、可直接阅读的纯静态软件官网。
 页面不承担品牌秀或交互动效展示，而是让访问者和搜索引擎立即理解：
 
-- 产品名称是 **Alcedo Studio**。
+- 产品名称是 **AltRaw**。
 - 它是一款免费、开源的 RAW 照片编辑器和图片管理软件。
 - 它支持 Windows x64 和 Apple Silicon Mac。
 - 用户可以立即下载、阅读教程或查看源代码。
@@ -89,20 +89,20 @@ Public copy (Phase 1 deliverable): [`alcedo_website_public_copy.md`](alcedo_webs
 
 ## 5. 已确认定位
 
-访谈已确认，Alcedo Studio 的主身份不是单独的编辑器或管理器，而是一个完整的
+访谈已确认，AltRaw 的主身份不是单独的编辑器或管理器，而是一个完整的
 **现代摄影师工作站**。RAW 编辑和图片管理是两个并列的核心能力，本地及云端 AI
 是建立在工作流之上的扩展能力。
 
 推荐首屏英文表述：
 
-> Alcedo Studio is a modern photography workstation for RAW editing and image
+> AltRaw is a modern photography workstation for RAW editing and image
 > management.
 >
 > Free and open-source, with local and cloud AI tools for photographers.
 
 推荐首屏中文表述：
 
-> Alcedo Studio 是一个集 RAW 编辑与图片管理于一体的现代摄影师工作站。
+> AltRaw 是一个集 RAW 编辑与图片管理于一体的现代摄影师工作站。
 >
 > 免费、开源，并支持面向摄影工作流的本地及云端 AI 功能。
 
@@ -159,7 +159,7 @@ docs/alcedo-website/
 
 ### 7.1 页头
 
-- 左侧：`Alcedo Studio` 纯文字名称或小型标志。
+- 左侧：`AltRaw` 纯文字名称或小型标志。
 - 右侧：Features、Download、Documentation、GitHub、中文 / English。
 - 非悬浮、非玻璃、非吸顶；普通白底和一条细分隔线。
 - 移动端允许导航自然换行，避免为了一个简单菜单引入 JavaScript 汉堡菜单。
@@ -168,7 +168,7 @@ docs/alcedo-website/
 
 按以下顺序呈现：
 
-1. `h1`: Alcedo Studio
+1. `h1`: AltRaw
 2. 一句话定义为现代摄影师工作站，并明确 RAW 编辑与图片管理能力。
 3. 一句不超过约 22 个英文单词的补充说明，交代免费、开源以及本地和云端 AI。
 4. 主链接：Download for Windows。
@@ -177,7 +177,7 @@ docs/alcedo-website/
 
 首屏推荐英文草稿：
 
-> **Alcedo Studio**
+> **AltRaw**
 >
 > A modern photography workstation for RAW editing and image management.
 >
@@ -185,7 +185,7 @@ docs/alcedo-website/
 
 中文草稿：
 
-> **Alcedo Studio**
+> **AltRaw**
 >
 > 集 RAW 编辑与图片管理于一体的现代摄影师工作站。
 >
@@ -637,8 +637,8 @@ JavaScript 行为，并需要显式配置多页面构建和 GitHub Pages 子路�
 - Git homepage: <https://git-scm.com/>
 - Ubuntu homepage: <https://ubuntu.com/>
 - RawTherapee homepage: <https://www.rawtherapee.com/>
-- Alcedo Studio documentation: <https://zidage.github.io/AlcedoStudio_docs/>
-- Alcedo Studio repository: <https://github.com/zidage/AlcedoStudio>
+- AltRaw documentation: <https://zidage.github.io/AlcedoStudio_docs/>
+- AltRaw repository: <https://github.com/zidage/AlcedoStudio>
 - Cloudflare Workers Static Assets: <https://developers.cloudflare.com/workers/static-assets/>
 - Cloudflare Workers Custom Domains: <https://developers.cloudflare.com/workers/configuration/routing/custom-domains/>
 - GitHub Pages custom domains: <https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/about-custom-domains-and-github-pages>
@@ -655,7 +655,7 @@ JavaScript 行为，并需要显式配置多页面构建和 GitHub Pages 子路�
 
 #### 首屏
 
-**Alcedo Studio**
+**AltRaw**
 
 面向摄影师的现代工作站。
 
@@ -703,7 +703,7 @@ JavaScript 行为，并需要显式配置多页面构建和 GitHub Pages 子路�
 
 #### Hero
 
-**Alcedo Studio**
+**AltRaw**
 
 An open-source photography workstation for RAW editing and library management.
 
@@ -772,7 +772,7 @@ Footer: `GitHub`, `Documentation`, `GPL-3.0`
 网站应像一个维护成熟的软件项目主页：直接、安静、容易读，打开后立即看到软件名称、用途、
 下载入口和文档入口。它不是品牌发布会、设计作品集或 SaaS 营销页。
 
-参考项目只取各自最适合 Alcedo Studio 的部分：
+参考项目只取各自最适合 AltRaw 的部分：
 
 - 取 Git 官网的信息直接性和清晰下载入口；
 - 取 RawTherapee 官网对软件、平台和文档的明确表达；
@@ -851,7 +851,7 @@ font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 
 - 桌面高度 `64px`，白色背景，底部一条 `1px` 分隔线。
 - 页头不吸顶、不透明模糊，不随滚动缩小。
-- 左侧为文字标识 `Alcedo Studio`，`20px / 600`，不用单独制作大型 Logo 图。
+- 左侧为文字标识 `AltRaw`，`20px / 600`，不用单独制作大型 Logo 图。
 - 右侧依次为 `Features`、`Download`、`Documentation`、`GitHub` 和语言切换。
 - 导航项间距 `24px`。当前页面只用短下划线表示，不增加背景块。
 - 手机端允许自然换行成两行：第一行为名称，第二行为主要链接；不用汉堡菜单和 JavaScript。
@@ -864,7 +864,7 @@ font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
 
 左栏固定顺序：
 
-1. `Alcedo Studio`；
+1. `AltRaw`；
 2. 一句产品定义；
 3. 一句本地搜索与可选 AI 能力；
 4. 支持平台；
@@ -932,9 +932,9 @@ Download、Documentation、GitHub 三个下一步链接。
 桌面首页的固定结构：
 
 ```text
-┌ Alcedo Studio ───────── Features  Download  Documentation  GitHub  中文 ┐
+┌ AltRaw ───────── Features  Download  Documentation  GitHub  中文 ┐
 ├─────────────────────────────────────────────────────────────────────────┤
-│ Alcedo Studio / 一句话用途             ┌ 主相册截图 ───────────────┐    │
+│ AltRaw / 一句话用途             ┌ 主相册截图 ───────────────┐    │
 │ 本地搜索与可选 AI / 支持平台           │                         │    │
 │ [Windows] [macOS]  Documentation       │       ┌ 编辑器截图 ─────┐ │    │
 │                                        └───────│                 │─┘    │
@@ -963,7 +963,7 @@ Download、Documentation、GitHub 三个下一步链接。
 
 ### 19.1 图片使用原则
 
-- 网站只使用真实的 Alcedo Studio 界面截图，不制作概念 UI，也不使用装饰性摄影图。
+- 网站只使用真实的 AltRaw 界面截图，不制作概念 UI，也不使用装饰性摄影图。
 - 原始 PNG 只作为源文件保留，网页不直接加载数 MB 的原图。
 - 发布时生成 AVIF 和 WebP，并用 `<picture>` 提供格式回退。
 - 发布文件名使用小写 ASCII 和连字符，不把中文源文件名直接放进 URL。
@@ -987,9 +987,9 @@ Download、Documentation、GitHub 三个下一步链接。
 - `hero-workstation-960.avif/webp`：平板构图；
 - `hero-workstation-1440.avif/webp`：桌面横向构图。
 
-英文 `alt`：`Alcedo Studio photo library and RAW editor interfaces.`
+英文 `alt`：`AltRaw photo library and RAW editor interfaces.`
 
-中文 `alt`：`Alcedo Studio 相册管理和 RAW 编辑界面。`
+中文 `alt`：`AltRaw 相册管理和 RAW 编辑界面。`
 
 `alt` 只说明画面，不重复性能、AI 或下载关键词。
 
@@ -1099,7 +1099,7 @@ docs/alcedo-website/public/
 
 ### 19.7 社交分享图与 Favicon
 
-Open Graph 分享图使用白色背景：左侧为 `Alcedo Studio` 和一句产品定义，右侧使用 Hero 合成图
+Open Graph 分享图使用白色背景：左侧为 `AltRaw` 和一句产品定义，右侧使用 Hero 合成图
 的局部。图中不放版本号、下载按钮、平台列表或“free”徽章，避免发布后很快过时。
 
 Favicon 使用简单的蓝色字母 `A` SVG。首版不新设计鸟、相机或光圈图形标志；文字名称已经足以
@@ -1108,7 +1108,7 @@ Favicon 使用简单的蓝色字母 `A` SVG。首版不新设计鸟、相机或�
 ### 19.8 中英文图片策略
 
 首版中英文网页共用现有截图，分别提供中英文 `alt` 和必要的图片说明。不能在截图上覆盖伪造的
-英文界面文字。只有在 Alcedo Studio 的英文界面稳定且可以重新截取同一状态后，才替换英文页
+英文界面文字。只有在 AltRaw 的英文界面稳定且可以重新截取同一状态后，才替换英文页
 截图；首版不维护两套内容不同的截图流水线。
 
 ### 19.9 图片验收清单

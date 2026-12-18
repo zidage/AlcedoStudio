@@ -53,7 +53,7 @@ numbers were checked again at `92085ffe`.
 
 ### 1.1 Approved goal
 
-Alcedo Studio v0.3.0 has complete product features. Legacy pipeline structures and dead code
+AltRaw v0.3.0 has complete product features. Legacy pipeline structures and dead code
 remain in the source tree. G10 of the GPU DAG plan defined their removal but never ran.
 This plan completes G10 so that the project can enter the release-preparation stage.
 
@@ -189,7 +189,7 @@ G10 is a removal and relocation plan. It does not change any intended user-visib
   active. The caller receives the original error text.
 - A GPU backend failure throws the real error. No CPU or other-backend path runs.
 - A `0.8.0` project reports this message and opens no database table:
-  `Project version 0.8.0 is not supported. Alcedo Studio 0.3 opens project version 0.9.0.`
+  `Project version 0.8.0 is not supported. AltRaw 0.3 opens project version 0.9.0.`
   Keep the existing message format in `project_service.cpp` if it already states both values.
 
 ---

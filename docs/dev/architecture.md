@@ -1,6 +1,6 @@
 # Architecture
 
-This document describes the structure of the Alcedo Studio source tree and the rules that keep it.
+This document describes the structure of the AltRaw source tree and the rules that keep it.
 [AGENTS.md](../../AGENTS.md) gives the summary; this document is the full text.
 
 Contents:
@@ -18,7 +18,7 @@ Contents:
 
 ## Product
 
-**Alcedo Studio** is a RAW photo editor and digital asset management (DAM) system written in
+**AltRaw** is a RAW photo editor and digital asset management (DAM) system written in
 C++20. Image processing runs on Vulkan (Windows, Linux, and macOS through MoltenVK). The library
 ("Sleeve") is a virtual file system in a DuckDB project file (`.alcd`). The whole UI is Qt 6 QML /
 Qt Quick with C++ backends.

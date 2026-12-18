@@ -57,7 +57,7 @@ repository rules can change after the date of this plan.
 
 ### 1.1 Goal
 
-Alcedo Studio gets AI noise reduction in the Develop stage. The user turns it on for a photo.
+AltRaw gets AI noise reduction in the Develop stage. The user turns it on for a photo.
 The Develop render runs a neural network on the RAW mosaic in place of its own linearization and
 demosaic, as it runs the DemosaicNet student for the Neural demosaic. The result stays in the
 memory cache of the render; it is not stored on disk (2026-11-22: in FP16 the model takes about
@@ -68,7 +68,7 @@ the time of the DemosaicNet student, DN1 additions).
 | Id | Decision | Date |
 | --- | --- | --- |
 | D1 | The model is the full UtNet2 Bayer model of the lab, `models/dark_area_loss/checkpoint_10000.pt`. It has no strength control. | 2026-11-21 |
-| D2 | The model runs in FP16 in ONNX Runtime, in the process of Alcedo Studio through the C++ API of ONNX Runtime: on Windows with the DirectML execution provider (U6), on macOS on the Neural Engine with the Core ML execution provider (U5). Both use one FP16 graph of the rescaled layers that the lab makes from the safetensors weights. The Rust sidecar (`alcedo_mind`) has no part in the noise reduction. TensorRT and cuDNN are not used. Changed on 2026-11-22 from own CUDA forward code (after the DirectML measurement of DN1), then to FP16 on both platforms (U5, U6). | 2026-11-22 |
+| D2 | The model runs in FP16 in ONNX Runtime, in the process of AltRaw through the C++ API of ONNX Runtime: on Windows with the DirectML execution provider (U6), on macOS on the Neural Engine with the Core ML execution provider (U5). Both use one FP16 graph of the rescaled layers that the lab makes from the safetensors weights. The Rust sidecar (`alcedo_mind`) has no part in the noise reduction. TensorRT and cuDNN are not used. Changed on 2026-11-22 from own CUDA forward code (after the DirectML measurement of DN1), then to FP16 on both platforms (U5, U6). | 2026-11-22 |
 | D3 | The work starts with the weights export and the measurements. The publication of the model package on R2 is the last product phase. | 2026-11-21 |
 | D4 | No distillation to a smaller model. `target_time` is the measured FP16 time of the full model (U1), so the full model meets it. Changed on 2026-11-22 (was: distillation if the DN3 time is above `target_time`). | 2026-11-22 |
 | D5 | The model runs in the render of the editor and of the export, when the Develop sensor stage is computed (a new photo, a change of a sensor Develop parameter, a cache miss). The editor shows its normal render state; there is no blocking progress display and no batch run. A paste only sets the parameter. Replaced on 2026-11-22 (was: a blocking run with a progress display, Cancel, and a batch run). | 2026-11-22 |
@@ -86,11 +86,11 @@ the time of the DemosaicNet student, DN1 additions).
 
 | Id | Decision | Measurement that it needs | Owner |
 | --- | --- | --- | --- |
-| U1 | `target_time`: the largest time for one 45 megapixel photo. Closed 2026-11-22: the user set it to the measured FP16 times of the DN1 additions, 0.72 s on the RTX 3080 Laptop GPU (DirectML) and 0.60 s on the MacBook Air M4 (Neural Engine). The exit criteria of DN3 and DN10 compare the time of a full photo in Alcedo Studio with them; a time more than 15% above stops the phase until the record states the cause. A slower device gets the slow-device error (`slow_device_limit`, 2.4); the Intel Iris Xe (5.16 s) is such a device | DN1 additions, DirectML and FP16 | User |
+| U1 | `target_time`: the largest time for one 45 megapixel photo. Closed 2026-11-22: the user set it to the measured FP16 times of the DN1 additions, 0.72 s on the RTX 3080 Laptop GPU (DirectML) and 0.60 s on the MacBook Air M4 (Neural Engine). The exit criteria of DN3 and DN10 compare the time of a full photo in AltRaw with them; a time more than 15% above stops the phase until the record states the cause. A slower device gets the slow-device error (`slow_device_limit`, 2.4); the Intel Iris Xe (5.16 s) is such a device | DN1 additions, DirectML and FP16 | User |
 | U2 | The pixel format and the compression of the stored result file. Closed 2026-11-22: the stored result file is removed (D6) | DN1, stored format table | User |
 | U3 | The tile size and the tile overlap. Closed 2026-11-21: overlap 96 packed px, tile size the largest of 512 to 1536 that fits (DN1 completion record) | DN1, border difference table | Implementer, recorded in DN3 |
 | U4 | The highlight handling of the model output. The user decided on 2026-11-22 that no clip mask is made: high-noise photos have a low dynamic range, and many scenes that need the highlight recovery are not at a high ISO | DN1, clipped area table | Implementer, recorded in DN5 |
-| U5 | macOS: FP16 on the Neural Engine (0.60 s at 45.4 MP, 75.7 to 80.6 dB against FP32 at +2 EV) in place of FP32 on the GPU (3.55 s). A change to D2 (FP32) and to the lab constraint "FP32 in Alcedo Studio". If yes: the rescale calibration on many photos, a check of the output for values that are not finite (the run then reports the error), and a check by eye of the FP16 output. Closed 2026-11-22: the user agreed; D2 and DN10 changed | DN1 addition, FP16 on the Neural Engine | User |
+| U5 | macOS: FP16 on the Neural Engine (0.60 s at 45.4 MP, 75.7 to 80.6 dB against FP32 at +2 EV) in place of FP32 on the GPU (3.55 s). A change to D2 (FP32) and to the lab constraint "FP32 in AltRaw". If yes: the rescale calibration on many photos, a check of the output for values that are not finite (the run then reports the error), and a check by eye of the FP16 output. Closed 2026-11-22: the user agreed; D2 and DN10 changed | DN1 addition, FP16 on the Neural Engine | User |
 | U6 | Windows: FP16 on DirectML (the macOS FP16 graph, 0.72 s against 0.94 s at 45.4 MP now; 0.044 s against 0.090 s for the GPU part of a tile; 70.0 to 72.8 dB against FP32 at +2 EV) in place of FP32. If yes: one FP16 graph for both platforms in the model package, the output check of DN10 also on Windows, and DN3 keeps the tiles in DirectML memory to get the GPU gain. Closed 2026-11-22: the user agreed; D2, DN2, DN3 changed | DN1 addition, FP16 on DirectML | User |
 
 ### 1.4 Options that must not return
@@ -317,7 +317,7 @@ The topology is from `raw_denoiser.py` of the authors (commit `e80fb7b1`), read 
 
 Order of the remaining phases: DN14, DN8, DN10, DN12, DN13, and DN11 last (DN11 last and DN14
 added by the user on 2026-11-22; DN14 before DN8 by the user on 2026-11-23).
-DN10 is complete (2026-11-23): the DN2 graph runs in Alcedo Studio on the Neural Engine of the
+DN10 is complete (2026-11-23): the DN2 graph runs in AltRaw on the Neural Engine of the
 M4 in 0.55 s at 45.4 MP.
 
 DN0 to DN3, DN5 to DN8, DN10, DN12 to DN14 have detailed sections below. DN5 to DN13 depend on U4 (closed). Each gets its
@@ -355,14 +355,14 @@ filled by hand before DN12 is not read.
 **Data rules**
 
 - Tensor names are the PyTorch `state_dict` names (`convs1.0.weight`, `up1.weight`,
-  `output_module.0.bias`, and so on). The layout is the PyTorch layout. Alcedo Studio changes the
+  `output_module.0.bias`, and so on). The layout is the PyTorch layout. AltRaw changes the
   layout at load time.
 - Metadata of the file: `architecture = utnet2_bayer_funit32`, `checkpoint_sha256`,
   `leaky_relu_slope` (the value that `get_activation_class_params` gives), `input_preparation_version`,
   `license`.
 - The expected outputs come from PyTorch FP32 with TF32 off. The script also runs the model on the
   CPU and records the largest absolute and relative difference between the CPU and the GPU output.
-  The tolerance of the Alcedo Studio tests is set from this difference and stated in the README.
+  The tolerance of the AltRaw tests is set from this difference and stated in the README.
 
 **Implementation steps**
 
@@ -376,7 +376,7 @@ filled by hand before DN12 is not read.
 3. Write the specification part. State each item from the code, with the file and line of the
    authors' code that proves it:
    - black level and white level normalization, and the handling of values above the white level;
-   - the crop that moves each CFA pattern to the RGGB phase, and how Alcedo Studio puts the removed
+   - the crop that moves each CFA pattern to the RGGB phase, and how AltRaw puts the removed
      border rows and columns back;
    - whether the white balance is applied to the mosaic (the audit of this plan did not confirm it);
    - the padding to a multiple of 16;
@@ -468,14 +468,14 @@ $P scripts/export/export_weights.py $A --verify
 
 - Input: `(raw - black) / (maximum - black)` with LibRaw `color.maximum`, no clip, no white
   balance, packed RGGB. The authors use `black_level_per_channel[0]` for all four positions;
-  Alcedo Studio uses the level of each position (at most 2 levels apart on the local RawNIND
+  AltRaw uses the level of each position (at most 2 levels apart on the local RawNIND
   files, Canon only). On Sony ILCE-7C files `maximum` is 16,383 and `linear_max` 15,360, so
   saturation is at 0.9355 of the input domain. DN5 and U4 must use this value domain.
-- CFA phase: the authors remove the first and the last row or column to reach RGGB. Alcedo
-  Studio extends the mosaic by one row at the top (GBRG, BGGR) and one column at the left (GRBG,
+- CFA phase: the authors remove the first and the last row or column to reach RGGB. AltRaw
+  extends the mosaic by one row at the top (GBRG, BGGR) and one column at the left (GRBG,
   BGGR) by reflection without a repeat of the edge pixel, so every pixel of the area gets an
   output. DN3 and DN6 implement this.
-- Alignment: the authors crop to a multiple of 16 packed pixels. Alcedo Studio fills each tile by
+- Alignment: the authors crop to a multiple of 16 packed pixels. AltRaw fills each tile by
   reflection of the packed image (DN3 data rule).
 - Output: camera RGB without white balance; the scale is not defined (about 1e5 times the input;
   factor 9.69e-6 on the crop). The gain match factor of DN6 is
@@ -499,7 +499,7 @@ and documents (largest file `make_expected_outputs.py`, 291 lines), above the es
 900 because of the topology table, the deterministic writer, and the specification.
 
 **Remaining gaps:** none for DN0. The tile size, the overlap, the highlight handling, and the
-stored result format are DN1. The time of the model is DN1 (PyTorch) and DN3 (Alcedo Studio).
+stored result format are DN1. The time of the model is DN1 (PyTorch) and DN3 (AltRaw).
 
 ### DN1: measurements (lab repository)
 
@@ -529,7 +529,7 @@ Use 4 CPU threads. Record the peak working set and the peak GPU memory of each j
 3. **Clipped areas.** On 5 or more photos with clipped highlights (one or more with a clipped
    single channel), compare the gain-matched model output with the normalized mosaic in the
    clipped areas. Record the distribution of the output value relative to the white level for each
-   channel. State whether the clip threshold of Alcedo Studio (0.987 of the white level after the
+   channel. State whether the clip threshold of AltRaw (0.987 of the white level after the
    white balance) still finds these areas.
 4. **Stored formats.** For FP16 with lossless compression (byte planes and zstd) and for lossy
    JPEG XL at 4 or more distances, on linear and on log-encoded values: the size for each
@@ -563,7 +563,7 @@ when the user selects the format (U2), as the step states.
 | PyTorch time, 45.4 MP | 0.92 s with tiles of 1536 (1.96 GiB allocated, 2.85 GiB reserved), 1.37 s with 1024 (0.98 GiB), 1.39 s with 768, 2.17 s with 512, 20.7 s with 256, 1.67 s with 2048 | `inference_cost.md`, PyTorch time |
 | PyTorch time, 24.3 / 32.5 / 36.2 / 42.4 MP | 0.58 to 0.97 s / 0.83 to 1.14 s / 1.03 to 1.13 s / 0.92 to 1.56 s for tiles of 768 to 2048 | the same |
 | GPU state during the time runs | 71 to 89 C, median SM clock 1,350 to 1,785 MHz (largest 2,100); largest used GPU memory of the process (NVML, CUDA context included) 4.36 GiB | the same |
-| Clipped areas | On 5 of 6 photos, the gain-matched output in clipped cells is 0.888 to 0.992 of `linear_max` (median); 0% to 72% of the pixels reach 0.987. The clip threshold of Alcedo Studio does not find most clipped areas in the stored result | `quality.md`, model output in clipped highlights |
+| Clipped areas | On 5 of 6 photos, the gain-matched output in clipped cells is 0.888 to 0.992 of `linear_max` (median); 0% to 72% of the pixels reach 0.987. The clip threshold of AltRaw does not find most clipped areas in the stored result | `quality.md`, model output in clipped highlights |
 | Stored formats | float16: at least 81.8 dB developed. JPEG XL lossless of float16 1.9 to 2.3 MB/MP (86 to 106 MB at 45 MP, encode 0.09 s/MP, decode 0.05 s/MP); float16 byte planes + zstd 3 3.3 to 3.6 MB/MP (0.02 s/MP each way); lossy JPEG XL 0.007 to 0.31 MB/MP at 26 to 54 dB, color blocks in dark areas at +5 EV for linear values from distance 0.5. Clip mask: at most 2,871 bytes | `quality.md`, stored result formats |
 
 **Effect on the decisions that wait for a measurement:**
@@ -650,7 +650,7 @@ $P scripts/export/measure_stored_formats.py $A
 700 to 1100 lines because of the shared module and the extra format rows.
 
 **Remaining gaps:** step 5 (`write_stored_result.py`) after U2; dropped on 2026-11-22 with the
-stored result file (D6). Not measured: the forward code of Alcedo Studio (DN3), the highlight
+stored result file (D6). Not measured: the forward code of AltRaw (DN3), the highlight
 recovery on the model output by eye (DN5).
 
 ##### Phase DN1 addition (2026-11-22): last tile, cuDNN algorithms, TF32
@@ -677,13 +677,13 @@ request; lab entry `inference_cost.md`, 2026-11-22, last tile and cuDNN algorith
   photo computes 10.8 M packed px instead of 14.2 M. DN3 implements this planner (data rules and
   test below). The clipped-area table is made again with it (changes in the third decimal); the
   stored format table compares each format with one result, so the planner does not change it.
-- **Against DemosaicNet:** the DemosaicNet student of Alcedo Studio takes 376 ms (p50 from 82 to
+- **Against DemosaicNet:** the DemosaicNet student of AltRaw takes 376 ms (p50 from 82 to
   84 C) and 294 ms (cool) on the 36.3 MP D800e Bayer photo
   (`cuda_demosaicnet_performance_next.md`). The model takes 0.64 s on 36.2 MP in PyTorch, 1.7
   times the 376 ms and 2.2 times the 294 ms. The DemosaicNet time is its complete stage; the
   model time does not include the input preparation and the gain match. DN3 measures the same
-  span in Alcedo Studio. The own kernels of DN2 must reach the cuDNN level (8.6 TFLOP/s in this
-  run) for this ratio; the current FP32 kernels of Alcedo Studio reach 1.6 to 2.0 TFLOP/s.
+  span in AltRaw. The own kernels of DN2 must reach the cuDNN level (8.6 TFLOP/s in this
+  run) for this ratio; the current FP32 kernels of AltRaw reach 1.6 to 2.0 TFLOP/s.
 - The cuDNN search of the algorithms takes 12 to 37 s on the first call of a new tile shape. The
   forward code of DN2 selects its kernels at build time and has no search. (Own kernels are
   replaced by ONNX Runtime DirectML since 2026-11-22, D2; DirectML has no such search: the first
@@ -694,7 +694,7 @@ request; lab entry `inference_cost.md`, 2026-11-22, last tile and cuDNN algorith
 The user asked for the time of the model in ONNX Runtime with the DirectML execution provider.
 Lab commit `51c4007` on the same pull request; lab entry `inference_cost.md`, 2026-11-22, ONNX
 Runtime DirectML. ONNX Runtime 1.24.4 (the last `onnxruntime-directml` package on PyPI) with
-DirectML 1.15.4, the DirectML.dll that Alcedo Studio ships beside ONNX Runtime 1.28 of the AI
+DirectML 1.15.4, the DirectML.dll that AltRaw ships beside ONNX Runtime 1.28 of the AI
 Mask sidecar. The ONNX graph is made from the safetensors weights of DN0 (opset 17, 50 nodes,
 height and width free, each node on DirectML).
 
@@ -714,19 +714,19 @@ height and width free, each node on DirectML).
 
 - **Against DemosaicNet:** 0.71 s on 36.2 MP is 1.9 times the 376 ms of the DemosaicNet student.
   Own CUDA kernels reach this time only at the cuDNN level (section DN1 addition of the last
-  tile); the current FP32 kernels of Alcedo Studio reach 1.6 to 2.0 TFLOP/s.
+  tile); the current FP32 kernels of AltRaw reach 1.6 to 2.0 TFLOP/s.
 - **Effect on the decisions:** the user changed D2 and D13 on 2026-11-22 after this record: on
-  Windows the model runs in ONNX Runtime DirectML in the process of Alcedo Studio (C++), not in
+  Windows the model runs in ONNX Runtime DirectML in the process of AltRaw (C++), not in
   the Rust sidecar. DN2 and DN3 are rewritten for it. The session strategy of DN3 is one session
   with free height and width, memory arena on, and the shrunk last tile.
 - GPU state: DirectML at 65 to 79 C, PyTorch at 72 to 88 C; median SM clock 1,485 to 1,800 MHz
-  in both. Not measured: ONNX Runtime 1.28 of Alcedo Studio, AMD GPUs, the Core ML execution
+  in both. Not measured: ONNX Runtime 1.28 of AltRaw, AMD GPUs, the Core ML execution
   provider (measured in the next addition), copies that overlap the run.
 
 ##### Phase DN1 addition (2026-11-22): ONNX Runtime on macOS
 
 The user asked for the macOS measurement with the model in ONNX Runtime in the C++ code of
-Alcedo Studio (not the sidecar), on the compute backends that macOS has. Lab commit `7717219`
+AltRaw (not the sidecar), on the compute backends that macOS has. Lab commit `7717219`
 on the same pull request; lab entry `inference_cost.md`, 2026-11-22, ONNX Runtime on macOS. A C++
 tool (lab `scripts/export/macos/ort_macos_measure.mm`) runs the ONNX graph of the DirectML
 addition through the C++ API of ONNX Runtime, with the DN1 planner (overlap 96, last tile
@@ -780,7 +780,7 @@ seconds (peak footprint at 45.4 MP):
   0.79 s. WebGPU compiles its shaders in the first run (1.35 to 1.73 s).
 - **Memory after the release:** in one process, the footprint after the release of the `free`
   session grows from photo to photo (0.97 to 4.9 GiB, of which 0.75 GiB are host arrays). The lab
-  did not find the owner of this memory. DN10 measures the footprint of Alcedo Studio after a run
+  did not find the owner of this memory. DN10 measures the footprint of AltRaw after a run
   and after a batch.
 - Not measured: M4 Pro, M4 Max, and other Apple GPUs; Intel Macs; Macs with more or less than
   16 GB; Core ML input and output in `IOSurface` memory.
@@ -865,7 +865,7 @@ level that those layers needed.
   asset beside the safetensors weights (with its SHA-256, `output_scale`, the calibration record,
   and the metadata of the weights file), and sheets of the FP16 and the FP32 output for a check
   by eye by the user. This graph is the model of Windows and macOS (D2).
-- In Alcedo Studio: ONNX Runtime with DirectML as a C++ dependency on Windows, one session of
+- In AltRaw: ONNX Runtime with DirectML as a C++ dependency on Windows, one session of
   UtNet2 that runs one tile of the FP16 graph, and its tests against the DN0 expected outputs.
 
 **Inputs and prerequisites**
@@ -883,7 +883,7 @@ Lab:
 | `scripts/export/export_fp16_onnx.py` (proposed) | From `macos/write_fp16_graph.py`: the rescale calibrated on all evaluation photos and on crops of the RawNIND test split, with a target that keeps a margin of 8 times or more to 65,504 on the photos outside the calibration (`check_fp16_range.py`); the FP16 graph with float16 input `input` (1, 4, h, w) and output `output` (1, 3, 2h, 2w), height and width free; `metadata_props`: `architecture`, `leaky_relu_slope`, `input_preparation_version`, the SHA-256 of the safetensors weights, `precision` = `float16`, `output_scale`, the calibration photo list and the smallest margin |
 | `scripts/export/make_fp16_sheets.py` (proposed) | +2 EV and +5 EV sheets of the FP16 and the FP32 output of the evaluation photos (whole image, dark crops, detail crops), for the check by eye |
 
-Alcedo Studio (headers under `include/decoders/processor/nn/`, sources under
+AltRaw (headers under `include/decoders/processor/nn/`, sources under
 `decoders/processor/nn/`):
 
 | File (proposed) | Responsibility |
@@ -1076,7 +1076,7 @@ Detail choices made during the work (the plan did not state them):
 
 **Checklist / exit condition:** all four items checked.
 
-**LOC note (grill-code-review):** Alcedo Studio: 848 new lines (session 319 + 80 + 48, test 221
+**LOC note (grill-code-review):** AltRaw: 848 new lines (session 319 + 80 + 48, test 221
 + 20, CMake 160) and about 50 changed lines in existing CMake, the install check, and the notice.
 Lab: 3 new scripts (633 lines) and the JSON records (`fp16_calibration.json` 824 lines,
 `fp16_sheets.json` 902 lines). No file is near 1000 lines of code.
@@ -1978,8 +1978,8 @@ ISO (the noisy input against its clean image: median +1.02 EV, 5% to 95% 0 to +1
 same at ISO 100 and ISO 65535; 3404 noisy pairs of the lab training data), and the training
 gives the input no gain (`match_gain: output`). So the model sees the noise of each ISO only at
 the brightness of a normal exposure, and the input preparation of DN6 gave a dark photo to the
-model at its own brightness. The user decided on 2026-11-22 to raise the exposure in Alcedo
-Studio directly, before a lab measurement.
+model at its own brightness. The user decided on 2026-11-22 to raise the exposure in AltRaw
+directly, before a lab measurement.
 
 **Design.** `DenoiseModelSession::Denoise` applies a curve to the packed mosaic after
 `PackBayerForAiDenoise` and before the tile loop; the gain match runs in the domain of the curve
@@ -2994,7 +2994,7 @@ Suite totals: see the table. Full suite: not run (AGENTS.md).
 | 36.2 MP | 0.451 to 0.474 s | 1.62 s (1.15 s) | 0.49 s (0.040 s) |
 | 45.4 MP | **0.543 to 0.577 s** | 1.90 s (1.31 s) | 0.59 s (0.035 s) |
 
-- Lab (DN1 addition, 3-crop graph): 0.37, 0.51, 0.60 s. The DN2 graph in Alcedo Studio is faster
+- Lab (DN1 addition, 3-crop graph): 0.37, 0.51, 0.60 s. The DN2 graph in AltRaw is faster
   by 7% to 10%; `target_time` (0.60 s) is met without the margin of 15%.
 - Tile sizes at 45.4 MP: 1536 0.55 s, 1024 0.68 s, 768 0.79 s; footprint growth of the sessions
   and the runs 402, 146, 108 MiB (`kCoreMlTileMemory` 416, 160, 112 MiB).
@@ -3093,7 +3093,7 @@ the AM1 to AM5 code, and the live feed of sequence `20261028041321` (one entry, 
 
 **Compatibility with the released builds (user, 2026-11-23)**
 
-Alcedo Studio 0.3.4, 0.3.5, and 0.3.6 read the same feed URL. Their feed parser, installer, and
+AltRaw 0.3.4, 0.3.5, and 0.3.6 read the same feed URL. Their feed parser, installer, and
 service are the code of `main` (no change since `v0.3.4`), so the rules are:
 
 - The AI Denoise entry uses only the fields and the limits of feed schema 1 (`schema` stays 1):

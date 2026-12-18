@@ -118,7 +118,7 @@ phase's detailed steps. The 2026-09-16 closure decision defines the completed NM
 
 相关设计：
 
-- [Alcedo Studio QML Visual Identity](../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md)
+- [AltRaw QML Visual Identity](../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md)
 - [Phase 6C Mini-Git History and Pipeline Snapshot Plan](../ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md)
 - [Editor Single Live Pipeline + WAL + Checkpoint](../ui/editor_single_live_pipeline_wal_checkpoint_plan.md)
 - [Phase 7A History/Versions Recovery and Editor Performance Plan](../ui/phase_7a_history_versions_repair_and_ui_refactor_plan.md)

@@ -39,7 +39,7 @@ class PackagedApplicationContainsNoLutPayloadsTest(unittest.TestCase):
 
     def test_nested_cube_in_any_case_is_reported(self) -> None:
         with TemporaryDirectory() as temp:
-            root = Path(temp) / "Alcedo Studio.app"
+            root = Path(temp) / "AltRaw.app"
             write(root / "Contents" / "MacOS" / "LUTs" / "Kodak_5207.CUBE")
             write(root / "Contents" / "MacOS" / "alcedo_main")
             self.assertEqual(payloads.lut_payloads(root),
@@ -52,7 +52,7 @@ class PackagedApplicationContainsNoLutPayloadsTest(unittest.TestCase):
         with TemporaryDirectory() as temp:
             clean_zip = Path(temp) / "clean.zip"
             with zipfile.ZipFile(clean_zip, "w") as archive:
-                archive.writestr("Alcedo Studio.app/Contents/MacOS/alcedo_main", b"x")
+                archive.writestr("AltRaw.app/Contents/MacOS/alcedo_main", b"x")
             bundled_7z = Path(temp) / "bundled.7z"
             source = write(Path(temp) / "look.cube", b"LUT_3D_SIZE 2\n")
             with py7zr.SevenZipFile(bundled_7z, "w") as archive:

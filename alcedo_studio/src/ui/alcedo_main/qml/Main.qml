@@ -81,7 +81,7 @@ ApplicationWindow {
     visibility: !root.nativeFrameReady
                 ? Window.Hidden
                 : root.startMaximizedRequested ? Window.Maximized : Window.Windowed
-    title: qsTr("Alcedo Studio")
+    title: qsTr("AltRaw")
     flags: root.nativeFrameManagedEnabled
            ? Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint
              | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint

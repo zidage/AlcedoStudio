@@ -1,9 +1,9 @@
 # Mounted folders
 
 A mounted folder is a collection that follows a directory on a disk. Its subdirectories are its
-collections, and its supported image files are its photos. Alcedo Studio reads the directory
+collections, and its supported image files are its photos. AltRaw reads the directory
 and keeps the collection equal to it. The direction is always from the disk to the library:
-Alcedo Studio only reads the directory, and the files stay as they are.
+AltRaw only reads the directory, and the files stay as they are.
 
 The project database is the only store of the edit history, the Versions, the ratings, the
 color labels, the Delete mark, and the collection links of each photo.
@@ -76,7 +76,7 @@ section shows its name, its mount point, and `DCIM` when the volume holds one. *
 at the root of the volume.
 
 Each mount has its own directory tree, separate from the trees of the other mounts.
-Alcedo Studio records the display name of the volume of each mount when you mount the folder and
+AltRaw records the display name of the volume of each mount when you mount the folder and
 at each scan that reaches the volume. An offline mount keeps the last recorded name.
 
 The root row of a mount shows a folder icon with an arrow; the folders below it show the folder
@@ -101,7 +101,7 @@ A scan compares the directory with the collection and applies the changes:
 A scan runs at these times:
 
 - when the project opens;
-- when Alcedo Studio becomes active after the activation interval or more in the background;
+- when AltRaw becomes active after the activation interval or more in the background;
 - the watcher delay after the last change in a mounted directory;
 - when you choose **Synchronize** in the menu of the mount root.
 
@@ -122,7 +122,7 @@ shows `Paused`, and the scan runs again when the import or the delete has ended.
 file inside a mounted directory leaves that file to the scan of the mount, so the file stays one
 photo, in its mounted collection; a message gives the count of these files.
 
-Alcedo Studio recognizes a moved file by its source fingerprint: a hash of the first and the last
+AltRaw recognizes a moved file by its source fingerprint: a hash of the first and the last
 block of the file, with its byte size. A file that another application rewrites at its start or
 end and also moves gets a new fingerprint: the scan shows the old photo missing and the file as a
 new photo. Use **Locate Photo...** on the missing photo to join them.
@@ -138,7 +138,7 @@ offline. Its rows are dimmed, and the root row shows **Offline** in the count po
 offline mount keeps every photo present: the library stays as it was until the directory
 returns.
 
-When the project opens and the directory of a mount is unreachable, Alcedo Studio looks for the
+When the project opens and the directory of a mount is unreachable, AltRaw looks for the
 volume of the mount by its volume identity. A drive that has a new drive letter or mount point
 is found, and the mount uses the same directory on it.
 

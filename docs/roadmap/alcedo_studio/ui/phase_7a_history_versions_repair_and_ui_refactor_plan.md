@@ -33,7 +33,7 @@ the editor render port and holds no document, so rollback restores the document 
 `PipelineMgmtService` keeps committed snapshots and the editor lease. See
 [Executor ownership refactor plan](../../../refactor/2026-09-27-executor-ownership-refactor-plan.md).
 - [QML Editor and Qt RHI Unified Workspace Refactor Plan](qml_editor_rhi_unified_workspace_plan.md)
-- [Alcedo Studio QML Visual Identity](../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md)
+- [AltRaw QML Visual Identity](../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md)
 
 ## Executive verdict
 

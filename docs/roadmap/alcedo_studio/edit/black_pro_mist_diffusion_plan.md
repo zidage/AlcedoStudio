@@ -21,7 +21,7 @@ Direct prerequisites:
 - [GPU DAG Metal Migration](gpu_dag_metal_migration_phase_plan.md) (Metal pass structure).
 - [NM10 Node-aware Adjustment Transfer](node_mask_editor/phase_nm10_adjustment_transfer_plan.md)
   (Develop transfer items and package schema rules).
-- [Alcedo Studio QML Visual Identity](../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md).
+- [AltRaw QML Visual Identity](../../../../alcedo_studio/src/ui/alcedo_main/DESIGN.md).
 
 Source audit revision: `03d83dee2` on `feature/lut-settings-panel`.
 

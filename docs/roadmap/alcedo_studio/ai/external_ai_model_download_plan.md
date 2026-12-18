@@ -123,7 +123,7 @@ User decisions of 2026-10-27:
 | A7 | A download statement covers all external models. The user accepts it before the first download. The Sky paragraph does not forbid commercial use: the user decides, contacts the MaSS13K authors for commercial use, and Alcedo does not guarantee that its own trained models can be used commercially. This replaces the notice wording of lab decision U18. |
 | A8 | When the AI Mask tool has no supported model set, it shows the state and opens the AI Models page. It does not download. This replaces master plan section 3.1 step 3 and the first two rows of section 3.3. |
 | A9 | The statement closes lab decision U13 (S3OD training data lineage): S3OD is published, and its NOTICE names the training data lineage. |
-| A10 | The own trained models (people and sky head, sky head) are published under GPL-3.0, the license of Alcedo Studio up to v0.3.8-preview. They stay under GPL-3.0 after the change of Alcedo Studio to Apache-2.0 (#1444); their text comes from `third_party_licenses/GPL-3.0.txt` with the same bytes, so the r1 package does not change. |
+| A10 | The own trained models (people and sky head, sky head) are published under GPL-3.0, the license of AltRaw up to v0.3.8-preview. They stay under GPL-3.0 after the change of AltRaw to Apache-2.0 (#1444); their text comes from `third_party_licenses/GPL-3.0.txt` with the same bytes, so the r1 package does not change. |
 
 Implementation decisions (this plan):
 
@@ -133,7 +133,7 @@ Implementation decisions (this plan):
 | P2 | **Feed.** `https://static.aoraw.org/ai-models/v1/manifest.json` + `.sig`, CMake `ALCEDO_AI_MODEL_FEED_URL`, signed with the update key. `schema: 1`, `kind: "alcedo-ai-model-packages"`, `sequence` with QSettings `aiModels/packages/highestTrustedSequence` (only raised). A feed can list one entry per (`id`, `model_set_version`), so an old build still finds its version after a v2 is published. The app picks the highest listed version in its range. |
 | P3 | **Package.** One `.7z` per platform (`windows-x86_64`, `macos-arm64`) per (`version`, `revision`). Root: `model_set.json`, `package-inventory.json` (path, size, SHA-256 of each file), the model files, `licenses/`, `NOTICE.txt`. Core ML `.mlmodelc` directories are inside the archive as directories; the inventory pins every file of them. |
 | P4 | **Install location.** `<model directory>/alcedo-ai-mask-v<version>/`, the directory that the sidecar reads today. Staging in `<model directory>/.alcedo-ai-mask-v<version>.download/`, verified against the inventory, then promoted by rename; `installed.json` (revision, inventory SHA-256, artifact SHA-256) is the commit point. A failed or cancelled install leaves the installed set unchanged. |
-| P5 | **Status.** Not installed, Current, Update available (newer revision or higher supported version), Update required (installed version below the minimum), Needs a newer Alcedo Studio (the feed lists only versions above the maximum and no supported set is installed), Repair (inventory mismatch), Downloading, Verifying, Installing, Removing, Error. Comparison reads the receipt and the feed; it hashes no files (LUT rule). |
+| P5 | **Status.** Not installed, Current, Update available (newer revision or higher supported version), Update required (installed version below the minimum), Needs a newer AltRaw (the feed lists only versions above the maximum and no supported set is installed), Repair (inventory mismatch), Downloading, Verifying, Installing, Removing, Error. Comparison reads the receipt and the feed; it hashes no files (LUT rule). |
 | P6 | **Feed check time.** When the AI Models page opens (LUT rule). Never at startup. |
 | P7 | **Model directory.** One directory setting for all AI models on the page. The QSettings key stays `semantic/modelDirectory` (persisted setting). Changing it does not move files (current rule). |
 | P8 | **Statement record.** QSettings `aiModels/downloadStatementAcceptedVersion` (integer). The statement has version 1. A download starts only when the accepted version is at least the current version; else the statement dialog opens first. A text change that changes the meaning raises the version. |
@@ -149,16 +149,16 @@ English source text (the `.ts` gets the Chinese text by hand):
 
 > **Before you download**
 >
-> The AI models on this page are not part of the Alcedo Studio installer. Alcedo Studio downloads
+> The AI models on this page are not part of the AltRaw installer. AltRaw downloads
 > them to this computer from third-party sites or from the Alcedo download server. Each model has
 > its own license. The license names are on the model cards, and the AI Mask package contains the
 > full license texts. You decide whether the models and their output can be used for your purpose,
 > including commercial use.
 >
-> **AI Mask.** The Sky model and the people and sky locator are trained by Alcedo Studio. The Sky
+> **AI Mask.** The Sky model and the people and sky locator are trained by AltRaw. The Sky
 > model is trained on the MaSS13K dataset (https://github.com/xiechenxi99/mass13k), which does not
 > state a clear license. For commercial use of the Sky model or its output, contact the authors of
-> the dataset. Alcedo Studio does not guarantee that the models it trains can be used for
+> the dataset. AltRaw does not guarantee that the models it trains can be used for
 > commercial work. The Subject model (S3OD) is trained on generated images and on labels from other
 > datasets; see the NOTICE file of the package.
 >
@@ -168,9 +168,9 @@ Chinese text:
 
 > **下载前请阅读**
 >
-> 本页的 AI 模型不包含在 Alcedo Studio 安装包中，由 Alcedo Studio 从第三方网站或 Alcedo 下载服务器下载到本机。每个模型都受其自身许可证约束，许可证名称见各模型卡片，AI Mask 模型包内附有许可证全文。模型及其输出能否用于您的用途（包括商业用途），请您自行判断。
+> 本页的 AI 模型不包含在 AltRaw 安装包中，由 AltRaw 从第三方网站或 Alcedo 下载服务器下载到本机。每个模型都受其自身许可证约束，许可证名称见各模型卡片，AI Mask 模型包内附有许可证全文。模型及其输出能否用于您的用途（包括商业用途），请您自行判断。
 >
-> **AI Mask。** 天空模型与人物/天空定位模型由 Alcedo Studio 训练。天空模型使用 MaSS13K 数据集（https://github.com/xiechenxi99/mass13k）训练，该数据集未明确声明许可证。如需将天空模型或其输出用于商业用途，请联系数据集作者。Alcedo Studio 不保证其训练的模型可用于商业活动。主体模型（S3OD）使用生成图像和来自其他数据集的标签训练，详见模型包内的 NOTICE 文件。
+> **AI Mask。** 天空模型与人物/天空定位模型由 AltRaw 训练。天空模型使用 MaSS13K 数据集（https://github.com/xiechenxi99/mass13k）训练，该数据集未明确声明许可证。如需将天空模型或其输出用于商业用途，请联系数据集作者。AltRaw 不保证其训练的模型可用于商业活动。主体模型（S3OD）使用生成图像和来自其他数据集的标签训练，详见模型包内的 NOTICE 文件。
 >
 > 点击“同意并下载”即表示您已阅读本声明。
 
@@ -218,7 +218,7 @@ Required tests (fake aria2, signed test feeds):
 - The manifest rejects a changed byte, an older sequence, a foreign host, a non-`.7z` artifact,
   and a duplicate (`id`, `model_set_version`).
 - The service picks the highest supported version and ignores versions outside the range.
-- Status for each case of P5, including Update required and Needs a newer Alcedo Studio.
+- Status for each case of P5, including Update required and Needs a newer AltRaw.
 - An archive hash mismatch, a path traversal entry, and a cancel keep the installed set.
 - Install does not start before the statement is accepted.
 - Settings open checks once; startup does not check.
@@ -329,7 +329,7 @@ Another transfer holds DownloadService -> InstallPackage returns false, "Another
 | Status: Not installed, Current | `AiModelPackageServiceTest.CheckRequestsManifestAndSignatureOnceWithoutDownloading`, `...InstallsHighestSupportedVersionIntoVersionDirectory` | PASS |
 | Status: Update available | `AiModelPackageServiceTest.NewerRevisionIsUpdateAvailableAndUpdateReplacesInstalledSet` | PASS |
 | Status: Update required | `AiModelPackageServiceTest.InstalledVersionBelowMinimumIsUpdateRequired` | PASS |
-| Status: Needs a newer Alcedo Studio | `AiModelPackageServiceTest.FeedWithOnlyHigherVersionsNeedsNewerApplication` | PASS |
+| Status: Needs a newer AltRaw | `AiModelPackageServiceTest.FeedWithOnlyHigherVersionsNeedsNewerApplication` | PASS |
 | Status: Repair | `AiModelPackageServiceTest.MissingOrResizedFileIsRepairWithoutHashing` | PASS |
 | Status: Downloading, Verifying, Installing | `AiModelPackageServiceTest.InstallReportsDownloadVerifyAndInstallStages` | PASS |
 | Status: Removing | `AiModelPackageServiceTest.RemoveDeletesInstalledSetWithoutFeedCheck` | PASS |
@@ -825,7 +825,7 @@ checked in the running application or on macOS.
 Work:
 
 - Before `LoadSegmentationModels`, the tool reads `AiMaskModelInstallation`. Not installed, Update
-  required, or Needs a newer Alcedo Studio: the panel shows that state and "Open AI Models"
+  required, or Needs a newer AltRaw: the panel shows that state and "Open AI Models"
   (opens Settings at the AI Models category). No sidecar start, no session.
 - The sidecar reads `model_set.json` at load and rejects a version outside its range with
   `AI_ERROR_MODEL_NOT_READY` and the reason. The developer-filled directory without
@@ -859,7 +859,7 @@ Details the plan did not specify, chosen in AM5:
   on the AI Models page is used at the next Open without a restart.
 - **Repair also stops the Open.** An incomplete set of a supported version (P5 Repair) cannot
   load, so the tool shows "repair" with the same button instead of a load error.
-- **Needs a newer Alcedo Studio** comes from the installation too: a set installed only above
+- **Needs a newer AltRaw** comes from the installation too: a set installed only above
   this build's maximum (by a newer build) gives that state without a feed check. Without any
   installed set, the state comes from the last feed comparison of the service (P5).
 - **Place of the check.** `EditorAiMaskTool::OpenFor`, after the image and the Color Grade checks

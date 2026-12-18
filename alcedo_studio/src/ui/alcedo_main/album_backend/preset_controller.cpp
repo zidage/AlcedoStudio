@@ -228,7 +228,7 @@ auto PresetController::ExportVersion(const QString& versionId) -> QVariantMap {
   const QString suggested_path = QDir(folder).filePath(
       VersionExportFileName(editor_session_->image_file_name(), version_name));
   const QString chosen = choose_save_file_(Tr("Export Version"), suggested_path,
-                                           Tr("Alcedo presets (*.alcpreset)"));
+                                           Tr("AltRaw presets (*.alcpreset)"));
   if (chosen.isEmpty()) {
     QVariantMap result = SuccessResult();
     result.insert("canceled", true);

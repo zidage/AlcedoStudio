@@ -1,16 +1,16 @@
-# Alcedo Studio 功能详解
+# AltRaw 功能详解
 
-本文逐项介绍 Alcedo Studio 0.3.8 的功能，截图见 [README](../README.zh-CN.md)。
+本文逐项介绍 AltRaw 0.3.8 的功能，截图见 [README](../README.zh-CN.md)。
 
 ## RAW 解码
 
 ### 相机与格式
 
-Alcedo 可以读取 Canon、Nikon、Sony、Fujifilm、Panasonic、OM System、Leica、Hasselblad、Phase One（包括 1.5 亿像素的 IQ4）、Pentax、Sigma 的 RAW 文件，以及手机和无人机生成的 DNG，详见[支持的格式](supported_raw_formats.md)和[支持的相机](supported_cameras.md)。借助项目维护的 [LibRaw 分支](https://github.com/zidage/LibRaw)，它也能打开 Z 8、Z 9、Z 6 III 和 Z 50 II 拍摄的 Nikon 高效率（HE）NEF 文件。
+AltRaw 可以读取 Canon、Nikon、Sony、Fujifilm、Panasonic、OM System、Leica、Hasselblad、Phase One（包括 1.5 亿像素的 IQ4）、Pentax、Sigma 的 RAW 文件，以及手机和无人机生成的 DNG，详见[支持的格式](supported_raw_formats.md)和[支持的相机](supported_cameras.md)。借助项目维护的 [LibRaw 分支](https://github.com/zidage/LibRaw)，它也能打开 Z 8、Z 9、Z 6 III 和 Z 50 II 拍摄的 Nikon 高效率（HE）NEF 文件。
 
 ### 去马赛克与高光重建
 
-Bayer 传感器使用 LMMSE 去马赛克，依据 Zhang 与 Wu（2005）的论文编写。在 6064 × 4040 的画面上，它用时 12.0 ms，之前默认的 RCD 需要 36.9 ms，显存占用约为 RCD 的九分之一（[#1274](https://github.com/zidage/AlcedoStudio/pull/1274)）。Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Legacy 为 X-Trans 插值。Alcedo 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
+Bayer 传感器使用 LMMSE 去马赛克，依据 Zhang 与 Wu（2005）的论文编写。在 6064 × 4040 的画面上，它用时 12.0 ms，之前默认的 RCD 需要 36.9 ms，显存占用约为 RCD 的九分之一（[#1274](https://github.com/zidage/AlcedoStudio/pull/1274)）。Fujifilm X-Trans 默认使用 Neural，这是一个从 [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) 蒸馏而来、在 GPU 上运行的精简神经网络，同样适用于 Bayer 文件。Legacy 为 X-Trans 插值。AltRaw 还支持高光重建，使用依据 Zhang 与 Brainard（2004）论文编写的局部截断高斯估计；此外还支持基于 Lensfun 配置文件和 Lanczos-3 重采样的镜头校正，以及 DNG 文件内嵌的色彩配置文件。
 
 ### AI 降噪
 
@@ -18,7 +18,7 @@ AI 降噪在 Bayer 文件上取代去马赛克，由 UtNet2 网络一步完成�
 
 ## 场景参考的色彩管线
 
-Alcedo 在整个编辑过程中保留 RAW 文件的全部动态范围，只在最后一步为你的显示器形成画面：
+AltRaw 在整个编辑过程中保留 RAW 文件的全部动态范围，只在最后一步为你的显示器形成画面：
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ flowchart LR
 
 ### ALDRT
 
-ALDRT（Alcedo 显示变换）是默认的显示变换。它的高光借鉴了 Kodak 5207 负片印放到 2383 正片上的表现：明亮的颜色平滑地过渡到白色，色相保持不变，日落天空和舞台灯光最亮的部分会以一段均匀的渐变融入白色。它有七个滑块：对比度、中灰、纯度、高光滚降、染料耦合、色相流和色域色相流。每个编码空间（Rec.709、P3-D65、Rec.2020）都可以搭配每一种传递函数。ALDRT 依据公开发表的论文和规范编写（见[致谢](../README.zh-CN.md#致谢)）。
+ALDRT（AltRaw 显示变换）是默认的显示变换。它的高光借鉴了 Kodak 5207 负片印放到 2383 正片上的表现：明亮的颜色平滑地过渡到白色，色相保持不变，日落天空和舞台灯光最亮的部分会以一段均匀的渐变融入白色。它有七个滑块：对比度、中灰、纯度、高光滚降、染料耦合、色相流和色域色相流。每个编码空间（Rec.709、P3-D65、Rec.2020）都可以搭配每一种传递函数。ALDRT 依据公开发表的论文和规范编写（见[致谢](../README.zh-CN.md#致谢)）。
 
 ### 胶片印片
 
@@ -76,7 +76,7 @@ flowchart LR
 
 ### 节点中的工具
 
-每个节点内都有常用的影调和色彩控制、色调曲线、Lift/Gamma/Gain 与 Offset 色轮、可选颜色和细节工具，阴影与高光由局部色调映射处理。Alcedo 还内置了[根据真实胶片光谱响应生成的 CUBE LUT](https://github.com/JanLohse/spectral_film_lut)，以及基于物理模型的胶片颗粒和光晕。颗粒强度范围为 0 至 200%，缩放时颗粒尺度保持一致。
+每个节点内都有常用的影调和色彩控制、色调曲线、Lift/Gamma/Gain 与 Offset 色轮、可选颜色和细节工具，阴影与高光由局部色调映射处理。AltRaw 还内置了[根据真实胶片光谱响应生成的 CUBE LUT](https://github.com/JanLohse/spectral_film_lut)，以及基于物理模型的胶片颗粒和光晕。颗粒强度范围为 0 至 200%，缩放时颗粒尺度保持一致。
 
 ### 吸管与 HSL 色带
 
@@ -118,7 +118,7 @@ AI 蒙版、AI 降噪和 CLIP 模型都在本机运行，可在“设置 > AI �
 
 ## 任意色彩空间的 LUT
 
-除了官方胶片 LUT 包，你也可以使用自己的 3D CUBE LUT：把它们放进 LUT 浏览器提示的用户 LUT 文件夹，它们就会出现在“User”分类下。你可以为每个 LUT 选择它期望的输入编码和它产生的输出编码。场景编码包括 ACES、ARRI LogC3 和 LogC4、Fujifilm F-Log、Panasonic V-Log、Nikon N-Log、Apple Log 和 DaVinci Intermediate；显示编码包括 sRGB、BT.1886、PQ 和 HLG。当 LUT 输出的是显示编码时，Alcedo 会用 ACES 2.0 逆输出变换把结果带回场景空间，让这个 LUT 像其他调整一样在场景参考管线中工作。Alcedo 可以记住某个 LUT 的编码组合，每次使用时自动应用；把调整复制到其他照片时，也会一并带上这些编码。LUT 浏览器可以按分类、来源、品牌和印片筛选。
+除了官方胶片 LUT 包，你也可以使用自己的 3D CUBE LUT：把它们放进 LUT 浏览器提示的用户 LUT 文件夹，它们就会出现在“User”分类下。你可以为每个 LUT 选择它期望的输入编码和它产生的输出编码。场景编码包括 ACES、ARRI LogC3 和 LogC4、Fujifilm F-Log、Panasonic V-Log、Nikon N-Log、Apple Log 和 DaVinci Intermediate；显示编码包括 sRGB、BT.1886、PQ 和 HLG。当 LUT 输出的是显示编码时，AltRaw 会用 ACES 2.0 逆输出变换把结果带回场景空间，让这个 LUT 像其他调整一样在场景参考管线中工作。AltRaw 可以记住某个 LUT 的编码组合，每次使用时自动应用；把调整复制到其他照片时，也会一并带上这些编码。LUT 浏览器可以按分类、来源、品牌和印片筛选。
 
 ## 版本与编辑历史
 
@@ -148,11 +148,11 @@ AI 蒙版、AI 降噪和 CLIP 模型都在本机运行，可在“设置 > AI �
 
 ### 搜索
 
-Alcedo 支持按相机、镜头、日期、ISO、焦距和光圈进行 EXIF 搜索，以及使用在本地运行的多语言 CLIP 模型进行自然语言搜索，这些模型也可以在导入后自动为照片打标签。CLIP 模型在“设置 > AI 模型”中下载和激活。搜索面板把最近搜索、命令、筛选项和照片预览集中在一个窗口，按 Enter 即可将搜索应用到图库。
+AltRaw 支持按相机、镜头、日期、ISO、焦距和光圈进行 EXIF 搜索，以及使用在本地运行的多语言 CLIP 模型进行自然语言搜索，这些模型也可以在导入后自动为照片打标签。CLIP 模型在“设置 > AI 模型”中下载和激活。搜索面板把最近搜索、命令、筛选项和照片预览集中在一个窗口，按 Enter 即可将搜索应用到图库。
 
 ## 导出
 
-Alcedo 可以导出 JPEG、PNG、TIFF、OpenEXR 和 Ultra HDR JPEG，并根据格式支持 8、16 或 32 位。它支持按长边、像素尺寸或打印尺寸设置大小，嵌入 ICC 配置文件，并用源文件名、拍摄日期、相机、镜头、曝光参数、评分和序号组合文件名。导出预设（Standard、Web、Social Media、Email、Maximum Quality JPEG、16-bit TIFF 和 EXR Archive）会设置除目标位置以外的所有选项，你也可以保存自己的预设。每次导出都可以选择是否保留源照片的 EXIF 元数据、ICC 配置文件和 GPS 定位。相机与镜头序列号以及编辑历史永远不会写入导出的文件。
+AltRaw 可以导出 JPEG、PNG、TIFF、OpenEXR 和 Ultra HDR JPEG，并根据格式支持 8、16 或 32 位。它支持按长边、像素尺寸或打印尺寸设置大小，嵌入 ICC 配置文件，并用源文件名、拍摄日期、相机、镜头、曝光参数、评分和序号组合文件名。导出预设（Standard、Web、Social Media、Email、Maximum Quality JPEG、16-bit TIFF 和 EXR Archive）会设置除目标位置以外的所有选项，你也可以保存自己的预设。每次导出都可以选择是否保留源照片的 EXIF 元数据、ICC 配置文件和 GPS 定位。相机与镜头序列号以及编辑历史永远不会写入导出的文件。
 
 ## AI 智能体与 alcedo-cli
 

@@ -1,8 +1,8 @@
-Alcedo Studio 0.3.1 (Build 3002)
+AltRaw 0.3.1 (Build 3002)
 
 Before you update
 -----------------
-- If Alcedo Studio stopped soon after launch or after it showed a few thumbnails, do
+- If AltRaw stopped soon after launch or after it showed a few thumbnails, do
   not use the in-app updater. Download this build from the official website or from
   GitHub Releases and install it manually.
 

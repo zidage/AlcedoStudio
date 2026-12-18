@@ -1,4 +1,4 @@
-# Alcedo LUT metadata and package publication
+# AltRaw LUT metadata and package publication
 
 This document defines the CUBE metadata comment, the package inventory, the
 signed LUT package feed, and the offline publication steps. The product plan is
@@ -79,7 +79,7 @@ folders are separate entries.
 
 ### 1.3 Exporter modes
 
-A generator writes `origin: alcedo` only in its explicit Alcedo package export
+A generator writes `origin: alcedo` only in its explicit AltRaw package export
 mode. Every other export writes `origin: user` or no comment. The metadata is
 supplied by the export caller from the actual film and print objects.
 

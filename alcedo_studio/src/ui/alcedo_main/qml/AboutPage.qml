@@ -6,7 +6,7 @@ import QtQuick.Layouts
 
 // Settings > About, laid out as bento tiles like Settings > Local Content Recognition (#824).
 // Hosted as the last StackLayout child of SettingDialog.qml, inside its ScrollView.
-// - Row 1: the Alcedo Studio wordmark of the main window with the copyright and the license,
+// - Row 1: the AltRaw wordmark of the main window with the copyright and the license,
 //   the Sponsor, GitHub, and Docs buttons, and the Version tile (CountTile) with the build.
 // - Row 2: Open Log Folder (the only log control of Settings), the AI model download statement
 //   (read-only), and the third-party licenses, which open as a list in the same tile.
@@ -116,10 +116,10 @@ ColumnLayout {
                 Row {
                     objectName: "aboutWordmark"
                     Accessible.role: Accessible.StaticText
-                    Accessible.name: qsTr("Alcedo Studio")
+                    Accessible.name: qsTr("AltRaw")
 
                     Label {
-                        text: qsTr("Alcedo")
+                        text: "Alt"
                         color: appTheme.accentColor
                         font.family: appTheme.headlineFontFamily
                         font.pixelSize: appTheme.fontSizeHeadline
@@ -127,13 +127,7 @@ ColumnLayout {
                         Accessible.ignored: true
                     }
                     Label {
-                        text: " "
-                        font.family: appTheme.headlineFontFamily
-                        font.pixelSize: appTheme.fontSizeHeadline
-                        Accessible.ignored: true
-                    }
-                    Label {
-                        text: qsTr("Studio")
+                        text: "Raw"
                         color: appTheme.textColor
                         font.family: appTheme.headlineFontFamily
                         font.pixelSize: appTheme.fontSizeHeadline
@@ -371,7 +365,7 @@ ColumnLayout {
                 objectName: "aboutTrademarkNotice"
                 Layout.fillWidth: true
                 Layout.topMargin: appTheme.spaceMd
-                text: qsTr("ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.S.). Alcedo Studio is an independent project and is not affiliated with, certified, or endorsed by A.M.P.A.S., Academy Software Foundation, Jed Smith, or any other upstream authors mentioned above. These names are used solely to identify the respective technologies. Film stock names such as Kodak and Fujifilm are trademarks of their owners and identify the films that Film Print simulates.")
+                text: qsTr("ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.S.). AltRaw is an independent project and is not affiliated with, certified, or endorsed by A.M.P.A.S., Academy Software Foundation, Jed Smith, or any other upstream authors mentioned above. These names are used solely to identify the respective technologies. Film stock names such as Kodak and Fujifilm are trademarks of their owners and identify the films that Film Print simulates.")
                 color: appTheme.textMutedColor
                 font.family: appTheme.uiFontFamily
                 font.pixelSize: appTheme.fontSizeBody

@@ -1,4 +1,4 @@
-// Copyright 2026 Alcedo Studio contributors
+// Copyright 2026 AltRaw contributors
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 #include <QObject>

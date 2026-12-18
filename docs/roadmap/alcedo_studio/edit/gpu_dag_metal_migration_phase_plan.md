@@ -7,7 +7,7 @@ Status: M0–M6 complete; M7 planned and executed by
 
 Branch: `feature/gpu-dag-metal`
 
-Primary owner: Alcedo Studio 编辑管线 Metal 后端。
+Primary owner: AltRaw 编辑管线 Metal 后端。
 
 ## 1. 必读设计文档
 

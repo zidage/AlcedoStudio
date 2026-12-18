@@ -395,7 +395,7 @@ TEST_F(AutomationFilmPrintE2ETest, BatchWithAnExplicitFilmGrainKeepsTheExplicitV
   Stop();
 }
 
-// The headless host finds the film print resources next to alcedo_main, as Alcedo Studio does.
+// The headless host finds the film print resources next to alcedo_main, as AltRaw does.
 TEST_F(AutomationFilmPrintE2ETest, HeadlessPreviewRendersAFilmPrintDocument) {
   ASSERT_FALSE(StartWithOnePhoto(QStringLiteral("film_preview_project")).isEmpty());
   OpenPhoto();

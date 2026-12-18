@@ -43,13 +43,13 @@ Section 14 defines the terms and parameters that this plan uses.
 ### 1.1 User goal
 
 The user selects a folder that holds DCP files (DNG Camera Profile files). An example is the
-`Resources/CameraProfiles/Camera` folder of a Lightroom Classic installation. Alcedo Studio reads
+`Resources/CameraProfiles/Camera` folder of a Lightroom Classic installation. AltRaw reads
 the DCP files from that folder, finds the profiles that belong to the camera of the open image, and
 lets the user select one. The render applies the selected profile through the current embedded
 DNG profile path: camera RGB to AP1, to linear ProPhoto RGB with a D50 white point, table
 evaluation, and back to AP1.
 
-Alcedo Studio does not distribute profile files of other vendors. The user supplies the folder.
+AltRaw does not distribute profile files of other vendors. The user supplies the folder.
 
 ### 1.2 Approved decisions
 

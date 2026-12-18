@@ -297,7 +297,7 @@ ColumnLayout {
         id: addDialog
         title: qsTr("Add Preset")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Alcedo presets (*.alcpreset)"), qsTr("All Files (*)")]
+        nameFilters: [qsTr("AltRaw presets (*.alcpreset)"), qsTr("All Files (*)")]
         onAccepted: {
             const files = []
             for (let i = 0; i < selectedFiles.length; ++i)
@@ -311,7 +311,7 @@ ColumnLayout {
         id: applyFileDialog
         title: qsTr("Apply Preset File")
         fileMode: FileDialog.OpenFile
-        nameFilters: [qsTr("Alcedo presets (*.alcpreset)"), qsTr("All Files (*)")]
+        nameFilters: [qsTr("AltRaw presets (*.alcpreset)"), qsTr("All Files (*)")]
         onAccepted: root.applyFileRequested(selectedFile.toString())
     }
 }

@@ -67,7 +67,7 @@ Rectangle {
             return qsTr("A newer version is available")
         if (updates.unchecked)
             return qsTr("Not checked yet")
-        return qsTr("Alcedo Studio is up to date")
+        return qsTr("AltRaw is up to date")
     }
 
     readonly property string nextStepText: {
@@ -80,9 +80,9 @@ Rectangle {
         if (updates.downloading)
             return qsTr("The package is downloading now. You can cancel and try again later.")
         if (updates.downloadReady)
-            return qsTr("The package is verified. Install will close Alcedo Studio, replace this copy, and reopen.")
+            return qsTr("The package is verified. Install will close AltRaw, replace this copy, and reopen.")
         if (updates.installing)
-            return qsTr("Alcedo Studio is closing so the installer can replace this copy.")
+            return qsTr("AltRaw is closing so the installer can replace this copy.")
         if (updates.hasError)
             return qsTr("Review the error below, then check again. A later check can resume a partial download.")
         if (updates.offerAvailable && !updates.installAllowed)

@@ -91,7 +91,7 @@ class ThumbnailModelLoadingGuard {
     QT_TRANSLATE_NOOP("Alcedo", "Compiling OpenCL kernels. This happens every launch."),
     QT_TRANSLATE_NOOP("Alcedo", "OpenCL acceleration is ready."),
     QT_TRANSLATE_NOOP("Alcedo", "OpenCL preparation failed: %1"),
-    QT_TRANSLATE_NOOP("Alcedo", "The accelerator change will apply after Alcedo restarts."),
+    QT_TRANSLATE_NOOP("Alcedo", "The accelerator change will apply after AltRaw restarts."),
 };
 
 auto NormalizeRecentProjectPath(const std::filesystem::path& projectPath) -> QString {
@@ -160,7 +160,7 @@ QString ProjectModule::AcceleratorStartCheck() const {
     case StartCheckState::NotRun:
       return Tr("Not run at this start");
     case StartCheckState::PassSaved:
-      return Tr("Passed for this driver and Alcedo version");
+      return Tr("Passed for this driver and AltRaw version");
     case StartCheckState::Passed:
       return Tr("Passed at this start");
   }

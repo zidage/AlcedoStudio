@@ -4,7 +4,7 @@
 | --- | --- |
 | Date | 2026-09-21 |
 | Status | complete (ZH1-ZH3); manual GUI matrix unavailable in this environment |
-| Primary area | Alcedo Studio UI localization |
+| Primary area | AltRaw UI localization |
 | Parent plan | none |
 | PR range baseline | `aab5e1e65f8c01c1f6048384f3f46e2bfb0cd52a` (after PR #92) |
 | PR range end | `6049f8efc52ee4db2c3af6bf386dcc2f972b4b95` (PR #176) |

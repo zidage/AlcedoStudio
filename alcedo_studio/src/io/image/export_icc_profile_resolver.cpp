@@ -360,7 +360,7 @@ auto WriteCicpTag(cmsHPROFILE profile, const ExportColorProfileConfig& config) -
 
 auto WriteDescription(cmsHPROFILE profile, const ExportColorProfileConfig& config) -> void {
   const MluHandle   description(cmsMLUalloc(nullptr, 1));
-  const std::string text = "Alcedo Studio " + PairText(config);
+  const std::string text = "AltRaw " + PairText(config);
   if (!description || !cmsMLUsetASCII(description.get(), "en", "US", text.c_str()) ||
       !cmsWriteTag(profile, cmsSigProfileDescriptionTag, description.get())) {
     throw std::runtime_error("LittleCMS could not write the description tag");

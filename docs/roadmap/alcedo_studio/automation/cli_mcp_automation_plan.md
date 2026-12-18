@@ -6,7 +6,7 @@ Status: in progress. AU1 to AU14 have implementation evidence (completion record
 
 Tracking issue: [#331](https://github.com/zidage/AlcedoStudio/issues/331). Progress is tracked in the issues, not in this document.
 
-Primary owner: Alcedo Studio application shell (`alcedo_studio/src/ui/alcedo_main`) and the new
+Primary owner: AltRaw application shell (`alcedo_studio/src/ui/alcedo_main`) and the new
 automation modules.
 
 Affected areas:
@@ -34,7 +34,7 @@ Source revision used for the audit: `f03ece5df` on `main`.
 
 ### 1.1 Product goal
 
-Alcedo Studio gets one named-command automation surface. Three clients use it:
+AltRaw gets one named-command automation surface. Three clients use it:
 
 1. **CI end-to-end tests.** CI starts a headless application process, drives the main user
    workflows through named commands, and verifies the result. The tests cover user-triggered

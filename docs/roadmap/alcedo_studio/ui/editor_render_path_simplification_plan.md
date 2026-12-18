@@ -7,7 +7,7 @@ Status: Phases R1–R4 complete; optional residual cleanup (completion direction
 verification follow-up intentionally deferred. Delivery is one feature branch with
 sequential commits (not one GitHub PR per phase).
 
-Primary owner: Alcedo Studio editor session render path.
+Primary owner: AltRaw editor session render path.
 
 Affected areas:
 

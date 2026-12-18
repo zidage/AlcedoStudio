@@ -10,18 +10,18 @@
 namespace altraw::test {
 
 TEST(UpdateInstallerWindowsTests, SilentInstallKeepsTheExistingDriveAndDirectory) {
-  const QString install_path = QStringLiteral("D:/Photo Tools/Alcedo Studio/");
+  const QString install_path = QStringLiteral("D:/Photo Tools/AltRaw/");
 
   EXPECT_EQ(BuildSilentNsisArguments(install_path),
-            QStringLiteral(R"(/S /D=D:\Photo Tools\Alcedo Studio)"));
+            QStringLiteral(R"(/S /D=D:\Photo Tools\AltRaw)"));
 }
 
 TEST(UpdateInstallerWindowsTests, DestinationOverrideIsUnquotedAndLast) {
   const QString arguments =
-      BuildSilentNsisArguments(QStringLiteral("E:/Portable Apps/Alcedo Studio"));
+      BuildSilentNsisArguments(QStringLiteral("E:/Portable Apps/AltRaw"));
 
   EXPECT_TRUE(arguments.startsWith(QStringLiteral("/S ")));
-  EXPECT_TRUE(arguments.endsWith(QStringLiteral(R"(/D=E:\Portable Apps\Alcedo Studio)")));
+  EXPECT_TRUE(arguments.endsWith(QStringLiteral(R"(/D=E:\Portable Apps\AltRaw)")));
   EXPECT_FALSE(arguments.contains(QLatin1Char('"')));
 }
 

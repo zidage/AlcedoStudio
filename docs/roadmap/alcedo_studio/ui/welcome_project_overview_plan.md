@@ -32,7 +32,7 @@ Related plans:
 | [background_tasks_ui_state_plan.md](background_tasks_ui_state_plan.md) | Depends on. `ProjectSwitchBlockReason` and the import/export locks stay the only project-switch admission rule. |
 | [qml_editor_rhi_unified_workspace_plan.md](qml_editor_rhi_unified_workspace_plan.md) | Depends on. The Library workspace stays loaded under the welcome surface. This plan does not change the workspace router. |
 
-Design source: the "Alcedo Studio 欢迎界面" Design canvas
+Design source: the "AltRaw 欢迎界面" Design canvas
 (<https://claude.ai/artifact/4f53TGJMUbqA5LHoFVf54g>), artboards
 "欢迎界面（有最近项目）" (`Main.dc.html`) and "欢迎界面（无最近项目）"
 (`Empty.dc.html`). Section 3 records the approved changes to that design.
@@ -42,7 +42,7 @@ Design source: the "Alcedo Studio 欢迎界面" Design canvas
 ### 1.1 Product goal
 
 The welcome screen shows an overview of the most recent project before the
-user enters it. Alcedo Studio loads that project at startup in the background,
+user enters it. AltRaw loads that project at startup in the background,
 the same way Lightroom Classic and Capture One open the last catalog. The
 welcome screen then shows real numbers and real cover thumbnails from the
 loaded project. The user enters the project with one click and does not wait
@@ -144,7 +144,7 @@ for a second load.
 +--------------------------------------------------------------------------+
 | Welcome card (1040 x 600 at 1280 x 800, cardSurfaceColor, radius 10)     |
 | +-----------------+  +-----------------------------------------------+   |
-| | Alcedo Studio   |  | 继续上次的项目                                  |   |
+| | AltRaw   |  | 继续上次的项目                                  |   |
 | | (wordmark)      |  | +-------------------+  +----------------------+ |   |
 | | 每个项目是一个…  |  | | cover 1  | cover 2 |  | <project name>       | |   |
 | |                 |  | | (2fr,    |---------|  | <project .alcd path> | |   |
@@ -1149,7 +1149,7 @@ Material module.
   enter-mode launch, so a failed create returns to the filled form.
 - Strings not in section 3: "No other recent projects" (list well when only
   the previewed project exists), and the accessible names "Welcome",
-  "Alcedo Studio" and "Interface language".
+  "AltRaw" and "Interface language".
 - Remaining color literals in `WelcomeDialog.qml`: the two `"white"` backdrop
   mask rectangles from the previous file (alpha masks that are not drawn).
 

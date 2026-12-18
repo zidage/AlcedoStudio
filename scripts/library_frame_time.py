@@ -9,7 +9,7 @@ each run below, on copies of one project package, and prints the values of each 
 run is one process with its own settings and its own thumbnail disk cache folder, so a run with a
 cold disk cache starts with an empty folder.
 
-The harness shows the production window of Alcedo Studio (1600 x 900 at most, on the screen of
+The harness shows the production window of AltRaw (1600 x 900 at most, on the screen of
 --screen) without activating it, and drives it with synthesized Qt events of the TestCase input
 functions: the pointer and the keyboard focus of the computer stay with the user.
 

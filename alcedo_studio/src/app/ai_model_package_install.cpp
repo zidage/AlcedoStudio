@@ -403,13 +403,13 @@ auto ResolveAiDenoiseGraph(const fs::path& model_directory) -> AiDenoiseGraphLoc
   if (installation.below_minimum_version) {
     return {{}, "the installed AI Denoise model v" +
                     std::to_string(*installation.below_minimum_version) +
-                    " is older than this version of Alcedo Studio supports" +
+                    " is older than this version of AltRaw supports" +
                     std::string(kWhere)};
   }
   if (installation.above_maximum_version) {
     return {{}, "the installed AI Denoise model v" +
                     std::to_string(*installation.above_maximum_version) +
-                    " needs a newer version of Alcedo Studio" + std::string(kWhere)};
+                    " needs a newer version of AltRaw" + std::string(kWhere)};
   }
   return {{}, "the AI Denoise model is not installed in " + PackagePathToUtf8(model_directory) +
                   std::string(kWhere)};

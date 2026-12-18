@@ -5,7 +5,7 @@ Date: 2026-07-29
 Status: CQ5 complete — transitional presentation/transfer/save adapters removed and
 qualification evidence recorded on 2026-07-30. All CQ0-CQ5 checklist items are done.
 
-Primary owner: Alcedo Studio editor session and history architecture.
+Primary owner: AltRaw editor session and history architecture.
 
 Affected areas:
 

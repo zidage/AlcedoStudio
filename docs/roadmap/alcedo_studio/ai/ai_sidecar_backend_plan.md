@@ -159,7 +159,7 @@ Provider config file shape:
   },
   "attribution_headers": {
     "HTTP-Referer": "https://alcedo.studio",
-    "X-OpenRouter-Title": "Alcedo Studio"
+    "X-OpenRouter-Title": "AltRaw"
   },
   "defaults": {
     "model": "qwen/qwen3.7-plus",

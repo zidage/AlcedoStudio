@@ -33,13 +33,13 @@ supported image files of that directory. A scan in one direction, from the disk 
 keeps the collection equal to the directory.
 
 The project database stays the only owner of edit history, Versions, ratings, labels, and
-collection links. Alcedo Studio writes no sidecar file.
+collection links. AltRaw writes no sidecar file.
 
 ### 1.2 Approved decisions
 
 | Id | Decision |
 | --- | --- |
-| D1 | The scan has one direction: from the disk to the library. Alcedo Studio never writes, renames, moves, or deletes a file in a mounted directory. Deletion in the application is the Delete mark. |
+| D1 | The scan has one direction: from the disk to the library. AltRaw never writes, renames, moves, or deletes a file in a mounted directory. Deletion in the application is the Delete mark. |
 | D2 | The element id stays the identity of a photo. A source fingerprint matches a file that moved or got a new name to its element. A file that moved is the same photo. |
 | D3 | No sidecar file. The fingerprint and the source record live in the project database. |
 | D4 | A file that the scan cannot find becomes missing. The element and all its data stay. Only an explicit user command removes missing photos. |
