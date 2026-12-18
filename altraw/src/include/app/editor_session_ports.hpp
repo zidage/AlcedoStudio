@@ -222,6 +222,15 @@ class IEditorHistoryPort {
     }
     return false;
   }
+  /// Move the working head to the root (no commit): a backward head move over
+  /// every commit of the active Version, which all go to the redo suffix.
+  virtual auto MoveHeadToRoot(const EditorHistoryGuardHandle& /*guard*/, std::string* error)
+      -> bool {
+    if (error != nullptr) {
+      *error = "Head move is not supported by this history port";
+    }
+    return false;
+  }
   /**
    * @brief Copy load-only panel values for the GUI.
    *

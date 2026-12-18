@@ -386,6 +386,9 @@ class EditorSessionController final : public QObject, public IEditorAdjustmentSu
       -> altraw::EditorSessionResult;
   auto               RequestRemoveVersion(const QString& versionId) -> altraw::EditorSessionResult;
   Q_INVOKABLE void   MoveHeadToCommit(const QString& commitId);
+  /// Move the working head to the root (no adjustments). No commit is written;
+  /// the commits of the active Version go to the redo suffix.
+  Q_INVOKABLE void   MoveHeadToRoot();
   Q_INVOKABLE void   Close();
   Q_INVOKABLE void   Shutdown();
 

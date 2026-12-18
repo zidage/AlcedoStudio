@@ -100,6 +100,10 @@ class EditorHistoryMutation {
   auto MoveHeadToCommit(const altraw::EditorHistoryGuardHandle& guard,
                         const altraw::commit_hash_t& commit_id, std::string* error) -> bool;
 
+  /// Move the working head to the root (no commit) in one operation. Every
+  /// commit of the active Version goes to the redo suffix; no commit is written.
+  auto MoveHeadToRoot(const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool;
+
   /// Restore the active working state to the last materialized head and remove
   /// its Mini-Git journal records.
   auto DiscardUnmaterializedChanges(const altraw::EditorHistoryGuardHandle& guard,

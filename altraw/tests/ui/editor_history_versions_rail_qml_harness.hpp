@@ -473,6 +473,12 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
     NotifyHistoryChange();
   }
 
+  auto MoveHeadToRoot() -> EditorSessionResult override {
+    ++move_head_to_root_count_;
+    UndoToImageRoot();
+    return Accepted("Head moved");
+  }
+
   auto MoveHeadToCommit(const commit_hash_t& commit_id) -> EditorSessionResult override {
     ++move_head_count_;
     last_move_head_commit_ = commit_id;
@@ -512,6 +518,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
   [[nodiscard]] auto discard_count() const -> int { return discard_count_; }
   [[nodiscard]] auto cancel_recovery_count() const -> int { return cancel_recovery_count_; }
   [[nodiscard]] auto move_head_count() const -> int { return move_head_count_; }
+  [[nodiscard]] auto move_head_to_root_count() const -> int { return move_head_to_root_count_; }
   [[nodiscard]] auto branch_count() const -> int { return branch_count_; }
   [[nodiscard]] auto last_move_head_commit() const -> Hash128 { return last_move_head_commit_; }
   [[nodiscard]] auto last_branch_commit() const -> Hash128 { return last_branch_commit_; }
@@ -716,6 +723,7 @@ class RecordingEditorSessionBackend final : public IEditorSessionBackend {
   int                                    rename_count_     = 0;
   int                                    remove_count_     = 0;
   int                                    move_head_count_  = 0;
+  int                                    move_head_to_root_count_ = 0;
   int                                    branch_count_     = 0;
   int                                    undo_count_       = 0;
   int                                    redo_count_       = 0;

@@ -179,6 +179,50 @@ TEST_F(EditorHistoryTransactionsPanelQmlTest,
   }
 }
 
+// #1324: "Back to root" in the toolbar's root menu moves the head to the root row,
+// "No Adjustments", with no commit; the later commits become redo rows.
+TEST_F(EditorHistoryTransactionsPanelQmlTest, BackToRootMenuItemMovesTheHeadToTheRootRow) {
+  ASSERT_NE(window_, nullptr) << warnings_.join('\n').toStdString();
+  OpenHistoryPage();
+
+  auto* root_card = Find(QStringLiteral("editorHistoryRootCard"));
+  ASSERT_NE(root_card, nullptr);
+  auto* root_entry = Find(QStringLiteral("editorHistoryRootEntry"));
+  ASSERT_NE(root_entry, nullptr);
+  EXPECT_FALSE(root_entry->property("current").toBool());
+  auto* redo_line = Find(QStringLiteral("editorHistoryRedoCount"));
+  ASSERT_NE(redo_line, nullptr);
+  EXPECT_FALSE(redo_line->isVisible());
+
+  auto* button = Find(QStringLiteral("editorHistoryRootMenuButton"));
+  ASSERT_NE(button, nullptr);
+  ASSERT_TRUE(WaitFor([&] { return button->isEnabled(); }, 5000));
+  Click(window_, button);
+  auto* menu = window_->findChild<QObject*>(QStringLiteral("editorHistoryRootMenu"));
+  ASSERT_NE(menu, nullptr);
+  ASSERT_TRUE(WaitFor([&] { return menu->property("opened").toBool(); }, 1000));
+  auto* back = menu->findChild<QQuickItem*>(QStringLiteral("editorHistoryBackToRootMenuItem"));
+  ASSERT_NE(back, nullptr);
+  ASSERT_TRUE(back->isEnabled());
+  Click(window_, back);
+
+  EXPECT_EQ(backend_.move_head_to_root_count(), 1);
+  EXPECT_EQ(backend_.move_head_count(), 0);
+  EXPECT_EQ(controller_.last_history_result().value(QStringLiteral("action")).toString(),
+            QStringLiteral("moveHeadToRoot"));
+  EXPECT_FALSE(controller_.last_history_failed());
+  ASSERT_TRUE(WaitFor([&] { return root_entry->property("current").toBool(); }, 2000));
+  EXPECT_TRUE(redo_line->isVisible());
+  for (auto* delegate : HistoryCards()) {
+    EXPECT_FALSE(delegate->property("currentTransaction").toBool());
+  }
+
+  // At the root, the menu item is off and a click on the root row moves nothing.
+  EXPECT_FALSE(back->isEnabled());
+  Click(window_, root_card);
+  EXPECT_EQ(backend_.move_head_to_root_count(), 1);
+}
+
 TEST_F(EditorHistoryTransactionsPanelQmlTest, EachTransactionCardShowsItsOwnCommitHash) {
   ASSERT_NE(window_, nullptr) << warnings_.join('\n').toStdString();
   OpenHistoryPage();

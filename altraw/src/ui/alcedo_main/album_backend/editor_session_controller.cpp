@@ -1337,6 +1337,22 @@ void EditorSessionController::MoveHeadToCommit(const QString& commitId) {
   }
 }
 
+void EditorSessionController::MoveHeadToRoot() {
+  const QString action = QStringLiteral("moveHeadToRoot");
+  if (const QString refusal = UserStateChangeRefusalText(); !refusal.isEmpty()) {
+    PublishHistoryRejected(action, refusal);
+    return;
+  }
+  if (!session_backend_) {
+    PublishHistoryRejected(action, QStringLiteral("Editor session backend is unavailable"));
+    return;
+  }
+  auto result = session_backend_->MoveHeadToRoot();
+  SyncIdentityFromBackend();
+  emit StateChanged();
+  PublishHistoryInvokableReturn(action, result);
+}
+
 void EditorSessionController::ApplyPublishedHistory(
     const EditorHistoryOperationPublisher::Published& published) {
   Q_UNUSED(published);

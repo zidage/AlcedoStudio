@@ -2842,6 +2842,13 @@ Original source files on disk will be kept.</source>
         <source>No edit history yet</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n edit(s) to redo</source>
+        <translation>
+            <numerusform>%n edit to redo</numerusform>
+            <numerusform>%n edits to redo</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>EditorLookPanel</name>

@@ -10,6 +10,22 @@ Menu {
 
     delegate: AppMenuItem {}
     padding: appTheme.spaceXs
+    // True: the menu is as wide as its widest row (at least the 180 px shell), so rows with
+    // key caps (AppIconMenuItem) are not squeezed into the shell width. False keeps the shell
+    // width, and long AppMenuItem titles wrap.
+    property bool fitRowWidth: false
+
+    width: {
+        if (!fitRowWidth)
+            return implicitWidth
+        let widest = 180 - leftPadding - rightPadding
+        for (let i = 0; i < count; ++i) {
+            const item = itemAt(i)
+            if (item)
+                widest = Math.max(widest, item.implicitWidth)
+        }
+        return widest + leftPadding + rightPadding
+    }
 
     function openAt(sceneX, sceneY) {
         x = Math.max(0, sceneX)
