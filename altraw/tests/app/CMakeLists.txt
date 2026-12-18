@@ -185,6 +185,14 @@ if(WIN32)
     alcedo_register_test_target(UpdateInstallerWindowsTest app ci_core)
 endif()
 
+add_executable(LegacyBundleNameTest ${ALCEDO_TEST_ROOT}/app/legacy_bundle_name_test.cpp)
+target_include_directories(LegacyBundleNameTest PUBLIC ${ALCEDO_INCLUDE_DIR})
+target_link_libraries(LegacyBundleNameTest PRIVATE LegacyBundleName GTest::gtest_main)
+gtest_discover_tests(LegacyBundleNameTest
+    TEST_PREFIX "LegacyBundleNameTest."
+    PROPERTIES LABELS "ci_core_flow")
+alcedo_register_test_target(LegacyBundleNameTest app ci_core)
+
 add_executable(EditorAdjustmentPipelineTest ${ALCEDO_TEST_ROOT}/app/editor_adjustment_pipeline_test.cpp)
 target_include_directories(EditorAdjustmentPipelineTest PUBLIC ${ALCEDO_INCLUDE_DIR} ${ALCEDO_TEST_DIR})
 target_link_libraries(EditorAdjustmentPipelineTest

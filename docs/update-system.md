@@ -461,8 +461,7 @@ them only together with a migration for the installed apps.
 |---|---|---|
 | Feed URL | `https://static.aoraw.org/updates/v1/<channel>/<platform>/manifest.json` | It is compiled into each installed app. |
 | Signing key | `altraw/src/config/update_public_key.txt` | Installed apps accept only this key. |
-| Windows registry key of the installation (`CPACK_PACKAGE_INSTALL_REGISTRY_KEY`) | `Alcedo Studio` | The installer finds the installed version by this key. It removes that version with its shortcuts and installs into the same folder. With another key, the old version stays registered and a manual installation makes a second copy. |
-| App in the macOS update ZIP (`ALCEDO_MACOS_BUNDLE_NAME`) | `AlcedoStudio.app` | The helpers of 0.3.8 and earlier install a ZIP only when its app has the file name of the installed app. |
+| App in the macOS update ZIP (`ALCEDO_MACOS_BUNDLE_NAME`) | `AlcedoStudio.app` | The helpers of 0.3.8 and earlier install a ZIP only when its app has the file name of the installed app. The app renames itself after the update (see below). |
 | macOS bundle identifier | `studio.alcedo.Studio` | The macOS permissions are bound to it. |
 | Qt organization and application name | `Alcedo` | They select the settings and the data folders. |
 
@@ -471,17 +470,43 @@ manifest and the installers show their display name:
 
 - The package file names (`AltRaw-<version>-Windows-AMD64.exe`,
   `AltRaw-<version>-Darwin-arm64.zip` and `.dmg`).
-- The Windows display name, the default installation folder of a new
-  installation, and the shortcut names (`AltRaw`). An existing installation
-  keeps its folder, for example `C:\Program Files\Alcedo Studio`.
+- The Windows display name, the installation folder, the registry key of the
+  installation, and the shortcut names (`AltRaw`).
 - The name of the app in the DMG (`AltRaw.app`, `ALCEDO_MACOS_PRODUCT_NAME`),
   the DMG volume name, and the name in the macOS menu bar.
 
+### Move of an installed app to the new names
+
+The first update from 0.3.8 or earlier moves the installed app to the new
+names. Later updates find the app under the new names.
+
+**Windows.** The versions up to 0.3.8 are registered under the key
+`Alcedo Studio`. The installer reads that key in
+`CPACK_NSIS_EXTRA_PREINSTALL_COMMANDS` and does these steps:
+
+1. It runs the uninstaller of the installed version. This removes the files, the
+   shortcuts, and the registry entry of that version.
+2. It installs into the folder of that version. A folder with the name
+   `Alcedo Studio` becomes the folder `AltRaw` next to it, for example
+   `C:\Program Files\AltRaw`. A folder with another name stays.
+3. After a silent update that changed the folder, the installer starts the app
+   through Explorer. The helper of the old version starts the app at the old
+   path only, and that path is gone.
+
+Files that the user added to the old folder stay there. A taskbar pin of the
+old version points to the old path, so the user must pin the app again.
+
+**macOS.** The helper of 0.3.8 or earlier installs the update as
+`AlcedoStudio.app`. At a start without arguments, the app renames its bundle to
+`AltRaw.app`, moves the update backups of the old helper
+(`AlcedoStudio.app.update-backup-*`) to the Trash, and starts again
+(`altraw/src/app/legacy_bundle_name.cpp`). The rename applies when the bundle is
+in `/Applications` or `~/Applications`, or when an update backup is next to it.
+A bundle in a build tree keeps its name. When the folder already has an
+`AltRaw.app`, the bundle keeps its name.
+
 Since 0.3.9 the macOS helper installs the app of the ZIP at the path of the
-installed app, whatever the two file names are. An app that was installed from
-the DMG as `AltRaw.app` therefore keeps that name after an update, and an app
-that was installed as `AlcedoStudio.app` keeps that name. On macOS, an automatic
-update does not rename the installed app.
+installed app, whatever the two file names are.
 
 ## Platform limits
 

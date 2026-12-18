@@ -1933,12 +1933,6 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     set(CPACK_PACKAGE_NAME "AltRaw")
     set(CPACK_PACKAGE_VENDOR "AltRaw")
     set(CPACK_PACKAGE_INSTALL_DIRECTORY "AltRaw")
-    # The registry key of the installation keeps the name of the releases up to 0.3.8. The
-    # installer finds the installed version by this key: it removes that version and its
-    # shortcuts, and it installs into the same folder. With a new key, an installation of
-    # 0.3.8 or earlier would stay registered next to the new one (#1602). The user sees
-    # CPACK_NSIS_DISPLAY_NAME, not this key.
-    set(CPACK_PACKAGE_INSTALL_REGISTRY_KEY "Alcedo Studio")
     set(CPACK_PACKAGE_FILE_NAME "AltRaw-${PROJECT_VERSION}-Windows-${CMAKE_SYSTEM_PROCESSOR}")
     set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
         "AltRaw — RAW photo editor and digital asset manager")
@@ -1978,6 +1972,35 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         "StrCpy $INSTDIR \\\"$3\\\"\n"
         "SetOutPath \\\"$INSTDIR\\\"\n"
         "alcedo_install_path_ready:\n"
+        # An installation of 0.3.8 or earlier is registered under the name Alcedo Studio. Remove
+        # that version with its own uninstaller, then install into its folder. A folder with the
+        # name Alcedo Studio becomes the folder AltRaw next to it. The 14 characters are the
+        # length of "\\Uninstall.exe" and of "\\Alcedo Studio". $R9 tells the end of the
+        # installation that a silent update moved the app (see CPACK_NSIS_EXTRA_INSTALL_COMMANDS).
+        "ReadRegStr $R0 HKLM \\\"Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\Alcedo Studio\\\" \\\"UninstallString\\\"\n"
+        "StrCmp \\\"$R0\\\" \\\"\\\" altraw_legacy_done\n"
+        "StrCpy $R2 $R0 1\n"
+        "StrCmp $R2 '\\\"' 0 +2\n"
+        "StrCpy $R0 $R0 \\\"\\\" 1\n"
+        "StrCpy $R2 $R0 1 -1\n"
+        "StrCmp $R2 '\\\"' 0 +2\n"
+        "StrCpy $R0 $R0 -1\n"
+        "StrCpy $R1 $R0 -14\n"
+        "SetOutPath \\\"$TEMP\\\"\n"
+        "ExecWait '\\\"$R0\\\" /S _?=$R1'\n"
+        "Delete \\\"$R0\\\"\n"
+        "RMDir \\\"$R1\\\"\n"
+        "StrCmp \\\"$IS_DEFAULT_INSTALLDIR\\\" \\\"1\\\" 0 +2\n"
+        "StrCpy $INSTDIR \\\"$R1\\\"\n"
+        "StrCpy $R2 $INSTDIR \\\"\\\" -14\n"
+        "StrCmp \\\"$R2\\\" \\\"\\\\Alcedo Studio\\\" 0 altraw_legacy_folder_ready\n"
+        "StrCpy $R3 $INSTDIR -14\n"
+        "StrCpy $INSTDIR \\\"$R3\\\\AltRaw\\\"\n"
+        "IfSilent 0 +2\n"
+        "StrCpy $R9 \\\"altraw_start\\\"\n"
+        "altraw_legacy_folder_ready:\n"
+        "SetOutPath \\\"$INSTDIR\\\"\n"
+        "altraw_legacy_done:\n"
     )
     set(CPACK_NSIS_MENU_LINKS
         "https://alcedo.studio" "AltRaw Website"
@@ -1997,6 +2020,12 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     string(CONCAT CPACK_NSIS_EXTRA_INSTALL_COMMANDS
         "CreateShortCut \\\"$DESKTOP\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0\n"
         "System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'\n"
+        # The update helpers of 0.3.8 and earlier start the app at its old path after the
+        # installer ends. When a silent update moved the app to the folder AltRaw, that path is
+        # gone, so the installer starts the app. Explorer starts it without the administrator
+        # rights of the installer.
+        "StrCmp \\\"$R9\\\" \\\"altraw_start\\\" 0 +2\n"
+        "Exec '\\\"$WINDIR\\\\explorer.exe\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\"'\n"
     )
     set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS
         "Delete \\\"$DESKTOP\\\\AltRaw.lnk\\\""

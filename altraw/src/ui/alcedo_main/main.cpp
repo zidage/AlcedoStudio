@@ -66,10 +66,56 @@ Q_IMPORT_QML_PLUGIN(QuickQanavaPlugin)
 #include <windows.h>
 #endif
 #ifdef Q_OS_MACOS
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+
+#include "app/legacy_bundle_name.hpp"
 #include "macos_frameless_window.hpp"
+
+#include <mach-o/dyld.h>
 #endif
 
 namespace {
+
+#ifdef Q_OS_MACOS
+/**
+ * @brief Gives an installed app with the name of the releases up to 0.3.8 its current name.
+ *
+ * The in-app update of those releases installs the new app under the old file name. The app
+ * renames its bundle to AltRaw.app, moves the update backups with the old name to the Trash, and
+ * starts again from the new path.
+ *
+ * @return True when the app started again from the new path, so this process must end.
+ */
+[[nodiscard]] auto RestartUnderCurrentBundleName() -> bool {
+  char     buffer[4096] = {};
+  uint32_t size         = sizeof(buffer);
+  if (_NSGetExecutablePath(buffer, &size) != 0) {
+    return false;
+  }
+  const QFileInfo executable(QFileInfo(QString::fromUtf8(buffer)).canonicalFilePath());
+  QDir            bundle = executable.dir();  // <bundle>/Contents/MacOS
+  if (bundle.dirName() != QStringLiteral("MacOS") || !bundle.cdUp() || !bundle.cdUp()) {
+    return false;
+  }
+  const QString old_path = bundle.absolutePath();
+  const QString new_path = altraw::MoveLegacyBundleToCurrentName(
+      old_path, {QStringLiteral("/Applications"), QDir::home().filePath(QStringLiteral("Applications"))});
+  if (new_path.isEmpty()) {
+    return false;
+  }
+  if (!QProcess::startDetached(QStringLiteral("/usr/bin/open"), {QStringLiteral("-n"), new_path})) {
+    QDir().rename(new_path, old_path);
+    return false;
+  }
+  for (const QString& backup : altraw::LegacyUpdateBackups(QFileInfo(new_path).dir().path())) {
+    QFile::moveToTrash(backup);
+  }
+  return true;
+}
+#endif
 
 [[nodiscard]] auto HasFlag(int argc, char** argv, std::string_view flag) -> bool {
   for (int i = 1; i < argc; ++i) {
@@ -186,6 +232,13 @@ int main(int argc, char* argv[]) {
   if (altraw::automation::IsHeadlessHostRequested(argc, argv)) {
     return altraw::automation::RunHeadlessHost(argc, argv);
   }
+
+#ifdef Q_OS_MACOS
+  // A start without arguments is a start by the user or by the update helper.
+  if (argc == 1 && RestartUnderCurrentBundleName()) {
+    return 0;
+  }
+#endif
 
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
   QCoreApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
