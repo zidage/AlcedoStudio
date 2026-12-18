@@ -1,7 +1,7 @@
 # Background project save scheduling
 
 - Draft dated 2026-12-11.
-- Implementation status as of 2026-12-12. BS1 and BS2 are complete.
+- Implementation status. BS1 is complete. BS2 uses the revised design below and awaits implementation.
 - Source audit at upstream `main` revision `e75eb6b56a73ddfdde6ba36cf420a8131eae90ee`.
 - Parent [development roadmap](../../README.md).
 
@@ -28,14 +28,16 @@ quit-time optimization are separate work.
 
 The existing [rating tests](../../../../alcedo_studio/tests/ui/album_backend_rating_test.cpp)
 cover stored ratings and worker completion. The [package tests](../../../../alcedo_studio/tests/app/project_package_backend_test.cpp)
-cover package replacement and retry after a failed snapshot. The audited revision has no timed
-package writer or project-wide replay journal.
+cover package replacement and retry after a failed snapshot. The audited revision keeps the
+working database and editor journals in a temporary workspace. Startup cleanup can remove that
+workspace after an abnormal exit.
 
 ## Save timing
 
 Use **2 seconds of quiet** and a **15-second maximum wait** as the proposed defaults. A
-*durable edit* is a change whose owner has committed it to working DuckDB and flushed its
-local replay record. Measure both timers from durable edits with a monotonic clock.
+*durable edit* for the save schedule is a change whose owner has committed it to working DuckDB.
+An editor checkpoint becomes eligible after it commits to DuckDB. The existing Mini-Git journal
+protects earlier editor changes. Measure both timers from eligible commits with a monotonic clock.
 
 - The first durable edit opens a pending group. It sets both deadlines.
 - Each later durable edit in that group moves the quiet deadline. The maximum deadline stays
@@ -82,61 +84,59 @@ prototype measurements on one machine. Repeat the comparison on the implementati
 | Owner | Responsibility |
 | --- | --- |
 | Mutation owners | Validate IDs and values. Commit through the existing storage owner. Route GUI ratings through a serial worker. Acknowledge durable completion on the Qt thread. Restore the last committed star value after a failed write when no later value is pending. |
-| Proposed `ProjectRecoveryStore` | Own the exact verified base, typed replay records, and the package checksum and journal offset. Pin the base on the loader before admitting edits. Replay only the suffix after the matching publication. |
+| `ProjectRecoveryStore` | Track recoverable workspaces, ownership, and the checksums of known packages. Leave database recovery to DuckDB and editor history recovery to Mini-Git. |
 | Proposed `ProjectPackageWriter` | Run one joined worker per entered project. Own the request queue, both deadlines, and the staged package files. Return the failed step and error through the request's completion callback. |
 | `StorageMaintenance` and `ProjectPackageService` | Capture one immutable DuckDB copy under the existing storage lock. Use that copy to produce the package metadata. Release the storage lock before streaming the package. Publish with the current replacement API. |
 | `ProjectHandler`, `ProjectModule`, and lifecycle coordinators | Own runtime lifetime and explicit save barriers. Drain admitted work before switch or close. Retain the open project for Retry or Keep Project Open after a failed final save. |
 | Automation handlers | Preserve method names and result fields. Keep the existing single-photo `library.rate` reply and multi-photo task completion boundaries. Use queued completions for commands that wait for a package write. |
 
-The writer takes a group under its queue lock and releases that lock before capture. The
-recovery owner serializes mutation and capture long enough to bind the journal offset to
-the database copy. Package streaming uses that copy without holding the live database lock.
-A captured package can contain an edit that arrived after the writer took its group. The
-later group retains its own deadlines and completion.
+The writer takes a group under its queue lock and releases that lock before capture.
+Storage captures consistent committed data under its existing lock. Package streaming uses the
+captured database after that lock releases. A captured package can contain an edit that arrived
+after the writer took its group. The later group retains its deadlines and completion.
 
 Exercise this ordering through the production writer. Pause publication A after capture.
 Commit edit B on the mutation worker and let B's deadline pass. Finish A. Verify that A
-contains its captured offset, that B starts immediately, and that B appears when its
+contains the data captured before B, that B starts immediately, and that B appears when its
 package reopens. Also exercise B arriving before A obtains its storage lock. Verify that
 A's completion leaves B's group scheduled even when A's capture includes B.
 
 ### Failure and recovery
 
-Keep a private copy of the exact older package while edits are pending. Use the current
-package checksum and project UUID to identify it. Keep the base immutable. Store compact
-versioned replay records with stable IDs and committed values. Reuse each owner's existing
-representations for edit history, mask assets, and imported entries. Store new asset bytes
-when replay requires them.
+Keep each entered session's working DuckDB database, its adjacent WAL when present, working
+metadata, and its existing Mini-Git journal directory in a recoverable local workspace. DuckDB
+recovers committed work when Alcedo reopens that same database. A checkpoint can move changes
+into the database and remove the WAL. Keep the database in either case. Mini-Git restores editor
+changes that have reached its journal and await an editor checkpoint. [DuckDB crash recovery](https://duckdb.org/docs/1.5/guides/troubleshooting/crashes)
 
-If a journal flush fails after the database write, keep the failed record in order.
-Suspend later commits and package capture until retry flushes that record. Acknowledge
-it only after the flush succeeds. Keep the rating pending while the UI reports the journal
-error. Preserve the last published package.
+The recovery manifest identifies the workspace and the original package path. It records the
+project UUID and checksums for the last known package and the package prepared for replacement.
+Write the prepared checksum before replacement and the published checksum after success. A
+match to either known checksum permits recovery at the original path. Recover from the working
+database in both cases, including any committed work newer than the package.
 
-Record the prepared package checksum and captured journal offset before replacement.
-Mark that publication complete after replacement succeeds. On reopen, verify the package
-against both records. This covers a crash between replacement and the local completion
-record. Resume from the matched offset and apply the exact remaining records. Reject a
-damaged journal or base with an actionable error.
-
-Keep ordinary concurrent saves last-writer-wins. If crash recovery finds a different
-external package and pending local edits, ask which copy to open and preserve both.
-Project Maintenance keeps its checked replacement and verified backup. Unpublished
-local records survive a recoverable write failure. A failed final save keeps the project
-open and offers **Retry** and **Keep Project Open**.
+Keep ordinary concurrent saves last-writer-wins. If the package at the original path has
+changed, offer **Open Saved Project** and **Recover as Copy**. The first opens the package on
+disk and keeps local recovery available. The second publishes a separate `.alcd` at an unused
+path and opens it. Offer the separate copy when the original package is missing and valid
+local work remains. Leave both inputs available if recovery or publication fails. A failed
+final save keeps the project open and offers **Retry** and **Keep Project Open**.
 
 ### Call chains
 
-```text
-Rating input → pending model value → serial rating commit → durable replay append
-  → rating acknowledgement → timed request → snapshot → package replacement
+~~~text
+Rating input → pending model value → serial DuckDB commit → rating acknowledgement
+  → timed request → snapshot → package replacement
 
-Save Project or normal project leave → settle accepted work and editor checkpoint
+Crash → acquire retained workspace → open working DB with DuckDB WAL recovery
+  → settle Mini-Git journals through the editor owner → resume or publish a separate copy
+
+Save Project or normal leave → settle accepted work and editor checkpoint
   → immediate request → publication result → report save or complete leave
 
-Snapshot or replacement fails → preserve pending journal and available package
-  → report the failed step → Retry → capture and publish through the same writer
-```
+Snapshot or replacement fails → preserve the workspace and available package
+  → report the failed step → Retry through the same writer
+~~~
 
 ## Implementation phases
 
@@ -147,15 +147,15 @@ build registration, and documentation.
 | Phase | Result | Modules | Depends on | Expected changed lines | Status |
 | --- | --- | --- | --- | ---: | --- |
 | BS1 | One package writer and asynchronous explicit save | App, project lifecycle, package service, automation | Audited main | 1,500–1,850 | Complete |
-| BS2 | Exact recovery base and durable replay infrastructure | App, loader, package backend | BS1 | 1,600–1,950 | Complete |
-| BS3 | Replayable Library operations and responsive rating input | Library, image pool, image and folder stores | BS2 | 1,300–1,800 | Planned |
-| BS4 | Replayable editor checkpoints and assets | Editor, pipeline history, mask storage | BS2 | 750–1,200 | Planned |
-| BS5 | Replayable import, mount, and semantic work | Import, mounts, semantic results | BS2–BS4 | 1,300–1,850 | Planned |
+| BS2 | Native DuckDB and Mini-Git recovery with project-open choices | App, loader, editor recovery, package backend | BS1 | 1,200–1,900 | Planned |
+| BS3 | Responsive rating input and committed Library changes | Library, image pool, image and folder stores | BS2 | 800–1,300 | Planned |
+| BS4 | Editor checkpoint and asset recovery verification | Editor, pipeline history, mask storage | BS2 | 500–900 | Planned |
+| BS5 | Recoverable import, mount, and semantic commits | Import, mounts, semantic results | BS2–BS4 | 750–1,300 | Planned |
 | BS6 | Timed publication and paced verification | Writer, project status, rating and lifecycle tests | BS1–BS5 | 1,200–1,750 | Planned |
 
-BS1–BS5 preserve each route's immediate publication or checkpoint behavior while the
-durability paths are added. Enable timed publication only after each affected mutation
-has a replay path. Keep each phase independently testable.
+BS1–BS5 preserve each route's immediate publication or checkpoint behavior. Enable timed
+publication after tests confirm the affected owners commit recoverable data. Keep each phase
+independently testable. Estimate the revised BS2 diff against BS1.
 
 ### BS1 — One package writer
 
@@ -252,25 +252,70 @@ outside the filesystem sandbox because the child process needs to create a Windo
 The storage boundary and thread checks passed, and Qt parsed the three changed QML files.
 Interactive UI verification was skipped by request. The paced rating benchmark belongs to BS6.
 
-### BS2 — Exact base and durable replay
+### BS2 — Native DuckDB and Mini-Git recovery
 
-**Work and result.** Add the proposed `app/project_recovery_store.cpp` and
-`include/app/project_recovery_store.hpp`. Let the loader pin and unpack the same verified
-package. Let the package service report the checksum before replacement.
+**Work and result.** Reuse `ProjectRecoveryStore` for workspace registration and package
+identity. The loader and `ProjectHandler` own the recoverable workspace. Use the existing
+DuckDB open path and Mini-Git recovery owners. The writer keeps the package replacement
+callbacks for checksum tracking. The operation-specific journal, replay offsets, and pinned
+base belong to the superseded prototype described below.
 
-1. Create the per-user recovery entry and lock its active owner.
-2. Add length, checksum, type, and version validation to each replay record.
-3. Flush a record before acknowledging its edit. Capture the exact durable journal offset.
-4. Compare the prepared and published records when reopening a project.
-5. Offer recovery choices in the project launch flow when the on-disk package differs.
-   Preserve the saved package and the recoverable work.
+1. Allocate a separate workspace for each open session in per-user application data. Keep
+   the working `.db`, matching `.wal` when present, working metadata, and `editor-journal/`
+   together. Unpack the saved package directly into the working workspace. Protect the
+   workspace with the existing owner lock. Register it before enabling edits. A preview
+   can use the same location before entry. Keep it provisional and eligible for cleanup
+   until the user enters the project.
+2. Maintain a small, atomically written manifest with the workspace identity, canonical
+   original package path, project UUID, and known package checksums. Start with the verified
+   checksum from open, or record the absence of a package for a new project. Record the prepared
+   checksum under the existing package write lock before replacement. Record the new
+   published checksum after success. A crash between these steps can leave either package
+   on disk. Both checksums identify a package owned by the session. Keep workspace discovery
+   and manifest changes separate from the storage commit path.
+3. On startup and project open, exclude workspaces with a live owner. Keep registered
+   workspaces out of the abandoned-temp sweep. Validate the workspace and metadata before
+   recovery. Reopen the retained database through `ProjectService` and let DuckDB recover
+   it. Use the stored IDs to restore allocator bounds and use database contents to
+   regenerate diagnostics when needed. Preserve entries with unreadable or unsupported
+   manifests for diagnosis. Report the actual recovery error and keep the saved package
+   available to open.
+4. Recover the image journals against that database through the existing editor owner.
+   Mini-Git alignment can clear an already materialized journal. Where a journal contains
+   pending changes, use the existing working-history and checkpoint path to materialize
+   them. The alignment check alone can leave that work pending. Settle all recoverable
+   journals before publishing a recovered package. Report a failed checkpoint and retain
+   the recovery workspace.
+5. If the verified saved package matches a known checksum, resume the recovered workspace
+   at the original path. If the package changed, identify the on-disk saves and local work
+   separately in the recovery prompt. Offer **Open Saved Project** and **Recover as Copy**.
+   Keep recovery discoverable after opening the saved project. For a separate copy, ask for
+   an unused `.alcd` path. Check it again under the package write lock, publish through the
+   existing writer, and open the verified copy. Retire the old entry only after the copy
+   opens successfully. Keep the original package and the recovery entry available on
+   failure. Use the same copy flow for an unavailable original when local recovery is valid.
+6. Release and remove working files after a successful final save, successful recovery as a
+   copy, or explicit discard. Join the writer and close all database owners before removing
+   the workspace. Keep a failed final save recoverable and leave the project open.
 
-**Evidence.** Add `CrashAfterReplacementReplaysOnlyUnpublishedRecords`,
+**Evidence.** Terminate a child process after a committed rating and during an uncommitted
+transaction. Verify that a fresh process reads the committed value. Repeat after a database
+checkpoint, with the WAL absent. Verify an editor journal with pending work and one whose
+edit is already in DuckDB. Test crashes before and after package replacement. After another
+session publishes to the same path, verify that the saved package and recovered copy each
+retain their own changes. Also test that **Open Saved Project** retains the recovery entry,
+a failed copy preserves the workspace, and startup skips workspaces with a live owner.
+
+Proposed behavior tests include `CommittedRatingSurvivesProcessTermination`,
+`CheckpointedRatingRecoversWithoutWal`, `RecoveryMaterializesPendingEditorJournals`,
+`CrashAroundReplacementKeepsLaterWorkspaceChanges`,
 `RecoveryConflictKeepsExternalAndLocalWorkAvailable`, and
-`JournalFlushFailureStopsCaptureUntilRetry`. Crash a child process at a real write boundary
-and verify the recovered state in a new process. Use the BS2 targets below.
+`OpenSavedProjectLeavesRecoveryAvailable`. Use the BS2 targets below. The revised phase
+requires these results before it is complete.
 
-#### BS2 completion record (2026-12-12)
+#### Historical BS2 record — superseded journal prototype
+
+This record describes the implementation reviewed in [PR #1590](https://github.com/zidage/AlcedoStudio/pull/1590). Its results apply to the prototype at `cb45240e4`. The native recovery design has its own acceptance tests above.
 
 Implemented from BS1 revision `06bf2aa61`. `ProjectRecoveryStore` owns the local journal,
 the active session lock, and the prepared and published checksum records. The loader copies the
@@ -333,8 +378,7 @@ the per-user recovery store. The tests used fixture projects and a short `TEMP` 
 inside `build/tmp`. Logs were collected under `build/tmp/background_save_scheduling/bs2/`.
 
 The storage boundary and thread checks passed. Qt parsed and compiled the recovery dialog.
-Interactive UI verification was skipped by request. BS3 connects Library actions to the journal.
-The paced rating benchmark belongs to BS6.
+Interactive UI verification was skipped by request. The paced rating benchmark belongs to BS6.
 
 ### BS3 — Library mutation owners
 
@@ -343,25 +387,27 @@ image, folder, and deletion owners. Use one serial rating worker for single and 
 GUI actions. Keep package completion for commands that depend on it.
 
 1. Commit a rating and its searchable value in one storage transaction.
-2. Record the committed targets and values through the recovery owner.
+2. Acknowledge the rating after the storage commit. Confirm that the retained working database
+   restores the rating and its searchable value after a crash.
 3. Apply the newest admitted rating to the loaded model on the Qt thread.
-4. Use owner-specific replay records for marks, image details, links, folder changes, and
-   removal. Record only successful changes.
+4. Check the commit boundaries of marks, image details, links, folder changes, and removal.
+   Verify their persisted results through native database recovery.
 5. On storage failure, restore the last committed rating if there is no later pending edit.
 
 **Evidence.** Add `FailedEarlierRatingKeepsLaterPendingValue`,
 `RecoveredRatingMatchesStoredSearchValue`, and
-`ReplayPreservesFolderLinksAndRemovals`. Reopen the package after explicit publication
-and read the changed values through the storage owners. Use the BS3 targets below.
+`RecoveryPreservesCommittedFolderLinksAndRemovals`. Read the stored values through their
+owners after native recovery and after explicit package publication. Use the BS3 targets below.
 
 ### BS4 — Editor checkpoints
 
 **Work and result.** Update the editor checkpoint store and its pipeline and mask asset
 owners. Keep normal slider input on the editor session path.
 
-1. Record immutable edit history and referenced mask changes at the checkpoint boundary.
-2. Preserve all reachable Versions and history on replay.
-3. Complete the editor checkpoint when the live database and local replay record agree.
+1. Commit editor history and referenced mask data through the current checkpoint owners.
+2. Preserve all reachable versions and history across DuckDB open and Mini-Git recovery.
+3. Clear a Mini-Git journal only after its edits are durably represented in DuckDB. Verify
+   the crash interval between the database commit and journal cleanup.
 4. Keep Editor → Library and Editor Ctrl+S as editor checkpoints. Let BS6 schedule the
    portable refresh after a successful durable checkpoint.
 
@@ -374,16 +420,17 @@ Use the BS4 targets below.
 **Work and result.** Update import/export, folder mount, mount scan, and semantic completion
 owners. Keep scans and imports on their current executors.
 
-1. Record committed import and mount changes with the IDs assigned by their owners.
-2. Wait for any import work that is between creating editor roots and linking photos
-   before capturing a package.
-3. Include semantic results after their storage operation succeeds.
+1. Verify native recovery of the completed import and mount transactions, including the IDs
+   assigned by their owners. Test an interrupted batch and the owner's restart behavior.
+2. Wait for import work between creating editor roots and linking photos before capturing a
+   package. Recovery preserves the transaction boundaries of the working database.
+3. Verify that committed semantic results remain available after reopen with the model stopped.
 4. Keep Project Maintenance on its verified backup and checked package replacement path.
    Make it wait for the writer before reading or replacing the package.
 
 **Evidence.** Add `ImportInProgressDefersPackageCapture`,
 `RecoveredMountKeepsAssignedPhotoIds`, and `RecoveredSemanticResultsMatchCommittedRows`.
-Exercise a failing producer and verify that replay does not claim its incomplete work.
+Exercise a failing producer and verify that recovery reveals only the work it committed.
 Use the BS5 targets below.
 
 ### BS6 — Timing defaults and status
@@ -424,9 +471,9 @@ Use the installed vcpkg runtime path for the selected build. Keep evidence in
 | Phase | Build and test targets |
 | --- | --- |
 | BS1 | Proposed `ProjectPackageWriterTest`. Existing `ProjectPackageBackendTest`, `StorageMaintenanceTest`, `ProjectModuleTest`, `ApplicationCloseCoordinatorTest`, and `AutomationHeadlessSessionTest`. |
-| BS2 | Proposed `ProjectRecoveryStoreTest`. Existing `ProjectPackageBackendTest` and `ProjectLaunchCoordinatorTest`. |
+| BS2 | `ProjectRecoveryStoreTest`, `ProjectPackageBackendTest`, `ProjectLaunchCoordinatorTest`, `ProjectModuleTest`, and `EditorMiniGitMaterializerTest`. |
 | BS3 | `AlbumBackendRatingTest`, `AlbumBackendLibraryMarksTest`, `AlbumBackendImageDetailsTest`, `AlbumBackendImageDeleteTest`, `AlbumBackendFolderTest`, and `AutomationHeadlessSessionTest`. |
-| BS4 | `EditorSaveCheckpointServiceTest` and `EditorMiniGitMaterializerTest`. Add replay coverage to `ProjectRecoveryStoreTest`. |
+| BS4 | `EditorSaveCheckpointServiceTest` and `EditorMiniGitMaterializerTest`. Extend the native recovery tests in `ProjectRecoveryStoreTest`. |
 | BS5 | `AlbumBackendImportTest`, `MountScanCoordinatorTest`, `FolderControllerMountTest`, `ProjectMaintenanceControllerTest`, and `ProjectMaintenanceApplyTest`. |
 | BS6 | `ProjectPackageWriterTest`, `AlbumBackendRatingTest`, `ProjectModuleTest`, `ApplicationCloseCoordinatorTest`, and `AutomationHeadlessSessionTest`. |
 
