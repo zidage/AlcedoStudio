@@ -182,6 +182,15 @@ chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
 | 更多锐化与清晰度选项（半径、阈值、细节） | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
 | 绘制平行线进行几何校正 | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
 
+### 不予考虑的功能
+
+- 算法镜头模糊
+- 超分辨率
+- 换天/换脸
+- 生成式内容
+
+我不会为了一些使用频率只有万分之一、且违背我心目中摄影本质的***技术奇观***而让我的软件变得臃肿。如果你喜欢以上的那些功能，你可以使用 CLI 连通你自己的处理脚本，并使用适合后续调整的格式（比如 32-bit EXR）来传递图像。
+
 ## 文档
 
 用户指南和开发者说明请见[文档网站](https://zidage.github.io/AlcedoStudio_docs/docs/intro)，各项功能的详细介绍见[功能详解](docs/features.zh-CN.md)。从源码构建请参阅 [docs/build_from_source.md](docs/build_from_source.md)，各版本的更新说明位于 [docs/changelog/](docs/changelog/)。如需从终端、脚本或 AI 智能体控制 AltRaw，请参阅 [alcedo-cli 文档](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md)（英文）。该文档属于 [alcedo-skills](https://github.com/zidage/alcedo-skills) 仓库中的智能体技能。
