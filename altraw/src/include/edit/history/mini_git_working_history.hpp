@@ -249,6 +249,10 @@ class MiniGitWorkingHistory final {
   /// Plan an explicit multi-step head move without mutating journal/graph/redo.
   [[nodiscard]] auto PrepareMoveHeadToCommit(const commit_hash_t& target) const
       -> MiniGitPreparedHeadMove;
+  /// Plan a backward head move to the root (no commit): every commit of the
+  /// first-parent chain goes to the redo suffix, as Undo repeated to the root.
+  /// A no-op when the working head is already the root.
+  [[nodiscard]] auto PrepareMoveHeadToRoot() const -> MiniGitPreparedHeadMove;
   /// Append one head-move journal record and swap head + redo (WAL-first). Callers
   /// apply traversed commit payloads to the live pipeline after this returns moved.
   auto               PublishPreparedHeadMove(const MiniGitPreparedHeadMove& prepared)
@@ -316,6 +320,14 @@ class MiniGitWorkingHistory final {
                                                std::string* error) -> bool;
 
  private:
+  /// Backward move from the working head to @p target (std::nullopt = root).
+  /// @p chain is the first-parent chain of the working head, root first;
+  /// @p first_traversed is the index of the oldest commit the move leaves.
+  [[nodiscard]] auto PrepareBackwardHeadMove(const std::vector<commit_hash_t>& chain,
+                                             std::size_t                       first_traversed,
+                                             const head_commit_hash_t&         target) const
+      -> MiniGitPreparedHeadMove;
+
   std::shared_ptr<CommitGraph>             graph_;
   std::shared_ptr<IMiniGitJournalAppender> journal_;
   std::vector<commit_hash_t>               redo_stack_;

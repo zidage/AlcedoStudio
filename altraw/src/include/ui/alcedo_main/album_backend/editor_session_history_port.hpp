@@ -104,6 +104,8 @@ class EditorSessionHistoryPort final : public altraw::IEditorHistoryPort {
   auto MoveHeadToCommit(const altraw::EditorHistoryGuardHandle& guard,
                         const altraw::commit_hash_t& commit_id, std::string* error)
       -> bool override;
+  auto MoveHeadToRoot(const altraw::EditorHistoryGuardHandle& guard, std::string* error)
+      -> bool override;
   auto CheckoutVersion(const altraw::EditorHistoryGuardHandle& guard,
                        const altraw::Hash128& version_id, std::string* error) -> bool override;
   auto ReadActiveVersionId(const altraw::EditorHistoryGuardHandle& guard,

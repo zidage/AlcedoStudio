@@ -548,6 +548,23 @@ auto EditorHistoryMutation::MoveHeadToCommit(const altraw::EditorHistoryGuardHan
   return ApplyPreparedHeadMoveOnLivePipeline(*state, state_, prepared, error);
 }
 
+auto EditorHistoryMutation::MoveHeadToRoot(const altraw::EditorHistoryGuardHandle& guard,
+                                           std::string* error) -> bool {
+  auto state = state_.EnsureWorkingState(guard.element_id, error);
+  if (!state) return false;
+  if (!state->history) {
+    if (error) *error = "Editor history graph is unavailable";
+    return false;
+  }
+  const auto prepared = state->history->PrepareMoveHeadToRoot();
+  if (!prepared.ready) {
+    if (error) *error = prepared.error;
+    return false;
+  }
+  if (prepared.is_noop) return true;
+  return ApplyPreparedHeadMoveOnLivePipeline(*state, state_, prepared, error);
+}
+
 auto EditorHistoryMutation::CommitPipelineEditBatch(const altraw::EditorHistoryGuardHandle& guard,
                                                     altraw::PipelineEditBatch batch,
                                                     std::string* error) -> bool {

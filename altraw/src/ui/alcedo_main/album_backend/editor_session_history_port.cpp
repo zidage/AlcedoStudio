@@ -228,6 +228,12 @@ auto EditorSessionHistoryPort::MoveHeadToCommit(const altraw::EditorHistoryGuard
   return PublishAfterWrite(guard, mutation_->MoveHeadToCommit(guard, commit_id, error));
 }
 
+auto EditorSessionHistoryPort::MoveHeadToRoot(const altraw::EditorHistoryGuardHandle& guard,
+                                              std::string* error) -> bool {
+  std::scoped_lock lock(mutex_);
+  return PublishAfterWrite(guard, mutation_->MoveHeadToRoot(guard, error));
+}
+
 auto EditorSessionHistoryPort::DiscardUnmaterializedChanges(
     const altraw::EditorHistoryGuardHandle& guard, std::string* error) -> bool {
   std::scoped_lock lock(mutex_);

@@ -2471,6 +2471,42 @@ auto EditorSessionService::MoveHeadToCommit(const commit_hash_t& commit_id) -> E
   return Emit(std::move(result));
 }
 
+auto EditorSessionService::MoveHeadToRoot() -> EditorSessionResult {
+  if (!InOwnerReduction()) {
+    EditorSessionCommand command;
+    command.kind = EditorSessionCommandKind::MoveHead;
+    return SubmitCommand(std::move(command),
+                         [this](const EditorSessionCommand&) { return MoveHeadToRoot(); });
+  }
+  if (lifecycle_.state() != EditorSessionState::Interactive) {
+    return Reject("Editor head move requires interactive state");
+  }
+  const auto guard   = lifecycle_.history_guard();
+  const auto ident   = lifecycle_.identity();
+  auto       outcome = edit_.HandleMoveHeadToRoot(guard, ident);
+  if (outcome.kind == EditorEditOutcome::Kind::Rejected) {
+    return Reject(outcome.message);
+  }
+  if (outcome.kind == EditorEditOutcome::Kind::Failed) {
+    return Reject(outcome.message);
+  }
+  const auto move_identity            = lifecycle_.identity();
+  const auto load_request             = lifecycle_.active_image_load_request();
+  outcome.render_command.operation_id = current_operation_id_;
+  std::uint64_t request_id            = 0;
+  if (outcome.schedule_render) {
+    request_id = render_.RouteInitialRender(outcome.render_command, move_identity, load_request);
+  }
+  EditorSessionResult result;
+  result.kind              = EditorSessionResultKind::Accepted;
+  result.state             = lifecycle_.state();
+  result.identity          = move_identity;
+  result.render_request_id = request_id;
+  result.message           = outcome.message;
+  BumpHistoryRevision();
+  return Emit(std::move(result));
+}
+
 auto EditorSessionService::Discard() -> EditorSessionResult {
   if (!InOwnerReduction()) {
     EditorSessionCommand command;

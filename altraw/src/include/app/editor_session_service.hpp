@@ -434,6 +434,17 @@ class IEditorSessionBackend {
     result.message  = "Editor head move is not supported by this backend";
     return result;
   }
+  /// Move the working head to the root (no commit): every commit of the active
+  /// Version goes to the redo suffix. No commit is written. Default rejects so
+  /// fakes opt in.
+  virtual auto MoveHeadToRoot() -> EditorSessionResult {
+    EditorSessionResult result;
+    result.kind     = EditorSessionResultKind::Rejected;
+    result.state    = state();
+    result.identity = identity();
+    result.message  = "Editor head move is not supported by this backend";
+    return result;
+  }
   virtual auto Patch(EditorAdjustmentPatch /*patch*/) -> EditorSessionResult {
     EditorSessionResult result;
     result.kind    = EditorSessionResultKind::Rejected;
@@ -1240,6 +1251,7 @@ class EditorSessionService final : public IEditorSessionBackend {
   auto Undo() -> EditorSessionResult override;
   auto Redo() -> EditorSessionResult override;
   auto MoveHeadToCommit(const commit_hash_t& commit_id) -> EditorSessionResult override;
+  auto MoveHeadToRoot() -> EditorSessionResult override;
   auto Discard() -> EditorSessionResult override;
   auto Shutdown() -> EditorSessionResult override;
   auto RequestViewChange(EditorRenderReason reason, std::optional<ViewportRenderRegion> region)

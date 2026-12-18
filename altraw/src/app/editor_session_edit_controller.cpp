@@ -245,6 +245,33 @@ auto EditorSessionEditController::HandleMoveHeadToCommit(const commit_hash_t& ta
   return outcome;
 }
 
+auto EditorSessionEditController::HandleMoveHeadToRoot(const EditorHistoryGuardHandle& guard,
+                                                       const EditorSessionIdentity&    identity)
+    -> EditorEditOutcome {
+  EditorEditOutcome outcome;
+  outcome.identity = identity;
+
+  if (!deps_.history || !guard.valid) {
+    outcome.kind    = EditorEditOutcome::Kind::Rejected;
+    outcome.message = "History port unavailable";
+    return outcome;
+  }
+  std::string error;
+  if (!deps_.history->MoveHeadToRoot(guard, &error)) {
+    outcome.kind    = EditorEditOutcome::Kind::Failed;
+    outcome.message = error.empty() ? "Editor head move failed" : error;
+    return outcome;
+  }
+
+  const auto published          = deps_.history->LastPublishedRenderReason();
+  outcome.kind                  = EditorEditOutcome::Kind::Accepted;
+  outcome.schedule_render       = published.has_value();
+  outcome.reason                = published.value_or(EditorRenderReason::UndoRedo);
+  outcome.message               = "Editor head moved";
+  outcome.render_command.reason = outcome.reason;
+  return outcome;
+}
+
 auto EditorSessionEditController::HandleDiscard(const EditorHistoryGuardHandle& guard,
                                                 const EditorSessionIdentity&    identity,
                                                 EditorSessionState              current_state)

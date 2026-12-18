@@ -1727,6 +1727,64 @@ TEST_F(EditorSessionHistoryPortTest, UnmappedHeadMovePreservesHeadDocumentProjec
   EXPECT_EQ(after_journal.records().size(), records);
 }
 
+// #1324: Back to root moves the head to the state with no commit. Every commit
+// becomes a redo row and the document returns to its root values; a move forward
+// returns them, and a new edit at the root drops them.
+TEST_F(EditorSessionHistoryPortTest, MoveHeadToRootKeepsEveryCommitAsRedoUntilTheNextEdit) {
+  std::string error;
+  const auto  handle = history_.Acquire(42, &error);
+  ASSERT_TRUE(handle.valid) << error;
+  const auto contrast_root = DocumentFieldNumber(Working()->Document(), "contrast", "contrast");
+  ASSERT_TRUE(contrast_root.has_value());
+
+  ASSERT_TRUE(CommitSettled(history_, handle, "exposure", R"({"exposure":0.35})", &error)) << error;
+  ASSERT_TRUE(CommitSettled(history_, handle, "contrast", R"({"contrast":12.0})", &error)) << error;
+  const auto head_before = Head();
+  ASSERT_TRUE(head_before.has_value());
+
+  auto future_rows = [&]() {
+    altraw::EditorHistorySnapshot snapshot;
+    EXPECT_TRUE(history_.ReadHistorySnapshot(handle, &snapshot, &error)) << error;
+    std::size_t future = 0;
+    for (const auto& row : snapshot.commits) {
+      EXPECT_NE(row.position, altraw::EditorHistoryTimelinePosition::Current);
+      if (row.position == altraw::EditorHistoryTimelinePosition::Future) ++future;
+    }
+    return std::pair{future, snapshot.commits.size()};
+  };
+
+  ASSERT_TRUE(history_.MoveHeadToRoot(handle, &error)) << error;
+  EXPECT_FALSE(Head().has_value());
+  EXPECT_EQ(DocumentFieldNumber(Working()->Document(), "contrast", "contrast"), contrast_root);
+  const auto [future_at_root, rows_at_root] = future_rows();
+  EXPECT_EQ(future_at_root, 2u);
+  EXPECT_EQ(rows_at_root, 2u);
+
+  // Already at the root: a no-op that succeeds.
+  ASSERT_TRUE(history_.MoveHeadToRoot(handle, &error)) << error;
+  EXPECT_FALSE(Head().has_value());
+
+  // The earlier edits come back with a forward move.
+  ASSERT_TRUE(history_.MoveHeadToCommit(handle, *head_before, &error)) << error;
+  EXPECT_EQ(Head(), head_before);
+  const auto contrast_back = DocumentFieldNumber(Working()->Document(), "contrast", "contrast");
+  ASSERT_TRUE(contrast_back.has_value());
+  EXPECT_NEAR(*contrast_back, 12.0, 1e-6);
+  const auto exposure_back = DocumentExposureEv(Working()->Document());
+  ASSERT_TRUE(exposure_back.has_value());
+  EXPECT_NEAR(*exposure_back, 0.35, 1e-6);
+
+  // A new edit at the root drops the redo rows; the old head is out of reach.
+  ASSERT_TRUE(history_.MoveHeadToRoot(handle, &error)) << error;
+  ASSERT_TRUE(CommitSettled(history_, handle, "saturation", R"({"saturation":8.0})", &error))
+      << error;
+  altraw::EditorHistorySnapshot after_edit;
+  ASSERT_TRUE(history_.ReadHistorySnapshot(handle, &after_edit, &error)) << error;
+  ASSERT_EQ(after_edit.commits.size(), 1u);
+  EXPECT_EQ(after_edit.commits.front().position, altraw::EditorHistoryTimelinePosition::Current);
+  EXPECT_FALSE(history_.MoveHeadToCommit(handle, *head_before, &error));
+}
+
 TEST_F(EditorSessionHistoryPortTest, FirstParentChainNavigationPreservesStateAcrossMultipleCommits) {
   std::string error;
   const auto  handle = history_.Acquire(42, &error);

@@ -77,6 +77,10 @@ class EditorSessionEditController final {
   /// command carries no adjustment replay.
   auto HandleMoveHeadToCommit(const commit_hash_t& target, const EditorHistoryGuardHandle& guard,
                               const EditorSessionIdentity& identity) -> EditorEditOutcome;
+  /// Move the working head to the root (no commit). Same outcome shape as
+  /// HandleMoveHeadToCommit.
+  auto HandleMoveHeadToRoot(const EditorHistoryGuardHandle& guard,
+                            const EditorSessionIdentity& identity) -> EditorEditOutcome;
 
   /// Discard unflushed edits. Returns a render command with Retry (from Failed)
   /// or SettledAdjustment (from Interactive); adjustment replay is empty.

@@ -658,6 +658,48 @@ auto MiniGitWorkingHistory::PrepareRedo() const -> MiniGitPreparedHeadMove {
   return prepared;
 }
 
+auto MiniGitWorkingHistory::PrepareBackwardHeadMove(const std::vector<commit_hash_t>& chain,
+                                                    std::size_t               first_traversed,
+                                                    const head_commit_hash_t& target) const
+    -> MiniGitPreparedHeadMove {
+  MiniGitPreparedHeadMove    prepared;
+  // [target.child, ..., head] root→head; reverse to newest-first apply order and
+  // push order so target.child lands at back() of the redo suffix.
+  std::vector<commit_hash_t> traversed_hashes(chain.begin() + first_traversed, chain.end());
+  std::reverse(traversed_hashes.begin(), traversed_hashes.end());
+  prepared.backward = true;
+  for (const auto& hash : traversed_hashes) {
+    prepared.traversed_commits.push_back(graph_->GetCommit(hash));
+  }
+  // At the root there is no target commit; like Undo of the first commit, the
+  // selected commit is the oldest commit the move leaves.
+  prepared.selected_commit = target.has_value() ? graph_->GetCommit(*target)
+                                                : prepared.traversed_commits.back();
+  prepared.target_head     = target;
+  prepared.target_chain    = graph_->ChainHashForHead(target);
+  prepared.journal_record  = MakeHeadMoveJournalRecord(working_head(), transaction_chain_hash(),
+                                                       target, prepared.target_chain);
+  prepared.next_selection.redo_suffix = redo_stack_;
+  for (const auto& hash : traversed_hashes) {
+    prepared.next_selection.redo_suffix.push_back(hash);
+  }
+  prepared.ready = true;
+  return prepared;
+}
+
+auto MiniGitWorkingHistory::PrepareMoveHeadToRoot() const -> MiniGitPreparedHeadMove {
+  const auto source_head = working_head();
+  if (!source_head.has_value()) {
+    MiniGitPreparedHeadMove prepared;
+    prepared.ready   = true;
+    prepared.is_noop = true;
+    prepared.target_chain = graph_->ChainHashForHead(std::nullopt);
+    prepared.next_selection.redo_suffix = redo_stack_;
+    return prepared;
+  }
+  return PrepareBackwardHeadMove(graph_->FirstParentChain(source_head), 0, std::nullopt);
+}
+
 auto MiniGitWorkingHistory::PrepareMoveHeadToCommit(const commit_hash_t& target) const
     -> MiniGitPreparedHeadMove {
   MiniGitPreparedHeadMove prepared;
@@ -676,27 +718,8 @@ auto MiniGitWorkingHistory::PrepareMoveHeadToCommit(const commit_hash_t& target)
     const auto chain     = graph_->FirstParentChain(source_head);
     const auto target_it = std::find(chain.begin(), chain.end(), target);
     if (target_it != chain.end()) {
-      std::vector<commit_hash_t> traversed_hashes(
-          chain.begin() + (target_it - chain.begin()) + 1, chain.end());
-      // [target.child, ..., head] root→head; reverse to newest-first apply order and
-      // push order so target.child lands at back() of the redo suffix.
-      std::reverse(traversed_hashes.begin(), traversed_hashes.end());
-      prepared.backward = true;
-      for (const auto& hash : traversed_hashes) {
-        prepared.traversed_commits.push_back(graph_->GetCommit(hash));
-      }
-      prepared.selected_commit = graph_->GetCommit(target);
-      prepared.target_head     = target;
-      prepared.target_chain    = graph_->ChainHashForHead(target);
-      prepared.journal_record =
-          MakeHeadMoveJournalRecord(source_head, transaction_chain_hash(), target,
-                                    prepared.target_chain);
-      prepared.next_selection.redo_suffix = redo_stack_;
-      for (const auto& hash : traversed_hashes) {
-        prepared.next_selection.redo_suffix.push_back(hash);
-      }
-      prepared.ready = true;
-      return prepared;
+      return PrepareBackwardHeadMove(
+          chain, static_cast<std::size_t>(target_it - chain.begin()) + 1, target);
     }
   }
 
