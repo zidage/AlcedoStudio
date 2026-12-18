@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/zh-cn/">项目网站</a> | <a href="https://aoraw.org/">Project website</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">文档</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.8">下载 v0.3.8</a>
+  <a href="https://aoraw.org/zh-cn/">项目网站</a> | <a href="https://aoraw.org/">Project website</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">文档</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.9">下载 v0.3.9</a>
 </p>
 
 <p align="right"><a href="./README.md">English</a> | <a href="./README.zh-CN.md"><strong>简体中文</strong></a></p>
@@ -36,20 +36,18 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 </details>
 
-## 0.3.8 更新内容
+## 0.3.9 更新内容
 
 > [!WARNING]
-> **更新之前，请备份所有项目文件（`.alcd`）。** 0.3.8 一打开项目就会修改项目文件，这个修改无法撤销。在 0.3.7 或更早版本中编辑过的照片，在 0.3.8 中观感会变化，因为 ALDRT 取代了 OpenDRT，LMMSE 取代了 RCD。如果已完成作品的观感必须保持不变，请先用 0.3.7 导出。全部改动见[更新说明](docs/changelog/0.3.8.zh-CN.txt)。
+> **更新之前，请备份所有项目文件（`.alcd`）。** 0.3.9 以新的压缩格式保存项目，0.3.8 及更早版本可能无法打开这样的项目。在 0.3.8 中使用了清晰度、锐化、径向蒙版或线性渐变蒙版的照片，在 0.3.9 中观感可能变化。全部改动见[更新说明](docs/changelog/0.3.9.zh-CN.txt)。
 
-- **ALDRT** 是新的默认显示变换。在 RTX 3080 Laptop GPU 上，渲染一帧 4500 万像素的画面用时 5.15 ms，OpenDRT 需要 13.74 ms。
-- **LMMSE** 是新的 Bayer 去马赛克算法。高反差边缘的伪色比 RCD 少，速度约为 RCD 的三倍。
-- **检视卡片与取色**：照片旁最多同时显示三个示波器，指针下的像素会在每一个示波器上标出。
-- **对比**：A 和 B 直接显示在编辑器视口中，对比时可以缩放和平移。
-- **白平衡吸管、HSL 吸管**，以及八个命名色带，橙色有了独立的色带。
-- **项目维护**：找出重复条目、丢失的源文件，以及导入后发生变化的源文件。由 ClearSights 贡献。
-- **Vulkan 成为唯一的 GPU 后端。** 显卡没有 Vulkan 1.3 驱动时，请使用 [0.3.8 预览版](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview)，它是最后一个带 CUDA、OpenCL 和 Metal 的版本。
-- **Linux AppImage（实验性）。** Linux 移植由 steveyang137 开始。
-- **Apache-2.0。** AltRaw 的许可证由 GPL-3.0 改为 Apache-2.0，见[许可证](#许可证)。
+- **新名称。** Alcedo Studio 更名为 AltRaw。项目、预设、设置和已下载的 AI 模型保持不变。项目文件扩展名（`.alcd`）和命令行工具（`alcedo-cli`）的名称不变。
+- **AMD Radeon 显卡。** AMD 显卡无法启动 0.3.8 或图像显示错误时，推荐使用 0.3.9。AltRaw 需要 GCN 架构或更新架构的显卡，驱动须支持 Vulkan 1.3。首次启动前请先更新显卡驱动。
+- **细节页**：每个色彩分级和整幅图像都有清晰度和锐化，并以 100 % 或 200 % 显示编辑后的照片。
+- **照片堆叠**：在图库中将相关照片编组，保存顺序和封面。
+- **日历式日期筛选**，以及显示没有删除标记的照片的“**保留**”筛选。
+- **回到根节点**：在编辑历史中移除全部调整，且不新增历史记录。
+- **更小的项目文件、更快的图库。** 在我们的测试中，一个含 9,685 张照片的项目由 215 MiB 减小到 26 MiB。项目保存在后台进行。
 
 ## 核心特性
 
@@ -168,8 +166,8 @@ RAW 解码、节点调色、LUT、导出和 alcedo-cli 的介绍见[功能详解
 在 Linux 上启动 AppImage：
 
 ```sh
-chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
-./AlcedoStudio-0.3.8-Linux-x86_64.AppImage
+chmod +x AltRaw-0.3.9-Linux-x86_64.AppImage
+./AltRaw-0.3.9-Linux-x86_64.AppImage
 ```
 
 ## 常见功能需求（FAF）
