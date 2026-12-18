@@ -1,5 +1,5 @@
 # ONNX Runtime with the Core ML execution provider, the C++ dependency of AI Denoise on macOS
-# (docs/roadmap/alcedo_studio/raw-processing/ai_denoise/ai_denoise_integration_plan.md, DN10).
+# (docs/roadmap/altraw/raw-processing/ai_denoise/ai_denoise_integration_plan.md, DN10).
 #
 # Downloads the NuGet package Microsoft.ML.OnnxRuntime 1.24.4 at configure time, checks its
 # SHA-256, and extracts the C and C++ headers and the osx-arm64 library (CPU, Core ML, and WebGPU

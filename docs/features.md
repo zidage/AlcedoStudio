@@ -60,7 +60,7 @@ flowchart LR
 - **Negative Scan**: a virtual scanner reads and inverts the negative, and ALDRT forms the SDR or HDR picture. Adjust scan exposure, contrast, cyan, magenta, yellow, and black. Neutral auto color keeps the balance of the full frame while you zoom and pan.
 - **Reversal**: view the 5 color reversal films on a light table.
 
-Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on the GPU with Vulkan, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md) (in Chinese).
+Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on the GPU with Vulkan, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](roadmap/altraw/edit/film_simulation/film_simulation_explained.md) (in Chinese).
 
 ## Node-Based Grading
 

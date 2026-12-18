@@ -31,4 +31,4 @@ date and the source of the agreement.
   for the maintainer (`Claude`, `Cursor`, `Devin` trailers): the copyright holder is Yurun Zi.
 - Code from other projects keeps its own licence. THIRD_PARTY_NOTICE.txt lists it. The code from
   GPL-3.0 sources left the repository before the change
-  (`alcedo_studio/deprecated/license_migration/README.md`).
+  (`altraw/deprecated/license_migration/README.md`).

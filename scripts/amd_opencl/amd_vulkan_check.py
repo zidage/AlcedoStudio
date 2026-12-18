@@ -129,8 +129,8 @@ def extract(version: str) -> None:
 
 def _find_probe(explicit: str | None) -> Path:
     candidates = [Path(explicit)] if explicit else [
-        REPO / "build" / "release" / "alcedo_studio" / "src" / PROBE_NAME,
-        REPO / "build" / "debug" / "alcedo_studio" / "src" / PROBE_NAME,
+        REPO / "build" / "release" / "altraw" / "src" / PROBE_NAME,
+        REPO / "build" / "debug" / "altraw" / "src" / PROBE_NAME,
     ]
     for candidate in candidates:
         if candidate.exists():

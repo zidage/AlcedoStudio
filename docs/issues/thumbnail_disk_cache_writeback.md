@@ -126,14 +126,14 @@ Do not use sleeps, unlimited polling, or a longer timeout as the fix.
 
 ## Related code and plans
 
-- `alcedo_studio/src/app/thumbnail_service.cpp`: `BuildDiskCacheKey`, `RenderedCommitLabel`, `EnqueueDiskWriteIfCommitLabelMatches`, and result callbacks.
-- `alcedo_studio/src/app/thumbnail_disk_cache_service.cpp`, its header, and its tests.
-- `alcedo_studio/src/include/app/thumbnail_types.hpp`: `ThumbnailDiskCacheWriteAllowed`.
-- `alcedo_studio/src/include/app/pipeline_service.hpp`: `unsettled_preview_`.
-- `alcedo_studio/src/ui/alcedo_main/album_backend/editor_history_mutation.cpp`: `SyncUnsettledPreviewFlag`.
-- `alcedo_studio/tests/app/pipeline_shared_use_test.cpp`: the existing test for commit labels.
-- `docs/roadmap/alcedo_studio/edit/node_mask_editor/phase_nm1_pipeline_document_editing_plan.md`.
-- `docs/roadmap/alcedo_studio/edit/node_mask_editor_master_plan.md`.
+- `altraw/src/app/thumbnail_service.cpp`: `BuildDiskCacheKey`, `RenderedCommitLabel`, `EnqueueDiskWriteIfCommitLabelMatches`, and result callbacks.
+- `altraw/src/app/thumbnail_disk_cache_service.cpp`, its header, and its tests.
+- `altraw/src/include/app/thumbnail_types.hpp`: `ThumbnailDiskCacheWriteAllowed`.
+- `altraw/src/include/app/pipeline_service.hpp`: `unsettled_preview_`.
+- `altraw/src/ui/alcedo_main/album_backend/editor_history_mutation.cpp`: `SyncUnsettledPreviewFlag`.
+- `altraw/tests/app/pipeline_shared_use_test.cpp`: the existing test for commit labels.
+- `docs/roadmap/altraw/edit/node_mask_editor/phase_nm1_pipeline_document_editing_plan.md`.
+- `docs/roadmap/altraw/edit/node_mask_editor_master_plan.md`.
 
 ## Resolution (2026-09-29)
 

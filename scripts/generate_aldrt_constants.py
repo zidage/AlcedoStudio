@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 OUTPUT = pathlib.Path(__file__).resolve().parents[1] / (
-    "alcedo_studio/src/include/edit/runtime/drt/aldrt_constants.hpp"
+    "altraw/src/include/edit/runtime/drt/aldrt_constants.hpp"
 )
 
 

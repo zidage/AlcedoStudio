@@ -108,10 +108,10 @@ def read_packaged_commit(package_path: Path) -> str:
 def default_signer(platform: str, build_dir: Path) -> Path:
     executable = "alcedo_update_signer.exe" if platform == "windows" else "alcedo_update_signer"
     candidates = [
-        build_dir / "alcedo_studio" / "src" / executable,
-        REPO_ROOT / "build" / "debug" / "alcedo_studio" / "src" / executable,
-        REPO_ROOT / "build" / "release" / "alcedo_studio" / "src" / executable,
-        REPO_ROOT / "build" / "macos-release" / "alcedo_studio" / "src" / executable,
+        build_dir / "altraw" / "src" / executable,
+        REPO_ROOT / "build" / "debug" / "altraw" / "src" / executable,
+        REPO_ROOT / "build" / "release" / "altraw" / "src" / executable,
+        REPO_ROOT / "build" / "macos-release" / "altraw" / "src" / executable,
     ]
     for path in candidates:
         if path.is_file():
@@ -146,7 +146,7 @@ def main() -> int:
     parser.add_argument(
         "--public-key-file",
         type=Path,
-        default=REPO_ROOT / "alcedo_studio" / "src" / "config" / "update_public_key.txt",
+        default=REPO_ROOT / "altraw" / "src" / "config" / "update_public_key.txt",
     )
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--signer", type=Path, default=None)

@@ -1,6 +1,6 @@
 {
   "name": "lensfun",
   "version": "0.3.99",
-  "description": "Disabled. AltRaw builds Lensfun from alcedo_studio/src/third_party/lensfun.",
+  "description": "Disabled. AltRaw builds Lensfun from altraw/src/third_party/lensfun.",
   "homepage": "https://lensfun.github.io/"
 }

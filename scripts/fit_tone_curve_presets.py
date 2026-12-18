@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Control points of the Tone Curve presets (issues #891, #914).
 
-Evidence script of docs/roadmap/alcedo_studio/edit/tone_curve_preset_study.md. For each fitted
+Evidence script of docs/roadmap/altraw/edit/tone_curve_preset_study.md. For each fitted
 preset it builds the source tone, the fit target on the curve axis, and at most 16 control points
 of the product spline, and it reports the fit error.
 
@@ -22,8 +22,8 @@ Usage:
   python -I scripts/fit_tone_curve_presets.py \
       --film-test build/debug/.../ToneCurvePresetFilmSourceTest.exe [--acr-source dcp.cc] [--write]
 
-With --write it writes the preset points (alcedo_studio/src/edit/operators/models/
-tone_curve_preset_points.inc), the study data of the tests (alcedo_studio/tests/edit/runtime/
+With --write it writes the preset points (altraw/src/edit/operators/models/
+tone_curve_preset_points.inc), the study data of the tests (altraw/tests/edit/runtime/
 tone_curve_preset_study_data.hpp), and the figures of the study document. Needs numpy and scipy.
 """
 from __future__ import annotations
@@ -694,15 +694,15 @@ def main() -> None:
         print(f"{preset_id}: " + ", ".join(f"({x:.{DIGITS}f}, {y:.{DIGITS}f})" for x, y in points))
 
     if args.write:
-        figures = ROOT / "docs" / "roadmap" / "alcedo_studio" / "edit" / "tone_curve_preset_study"
+        figures = ROOT / "docs" / "roadmap" / "altraw" / "edit" / "tone_curve_preset_study"
         for preset_id, name, _group, points, _error, _shift in results:
             if preset_id in fits:
                 write_figures(figures, preset_id, name, points, fit=fits[preset_id])
             elif preset_id in hands:
                 write_figures(figures, preset_id, name, points, reference=acr_reference)
-        write_points_inc(ROOT / "alcedo_studio" / "src" / "edit" / "operators" / "models" /
+        write_points_inc(ROOT / "altraw" / "src" / "edit" / "operators" / "models" /
                          "tone_curve_preset_points.inc", results)
-        write_study_header(ROOT / "alcedo_studio" / "tests" / "edit" / "runtime" /
+        write_study_header(ROOT / "altraw" / "tests" / "edit" / "runtime" /
                            "tone_curve_preset_study_data.hpp", results, fits, film_tones)
         print("written")
 

@@ -7,25 +7,25 @@
 	url = https://github.com/opencv/opencv_contrib.git
 	branch = 4.x
 [submodule "alcedo_studio/src/third_party/lensfun"]
-	path = alcedo_studio/src/third_party/lensfun
+	path = altraw/src/third_party/lensfun
 	url = https://github.com/lensfun/lensfun.git
 [submodule "alcedo/src/third_party/metal-cpp"]
 	path = alcedo/src/third_party/metal-cpp
 	url = https://github.com/bkaradzic/metal-cpp
 [submodule "alcedo_studio/src/third_party/libultrahdr"]
-	path = alcedo_studio/src/third_party/libultrahdr
+	path = altraw/src/third_party/libultrahdr
 	url = https://github.com/zidage/libultrahdr.git
 	branch = alcedo-v1.4.0-dither
 [submodule "alcedo_studio/src/third_party/libraw"]
-	path = alcedo_studio/src/third_party/libraw
+	path = altraw/src/third_party/libraw
 	url = https://github.com/zidage/LibRaw.git
 	branch = main_alcedo
 [submodule "alcedo_studio/src/third_party/protobuf"]
-	path = alcedo_studio/src/third_party/protobuf
+	path = altraw/src/third_party/protobuf
 	url = https://github.com/protocolbuffers/protobuf.git
 [submodule "alcedo_studio/src/third_party/grpc"]
-	path = alcedo_studio/src/third_party/grpc
+	path = altraw/src/third_party/grpc
 	url = https://github.com/grpc/grpc.git
 [submodule "alcedo_studio/src/third_party/QuickQanava"]
-	path = alcedo_studio/src/third_party/QuickQanava
+	path = altraw/src/third_party/QuickQanava
 	url = https://github.com/cneben/QuickQanava.git

@@ -1,7 +1,7 @@
 """Shared builders for the AI model package tooling tests.
 
 ``write_cpp_fixture`` writes the feed that the C++ tests read
-(``alcedo_studio/tests/resources/ai_model_packages/``). Regenerate it after a format change with
+(``altraw/tests/resources/ai_model_packages/``). Regenerate it after a format change with
 ``python scripts/ai_models/tests/ai_model_test_support.py --write-cpp-fixture``.
 """
 
@@ -18,7 +18,7 @@ import tempfile
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SCRIPTS_DIR.parents[1]
-CPP_FIXTURE_DIR = REPO_ROOT / "alcedo_studio" / "tests" / "resources" / "ai_model_packages"
+CPP_FIXTURE_DIR = REPO_ROOT / "altraw" / "tests" / "resources" / "ai_model_packages"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402

@@ -228,7 +228,7 @@ However, it does not yet make frame sink ownership clean.
 
 1. `PipelineScheduler::restore_frame_sink()` is not exception-safe.
 
-   In `alcedo_studio/src/renderer/pipeline_scheduler.cpp`, thumbnail/export tasks save the current
+   In `altraw/src/renderer/pipeline_scheduler.cpp`, thumbnail/export tasks save the current
    sink, detach it, render, then restore it on normal exits. If `SetExecutorRenderParams()`,
    `Apply()`, `GetCPUData()`, or `apply_state_transition_after_render()` throws after detaching,
    the outer catch path does not restore the sink. An open editor can silently lose its frame sink
@@ -305,7 +305,7 @@ Verification run:
 - `git diff --check`
 - `cmd /c scripts\msvc_env.cmd --build --preset win_debug --target ThumbnailServiceTest --parallel 4`
 - `cmd /c scripts\msvc_env.cmd --build --preset win_debug --target AlbumBackendThumbnailTest --parallel 4`
-- `build\debug\alcedo_studio\tests\ThumbnailServiceTest.exe --gtest_filter=ThumbnailServiceTests.CacheKeySeparatesResolutions`
+- `build\debug\altraw\tests\ThumbnailServiceTest.exe --gtest_filter=ThumbnailServiceTests.CacheKeySeparatesResolutions`
 - `ctest --test-dir build/debug --output-on-failure -R "AlbumBackendThumbnailTest.*VisibleThumbnailRerequestsWhenMaxEdgeChanges"`
 
 ## Phase 1 Follow-up: 2026-05-24 (same day)

@@ -34,10 +34,10 @@ from ai_model_packages import (BASE_DIRECTORY_NAME, DEFAULT_DEFINITION, DEFAULT_
 def default_signer() -> Path:
     executable = "alcedo_update_signer.exe" if sys.platform == "win32" else "alcedo_update_signer"
     for build in ("release", "debug", "macos-release", "macos-debug"):
-        candidate = REPO_ROOT / "build" / build / "alcedo_studio" / "src" / executable
+        candidate = REPO_ROOT / "build" / build / "altraw" / "src" / executable
         if candidate.is_file():
             return candidate
-    return REPO_ROOT / "build" / "release" / "alcedo_studio" / "src" / executable
+    return REPO_ROOT / "build" / "release" / "altraw" / "src" / executable
 
 
 def sign_manifest(signer: Path, private_key: Path, manifest_path: Path,
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, default=None)
     parser.add_argument("--private-key", type=Path, default=None)
     parser.add_argument("--public-key-file", type=Path,
-                        default=REPO_ROOT / "alcedo_studio" / "src" / "config" /
+                        default=REPO_ROOT / "altraw" / "src" / "config" /
                         "update_public_key.txt")
     parser.add_argument("--signer", type=Path, default=None)
     args = parser.parse_args(argv)

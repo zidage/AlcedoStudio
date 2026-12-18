@@ -59,7 +59,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=pathlib.Path,
-        default=pathlib.Path("alcedo_studio/src/include/edit/runtime/film/cie1931_cmf_table.hpp"),
+        default=pathlib.Path("altraw/src/include/edit/runtime/film/cie1931_cmf_table.hpp"),
     )
     parser.add_argument("--cie-cmf-csv", type=pathlib.Path)
     args = parser.parse_args()

@@ -48,7 +48,7 @@ jobs:
       - name: Test the boundary check
         run: python3 -m unittest scripts/tests/check_storage_boundary_test.py
 
-      # Code outside alcedo_studio/src/storage reaches the database only through Storage
+      # Code outside altraw/src/storage reaches the database only through Storage
       # (storage_query_boundary_plan.md, Phase S6).
       - name: Check the storage boundary
         run: python3 scripts/check_storage_boundary.py
@@ -88,7 +88,7 @@ jobs:
           lfs: true
 
       - name: Pull CI RAW fixtures
-        run: git lfs pull --include="alcedo_studio/tests/resources/sample_images/ci_rawfiles/**"
+        run: git lfs pull --include="altraw/tests/resources/sample_images/ci_rawfiles/**"
 
       - name: Prepare third-party source trees
         run: bash scripts/ci_prepare_third_party.sh
@@ -109,7 +109,7 @@ jobs:
             fi
           done
           # grpc + protobuf: required by the semantic search proto codegen under
-          # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see alcedo_studio/src/third_party/CMakeLists.txt).
+          # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see altraw/src/third_party/CMakeLists.txt).
           brew install cmake ninja qt opencv opencolorio glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
           # The Vulkan backend through MoltenVK (#1036, VK24), the only backend of the build (#1413).
           brew install vulkan-volk vulkan-headers vulkan-loader molten-vk spirv-tools
@@ -282,7 +282,7 @@ jobs:
         # A data race report makes the process exit with a failure code.
         env:
           TSAN_OPTIONS: second_deadlock_stack=1
-        run: build/macos-debug-tsan/alcedo_studio/tests/app/LibraryConcurrentAccessTest
+        run: build/macos-debug-tsan/altraw/tests/app/LibraryConcurrentAccessTest
 
       - name: Upload automation failure logs
         if: failure()

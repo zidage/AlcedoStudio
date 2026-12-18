@@ -1,5 +1,5 @@
 # ONNX Runtime with the DirectML execution provider, the C++ dependency of AI Denoise on Windows
-# (docs/roadmap/alcedo_studio/raw-processing/ai_denoise/ai_denoise_integration_plan.md, DN2).
+# (docs/roadmap/altraw/raw-processing/ai_denoise/ai_denoise_integration_plan.md, DN2).
 #
 # Downloads the NuGet packages Microsoft.ML.OnnxRuntime.DirectML 1.24.4 (onnxruntime.dll,
 # onnxruntime_providers_shared.dll, onnxruntime.lib, the C and C++ headers) and

@@ -14,11 +14,11 @@ description: >
 
 Project-specific rules for AltRaw’s Qt Quick UI. Distilled from LUT-panel
 and adjustment-stack work. Prefer this skill over generic “Material” or
-marketing UI skills when touching `alcedo_studio/src/ui/alcedo_main/`.
+marketing UI skills when touching `altraw/src/ui/alcedo_main/`.
 
 ## Before any visual or panel change
 
-1. Read **`alcedo_studio/src/ui/alcedo_main/DESIGN.md`** (VI specification).
+1. Read **`altraw/src/ui/alcedo_main/DESIGN.md`** (VI specification).
 2. Map every color, radius, space, type size, and icon size to an **`appTheme`**
    token or a listed shared component.
 3. If a new value is required, add it to **`AppTheme`** (`app_theme.hpp` /
@@ -165,7 +165,7 @@ When building segmented nav thumbs, **define** `navHit` /
 ## QML module and structure
 
 1. New panel file → add to `ALCEDO_MAIN_QML_FILES` in
-   `alcedo_studio/src/ui/alcedo_main/CMakeLists.txt`.
+   `altraw/src/ui/alcedo_main/CMakeLists.txt`.
 2. Reconfigure/build after CMake list changes.
 3. First-class navbar panels need a panel key in
    `EditorSessionController::NormalizeAdjustmentPanel` (e.g. `"lut"`). Unknown
@@ -262,7 +262,7 @@ When changing adjustment / catalog panels:
    - Assert `contentY` stable after select / click
    - Assert VI tokens equal `AppTheme` getters (no literal drift)
 3. **Workspace shell** — navbar keys and stack indices when adding a panel.
-4. Register new test targets in `alcedo_studio/tests/ui/CMakeLists.txt`.
+4. Register new test targets in `altraw/tests/ui/CMakeLists.txt`.
 5. Name tests by behavior (no “smoke” in names — project rule).
 
 ---
@@ -297,9 +297,9 @@ When changing adjustment / catalog panels:
 
 ## Canonical references
 
-- VI: `alcedo_studio/src/ui/alcedo_main/DESIGN.md`
-- Tokens: `alcedo_studio/src/include/ui/alcedo_main/app_theme.hpp`
-- Style: `alcedo_studio/src/ui/alcedo_main/main.cpp` (`QQuickStyle::Basic`)
+- VI: `altraw/src/ui/alcedo_main/DESIGN.md`
+- Tokens: `altraw/src/include/ui/alcedo_main/app_theme.hpp`
+- Style: `altraw/src/ui/alcedo_main/main.cpp` (`QQuickStyle::Basic`)
 - Icon action: `qml/IconActionButton.qml`
 - Stack fan-out: `qml/EditorAdjustmentStack.qml`
 - Example panels: `qml/EditorLutBrowserPanel.qml` (rail page over a C++ list model),

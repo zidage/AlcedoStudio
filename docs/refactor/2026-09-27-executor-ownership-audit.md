@@ -5,7 +5,7 @@ Branch: `fix/editor-pipeline-single-owner`（作为本次重构的方案分支�
 Base commit: `671802168 fix(editor-history-ownership)`
 
 本文只记录现状与为现有所有权模型付出的补丁，是后续重构方案的依据，不含实施计划。
-路径均相对 `alcedo_studio/src/`，行号以 base commit 为准。
+路径均相对 `altraw/src/`，行号以 base commit 为准。
 
 ---
 
@@ -166,7 +166,7 @@ R7 是本次重构的**硬前置条件**：只要 dirty 位还是文档上的可
 | 08-28 `024a4e4f8` | 修 snapshot 拷到陈旧文档 |
 | 08-31 `ff5ba421a` | NM1.4C/R **删除 snapshot**，回到"每图一个 live document/executor、guard/pin 共享"；同时加入 `ReleasePipelineUse`、`live_ready_`、`CleanupIdlePipelineResources`、`unsettled_preview_` 和 1064 行 `pipeline_shared_use_test.cpp` |
 
-NM1 文档（`docs/roadmap/alcedo_studio/edit/node_mask_editor/phase_nm1_pipeline_document_editing_plan.md`
+NM1 文档（`docs/roadmap/altraw/edit/node_mask_editor/phase_nm1_pipeline_document_editing_plan.md`
 §10.5 背景 1、§12）明确写了"不恢复 PipelineSnapshot……不新增每消费者一个 executor"，
 理由是：当时的 snapshot 是**按快照克隆出的 executor**（显存翻倍）、要复制参数/Model、快照文档会陈旧，
 以及 SetEnableCache/Capture-Restore 这类模式开关状态。

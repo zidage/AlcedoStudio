@@ -10,7 +10,7 @@ if (-not $WorkDir.StartsWith((Join-Path $repoRoot 'build\tmp\'), [StringComparis
     (Test-Path -LiteralPath $WorkDir)) {
     throw 'Use a new test directory under build/tmp/.'
 }
-$runtimeDir = Join-Path $WorkDir 'alcedo_studio\src'
+$runtimeDir = Join-Path $WorkDir 'altraw\src'
 $productDir = Join-Path $runtimeDir 'image'
 $unrelatedDir = Join-Path $runtimeDir 'decoders'
 New-Item -ItemType Directory -Force -Path $productDir, $unrelatedDir | Out-Null

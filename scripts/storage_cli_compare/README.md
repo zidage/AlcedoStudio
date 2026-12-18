@@ -44,7 +44,7 @@ To compare against another baseline commit, regenerate the patch for that commit
 
 | Project | Content |
 | --- | --- |
-| `imported` | The photos of the `--raw-folders` folders of `alcedo_studio/tests/resources/sample_images/raw/`, many camera models and lenses. |
+| `imported` | The photos of the `--raw-folders` folders of `altraw/tests/resources/sample_images/raw/`, many camera models and lenses. |
 | `compat` | The project packed by build abdb000c8, as `ProjectCompatibilityTest` reads it. |
 | `marked` | 72 synthetic files (5 deleted again), with ratings, color labels, Delete marks, semantic labels of an active model, three mask assets, one to three commits on about a third of the files, and three albums (one nested). File names hold `_`, `%`, quotes, and Chinese text; camera and lens text comes in two spellings and empty; capture dates are valid, date-only, and invalid; ISO is NULL on some files; import times fall on the New York daylight-saving changes and the Shanghai midnight; semantic labels come in mixed case, with spaces, as Chinese label text, and outside the label taxonomy. A fixed random seed makes the project the same on each run. |
 

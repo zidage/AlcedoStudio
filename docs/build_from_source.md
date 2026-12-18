@@ -25,27 +25,27 @@ Required Qt components from CMake:
 ## 2) Initialize Submodules / 初始化子模块
 
 These submodules are required by the current CMake layout:
-- `alcedo_studio/src/third_party/lensfun`
-- `alcedo_studio/src/third_party/libultrahdr`
-- `alcedo_studio/src/third_party/metal-cpp` (macOS: the Metal display of the Vulkan frames)
-- `alcedo_studio/src/third_party/QuickQanava`
+- `altraw/src/third_party/lensfun`
+- `altraw/src/third_party/libultrahdr`
+- `altraw/src/third_party/metal-cpp` (macOS: the Metal display of the Vulkan frames)
+- `altraw/src/third_party/QuickQanava`
 
 ```powershell
 git submodule update --init --recursive `
-  alcedo_studio/src/third_party/lensfun `
-  alcedo_studio/src/third_party/libultrahdr `
-  alcedo_studio/src/third_party/metal-cpp
-git submodule update --init alcedo_studio/src/third_party/QuickQanava
+  altraw/src/third_party/lensfun `
+  altraw/src/third_party/libultrahdr `
+  altraw/src/third_party/metal-cpp
+git submodule update --init altraw/src/third_party/QuickQanava
 ```
 
 macOS / Unix:
 
 ```bash
 git submodule update --init --recursive \
-  alcedo_studio/src/third_party/lensfun \
-  alcedo_studio/src/third_party/libultrahdr \
-  alcedo_studio/src/third_party/metal-cpp
-git submodule update --init alcedo_studio/src/third_party/QuickQanava
+  altraw/src/third_party/lensfun \
+  altraw/src/third_party/libultrahdr \
+  altraw/src/third_party/metal-cpp
+git submodule update --init altraw/src/third_party/QuickQanava
 ```
 
 ## 3) Windows (MSVC + presets) / Windows（MSVC + 预设）
@@ -71,9 +71,9 @@ LUT 包解压依赖带 LZMA（7z）支持的 libarchive，经典模式 vcpkg 需
 .\vcpkg\vcpkg.exe install "libarchive[lzma]:x64-windows"
 ```
 
-Windows builds link the DuckDB release in `alcedo_studio/third_party/libduckdb-windows`. Install
+Windows builds link the DuckDB release in `altraw/third_party/libduckdb-windows`. Install
 the pinned release (v1.5.6, the same release as macOS CI and the Linux AppImage setup):
-Windows 构建链接 `alcedo_studio/third_party/libduckdb-windows` 中的 DuckDB 发布版。安装固定版本
+Windows 构建链接 `altraw/third_party/libduckdb-windows` 中的 DuckDB 发布版。安装固定版本
 （v1.5.6，与 macOS CI 和 Linux AppImage 环境相同）：
 
 ```powershell
@@ -153,13 +153,13 @@ into one folder; `ALCEDO_VULKAN_TOOLS_DIR` names that folder for the configure.
 Initialize the submodules, including QuickQanava without its nested submodules:
 
 ```bash
-git submodule update --init alcedo_studio/src/third_party/lensfun alcedo_studio/src/third_party/QuickQanava
-git submodule update --init --recursive alcedo_studio/src/third_party/libraw alcedo_studio/src/third_party/libultrahdr alcedo_studio/src/third_party/grpc alcedo_studio/src/third_party/protobuf
+git submodule update --init altraw/src/third_party/lensfun altraw/src/third_party/QuickQanava
+git submodule update --init --recursive altraw/src/third_party/libraw altraw/src/third_party/libultrahdr altraw/src/third_party/grpc altraw/src/third_party/protobuf
 scripts/install_vulkan_tools_linux.sh "$HOME/vulkan_tools"
 export ALCEDO_VULKAN_TOOLS_DIR="$HOME/vulkan_tools"
 cmake --preset linux_release
 cmake --build --preset linux_release --target alcedo_main
-QT_QPA_PLATFORM=wayland ./build/linux-release/alcedo_studio/src/ui/alcedo_main/alcedo_main
+QT_QPA_PLATFORM=wayland ./build/linux-release/altraw/src/ui/alcedo_main/alcedo_main
 ```
 
 For a DuckDB release archive with a flat directory layout, append
@@ -223,11 +223,11 @@ glibc 2.38。发布库的 ONNX Runtime 版本相同，只需要 glibc 2.28。
 | `--jobs N` | processor count / 处理器数量 | Parallel build jobs. | 并行构建任务数。 |
 
 Get the source with its submodules and the Git LFS files (the AI Denoise models in
-`alcedo_studio/src/config/models/`), and the film print resources of the release
+`altraw/src/config/models/`), and the film print resources of the release
 that `.github/workflows/cpp-ci.yml` names (`FILM_PRINT_RESOURCES_TAG`). Then read
 the environment file and run the package script:
 
-获取源码及其子模块和 Git LFS 文件（`alcedo_studio/src/config/models/` 中的 AI 降噪
+获取源码及其子模块和 Git LFS 文件（`altraw/src/config/models/` 中的 AI 降噪
 模型），并下载 `.github/workflows/cpp-ci.yml` 中指定的发布版本
 （`FILM_PRINT_RESOURCES_TAG`）的胶片印片资源。然后读取环境文件并运行打包脚本：
 

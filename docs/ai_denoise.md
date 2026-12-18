@@ -10,7 +10,7 @@ AI Denoise works best on photos with visible noise: high ISO, dark scenes, and s
 were raised a lot. A clean photo at a low ISO looks the same with it and renders more slowly.
 
 The product plan is the
-[AI Denoise Integration Plan](roadmap/alcedo_studio/raw-processing/ai_denoise/ai_denoise_integration_plan.md).
+[AI Denoise Integration Plan](roadmap/altraw/raw-processing/ai_denoise/ai_denoise_integration_plan.md).
 The parameters are in the table at the end.
 
 ## Requirements

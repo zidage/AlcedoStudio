@@ -26,8 +26,8 @@ IS_WINDOWS = sys.platform == "win32"
 IS_MACOS = sys.platform == "darwin"
 
 REPO = Path(__file__).resolve().parents[2]
-BASE_JPEG = REPO / "alcedo_studio" / "tests" / "resources" / "raster" / "untagged_8bit.jpg"
-RAW_FIXTURES = REPO / "alcedo_studio" / "tests" / "resources" / "sample_images" / "ci_rawfiles"
+BASE_JPEG = REPO / "altraw" / "tests" / "resources" / "raster" / "untagged_8bit.jpg"
+RAW_FIXTURES = REPO / "altraw" / "tests" / "resources" / "sample_images" / "ci_rawfiles"
 
 # ComputeSourceFileFingerprint (source_file_fingerprint.hpp).
 FINGERPRINT_BLOCK = 128 * 1024

@@ -185,7 +185,7 @@ Categories=Graphics;Photography;
 Terminal=false
 StartupWMClass=alcedo_main
 DESKTOP
-cp "${repo_root}/alcedo_studio/src/config/ICON/generated/icon.png" "$icon_file"
+cp "${repo_root}/altraw/src/config/ICON/generated/icon.png" "$icon_file"
 
 mkdir -p "$tools_dir"
 fetch_tool() {
@@ -322,7 +322,7 @@ echo "Running linuxdeploy ..."
   export NO_STRIP=1
   export PATH="${tools_dir}:${PATH}"
   export QMAKE="$qmake_path"
-  export QML_SOURCES_PATHS="${repo_root}/alcedo_studio/src/ui/alcedo_main/qml"
+  export QML_SOURCES_PATHS="${repo_root}/altraw/src/ui/alcedo_main/qml"
   export EXTRA_PLATFORM_PLUGINS="$extra_platform_plugins"
   # svg: the SVG icon engine. A linker with --as-needed (the default of Ubuntu) leaves libQt6Svg
   # out of the executables, and then the Qt plugin of linuxdeploy does not see the module.

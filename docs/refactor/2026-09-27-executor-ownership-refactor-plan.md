@@ -5,7 +5,7 @@ Branch: `fix/editor-pipeline-single-owner`
 Base commit: `671802168`
 现状审计：[2026-09-27-executor-ownership-audit.md](2026-09-27-executor-ownership-audit.md)（下文 S*/R*/E*/C* 编号均指审计中的条目）
 
-路径均相对 `alcedo_studio/src/`。
+路径均相对 `altraw/src/`。
 
 ---
 
@@ -319,7 +319,7 @@ P0 测试 1（审计 R7）已启用并通过；编辑器增量渲染的逐帧命
 
 - [x] 渲染路径没有文档的非 const 引用：在 `edit/runtime`、`include/edit/runtime`、`renderer`、`edit/pipeline` 中 grep `PipelineDocument&`、`shared_ptr<PipelineDocument>` 和非 const Model 引用，结果为零（`Renderer` 与 `PipelineExecutor` 持有 `shared_ptr<const PipelineDocument>`）。
 - [x] P0 测试 1 通过：`ExecutorIsolationTest.EditorSessionRenderShowsParameterChangeAfterInterleavedOneShot` 已去掉 `DISABLED_` 并通过。同一测试在基线源码上仍失败（均值 0.635 < 0.762×1.2，最大差 0.273，与 P0 记录一致）。
-- [x] 编辑器增量命中统计与基线一致：新增 `ExecutorIsolationTest.EditorSessionEditSequenceReexecutesOnlyPassesDownstreamOfTheEdit`，经真实 `PipelineExecutor` 跑 7 帧（首帧、无改动、曝光、阴影 LLF、grade mix、白平衡、无改动），逐帧打印 `GpuNodePassStats` 与 plan cache 计数。把 `alcedo_studio/src` 换回基线（`5e11cbc84`）并重编同一测试后，**7 帧的全部计数逐项相同**：
+- [x] 编辑器增量命中统计与基线一致：新增 `ExecutorIsolationTest.EditorSessionEditSequenceReexecutesOnlyPassesDownstreamOfTheEdit`，经真实 `PipelineExecutor` 跑 7 帧（首帧、无改动、曝光、阴影 LLF、grade mix、白平衡、无改动），逐帧打印 `GpuNodePassStats` 与 plan cache 计数。把 `altraw/src` 换回基线（`5e11cbc84`）并重编同一测试后，**7 帧的全部计数逐项相同**：
 
 | 帧 | sensor 执行/跳过 | camera 执行/跳过 | grade 执行 | drt 执行/跳过 | content hits | revision misses | plan hit/miss |
 |---|---|---|---|---|---|---|---|
@@ -354,7 +354,7 @@ cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 8 --target <�
 ctest --test-dir build/debug -j 1 -R "^(ExecutorIsolationTest|GpuDagModelGraphTest|GpuDagRawInputTest|GraphImageCacheRetentionTest|GpuDagCudaWorkspaceTest|GpuDagCudaDevelopTest|GpuDagCudaMaskTest|GpuDagCudaPrimaryGradeTest|GpuDagOpenClGradeTest|GpuDagOpenClWorkspaceTest|PipelineDocumentCopyCostTest|AdjustmentTransferCatalogTest|EditorAdjustmentContextTest|EditorPanelProjectionTest|EditorPipelineCommandServiceTest|PipelineMapperTest|PipelineSharedUseTest|ExportServiceTest|ImportServiceTest|AdjustmentTransferServiceMiniGitTest|PipelineDngProfileBindingTest|EditorSessionHistoryPortTest|AdjustmentTransferControllerTest)\."
 ctest --test-dir build/debug -j 1 -R "^(AdjustmentTransferServiceMiniGitTest|EditorSessionHistoryPortTest|ImportPipelineDocumentTest|PipelineDngProfileBindingTest|PipelineDocumentRenderTest|PipelineMapperTest|PipelineSchedulerRequestIdTest|PipelineSharedUseTest|ExecutorIsolationTest|ExportServiceTest|ImportServiceTest|AdjustmentTransferControllerTest|GpuDagOpenClWorkspaceTest)\."   # PipelineExecutor 改 const 之后
 ThumbnailServiceTest.exe --gtest_filter=-*FuzzScroll*
-基线对比：git stash push -- alcedo_studio/src → 重编 ExecutorIsolationTest / ThumbnailServiceTest → 运行 → 从 stash 恢复 src
+基线对比：git stash push -- altraw/src → 重编 ExecutorIsolationTest / ThumbnailServiceTest → 运行 → 从 stash 恢复 src
 ```
 
 Suite totals：
@@ -461,14 +461,14 @@ ctest --test-dir build/debug -j 1 -R "^(GpuDagModelGraphTest|PipelineDocumentCop
 PipelineDocumentCopyCostTest.exe                                              # 两次，读取 [P2 cost] 行
 ctest --test-dir build/debug -j 1 -R "^(ExecutorIsolationTest|GpuDagRawInputTest|GraphImageCacheRetentionTest|GpuDagCuda(Workspace|Develop|Mask|PrimaryGrade)Test|GpuDagOpenCl(Grade|Workspace)Test|AdjustmentTransfer.*|EditorAdjustmentContextTest|EditorPanelProjectionTest|EditorPipelineCommandServiceTest|EditorNodeGraph.*|EditorMask.*|EditorSession.*|EditorHistory.*|EditorParameterWrite.*|EditorAdjustmentPipelineTest|PipelineMapperTest|PipelineSharedUseTest|PipelineGraph.*|PipelineDocument.*|PipelineHistory.*|PipelineEditBatchTest|PipelineDngProfileBindingTest|PipelineDocumentRenderTest|PipelineSchedulerRequestIdTest|ImportPipelineDocumentTest|ExportServiceTest|ImportServiceTest|MiniGit.*|DocumentTransfer.*)\."
 ThumbnailServiceTest.exe --gtest_filter=-*FuzzScroll*
-基线对比：git stash push -u -- alcedo_studio → 只重编失败的目标 → 运行 → git stash pop
+基线对比：git stash push -u -- altraw → 只重编失败的目标 → 运行 → git stash pop
 ```
 
 Suite totals：
 
 - 新测试所在的三个目标：111/111 通过（新增 18 个）。
 - 定向回归集 1041 个（另 7 个预存 `DISABLED_`）：1032 通过，9 失败，全部预存：
-  - `EditorSessionRenderSchedulerPortTest` 5 个、`EditorSessionCommandQueueBaselineTest.RapidImageSelectionKeepsRunningTargetAndReplacesOnlyUnstartedSelection`、`EditorSessionActionPolicyCq3Test.AdjustmentPanelsReloadOnlyWhenCommittedContentChanges`：把 `alcedo_studio` 还原到 HEAD（`42de0f07e`）重编这三个目标后，同样 7 个失败。这些测试使用不带文档的 fake port，与 COW 无关。
+  - `EditorSessionRenderSchedulerPortTest` 5 个、`EditorSessionCommandQueueBaselineTest.RapidImageSelectionKeepsRunningTargetAndReplacesOnlyUnstartedSelection`、`EditorSessionActionPolicyCq3Test.AdjustmentPanelsReloadOnlyWhenCommittedContentChanges`：把 `altraw` 还原到 HEAD（`42de0f07e`）重编这三个目标后，同样 7 个失败。这些测试使用不带文档的 fake port，与 COW 无关。
   - `GpuDagOpenClWorkspaceTest` 2 个：P1 记录的测试清理缺陷（残留的 `opencl/edit/runtime/opencl/shader/` 目录）。
 - `ThumbnailServiceTest`（排除 FuzzScroll）：20 通过，5 失败，全部预存。P1 已记录其中 4 个；第 5 个 `AnalysisRenditionRendersWithoutSavePipelineOnLiveGuard` 在 HEAD 源码上重编后 6/6 失败（无锁读 `pin_count_`，审计 S5），P2 源码上 3 次中 1 次通过。
 - 读 `pipeline_document()` 的 UI 层测试（`EditorNodeDelegateQmlTest`、`EditorNodeGraphDraftTest`、`EditorNodeGraphProjectionTest`、`EditorNodeSelectionLayoutTest`、`EditorNodesPanelQmlTest`、`EditorPreviewPresentTrajectoryTest`）：4 个失败，全部预存（HEAD 源码上重编后同样 4 个失败）：`EditorNodeDelegateQml` 3 个 QML 输入测试与 `EditorNodeController.GeometryWriteRejectedWhenColorGradeIsSelected`。
@@ -707,13 +707,13 @@ cmd /c scripts\msvc_env.cmd --build --preset win_debug --parallel 8            #
 ctest --test-dir build/debug -j 1 -R "^(ExecutorSnapshotRenderTest|ExecutorIsolationTest|GpuDagModelGraphTest|GpuDagRawInputTest|GraphImageCacheRetentionTest|GpuDagCuda(Workspace|Develop|Mask|PrimaryGrade|DrtProduct|DocumentGeometryRequest)Test|GpuDagOpenCl(Grade|Workspace|DrtProduct)Test|AdjustmentTransfer.*|EditorAdjustmentContextTest|EditorPanelProjectionTest|EditorPipelineCommandServiceTest|EditorNodeGraph.*|EditorMask.*|EditorSession.*|EditorHistory.*|EditorVersion.*|EditorParameterWrite.*|EditorAdjustmentPipelineTest|PipelineMapperTest|PipelineSharedUseTest|PipelineServiceTest|PipelineGraph.*|PipelineDocument.*|PipelineHistory.*|PipelineEditBatchTest|PipelineDngProfileBindingTest|PipelineSchedulerRequestIdTest|PipelineFrameSinkTest|ImportPipelineDocumentTest|ExportServiceTest|ImportServiceTest|CiRawWorkflowTest|MiniGit.*|DocumentTransfer.*)\."
 ThumbnailServiceTest.exe --gtest_filter=-*FuzzScroll*
 $env:ALCEDO_RENDER_OUTPUT_DIR=...; ExecutorSnapshotRenderTest.exe      # P3 两次、基线一次
-基线：git stash push -u -- alcedo_studio/src（及被迁移的测试文件）→ 只重编相关目标 → 运行 → git stash pop
+基线：git stash push -u -- altraw/src（及被迁移的测试文件）→ 只重编相关目标 → 运行 → git stash pop
 ```
 
 Suite totals：
 
 - 定向集 1296 个：1287 通过，9 失败，全部预存（另有 6 个预存 `DISABLED_`）：
-  - `EditorSessionRenderSchedulerPortTest` 5 个、`EditorSessionCommandQueueBaselineTest.RapidImageSelectionKeepsRunningTargetAndReplacesOnlyUnstartedSelection`、`EditorSessionActionPolicyCq3Test.AdjustmentPanelsReloadOnlyWhenCommittedContentChanges`：把 `alcedo_studio/src` 与 `editor_session_render_scheduler_port_test.cpp` 还原到基线后重编这三个目标，同样这 7 个失败（与 P2 记录一致）。
+  - `EditorSessionRenderSchedulerPortTest` 5 个、`EditorSessionCommandQueueBaselineTest.RapidImageSelectionKeepsRunningTargetAndReplacesOnlyUnstartedSelection`、`EditorSessionActionPolicyCq3Test.AdjustmentPanelsReloadOnlyWhenCommittedContentChanges`：把 `altraw/src` 与 `editor_session_render_scheduler_port_test.cpp` 还原到基线后重编这三个目标，同样这 7 个失败（与 P2 记录一致）。
   - `GpuDagOpenClWorkspaceTest` 2 个：P1 记录的测试清理缺陷（残留的 `opencl/edit/runtime/opencl/shader/` 目录）。
 - `ThumbnailServiceTest`（排除 FuzzScroll）：23 通过，2 失败，均为 P1 已记录的预存问题（`MissingPipelineThrows`、`MissingImageThrows`）。P2 记录中另外 3 个与 pin 计数 / 盘缓存相关的失败本次通过（它们是时序相关的，不作为 P3 的结论）。
 - macOS（Apple Silicon，macOS 27.0，`build/macos-debug`，tests ON）：全量构建 0 错误。`GpuDagMetal*Test` 与 executor / pipeline 相关套件共 561 个，548 通过，13 失败，全部预存：`EditorSessionRenderSchedulerPortTest` 5 个（与 Windows 相同）；`GpuDagMetalDevelopTest` 2 个、`GpuDagMetalGradeTest` 5 个、`GpuDagMetalRendererTest.InteractiveQualityBaseInteractiveReuses2560PixelResults`——在同一台机器上切到 P2（`05277e9be`）重编这三个目标，同样这 8 个失败。`metal_full_pipeline_preview_test.cpp` 不在任何 CMake 目标中，只做了文本迁移。`ExecutorSnapshotRenderTest` 的 5 个 GPU 用例在 Mac 上跳过（该检出没有样例 RAW 的 Git LFS 内容），像素比较只在 CUDA 上完成；`ExecutorRoleTest` 2 个通过。
@@ -1394,10 +1394,10 @@ Branch: `refactor/executor-ownership-p8` (based on `73326e822` of `refactor/exec
 
 | Plan item | File | Change |
 |---|---|---|
-| single-live-pipeline plan A1 | `docs/roadmap/alcedo_studio/ui/editor_single_live_pipeline_wal_checkpoint_plan.md` | Note under the header: A1, the "Live pipeline (executor)" role row, and the `PipelineGuard` code mirror no longer apply; the identity rules (HEAD only in history, chain once per commit, checkpoint is a label) still apply. The A1 row carries the same note. The non-goal "split `PipelineExecutor` into param graph and GPU executor" is marked done (P3) |
-| NM1 §10.5 background 1 and §12 | `docs/roadmap/alcedo_studio/edit/node_mask_editor/phase_nm1_pipeline_document_editing_plan.md` | Note after background 1 with the reason, referring to audit §4: the rejected snapshot cloned an executor per snapshot, deep-copied parameters, and read mutable live state; the new snapshot has no executor, shares nodes by copy-on-write, and non-editor consumers read only committed snapshots. Note after §12: the guard/pin and "no lease service, no per-consumer executor" constraints are withdrawn; the domain function form still applies |
-| G10 §6.1 and §16.4 | `docs/roadmap/alcedo_studio/edit/gpu_dag_final_removal_phase_plan.md` | §6.1: the `PipelineDocument`, `PipelineMgmtService`, and `PipelineExecutor` rows no longer describe the code; current owners listed. §16.4: the rule "executor API stays source-compatible" is withdrawn (P3 snapshot argument, P6/P7 single-role executors) |
-| Phase 6C / 7A "PMS owns the live executor" | `docs/roadmap/alcedo_studio/ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md`, `phase_7a_history_versions_repair_and_ui_refactor_plan.md` | 6C: note under the status (the **Pipeline snapshot** definition, Section 5, and the chains that return a live snapshot to the service are historical; the checkpoint compare in Section 5 still applies and now runs in `AcquireEditorLease`), plus a pointer at Section 5. 7A: note under the related documents (no "rebuild live executor" on checkout; rollback restores document and history only) |
+| single-live-pipeline plan A1 | `docs/roadmap/altraw/ui/editor_single_live_pipeline_wal_checkpoint_plan.md` | Note under the header: A1, the "Live pipeline (executor)" role row, and the `PipelineGuard` code mirror no longer apply; the identity rules (HEAD only in history, chain once per commit, checkpoint is a label) still apply. The A1 row carries the same note. The non-goal "split `PipelineExecutor` into param graph and GPU executor" is marked done (P3) |
+| NM1 §10.5 background 1 and §12 | `docs/roadmap/altraw/edit/node_mask_editor/phase_nm1_pipeline_document_editing_plan.md` | Note after background 1 with the reason, referring to audit §4: the rejected snapshot cloned an executor per snapshot, deep-copied parameters, and read mutable live state; the new snapshot has no executor, shares nodes by copy-on-write, and non-editor consumers read only committed snapshots. Note after §12: the guard/pin and "no lease service, no per-consumer executor" constraints are withdrawn; the domain function form still applies |
+| G10 §6.1 and §16.4 | `docs/roadmap/altraw/edit/gpu_dag_final_removal_phase_plan.md` | §6.1: the `PipelineDocument`, `PipelineMgmtService`, and `PipelineExecutor` rows no longer describe the code; current owners listed. §16.4: the rule "executor API stays source-compatible" is withdrawn (P3 snapshot argument, P6/P7 single-role executors) |
+| Phase 6C / 7A "PMS owns the live executor" | `docs/roadmap/altraw/ui/phase_6c_mini_git_history_and_pipeline_snapshot_plan.md`, `phase_7a_history_versions_repair_and_ui_refactor_plan.md` | 6C: note under the status (the **Pipeline snapshot** definition, Section 5, and the chains that return a live snapshot to the service are historical; the checkpoint compare in Section 5 still applies and now runs in `AcquireEditorLease`), plus a pointer at Section 5. 7A: note under the related documents (no "rebuild live executor" on checkout; rollback restores document and history only) |
 | 2026-05-24 frame sink remaining item | `docs/refactor/2026-05-24-pipeline-frame-sink-thumbnail-lifecycle.md` | New section "Resolution: 2026-09-29": closed. Only the editor's interactive executor has a `frame_sink_`, attached in each task's `prepare_` on the single editor worker; batch executors never get one. `frame_sink_` stays an executor member rather than a per-invocation context, because one owner and one worker per executor leave nothing for that to protect |
 | Issue #113 (disk cache label) | `docs/issues/thumbnail_disk_cache_writeback.md` | Status set to resolved by P4, with a "Resolution" section: the key and pixels come from the same committed snapshot; the removed helpers and state are listed (checked by grep over `src/` and `tests/`: none remain). The acceptance criteria are marked one by one; two are not met: no test of concurrent thumbnail + analysis writes or write failure during a render, and the parallel task count changed on purpose (pool of 2) |
 | G10 two pin-count flaky tests | `gpu_dag_final_removal_phase_plan.md` status line and §17.12 | Closed: both read `PipelineGuard::pin_count_`, which no longer exists. `OrdinaryThumbnailReusesLiveEditorExecutorAndDocument` → `ThumbnailRendersOnItsOwnExecutorAndLeavesTheEditorStateUntouched` (P4, P7); `AnalysisRenditionRendersWithoutSavePipelineOnLiveGuard` → `AnalysisRenditionLeavesTheEditorLeaseAndWorkingDocumentUntouched` (P7). The `pin_count_` still read in `ThumbnailServiceTest` belongs to `ThumbnailGuard` (memory cache) |

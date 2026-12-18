@@ -7,7 +7,7 @@ AltRaw can import the RAW and general image formats listed below. The RAW pipeli
 A folder scan lists files by extension (case-insensitive). The file content then decides whether
 import accepts a file: a JPEG renamed `.nef` imports as a JPEG, or is skipped when JPEG is not a
 selected type. The table is the same as `ImportFileCategory` in
-`alcedo_studio/src/include/type/supported_file_type.hpp`.
+`altraw/src/include/type/supported_file_type.hpp`.
 
 ### RAW
 

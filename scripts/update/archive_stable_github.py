@@ -484,7 +484,7 @@ def main() -> int:
     parser.add_argument("--repo", default="zidage/AlcedoStudio")
     parser.add_argument("--version", default="", help="Require this live marketing version.")
     parser.add_argument("--public-key-base64", default="")
-    parser.add_argument("--public-key-file", type=Path, default=REPO_ROOT / "alcedo_studio" / "src" / "config" / "update_public_key.txt")
+    parser.add_argument("--public-key-file", type=Path, default=REPO_ROOT / "altraw" / "src" / "config" / "update_public_key.txt")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--windows-manifest", type=Path)
     parser.add_argument("--macos-manifest", type=Path)

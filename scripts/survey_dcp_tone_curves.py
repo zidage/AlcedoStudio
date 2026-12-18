@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Survey the ProfileToneCurve tags of a DCP folder against the ACES 2.0 SDR tone scale.
 
-Evidence script of docs/roadmap/alcedo_studio/raw-processing/dcp_profile_tone_curve_study.md.
+Evidence script of docs/roadmap/altraw/raw-processing/dcp_profile_tone_curve_study.md.
 It reads the folder read-only and prints statistics. It writes no file and copies no profile data.
 
 Usage: python -I scripts/survey_dcp_tone_curves.py <DCP folder>

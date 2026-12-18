@@ -1,11 +1,11 @@
 ---
 name: libraw-msvc-build
-description: Use when building the LibRaw submodule (alcedo_studio/src/third_party/LibRaw) on Windows/MSVC — i.e. when the user mentions LibRaw, libraw.dll, libraw_static.lib, raw-identify, dcraw_emu, Makefile.msvc, or asks to compile/build the third-party LibRaw tree. LibRaw has NO in-repo CMakeLists.txt; it builds via nmake + Makefile.msvc.
+description: Use when building the LibRaw submodule (altraw/src/third_party/LibRaw) on Windows/MSVC — i.e. when the user mentions LibRaw, libraw.dll, libraw_static.lib, raw-identify, dcraw_emu, Makefile.msvc, or asks to compile/build the third-party LibRaw tree. LibRaw has NO in-repo CMakeLists.txt; it builds via nmake + Makefile.msvc.
 ---
 
 # LibRaw MSVC Build
 
-Build the LibRaw third-party library (`alcedo_studio/src/third_party/LibRaw`) on Windows with the
+Build the LibRaw third-party library (`altraw/src/third_party/LibRaw`) on Windows with the
 MSVC toolchain. This is the build path that actually works in this repo — there is **no**
 `CMakeLists.txt` inside the LibRaw tree (per LibRaw's `README.cmake`, the CMake scripts live in a
 separate `LibRaw/LibRaw-cmake` repo), so do **not** attempt `cmake` here. Use
@@ -21,38 +21,38 @@ separate `LibRaw/LibRaw-cmake` repo), so do **not** attempt `cmake` here. Use
 A wrapper lives in the LibRaw directory and handles env injection + nmake for you:
 
 ```
-alcedo_studio/src/third_party/LibRaw/msvc_build.cmd
+altraw/src/third_party/LibRaw/msvc_build.cmd
 ```
 
 It mirrors `scripts/msvc_env.cmd`'s injection logic (vswhere → `VsDevCmd.bat -arch=x64 -host_arch=x64`) and then runs `nmake -f Makefile.msvc`. **If `msvc_build.cmd` is missing** (e.g. the submodule was refreshed), recreate it from the recipe in the "Recreating the wrapper" section below — do not fall back to bare `cmake`.
 
 ## Build commands
 
-Run from the LibRaw directory (`alcedo_studio/src/third_party/LibRaw`). Use the `cmd` form so the
+Run from the LibRaw directory (`altraw/src/third_party/LibRaw`). Use the `cmd` form so the
 `.cmd` wrapper executes correctly:
 
 - Build everything (default `all` = DLL + static lib + all sample exes):
   ```
-  cmd /c "alcedo_studio\src\third_party\LibRaw\msvc_build.cmd"
+  cmd /c "altraw\src\third_party\LibRaw\msvc_build.cmd"
   ```
 - Build only the static library:
   ```
-  cmd /c "alcedo_studio\src\third_party\LibRaw\msvc_build.cmd" lib\libraw_static.lib
+  cmd /c "altraw\src\third_party\LibRaw\msvc_build.cmd" lib\libraw_static.lib
   ```
 - Build only the DLL (+ import lib):
   ```
-  cmd /c "alcedo_studio\src\third_party\LibRaw\msvc_build.cmd" bin\libraw.dll
+  cmd /c "altraw\src\third_party\LibRaw\msvc_build.cmd" bin\libraw.dll
   ```
 - Clean:
   ```
-  cmd /c "alcedo_studio\src\third_party\LibRaw\msvc_build.cmd" clean
+  cmd /c "altraw\src\third_party\LibRaw\msvc_build.cmd" clean
   ```
 
 The wrapper forwards any extra arguments as nmake targets, so you can pass arbitrary `Makefile.msvc` targets (e.g. `bin\raw-identify.exe`).
 
 ## Artifacts
 
-After a full build (paths relative to `alcedo_studio/src/third_party/LibRaw`):
+After a full build (paths relative to `altraw/src/third_party/LibRaw`):
 
 | Artifact | Path |
 |---|---|
@@ -90,7 +90,7 @@ To enable an option, uncomment the relevant `*_DEF`/`*_LIB` lines at the top of 
 
 ## Recreating the wrapper
 
-If `alcedo_studio/src/third_party/LibRaw/msvc_build.cmd` is absent, recreate it. It must, from the
+If `altraw/src/third_party/LibRaw/msvc_build.cmd` is absent, recreate it. It must, from the
 LibRaw directory:
 
 1. `cd /d "%~dp0"` so it always runs from its own location (the LibRaw root).
@@ -100,4 +100,4 @@ LibRaw directory:
 5. Run `nmake -f Makefile.msvc all` (or forwarded args as nmake targets) and propagate the exit code.
 
 Reference implementation is committed at
-`alcedo_studio/src/third_party/LibRaw/msvc_build.cmd`.
+`altraw/src/third_party/LibRaw/msvc_build.cmd`.

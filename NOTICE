@@ -11,7 +11,7 @@ Licence history:
   before the licence change keep this licence.
 - From the licence change (#1444): Apache License, Version 2.0.
 - Before the licence change, the files with code from GPL-3.0 sources were removed from the
-  repository. alcedo_studio/deprecated/license_migration/README.md records them.
+  repository. altraw/deprecated/license_migration/README.md records them.
 - The outside contributors agreed to the change for their contributions.
   docs/licence/relicensing_agreements.md records the agreements.
 

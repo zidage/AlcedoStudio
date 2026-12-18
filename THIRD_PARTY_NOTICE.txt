@@ -128,7 +128,7 @@ License text file: third_party_licenses/ed25519-LICENSE.txt
 
 20b) QuickQanava
 Upstream: https://github.com/cneben/QuickQanava
-Git submodule: alcedo_studio/src/third_party/QuickQanava
+Git submodule: altraw/src/third_party/QuickQanava
 Pinned tag: 2.50
 Pinned revision: 56bdf78d5b1d41fb60ae3b8ea2292df45787ecff
 License: BSD-3-Clause (upstream file labelled "BSD License 2.0"; text is the three-clause BSD license)
@@ -163,11 +163,11 @@ License text file: third_party_licenses/aces-looks-LICENSE.md
 
 C) File-level adaptation pointers in this repository
 
-- alcedo_studio/deprecated/cuda_backend/src/include/edit/runtime/cuda/drt/*.cuh
+- altraw/deprecated/cuda_backend/src/include/edit/runtime/cuda/drt/*.cuh
   ACES core links are referenced in comments for ported formulas.
 
-- alcedo_studio/src/include/edit/runtime/aces2_reference_math.h
-- alcedo_studio/src/edit/runtime/drt/aces2_reference_runtime.cpp
+- altraw/src/include/edit/runtime/aces2_reference_math.h
+- altraw/src/edit/runtime/drt/aces2_reference_runtime.cpp
   Include the OpenColorIO copyright notice (BSD-3-Clause) for the ported ACES 2.0 code.
 
 D) AI models that the application downloads at run time

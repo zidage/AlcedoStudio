@@ -927,7 +927,7 @@ mod tests {
     #[test]
     fn profile_table_equals_the_shared_clip_catalog_file() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
-            "../../alcedo_studio/tests/resources/clip_model_catalog/clip_model_profiles.json",
+            "../../altraw/tests/resources/clip_model_catalog/clip_model_profiles.json",
         );
         let expected = catalog_json();
         if std::env::var_os("ALCEDO_WRITE_CLIP_CATALOG_FIXTURE").is_some() {

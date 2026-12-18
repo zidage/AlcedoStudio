@@ -2,7 +2,7 @@
 
 This catalog records approved visual decisions for individual QML files. It
 complements the global token, spacing, typography, icon, and motion rules in
-[`DESIGN.md`](../../alcedo_studio/src/ui/alcedo_main/DESIGN.md). `AppTheme`
+[`DESIGN.md`](../../altraw/src/ui/alcedo_main/DESIGN.md). `AppTheme`
 remains the runtime source of truth for values. This file records how each QML
 surface must use those values.
 

@@ -2,20 +2,20 @@
 
 This document defines the CUBE metadata comment, the package inventory, the
 signed LUT package feed, and the offline publication steps. The product plan is
-[LUT Library and Package Management Plan](roadmap/alcedo_studio/ui/lut_library_and_package_management_plan.md).
+[LUT Library and Package Management Plan](roadmap/altraw/ui/lut_library_and_package_management_plan.md).
 
 Reference implementations:
 
 | Part | C++ | Python |
 | --- | --- | --- |
-| Metadata comment | `alcedo_studio/src/utils/lut/lut_metadata.cpp` | `scripts/luts/alcedo_lut_metadata.py` |
-| Package inventory digest | `alcedo_studio/src/utils/lut/lut_inventory_digest.cpp` | `scripts/luts/lut_inventory.py` |
-| Local library scan | `alcedo_studio/src/utils/lut/lut_library_scan.cpp` | — |
-| Signed feed | `alcedo_studio/src/app/lut_package_manifest.cpp` | `scripts/luts/prepare_lut_packages.py` |
-| Package check and download | `alcedo_studio/src/app/lut_package_service.cpp` | — |
-| Archive extraction and activation | `alcedo_studio/src/app/lut_package_install.cpp` | `scripts/luts/lut_package_archive.py` (verification) |
+| Metadata comment | `altraw/src/utils/lut/lut_metadata.cpp` | `scripts/luts/alcedo_lut_metadata.py` |
+| Package inventory digest | `altraw/src/utils/lut/lut_inventory_digest.cpp` | `scripts/luts/lut_inventory.py` |
+| Local library scan | `altraw/src/utils/lut/lut_library_scan.cpp` | — |
+| Signed feed | `altraw/src/app/lut_package_manifest.cpp` | `scripts/luts/prepare_lut_packages.py` |
+| Package check and download | `altraw/src/app/lut_package_service.cpp` | — |
+| Archive extraction and activation | `altraw/src/app/lut_package_install.cpp` | `scripts/luts/lut_package_archive.py` (verification) |
 
-Shared test fixtures live in `alcedo_studio/tests/resources/lut_metadata/`.
+Shared test fixtures live in `altraw/tests/resources/lut_metadata/`.
 
 ## 1. CUBE metadata comment
 

@@ -85,7 +85,7 @@ The profile tables are runtime data:
 
 A DCP file (DNG Camera Profile file) from a folder that the user supplies can replace the import
 profile of a RAW or DNG image
-([DCP Camera Profile Plan](roadmap/alcedo_studio/raw-processing/dcp_camera_profile_plan.md)).
+([DCP Camera Profile Plan](roadmap/altraw/raw-processing/dcp_camera_profile_plan.md)).
 AltRaw ships no DCP files. An example folder is `Resources/CameraProfiles/Camera` of a
 Lightroom Classic installation.
 
@@ -138,7 +138,7 @@ the reference takes its fingerprint.
 
 The `ProfileToneCurve` of a DCP profile (tag 50940) reaches the render as points of the RGB curve
 of Color Grade 1, in the Tone Curve section, where the user sees and edits it
-([DCP Profile Tone Curve Study](roadmap/alcedo_studio/raw-processing/dcp_profile_tone_curve_study.md),
+([DCP Profile Tone Curve Study](roadmap/altraw/raw-processing/dcp_profile_tone_curve_study.md),
 section 11, #911). Its symbols:
 
 - `x` is the curve input on the ACEScc axis of the Tone Curve, and `v(x)` its scene value.

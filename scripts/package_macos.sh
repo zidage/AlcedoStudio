@@ -225,7 +225,7 @@ export ALCEDO_DUCKDB_VSS_EXTENSION="$alcedo_duckdb_vss_extension"
 export ALCEDO_DUCKDB_FTS_EXTENSION="$alcedo_duckdb_fts_extension"
 
 # Fail fast before a long configure/build if Neural Engine weights are missing.
-demosaicnet_models_dir="${repo_root}/alcedo_studio/src/config/models"
+demosaicnet_models_dir="${repo_root}/altraw/src/config/models"
 for model in bayer.safetensors xtrans.safetensors; do
   model_path="${demosaicnet_models_dir}/${model}"
   if [[ ! -f "$model_path" ]]; then

@@ -148,7 +148,7 @@ Write-Host "  AltRaw Windows Packager" -ForegroundColor Cyan
 Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
-$repoDuckDbExtensionDir = Join-Path $repoRoot "alcedo_studio\third_party\libduckdb-windows\extensions"
+$repoDuckDbExtensionDir = Join-Path $repoRoot "altraw\third_party\libduckdb-windows\extensions"
 $repoVssExtension = Join-Path $repoDuckDbExtensionDir "vss.duckdb_extension"
 $repoFtsExtension = Join-Path $repoDuckDbExtensionDir "fts.duckdb_extension"
 $resolvedDuckDbVssExtension = Resolve-DuckDbExtension `

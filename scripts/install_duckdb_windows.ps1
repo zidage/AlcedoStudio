@@ -17,7 +17,7 @@
     powershell -ExecutionPolicy Bypass -File scripts/install_duckdb_windows.ps1
 #>
 param(
-    [string]$Destination = "$PSScriptRoot\..\alcedo_studio\third_party\libduckdb-windows"
+    [string]$Destination = "$PSScriptRoot\..\altraw\third_party\libduckdb-windows"
 )
 
 $ErrorActionPreference = 'Stop'

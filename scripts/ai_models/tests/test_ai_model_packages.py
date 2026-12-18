@@ -22,7 +22,7 @@ from ai_model_packages import AiModelPackageError, verify_package_archive, verif
 import prepare_ai_model_packages
 import publish_ai_model_packages
 
-MASTER_PLAN = (REPO_ROOT / "docs" / "roadmap" / "alcedo_studio" / "edit" /
+MASTER_PLAN = (REPO_ROOT / "docs" / "roadmap" / "altraw" / "edit" /
                "ai_segmentation_mask_master_plan.md")
 
 
@@ -477,7 +477,7 @@ class AiModelFeedWithMoreThanOnePackageTest(unittest.TestCase):
 
 
 class AiDenoiseModelSetDefinitionTest(unittest.TestCase):
-    INTEGRATION_PLAN = (REPO_ROOT / "docs" / "roadmap" / "alcedo_studio" / "raw-processing" /
+    INTEGRATION_PLAN = (REPO_ROOT / "docs" / "roadmap" / "altraw" / "raw-processing" /
                         "ai_denoise" / "ai_denoise_integration_plan.md")
 
     def test_DefinitionPinsTheGraphOfDn2AndTheLicenseTexts(self) -> None:

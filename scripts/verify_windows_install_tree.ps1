@@ -183,7 +183,7 @@ if (-not $SkipVulkanAssetCheck) {
 
 $exeIconScript = Join-Path $PSScriptRoot 'verify_windows_exe_icon.ps1'
 $committedIco = (Resolve-Path -LiteralPath (
-    Join-Path $PSScriptRoot '..\alcedo_studio\src\config\ICON\alcedo_icon.ico'
+    Join-Path $PSScriptRoot '..\altraw\src\config\ICON\alcedo_icon.ico'
 )).Path
 & $exeIconScript -Exe (Join-Path $binDir 'alcedo_main.exe') -Ico $committedIco
 if ($LASTEXITCODE -ne 0) {

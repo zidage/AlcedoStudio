@@ -8,7 +8,7 @@ AltRaw only reads the directory, and the files stay as they are.
 The project database is the only store of the edit history, the Versions, the ratings, the
 color labels, the Delete mark, and the collection links of each photo.
 
-The product plan is the [Mounted Folder Plan](roadmap/alcedo_studio/storage/mounted_folder_plan.md).
+The product plan is the [Mounted Folder Plan](roadmap/altraw/storage/mounted_folder_plan.md).
 The parameters are in the table at the end.
 
 ## The Collections panel

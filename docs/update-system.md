@@ -10,7 +10,7 @@ workflow does not publish an update.
 ## One-time key setup
 
 Build the signer, then generate a key pair on a trusted computer. If a public key
-already exists in `alcedo_studio/src/config/update_public_key.txt`, reuse that
+already exists in `altraw/src/config/update_public_key.txt`, reuse that
 pair. Do not generate a new key for an installed app base. Windows and macOS
 share one Ed25519 pair; generate it on either platform and keep the private seed
 offline.
@@ -19,9 +19,9 @@ offline.
 
 ```powershell
 cmd /c scripts\msvc_env.cmd --build build\debug --target alcedo_update_signer
-build\debug\alcedo_studio\src\alcedo_update_signer.exe generate `
+build\debug\altraw\src\alcedo_update_signer.exe generate `
   --private-key D:\secure\alcedo-update-private.seed `
-  --public-key alcedo_studio\src\config\update_public_key.txt
+  --public-key altraw\src\config\update_public_key.txt
 ```
 
 ### macOS
@@ -29,18 +29,18 @@ build\debug\alcedo_studio\src\alcedo_update_signer.exe generate `
 ```bash
 cmake --preset macos_debug
 cmake --build --preset macos_debug --target alcedo_update_signer
-./build/macos-debug/alcedo_studio/src/alcedo_update_signer generate \
+./build/macos-debug/altraw/src/alcedo_update_signer generate \
   --private-key /Volumes/secure/alcedo-update-private.seed \
-  --public-key alcedo_studio/src/config/update_public_key.txt
+  --public-key altraw/src/config/update_public_key.txt
 ```
 
 A release-tree signer also works when you already have a packaged build:
 
 ```bash
 cmake --build --preset macos_release --target alcedo_update_signer
-./build/macos-release/alcedo_studio/src/alcedo_update_signer generate \
+./build/macos-release/altraw/src/alcedo_update_signer generate \
   --private-key /Volumes/secure/alcedo-update-private.seed \
-  --public-key alcedo_studio/src/config/update_public_key.txt
+  --public-key altraw/src/config/update_public_key.txt
 ```
 
 Commit the public key file. Store the same Base64 value as the GitHub variable
