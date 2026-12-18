@@ -84,6 +84,13 @@ if(WIN32)
     )
 endif()
 
+def_library(LegacyBundleName
+    SOURCES
+        "${ALCEDO_APP_ROOT}/legacy_bundle_name.cpp"
+        "${ALCEDO_INCLUDE_ROOT}/app/legacy_bundle_name.hpp"
+    PUBLIC_DEPS Qt6::Core
+)
+
 # Exact-byte Ed25519 check shared by the software-update and LUT package feeds.
 def_library(DetachedSignature
     SOURCES

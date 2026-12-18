@@ -518,6 +518,7 @@ target_link_libraries(AlbumBackendLib
         AiCredentialStore
         ModelDownloadService
         UpdateService
+        LegacyBundleName
         LutLibraryService
         LutPackageService
         PresetLibraryService
