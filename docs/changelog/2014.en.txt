@@ -1,4 +1,4 @@
-Alcedo Studio 0.2.9 (Build 2014)
+AltRaw 0.2.9 (Build 2014)
 
 Highlights
 ----------

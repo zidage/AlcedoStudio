@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read, validate, and write the ALCEDO_LUT CUBE metadata comment (schema 1).
 
-The rules mirror alcedo_studio/src/utils/lut/lut_metadata.cpp and
+The rules mirror altraw/src/utils/lut/lut_metadata.cpp and
 docs/lut-package-system.md. Validation returns explicit error strings; it never
 turns malformed metadata into an unannotated LUT.
 """

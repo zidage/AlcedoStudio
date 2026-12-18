@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a deterministic Alcedo Studio update manifest."""
+"""Create a deterministic AltRaw update manifest."""
 
 from __future__ import annotations
 

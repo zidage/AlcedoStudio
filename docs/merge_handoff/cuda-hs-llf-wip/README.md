@@ -6,7 +6,7 @@ state without repeating the earlier dead ends.
 
 ## Scope And Hard Constraints
 
-- Target file: `alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh`
+- Target file: `altraw/src/include/edit/operators/GPU_kernels/color.cuh`
 - Backend scope: CUDA only for this task
 - Do not spend time on OpenCL for this round
 - Follow the LLF paper and measured diagnostics, not old heuristics or visual intuition
@@ -17,8 +17,8 @@ state without repeating the earlier dead ends.
 
 Modified:
 
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh`
-- `alcedo_studio/tests/app/hs_research_export_tool.cpp`
+- `altraw/src/include/edit/operators/GPU_kernels/color.cuh`
+- `altraw/tests/app/hs_research_export_tool.cpp`
 - `scripts/diagnose_hs_reference_compare.py`
 
 Useful generated outputs:
@@ -76,8 +76,8 @@ If a future tweak does not fit that mental model, it should be treated with susp
 
 Files:
 
-- `alcedo_studio/tests/app/hs_research_export_tool.cpp`
-- `alcedo_studio/tests/CMakeLists.txt`
+- `altraw/tests/app/hs_research_export_tool.cpp`
+- `altraw/tests/CMakeLists.txt`
 
 Purpose:
 
@@ -299,19 +299,19 @@ cmd /c scripts\msvc_env.cmd --build --preset win_debug --target EditPipeline HsR
 Current no-LUT export:
 
 ```bat
-D:\Projects\pu-erh_lab\build\debug\alcedo_studio\tests\HsResearchExportTool.exe --out-dir D:\Projects\pu-erh_lab\build\diagnostics\hs_reference_exports\current_cuda_llf_shadow_mid_v10_alpha_only_no_lut "D:\素材\照片\2026.5香港\香港2026-5-12-晚\P2625410.RW2" "D:\素材\照片\2026.5.29滇池\P2635785.RW2" "D:\素材\照片\2026.5.29滇池\P2635855.RW2"
+D:\Projects\pu-erh_lab\build\debug\altraw\tests\HsResearchExportTool.exe --out-dir D:\Projects\pu-erh_lab\build\diagnostics\hs_reference_exports\current_cuda_llf_shadow_mid_v10_alpha_only_no_lut "D:\素材\照片\2026.5香港\香港2026-5-12-晚\P2625410.RW2" "D:\素材\照片\2026.5.29滇池\P2635785.RW2" "D:\素材\照片\2026.5.29滇池\P2635855.RW2"
 ```
 
 Saturation diagnostic export:
 
 ```bat
-D:\Projects\pu-erh_lab\build\debug\alcedo_studio\tests\HsResearchExportTool.exe --out-dir D:\Projects\pu-erh_lab\build\diagnostics\hs_reference_exports\current_cuda_llf_shadow_mid_v5_sat45_no_lut --saturation 45 "D:\素材\照片\2026.5香港\香港2026-5-12-晚\P2625410.RW2" "D:\素材\照片\2026.5.29滇池\P2635785.RW2" "D:\素材\照片\2026.5.29滇池\P2635855.RW2"
+D:\Projects\pu-erh_lab\build\debug\altraw\tests\HsResearchExportTool.exe --out-dir D:\Projects\pu-erh_lab\build\diagnostics\hs_reference_exports\current_cuda_llf_shadow_mid_v5_sat45_no_lut --saturation 45 "D:\素材\照片\2026.5香港\香港2026-5-12-晚\P2625410.RW2" "D:\素材\照片\2026.5.29滇池\P2635785.RW2" "D:\素材\照片\2026.5.29滇池\P2635855.RW2"
 ```
 
 Baseline no-LUT export:
 
 ```bat
-D:\Projects\pu-erh_lab\build\debug\alcedo_studio\tests\HsResearchExportTool.exe --out-dir D:\Projects\pu-erh_lab\build\diagnostics\hs_reference_exports\baseline_default_no_lut --shadow 0 --highlight 0 "D:\素材\照片\2026.5香港\香港2026-5-12-晚\P2625410.RW2" "D:\素材\照片\2026.5.29滇池\P2635785.RW2" "D:\素材\照片\2026.5.29滇池\P2635855.RW2"
+D:\Projects\pu-erh_lab\build\debug\altraw\tests\HsResearchExportTool.exe --out-dir D:\Projects\pu-erh_lab\build\diagnostics\hs_reference_exports\baseline_default_no_lut --shadow 0 --highlight 0 "D:\素材\照片\2026.5香港\香港2026-5-12-晚\P2625410.RW2" "D:\素材\照片\2026.5.29滇池\P2635785.RW2" "D:\素材\照片\2026.5.29滇池\P2635855.RW2"
 ```
 
 Reference compare:

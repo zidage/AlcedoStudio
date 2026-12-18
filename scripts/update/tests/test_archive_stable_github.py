@@ -28,8 +28,8 @@ def manifest(
     notes_build: int | None = None,
     extra_platform: str | None = None,
 ) -> dict[str, object]:
-    heading_en = f"Alcedo Studio {version} (Build {notes_build or build})"
-    heading_zh = f"Alcedo Studio {version}（构建 {notes_build or build}）"
+    heading_en = f"AltRaw {version} (Build {notes_build or build})"
+    heading_zh = f"AltRaw {version}（构建 {notes_build or build}）"
     english = f"{heading_en}\n\nUpdates\n-------\n- Shared user-visible change."
     chinese = f"{heading_zh}\n\n更新内容\n--------\n- 同一份用户可见改动。"
     prefix = (
@@ -85,8 +85,8 @@ class ArchiveStableGithubTest(unittest.TestCase):
             "0.2.9",
         )
         title, body = archive.compose_github_release(pair)
-        self.assertEqual(title, "Alcedo Studio 0.2.9 (windows 2005/macOS 2001)")
-        self.assertIn("Alcedo Studio 0.2.9 (windows 2005/macOS 2001)", body)
+        self.assertEqual(title, "AltRaw 0.2.9 (windows 2005/macOS 2001)")
+        self.assertIn("AltRaw 0.2.9 (windows 2005/macOS 2001)", body)
         self.assertIn("- Shared user-visible change.", body)
         self.assertIn("- 同一份用户可见改动。", body)
         self.assertIn("https://aoraw.org", body)

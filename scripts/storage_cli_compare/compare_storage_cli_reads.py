@@ -57,9 +57,9 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 REPO = SCRIPT_DIR.parents[1]
 BASELINE_COMMIT = "d0f89c738^1"
 PATCH_FILE = SCRIPT_DIR / "baseline_library_stats.patch"
-SAMPLE_RAW = REPO / "alcedo_studio" / "tests" / "resources" / "sample_images" / "raw"
-COMPAT_PROJECT = REPO / "alcedo_studio" / "tests" / "resources" / "compat" / "raw_project_abdb000c8.alcd"
-WRITER_EXE = (REPO / "build" / "debug" / "alcedo_studio" / "tests" / "app" /
+SAMPLE_RAW = REPO / "altraw" / "tests" / "resources" / "sample_images" / "raw"
+COMPAT_PROJECT = REPO / "altraw" / "tests" / "resources" / "compat" / "raw_project_abdb000c8.alcd"
+WRITER_EXE = (REPO / "build" / "debug" / "altraw" / "tests" / "app" /
               "StorageCliCompareProjectWriter_runtime" / "StorageCliCompareProjectWriter.exe")
 BUILDS = ("baseline", "current")
 PROJECTS = ("imported", "compat", "marked")

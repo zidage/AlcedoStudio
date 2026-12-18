@@ -1,0 +1,86 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <vector>
+
+#include "ui/edit_viewer/frame_sink.hpp"
+#include "ui/editor_rhi/direct_present_queue.hpp"
+#include "ui/viewer/viewer_view_state.hpp"
+
+namespace altraw::editor_rhi {
+
+class EditorViewportItem;
+
+// Production IFrameSink for the unified QML editor.
+//
+// EnsureSize → MapResourceForWrite → Vulkan write → UnmapResource → NotifyFrameReady against the
+// fixed four-slot DirectPresentQueue.
+//
+// Each photo slot of the viewport has one sink (#1326 step 2). The sink writes into the present
+// queue of its slot, checks frames against the image session of its slot, and reports the render
+// region of the view state of its slot.
+class DirectFrameSink final : public altraw::IFrameSink {
+ public:
+  /// The sink of photo slot @p photo_slot of @p item.
+  DirectFrameSink(EditorViewportItem* item, int photo_slot);
+  ~DirectFrameSink() override;
+
+  [[nodiscard]] auto photo_slot() const -> int { return photo_slot_; }
+
+  void EnsureSize(int width, int height) override;
+  auto MapResourceForWrite(FrameMemoryDomain preferred_domain = FrameMemoryDomain::HostVisible)
+      -> FrameWriteMapping override;
+  void UnmapResource() override;
+  void NotifyFrameReady(const FrameCompletionSubmission& submission) override;
+  void BindFrameSubmission(const FrameCompletionSubmission& submission) override;
+  void SubmitFinalDisplayFrame(const FinalDisplayFrameView&) override;
+
+  [[nodiscard]] int GetWidth() const override;
+  [[nodiscard]] int GetHeight() const override;
+  [[nodiscard]] auto GetViewportRenderRegion() const
+      -> std::optional<ViewportRenderRegion> override;
+
+  void SetViewState(const ViewerViewState& state);
+  [[nodiscard]] auto HasWritableTargetForNextFrame() const -> bool;
+  [[nodiscard]] auto submitted_frame_count() const -> std::uint64_t;
+  [[nodiscard]] auto latest_accepted_request_id() const -> std::uint64_t;
+  [[nodiscard]] auto ViewState() const -> ViewerViewState;
+  void ClearMappedSlot();
+
+ private:
+  /// The present queue, session epoch, and image identity of the photo slot of the sink.
+  [[nodiscard]] auto Queue() const -> DirectPresentQueue*;
+  [[nodiscard]] auto SessionEpoch() const -> std::uint64_t;
+  [[nodiscard]] auto ImageIdentity() const -> std::uint64_t;
+  [[nodiscard]] auto MakeSizeRequestLocked() const -> DirectPresentQueue::SizeRequest;
+  auto ReserveWritableSlot(int width, int height) -> std::optional<int>;
+  static auto LayerIndexForRole(FrameRole role) -> std::size_t;
+  [[nodiscard]] auto AcceptSubmissionRequestId(std::uint64_t request_id) -> bool;
+
+  EditorViewportItem* item_       = nullptr;
+  int                 photo_slot_ = 0;
+  mutable std::mutex mutex_;
+  int width_ = 0;
+  int height_ = 0;
+  std::uint64_t last_sized_session_epoch_ = 0;
+  std::uint64_t last_sized_image_identity_ = 0;
+  bool has_mapped_slot_ = false;
+  bool unmapped_pending_submit_ = false;
+  int mapped_slot_index_ = -1;
+  int prepared_slot_index_ = -1;
+  FrameCompletionSubmission bound_submission_{};
+  bool bound_submission_valid_ = false;
+  std::uint64_t latest_accepted_request_id_ = 0;
+  ViewerViewState view_state_{};
+  std::uint64_t submitted_frame_count_ = 0;
+};
+
+}  // namespace altraw::editor_rhi

@@ -233,7 +233,7 @@ def compose_github_release(
     macos_build = int(pair["macos_build"])
     windows_commit = str(pair["windows_commit"])
     macos_commit = str(pair["macos_commit"])
-    heading = f"Alcedo Studio {version} (windows {windows_build}/macOS {macos_build})"
+    heading = f"AltRaw {version} (windows {windows_build}/macOS {macos_build})"
     windows_notes = pair["windows"]["changelogs"]
     macos_notes = pair["macos"]["changelogs"]
     if not isinstance(windows_notes, dict) or not isinstance(macos_notes, dict):
@@ -484,7 +484,7 @@ def main() -> int:
     parser.add_argument("--repo", default="zidage/AlcedoStudio")
     parser.add_argument("--version", default="", help="Require this live marketing version.")
     parser.add_argument("--public-key-base64", default="")
-    parser.add_argument("--public-key-file", type=Path, default=REPO_ROOT / "alcedo_studio" / "src" / "config" / "update_public_key.txt")
+    parser.add_argument("--public-key-file", type=Path, default=REPO_ROOT / "altraw" / "src" / "config" / "update_public_key.txt")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--windows-manifest", type=Path)
     parser.add_argument("--macos-manifest", type=Path)

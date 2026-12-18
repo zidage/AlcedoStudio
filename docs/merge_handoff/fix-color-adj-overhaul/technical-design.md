@@ -30,15 +30,15 @@ Important behavior:
 
 Files to check when resolving merge conflicts:
 
-- `alcedo_studio/src/edit/operators/color/HLS_op.cpp`
-- `alcedo_studio/src/include/edit/operators/CPU_kernels/color/HLS_kernel.hpp`
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh`
-- `alcedo_studio/src/edit/pipeline/opencl_shader/color.cl`
-- `alcedo_studio/src/edit/operators/GPU_kernels/metal_shader/color.metal`
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/fused_param.hpp`
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/param.cuh`
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/opencl_param.hpp`
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/metal_param.hpp`
+- `altraw/src/edit/operators/color/HLS_op.cpp`
+- `altraw/src/include/edit/operators/CPU_kernels/color/HLS_kernel.hpp`
+- `altraw/src/include/edit/operators/GPU_kernels/color.cuh`
+- `altraw/src/edit/pipeline/opencl_shader/color.cl`
+- `altraw/src/edit/operators/GPU_kernels/metal_shader/color.metal`
+- `altraw/src/include/edit/operators/GPU_kernels/fused_param.hpp`
+- `altraw/src/include/edit/operators/GPU_kernels/param.cuh`
+- `altraw/src/include/edit/operators/GPU_kernels/opencl_param.hpp`
+- `altraw/src/include/edit/operators/GPU_kernels/metal_param.hpp`
 
 ## Highlight/Shadow Local Tone Stage
 
@@ -129,7 +129,7 @@ Important concepts:
 
 Primary file:
 
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh`
+- `altraw/src/include/edit/operators/GPU_kernels/color.cuh`
 
 Functions/helpers worth preserving during conflict resolution include:
 
@@ -227,10 +227,10 @@ Important behavior:
 
 Files to check:
 
-- `alcedo_studio/src/renderer/pipeline_scheduler.cpp`
-- `alcedo_studio/src/include/ui/edit_viewer/frame_sink.hpp`
-- `alcedo_studio/src/ui/edit_viewer/viewport_mapper.cpp`
-- `alcedo_studio/src/ui/edit_viewer/edit_viewer.cpp`
+- `altraw/src/renderer/pipeline_scheduler.cpp`
+- `altraw/src/include/ui/edit_viewer/frame_sink.hpp`
+- `altraw/src/ui/edit_viewer/viewport_mapper.cpp`
+- `altraw/src/ui/edit_viewer/edit_viewer.cpp`
 
 ## Viewer Presentation and Detail Patch
 

@@ -1,16 +1,16 @@
-# Alcedo Studio Feature Guide
+# AltRaw Feature Guide
 
-This guide describes each part of Alcedo Studio 0.3.8. The [README](../README.md) shows the screenshots.
+This guide describes each part of AltRaw 0.3.8. The [README](../README.md) shows the screenshots.
 
 ## RAW Decode
 
 ### Cameras and Formats
 
-Alcedo reads RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, OM System, Leica, Hasselblad, Phase One (including the 150 MP IQ4), Pentax, Sigma, and DNGs from phones and drones; see the lists of [supported formats](supported_raw_formats.md) and [supported cameras](supported_cameras.md). Through the project's [LibRaw fork](https://github.com/zidage/LibRaw), it also opens Nikon High Efficiency NEFs from the Z 8, Z 9, Z 6 III, and Z 50 II.
+AltRaw reads RAW files from Canon, Nikon, Sony, Fujifilm, Panasonic, OM System, Leica, Hasselblad, Phase One (including the 150 MP IQ4), Pentax, Sigma, and DNGs from phones and drones; see the lists of [supported formats](supported_raw_formats.md) and [supported cameras](supported_cameras.md). Through the project's [LibRaw fork](https://github.com/zidage/LibRaw), it also opens Nikon High Efficiency NEFs from the Z 8, Z 9, Z 6 III, and Z 50 II.
 
 ### Demosaic and Highlight Reconstruction
 
-Bayer sensors demosaic with LMMSE, written from the paper of Zhang and Wu (2005). On a 6064 × 4040 frame it takes 12.0 ms where RCD, the previous default, took 36.9 ms, and it needs about a ninth of the GPU memory ([#1274](https://github.com/zidage/AlcedoStudio/pull/1274)). Neural, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Legacy is the X-Trans interpolation. Alcedo also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
+Bayer sensors demosaic with LMMSE, written from the paper of Zhang and Wu (2005). On a 6064 × 4040 frame it takes 12.0 ms where RCD, the previous default, took 36.9 ms, and it needs about a ninth of the GPU memory ([#1274](https://github.com/zidage/AlcedoStudio/pull/1274)). Neural, a compact neural network distilled from [DemosaicNet](https://groups.csail.mit.edu/graphics/demosaicnet/) that runs on the GPU, is the default for Fujifilm X-Trans and works with Bayer files as well. Legacy is the X-Trans interpolation. AltRaw also supports highlight reconstruction by a local censored Gaussian estimate written from the paper of Zhang and Brainard (2004), lens correction with Lensfun profiles and Lanczos-3 resampling, and the color profiles embedded in DNG files.
 
 ### AI Denoise
 
@@ -18,7 +18,7 @@ AI Denoise replaces demosaicing for Bayer files with a UtNet2 network that remov
 
 ## Scene-Referred Color Pipeline
 
-Alcedo keeps the full range of the RAW file through the whole edit and forms the picture for your display only at the last step:
+AltRaw keeps the full range of the RAW file through the whole edit and forms the picture for your display only at the last step:
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ For the display rendering transform, you can choose ALDRT, the ACES 2.0 output t
 
 ### ALDRT
 
-ALDRT, the Alcedo display transform, is the default. Its highlights take after Kodak 5207 negative printed on 2383 print film: bright colors fade smoothly to white and keep their hue, so the brightest part of a sunset sky or a stage light blends into white in one even gradient. Seven sliders shape it: Contrast, Mid Grey, Purity, Highlight Roll-off, Dye Coupling, Hue Flow, and Gamut Hue Flow. Each encoding space (Rec.709, P3-D65, Rec.2020) works with each transfer function. ALDRT is written from published papers and specifications (see [Acknowledgments](../README.md#acknowledgments)).
+ALDRT, the AltRaw display transform, is the default. Its highlights take after Kodak 5207 negative printed on 2383 print film: bright colors fade smoothly to white and keep their hue, so the brightest part of a sunset sky or a stage light blends into white in one even gradient. Seven sliders shape it: Contrast, Mid Grey, Purity, Highlight Roll-off, Dye Coupling, Hue Flow, and Gamut Hue Flow. Each encoding space (Rec.709, P3-D65, Rec.2020) works with each transfer function. ALDRT is written from published papers and specifications (see [Acknowledgments](../README.md#acknowledgments)).
 
 ### Film Print
 
@@ -60,7 +60,7 @@ flowchart LR
 - **Negative Scan**: a virtual scanner reads and inverts the negative, and ALDRT forms the SDR or HDR picture. Adjust scan exposure, contrast, cyan, magenta, yellow, and black. Neutral auto color keeps the balance of the full frame while you zoom and pan.
 - **Reversal**: view the 5 color reversal films on a light table.
 
-Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on the GPU with Vulkan, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](roadmap/alcedo_studio/edit/film_simulation/film_simulation_explained.md) (in Chinese).
+Scene Light defaults to As Shot and follows the temperature and tint of the RAW white balance. The film format (16mm, 35mm, or 70mm) sets the grain size relative to the frame, and smaller formats also enlarge light spread and halation. Grain forms in the film layers before printing or scanning, with the granularity data of the selected stock. The stock browser filters films by process and brand and shows a color swatch of each stock. Film Print runs on the GPU with Vulkan, and the film data is included in the installer. For the physics, the data sources, and the GPU implementation, see [the Film Print explainer](roadmap/altraw/edit/film_simulation/film_simulation_explained.md) (in Chinese).
 
 ## Node-Based Grading
 
@@ -76,7 +76,7 @@ flowchart LR
 
 ### Tools in Each Node
 
-Each node provides standard tone and color controls, tone curves, Lift/Gamma/Gain and Offset color wheels, selective color, and detail tools. Shadows and highlights are handled by local tone mapping. Alcedo also includes [CUBE LUTs built from the spectral response of real film](https://github.com/JanLohse/spectral_film_lut), as well as physically modeled film grain and halation. Grain strength ranges from 0 to 200%, and its scale stays consistent as you zoom.
+Each node provides standard tone and color controls, tone curves, Lift/Gamma/Gain and Offset color wheels, selective color, and detail tools. Shadows and highlights are handled by local tone mapping. AltRaw also includes [CUBE LUTs built from the spectral response of real film](https://github.com/JanLohse/spectral_film_lut), as well as physically modeled film grain and halation. Grain strength ranges from 0 to 200%, and its scale stays consistent as you zoom.
 
 ### Eyedroppers and HSL Bands
 
@@ -118,7 +118,7 @@ The AI Mask, AI Denoise, and CLIP models run on your device. Download them in Se
 
 ## LUTs in Any Color Space
 
-Alongside the built-in film LUT pack, you can use your own 3D CUBE LUTs: drop them into the folder suggested by the LUT browser, and they appear under the "User" category. You can set the expected input encoding and resulting output encoding for each LUT. Scene encodings include ACES, ARRI LogC3 and LogC4, Fujifilm F-Log, Panasonic V-Log, Nikon N-Log, Apple Log, and DaVinci Intermediate; display encodings include sRGB, BT.1886, PQ, and HLG. When a LUT outputs a display encoding, Alcedo applies an ACES 2.0 inverse output transform to bring the result back into the scene space, allowing the LUT to integrate into the scene-referred pipeline like any other adjustment. Alcedo remembers encoding pairs per LUT and carries them when copying adjustments. The LUT browser supports filtering by category, source, brand, and print stock.
+Alongside the built-in film LUT pack, you can use your own 3D CUBE LUTs: drop them into the folder suggested by the LUT browser, and they appear under the "User" category. You can set the expected input encoding and resulting output encoding for each LUT. Scene encodings include ACES, ARRI LogC3 and LogC4, Fujifilm F-Log, Panasonic V-Log, Nikon N-Log, Apple Log, and DaVinci Intermediate; display encodings include sRGB, BT.1886, PQ, and HLG. When a LUT outputs a display encoding, AltRaw applies an ACES 2.0 inverse output transform to bring the result back into the scene space, allowing the LUT to integrate into the scene-referred pipeline like any other adjustment. AltRaw remembers encoding pairs per LUT and carries them when copying adjustments. The LUT browser supports filtering by category, source, brand, and print stock.
 
 ## Versions and Edit History
 
@@ -148,11 +148,11 @@ Import skips the files that a collection already has and shows the skipped count
 
 ### Search
 
-Alcedo supports EXIF queries by camera, lens, date, ISO, focal length, and aperture, and natural-language search via on-device multilingual CLIP models that can also auto-tag on import. Download and activate the CLIP models in Settings > AI Models. The search palette puts recent searches, commands, filters, and photo previews in one window, and Enter applies the search to the Library.
+AltRaw supports EXIF queries by camera, lens, date, ISO, focal length, and aperture, and natural-language search via on-device multilingual CLIP models that can also auto-tag on import. Download and activate the CLIP models in Settings > AI Models. The search palette puts recent searches, commands, filters, and photo previews in one window, and Enter applies the search to the Library.
 
 ## Export
 
-Alcedo exports to JPEG, PNG, TIFF, OpenEXR, and Ultra HDR JPEG, supporting 8, 16, or 32 bits where applicable. Sizing can be defined by long edge, exact dimensions, or print size, with embedded ICC profiles and flexible filename patterns. Built-in presets (Standard, Web, Social Media, Email, Maximum Quality JPEG, 16-bit TIFF, and EXR Archive) configure all settings except destination, and custom presets can be saved. Metadata export options let you choose whether to retain EXIF, ICC profiles, and GPS coordinates. Camera/lens serial numbers and edit history are never written to exported files.
+AltRaw exports to JPEG, PNG, TIFF, OpenEXR, and Ultra HDR JPEG, supporting 8, 16, or 32 bits where applicable. Sizing can be defined by long edge, exact dimensions, or print size, with embedded ICC profiles and flexible filename patterns. Built-in presets (Standard, Web, Social Media, Email, Maximum Quality JPEG, 16-bit TIFF, and EXR Archive) configure all settings except destination, and custom presets can be saved. Metadata export options let you choose whether to retain EXIF, ICC profiles, and GPS coordinates. Camera/lens serial numbers and edit history are never written to exported files.
 
 ## AI Agents and alcedo-cli
 

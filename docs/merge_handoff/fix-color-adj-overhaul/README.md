@@ -36,34 +36,34 @@ color adjustment quality:
 
 Main implementation surfaces:
 
-- `alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh`
+- `altraw/src/include/edit/operators/GPU_kernels/color.cuh`
   - CUDA source of truth for H/S local tone, OKLab/OKLCh helpers, HLS, vibrance, and saturation
     behavior.
-- `alcedo_studio/src/edit/pipeline/pipeline_gpu_impl.cu`
+- `altraw/src/edit/pipeline/pipeline_gpu_impl.cu`
   - Splits the CUDA stream into pre-H/S point ops, `GPU_HighlightShadowLocalToneStage`, and
     post-H/S point ops.
-- `alcedo_studio/src/edit/pipeline/opencl_shader/color.cl`
+- `altraw/src/edit/pipeline/opencl_shader/color.cl`
   - Mirrors the CUDA H/S and HLS logic for OpenCL.
-- `alcedo_studio/src/edit/pipeline/opencl_shader/edit_pipeline_detail.cl`
+- `altraw/src/edit/pipeline/opencl_shader/edit_pipeline_detail.cl`
   - Adds OpenCL kernels for H/S log-base construction and local-tone application.
-- `alcedo_studio/src/edit/pipeline/pipeline_opencl_impl.cpp`
+- `altraw/src/edit/pipeline/pipeline_opencl_impl.cpp`
   - Adds staged OpenCL execution: pre-H/S fused ops, cached base/apply, post-H/S fused ops, then
     detail stages.
-- `alcedo_studio/src/edit/operators/GPU_kernels/metal_shader/color.metal`
+- `altraw/src/edit/operators/GPU_kernels/metal_shader/color.metal`
   - Mirrors CUDA/OpenCL color and H/S local-tone logic for Metal.
-- `alcedo_studio/src/edit/pipeline/metal_shader/fused_pipeline.metal`
+- `altraw/src/edit/pipeline/metal_shader/fused_pipeline.metal`
   - Adds Metal staged fused kernels and local-tone apply support.
-- `alcedo_studio/src/edit/pipeline/pipeline_metal_impl.cpp`
+- `altraw/src/edit/pipeline/pipeline_metal_impl.cpp`
   - Adds Metal base-cache resources, staged dispatch, performance reporting, and resource reuse.
-- `alcedo_studio/src/edit/operators/color/HLS_op.cpp`
+- `altraw/src/edit/operators/color/HLS_op.cpp`
   - Updates the CPU/operator parameter side for multi-profile OKLab/OKLCh-like HLS behavior.
-- `alcedo_studio/src/include/edit/operators/CPU_kernels/color/HLS_kernel.hpp`
+- `altraw/src/include/edit/operators/CPU_kernels/color/HLS_kernel.hpp`
   - Mirrors the new HLS point-kernel semantics for CPU/testable paths.
-- `alcedo_studio/src/edit/operators/color/saturation_op.cpp`
+- `altraw/src/edit/operators/color/saturation_op.cpp`
   - Converts saturation from an independent point kernel into the HLS/fused color payload.
-- `alcedo_studio/src/renderer/pipeline_scheduler.cpp`
+- `altraw/src/renderer/pipeline_scheduler.cpp`
   - Updates render-region scheduling, detail ROI handling, and frame sink ownership.
-- `alcedo_studio/src/ui/edit_viewer/*`
+- `altraw/src/ui/edit_viewer/*`
   - Updates direct GPU presentation, detail-patch compositing, viewport mapping, and metadata
     routing.
 - `scripts/diagnose_hs_local_tone.py`

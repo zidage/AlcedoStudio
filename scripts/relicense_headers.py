@@ -28,7 +28,7 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-TARGET_DIRS = ("alcedo_studio", "scripts", "rust", "packaging", "tools")
+TARGET_DIRS = ("altraw", "scripts", "rust", "packaging", "tools")
 CODE_EXTENSIONS = {
     ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc",
     ".m", ".mm", ".metal", ".cl", ".cu", ".cuh",

@@ -1655,7 +1655,7 @@ mod tests {
         let image_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("..")
             .join("..")
-            .join("alcedo_studio")
+            .join("altraw")
             .join("src")
             .join("sleeve")
             .join("sleeve_filter")

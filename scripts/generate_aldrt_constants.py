@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 OUTPUT = pathlib.Path(__file__).resolve().parents[1] / (
-    "alcedo_studio/src/include/edit/runtime/drt/aldrt_constants.hpp"
+    "altraw/src/include/edit/runtime/drt/aldrt_constants.hpp"
 )
 
 
@@ -86,7 +86,7 @@ def main() -> int:
 
 #include <array>
 
-namespace alcedo::aldrt {{
+namespace altraw::aldrt {{
 
 /// Revision of the ALDRT lab that the constants come from.
 inline constexpr const char* kLabRevision = "{revision}";
@@ -98,7 +98,7 @@ inline constexpr const char* kLabRevision = "{revision}";
 {matrix_text("kRenderToRec2020", render_to_2020, "Rendering basis to the display primaries Rec.2020.")}
 {vector_text("kPlaneYellow", transform.E_PLANE_1, "First unit vector of the log-ratio plane: the direction of 575 nm light.")}
 {vector_text("kPlaneGreen", transform.E_PLANE_2, "Second unit vector of the log-ratio plane, perpendicular to the first, on the side of 505 nm.")}
-}}  // namespace alcedo::aldrt
+}}  // namespace altraw::aldrt
 """
     args.output.write_text(text.replace("\n\n\n", "\n\n"), encoding="utf-8", newline="\n")
     print(f"wrote {args.output}")

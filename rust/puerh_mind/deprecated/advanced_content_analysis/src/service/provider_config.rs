@@ -32,7 +32,7 @@
 //! metadata, so those defaults are treated as image-analysis candidates.
 //!
 //! See docs/roadmap/ai_sidecar_backend_plan.md (Phase 5a / Phase 6a) and
-//! docs/roadmap/alcedo_studio/ai/ai_sidecar_phase0_requirements.md (section 1) for the frozen
+//! docs/roadmap/altraw/ai/ai_sidecar_phase0_requirements.md (section 1) for the frozen
 //! control-surface contract these configs feed into.
 
 use std::collections::{HashMap, HashSet};
@@ -42,7 +42,7 @@ use std::path::Path;
 use reqwest::Url;
 use serde_json::Value;
 
-use crate::proto::alcedo::ai::{AiCapability, AiInputKind, AiOutputKind};
+use crate::proto::altraw::ai::{AiCapability, AiInputKind, AiOutputKind};
 
 /// The only schema_version accepted by this loader. Bumping it requires a
 /// coordinated Rust + C++ change, so an unknown version fails closed.

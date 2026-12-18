@@ -256,7 +256,7 @@ tags
 [._]*.un~
 
 # Local RAW performance fixtures; never commit or route through Git LFS.
-/alcedo_studio/tests/resources/sample_images/local/
+/altraw/tests/resources/sample_images/local/
 
 ##### Emacs
 # -*- mode: gitignore; -*-
@@ -987,8 +987,8 @@ _deps
 # C/C++ binary extension file
 *.bin
 # Stored expected test data (GPU DAG G10.5 DRT parameter bytes and pixels).
-!alcedo_studio/tests/resources/expected_parameters/**/*.bin
-!alcedo_studio/tests/resources/expected_pixels/**/*.bin
+!altraw/tests/resources/expected_parameters/**/*.bin
+!altraw/tests/resources/expected_pixels/**/*.bin
 
 ##### C
 # Prerequisites
@@ -1055,50 +1055,50 @@ dkms.conf
 **/jpg/*.jpg
 
 sample_images/
-!alcedo_studio/tests/resources/
-!alcedo_studio/tests/resources/sample_images/
-alcedo_studio/tests/resources/sample_images/**
-!alcedo_studio/tests/resources/sample_images/ci_rawfiles/
-!alcedo_studio/tests/resources/sample_images/ci_rawfiles/**
+!altraw/tests/resources/
+!altraw/tests/resources/sample_images/
+altraw/tests/resources/sample_images/**
+!altraw/tests/resources/sample_images/ci_rawfiles/
+!altraw/tests/resources/sample_images/ci_rawfiles/**
 
 *.pdf
 
 temp_folder/
 
 third_party/
-!alcedo_studio/src/
-!alcedo_studio/src/third_party/
-alcedo_studio/src/third_party/*
-!alcedo_studio/src/third_party/CMakeLists.txt
-!alcedo_studio/src/third_party/README.md
-!alcedo_studio/src/third_party/cmake/
-!alcedo_studio/src/third_party/cmake/FindGLIB2.cmake
-!alcedo_studio/src/third_party/cmake/AlcedoQuickQanava.cmake
-!alcedo_studio/src/third_party/libultrahdr/
-!alcedo_studio/src/third_party/lensfun/
-!alcedo_studio/src/third_party/libraw
-!alcedo_studio/src/third_party/libraw/
-!alcedo_studio/src/third_party/libraw/**
-!alcedo_studio/src/third_party/protobuf/
-!alcedo_studio/src/third_party/grpc/
-!alcedo_studio/src/third_party/QuickQanava/
-!alcedo_studio/src/third_party/QuickQanava/**
-!alcedo_studio/src/third_party/include/
-!alcedo_studio/src/third_party/include/alcedo/
-!alcedo_studio/src/third_party/include/alcedo/metal/
-!alcedo_studio/src/third_party/include/alcedo/metal/*.hpp
-!alcedo_studio/src/third_party/include/puerhlab/
-!alcedo_studio/src/third_party/include/puerhlab/metal/
-!alcedo_studio/src/third_party/include/puerhlab/metal/*.hpp
-!alcedo_studio/src/third_party/puerhlab_metal_cpp_implementation.cpp
-!alcedo_studio/third_party/
+!altraw/src/
+!altraw/src/third_party/
+altraw/src/third_party/*
+!altraw/src/third_party/CMakeLists.txt
+!altraw/src/third_party/README.md
+!altraw/src/third_party/cmake/
+!altraw/src/third_party/cmake/FindGLIB2.cmake
+!altraw/src/third_party/cmake/AlcedoQuickQanava.cmake
+!altraw/src/third_party/libultrahdr/
+!altraw/src/third_party/lensfun/
+!altraw/src/third_party/libraw
+!altraw/src/third_party/libraw/
+!altraw/src/third_party/libraw/**
+!altraw/src/third_party/protobuf/
+!altraw/src/third_party/grpc/
+!altraw/src/third_party/QuickQanava/
+!altraw/src/third_party/QuickQanava/**
+!altraw/src/third_party/include/
+!altraw/src/third_party/include/alcedo/
+!altraw/src/third_party/include/alcedo/metal/
+!altraw/src/third_party/include/alcedo/metal/*.hpp
+!altraw/src/third_party/include/puerhlab/
+!altraw/src/third_party/include/puerhlab/metal/
+!altraw/src/third_party/include/puerhlab/metal/*.hpp
+!altraw/src/third_party/puerhlab_metal_cpp_implementation.cpp
+!altraw/third_party/
 # Old checkouts of the removed Dawn submodule.
-alcedo_studio/third_party/dawn/
-!alcedo_studio/third_party/libduckdb-windows/
-alcedo_studio/third_party/libduckdb-windows/*
-!alcedo_studio/third_party/libduckdb-windows/extensions/
-alcedo_studio/third_party/libduckdb-windows/extensions/*.duckdb_extension
-!alcedo_studio/third_party/libduckdb-windows/extensions/vss.duckdb_extension
+altraw/third_party/dawn/
+!altraw/third_party/libduckdb-windows/
+altraw/third_party/libduckdb-windows/*
+!altraw/third_party/libduckdb-windows/extensions/
+altraw/third_party/libduckdb-windows/extensions/*.duckdb_extension
+!altraw/third_party/libduckdb-windows/extensions/vss.duckdb_extension
 
 vcpkg
 

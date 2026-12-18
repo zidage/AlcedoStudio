@@ -1,0 +1,103 @@
+//  Copyright 2025 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <opencv2/core/mat.hpp>
+#include <utility>
+#include <vector>
+
+#include "image/gpu_backend.hpp"
+
+namespace altraw {
+class GpuImageWrapper {
+ public:
+  GpuImageWrapper()                                              = default;
+  ~GpuImageWrapper()                                             = default;
+  GpuImageWrapper(const GpuImageWrapper&)                        = delete;
+  auto operator=(const GpuImageWrapper&) -> GpuImageWrapper&     = delete;
+  GpuImageWrapper(GpuImageWrapper&&) noexcept                    = default;
+  auto operator=(GpuImageWrapper&&) noexcept -> GpuImageWrapper& = default;
+
+  auto Backend() const -> GpuBackendKind;
+  auto Empty() const -> bool;
+  auto Width() const -> int;
+  auto Height() const -> int;
+  auto Type() const -> int;
+
+  void Create(int width, int height, int type, GpuBackendKind backend = GpuBackendKind::None);
+  void Upload(const cv::Mat& cpu_data, GpuBackendKind backend = GpuBackendKind::None);
+  void Download(cv::Mat& cpu_data) const;
+  void ShareFrom(const GpuImageWrapper& src);
+  void CopyTo(GpuImageWrapper& dst) const;
+  void ConvertTo(GpuImageWrapper& dst, int type, double alpha = 1.0, double beta = 0.0) const;
+  void Release();
+
+ private:
+  GpuBackendKind backend_ = GpuBackendKind::None;
+};
+
+class ImageBuffer {
+ private:
+  cv::Mat                               cpu_data_;
+  GpuImageWrapper                       gpu_data_;
+
+  /// Encoded file bytes (e.g. RAW payload). Shared so session-held sources and
+  /// per-Apply working ImageBuffers can alias the same multi-MB vector without
+  /// deep-copying on every quality-ladder frame.
+  std::shared_ptr<std::vector<uint8_t>> buffer_;
+
+ public:
+  bool cpu_data_valid_ = false;
+  bool gpu_data_valid_ = false;
+
+  bool buffer_valid_   = false;
+  ImageBuffer()        = default;
+  ~ImageBuffer();
+
+  // Non-copyable
+  ImageBuffer(const ImageBuffer&)            = delete;
+  ImageBuffer& operator=(const ImageBuffer&) = delete;
+
+  // Movable
+  ImageBuffer(ImageBuffer&& other) noexcept;
+  ImageBuffer& operator=(ImageBuffer&& other) noexcept;
+
+  ImageBuffer(cv::Mat& data);
+  ImageBuffer(cv::Mat&& data);
+  ImageBuffer(std::vector<uint8_t>&& buffer);
+
+  void ReadFromVectorBuffer(std::vector<uint8_t>&& buffer);
+
+  /// New ImageBuffer aliasing the same encoded payload (O(1)). Distinct object
+  /// so operators that replace `*input` (e.g. RAW_DECODE) do not wipe the
+  /// session-held source buffer.
+  [[nodiscard]] auto ShareEncodedBuffer() const -> std::shared_ptr<ImageBuffer>;
+
+  auto GetCPUData() -> cv::Mat&;
+  auto GetBuffer() -> std::vector<uint8_t>&;
+
+  auto        GetGPUBackend() const -> GpuBackendKind;
+  auto        GetGPUWidth() const -> int;
+  auto        GetGPUHeight() const -> int;
+  auto        GetGPUType() const -> int;
+
+  void SyncToGPU();
+  void        SyncToGPU(GpuBackendKind backend);
+  void        SyncToCPU();
+  void        ConvertGPUDataTo(int type, double alpha = 1.0, double beta = 0.0);
+  void        ShareGPUDataFrom(const ImageBuffer& src);
+  void        CopyGPUDataTo(ImageBuffer& dst) const;
+
+  void InitGPUData(int width, int height, int type, GpuBackendKind backend = GpuBackendKind::None);
+  void        SetGPUDataValid(bool valid);
+
+  ImageBuffer Clone() const;
+
+  void        ReleaseCPUData();
+  void        ReleaseGPUData();
+  void        ReleaseBuffer();
+};
+};  // namespace altraw

@@ -49,7 +49,7 @@ class ReleaseNotesTest(unittest.TestCase):
 
     def test_valid_notes_load_without_final_manifest_newline(self) -> None:
         text = (
-            "Alcedo Studio 0.2.9 (Build 2014)\n\n"
+            "AltRaw 0.2.9 (Build 2014)\n\n"
             "Updates\n"
             "-------\n"
             "- Update details are shown inside Settings.\n"
@@ -62,8 +62,8 @@ class ReleaseNotesTest(unittest.TestCase):
             )
 
     def test_bilingual_notes_are_loaded_together(self) -> None:
-        english = "Alcedo Studio 0.2.9 (Build 2014)\n\nUpdates\n-------\n- Item.\n"
-        chinese = "Alcedo Studio 0.2.9（构建 2014）\n\n更新内容\n--------\n- 项目。\n"
+        english = "AltRaw 0.2.9 (Build 2014)\n\nUpdates\n-------\n- Item.\n"
+        chinese = "AltRaw 0.2.9（构建 2014）\n\n更新内容\n--------\n- 项目。\n"
         with tempfile.TemporaryDirectory(dir=TEST_TEMP_ROOT) as root:
             directory = Path(root)
             (directory / "2014.en.txt").write_text(
@@ -78,7 +78,7 @@ class ReleaseNotesTest(unittest.TestCase):
             )
 
     def test_missing_language_prevents_pair_from_loading(self) -> None:
-        english = "Alcedo Studio 0.2.9 (Build 2014)\n\nUpdates\n-------\n- Item.\n"
+        english = "AltRaw 0.2.9 (Build 2014)\n\nUpdates\n-------\n- Item.\n"
         with tempfile.TemporaryDirectory(dir=TEST_TEMP_ROOT) as root:
             directory = Path(root)
             (directory / "2014.en.txt").write_text(
@@ -88,8 +88,8 @@ class ReleaseNotesTest(unittest.TestCase):
                 load_release_notes("0.2.9", 2014, directory)
 
     def test_version_notes_are_stamped_with_the_platform_build(self) -> None:
-        english = "Alcedo Studio 0.2.9\n\nUpdates\n-------\n- Item.\n"
-        chinese = "Alcedo Studio 0.2.9\n\n更新内容\n--------\n- 项目。\n"
+        english = "AltRaw 0.2.9\n\nUpdates\n-------\n- Item.\n"
+        chinese = "AltRaw 0.2.9\n\n更新内容\n--------\n- 项目。\n"
         with tempfile.TemporaryDirectory(dir=TEST_TEMP_ROOT) as root:
             directory = Path(root)
             (directory / "0.2.9.en.txt").write_text(english, encoding="utf-8", newline="\n")
@@ -101,14 +101,14 @@ class ReleaseNotesTest(unittest.TestCase):
             loaded["en"],
             stamp_build_heading(english, "0.2.9", 2005, "en"),
         )
-        self.assertTrue(loaded["en"].startswith("Alcedo Studio 0.2.9 (Build 2005)"))
-        self.assertTrue(loaded["zh-CN"].startswith("Alcedo Studio 0.2.9（构建 2005）"))
+        self.assertTrue(loaded["en"].startswith("AltRaw 0.2.9 (Build 2005)"))
+        self.assertTrue(loaded["zh-CN"].startswith("AltRaw 0.2.9（构建 2005）"))
 
     def test_build_specific_pair_wins_over_version_pair(self) -> None:
-        version_en = "Alcedo Studio 0.2.9\n\nUpdates\n-------\n- Version item.\n"
-        version_zh = "Alcedo Studio 0.2.9\n\n更新内容\n--------\n- 版本项目。\n"
-        build_en = "Alcedo Studio 0.2.9 (Build 2006)\n\nUpdates\n-------\n- Hotfix item.\n"
-        build_zh = "Alcedo Studio 0.2.9（构建 2006）\n\n更新内容\n--------\n- 热修复项目。\n"
+        version_en = "AltRaw 0.2.9\n\nUpdates\n-------\n- Version item.\n"
+        version_zh = "AltRaw 0.2.9\n\n更新内容\n--------\n- 版本项目。\n"
+        build_en = "AltRaw 0.2.9 (Build 2006)\n\nUpdates\n-------\n- Hotfix item.\n"
+        build_zh = "AltRaw 0.2.9（构建 2006）\n\n更新内容\n--------\n- 热修复项目。\n"
         with tempfile.TemporaryDirectory(dir=TEST_TEMP_ROOT) as root:
             directory = Path(root)
             (directory / "0.2.9.en.txt").write_text(version_en, encoding="utf-8", newline="\n")
@@ -124,24 +124,24 @@ class ReleaseNotesTest(unittest.TestCase):
 
     def test_version_heading_is_accepted_without_a_build(self) -> None:
         validate_release_notes(
-            "Alcedo Studio 0.2.9\n\nUpdates\n-------\n- Item.\n",
+            "AltRaw 0.2.9\n\nUpdates\n-------\n- Item.\n",
             "0.2.9",
             None,
             "en",
         )
 
     def test_wrong_build_heading_is_rejected(self) -> None:
-        text = "Alcedo Studio 0.2.9 (Build 2013)\n\nUpdates\n-------\n- Item.\n"
+        text = "AltRaw 0.2.9 (Build 2013)\n\nUpdates\n-------\n- Item.\n"
         with self.assertRaisesRegex(ReleaseNotesError, "first line"):
             validate_release_notes(text, "0.2.9", 2014, "en")
 
     def test_chinese_heading_must_be_localized(self) -> None:
-        text = "Alcedo Studio 0.2.9 (Build 2014)\n\n更新内容\n--------\n- 项目。\n"
+        text = "AltRaw 0.2.9 (Build 2014)\n\n更新内容\n--------\n- 项目。\n"
         with self.assertRaisesRegex(ReleaseNotesError, "构建 2014"):
             validate_release_notes(text, "0.2.9", 2014, "zh-CN")
 
     def test_long_line_is_rejected(self) -> None:
-        text = "Alcedo Studio 0.2.9 (Build 2014)\n\n" + ("x" * 89) + "\n"
+        text = "AltRaw 0.2.9 (Build 2014)\n\n" + ("x" * 89) + "\n"
         with self.assertRaisesRegex(ReleaseNotesError, "exceeds 88"):
             validate_release_notes(text, "0.2.9", 2014)
 
@@ -182,8 +182,8 @@ class ReleaseNotesTest(unittest.TestCase):
 class ManifestGenerationTest(unittest.TestCase):
     def test_manifest_embeds_both_languages_without_release_note_arguments(self) -> None:
         changelogs = {
-            "en": "Alcedo Studio 0.2.9 (Build 2014)\n\nUpdates\n-------\n- Item.",
-            "zh-CN": "Alcedo Studio 0.2.9（构建 2014）\n\n更新内容\n--------\n- 项目。",
+            "en": "AltRaw 0.2.9 (Build 2014)\n\nUpdates\n-------\n- Item.",
+            "zh-CN": "AltRaw 0.2.9（构建 2014）\n\n更新内容\n--------\n- 项目。",
         }
         with tempfile.TemporaryDirectory(dir=TEST_TEMP_ROOT) as root:
             directory = Path(root)

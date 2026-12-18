@@ -1,5 +1,5 @@
 # ONNX Runtime with the Core ML execution provider, the C++ dependency of AI Denoise on macOS
-# (docs/roadmap/alcedo_studio/raw-processing/ai_denoise/ai_denoise_integration_plan.md, DN10).
+# (docs/roadmap/altraw/raw-processing/ai_denoise/ai_denoise_integration_plan.md, DN10).
 #
 # Downloads the NuGet package Microsoft.ML.OnnxRuntime 1.24.4 at configure time, checks its
 # SHA-256, and extracts the C and C++ headers and the osx-arm64 library (CPU, Core ML, and WebGPU
@@ -9,14 +9,14 @@
 # the signature of the package.
 #
 # Defines, on macOS arm64 only:
-#   alcedo::onnxruntime_macos          SHARED IMPORTED GLOBAL target. Consumers link it PRIVATE:
+#   altraw::onnxruntime_macos          SHARED IMPORTED GLOBAL target. Consumers link it PRIVATE:
 #                                      only decoders/processor/nn includes ONNX Runtime headers.
 #                                      The build tree finds the library through the build rpath
 #                                      of the folder; the bundle through @executable_path/../
 #                                      Frameworks.
 #   ALCEDO_ONNXRUNTIME_MACOS_LIBRARY   The dylib that goes into Contents/Frameworks.
 
-if(TARGET alcedo::onnxruntime_macos)
+if(TARGET altraw::onnxruntime_macos)
     return()
 endif()
 if(NOT APPLE OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
@@ -74,8 +74,8 @@ foreach(_alcedo_ort_macos_file IN ITEMS "${ALCEDO_ONNXRUNTIME_MACOS_LIBRARY}"
     endif()
 endforeach()
 
-add_library(alcedo::onnxruntime_macos SHARED IMPORTED GLOBAL)
-set_target_properties(alcedo::onnxruntime_macos PROPERTIES
+add_library(altraw::onnxruntime_macos SHARED IMPORTED GLOBAL)
+set_target_properties(altraw::onnxruntime_macos PROPERTIES
     IMPORTED_LOCATION "${ALCEDO_ONNXRUNTIME_MACOS_LIBRARY}"
     IMPORTED_SONAME "@rpath/${_alcedo_ort_macos_dylib_name}"
     INTERFACE_INCLUDE_DIRECTORIES "${_alcedo_ort_macos_include}")

@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-package alcedo.ai;
+package altraw.ai;
 
 import "ai_common.proto";
 
@@ -8,7 +8,7 @@ import "ai_common.proto";
 //
 // These are Alcedo's provider-independent result contracts for the two Phase 5
 // remote tasks. Each request/response carries the shared control-surface headers
-// (alcedo.ai.AiRequestHeader / AiResponseHeader) inline, exactly like the v2
+// (altraw.ai.AiRequestHeader / AiResponseHeader) inline, exactly like the v2
 // embedding RPCs. The two tasks are distinct contracts even if a single provider
 // HTTP call could return both:
 //
@@ -29,9 +29,9 @@ import "ai_common.proto";
 // normalizes provider output against the code-owned JSON Schemas and returns these
 // typed fields.
 //
-// This file shares the single `alcedo.ai` package with ai_common.proto and
+// This file shares the single `altraw.ai` package with ai_common.proto and
 // ai_runtime.proto (Phase 0 §1.1 single-package decision), so the Rust
-// `tonic::include_proto!("alcedo.ai")` and the C++ `AiProto` library pick it up
+// `tonic::include_proto!("altraw.ai")` and the C++ `AiProto` library pick it up
 // without a new package / cross-package extern_path.
 
 service ImageAnalysisService {

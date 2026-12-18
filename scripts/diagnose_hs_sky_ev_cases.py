@@ -2,7 +2,7 @@
 """Simulate highlight compression on measured sky/land EV cases.
 
 The local-tone math mirrors the log-luma path in
-alcedo_studio/src/include/edit/operators/GPU_kernels/color.cuh.  It uses
+altraw/src/include/edit/operators/GPU_kernels/color.cuh.  It uses
 synthetic scene-linear AP1 luminance and compares three highlight models:
 
   legacy:  previous template curve, kept only for comparison.

@@ -2,20 +2,25 @@
 """Create Alcedo's Vulkan compute pipelines with AMD's Windows driver compiler, without an AMD GPU.
 
 AMD's Windows Vulkan driver (amdvlk64.dll) creates null devices when AMDVLK_NULL_GPU is set, so
-an Adrenalin driver package is enough to compile every kernel for RDNA2, RDNA3, RDNA4 and the
-Ryzen iGPUs on any Windows machine. A null device runs the pipeline compiler of the driver and
+an Adrenalin driver package is enough to compile every kernel for GCN (Polaris, Vega), RDNA1 to
+RDNA4 and the Ryzen iGPUs on any Windows machine. A null device runs the pipeline compiler of the driver and
 cannot run a render, so this finds compiler crashes and pipeline errors, not wrong pixels.
 
 The pipelines are made by alcedo-vulkan-pipeline-probe (CMake target alcedo_vulkan_pipeline_probe),
 which uses the shader module registry, the pipeline cache and the kernel catalog of the product.
 
 `fetch <version>` downloads the Adrenalin package to <repo>/.amd_opencl/installers/, and
-`extract <version>` puts its Vulkan driver in <repo>/.amd_opencl/vulkan/<version>[-legacy]/
-(both gitignored). Logs go to .amd_opencl/runs/vulkan/.
+`extract <version>` puts its Vulkan drivers in <repo>/.amd_opencl/vulkan/<version>[-legacy]/
+(both gitignored). The Polaris and Vega GPUs (GCN gfx803 to gfx90c, also the Vega iGPUs of Ryzen
+APUs) have a package of their own since 26.12.1: `fetch <version>-pv` and `extract <version>-pv`
+put its driver in .amd_opencl/vulkan/<version>-pv/, and `check` then covers the null devices
+POLARIS*, VEGA*, RAVEN* and RENOIR (#1592). Logs go to .amd_opencl/runs/vulkan/.
 
 Typical use:
   python scripts/amd_opencl/amd_vulkan_check.py fetch 26.10.2
   python scripts/amd_opencl/amd_vulkan_check.py extract 26.10.2
+  python scripts/amd_opencl/amd_vulkan_check.py fetch 26.12.1-pv
+  python scripts/amd_opencl/amd_vulkan_check.py extract 26.12.1-pv
   cmd /c scripts\\msvc_env.cmd --build build/release --target alcedo_vulkan_pipeline_probe
   python scripts/amd_opencl/amd_vulkan_check.py check
   python scripts/amd_opencl/amd_vulkan_check.py check --kernels build/install/bin/vulkan
@@ -36,9 +41,22 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 WORK = REPO / ".amd_opencl"
 INSTALLERS = WORK / "installers"
-# Adrenalin ships two driver branches. Display/ (<version>) serves RDNA2 and newer; Display2/
-# (<version>-legacy) serves Polaris, Vega, the Vega iGPU of Ryzen APUs and RDNA1.
-DRIVER_BRANCHES = {"": "Display", "-legacy": "Display2"}
+# The driver folders of a package, as {folder suffix: package folder under Packages/Drivers}.
+# The main package has two driver branches: Display/ (<version>) serves RDNA3, RDNA4 and the
+# current iGPUs; Display2/ (<version>-legacy) serves RDNA1, RDNA2 and the Rembrandt and Raphael
+# iGPUs. The Polaris/Vega package (<version>-pv, whql-...-win11-<month>-vega-polaris.exe) has one
+# driver, under Display/WT6A_INF/B<number>/.
+POLARIS_VEGA = "-pv"
+PACKAGES = {
+    "": {"": "Display", "-legacy": "Display2"},
+    POLARIS_VEGA: {POLARIS_VEGA: "Display"},
+}
+# The release notes page of each package; it links the package download.
+RELEASE_NOTES = {
+    "": "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-{dashed}.html",
+    POLARIS_VEGA: "https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-{dashed}-POLARIS-VEGA.html",
+}
+POLARIS_VEGA_LINK = "vega-polaris"
 BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 VULKAN_DRIVERS = WORK / "vulkan"
 RUNS = WORK / "runs" / "vulkan"
@@ -57,19 +75,28 @@ def _seven_zip() -> str:
     raise SystemExit("7-Zip (7z) is required to extract the driver package")
 
 
+def _package(version: str) -> tuple[str, str]:
+    """(Adrenalin version, package suffix) of `26.12.1` or `26.12.1-pv`."""
+    if version.endswith(POLARIS_VEGA):
+        return version[:-len(POLARIS_VEGA)], POLARIS_VEGA
+    return version, ""
+
+
 def fetch(version: str) -> None:
     installer = INSTALLERS / f"adrenalin-{version}.exe"
     if installer.exists():
         print(f"{installer} already present")
         return
     INSTALLERS.mkdir(parents=True, exist_ok=True)
-    notes = f"https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-{version.replace('.', '-')}.html"
+    adrenalin, package = _package(version)
+    notes = RELEASE_NOTES[package].format(dashed=adrenalin.replace(".", "-"))
     request = urllib.request.Request(notes, headers={"User-Agent": BROWSER_UA})
     page = urllib.request.urlopen(request, timeout=120).read().decode("utf-8", "replace")
-    links = sorted(set(re.findall(r"https://drivers\.amd\.com/[^\"' <>]+\.exe", page)))
+    links = sorted(link for link in set(re.findall(r"https://drivers\.amd\.com/[^\"' <>]+\.exe", page))
+                   if (POLARIS_VEGA_LINK in link) == (package == POLARIS_VEGA))
     if not links:
         raise SystemExit(f"no driver download link on {notes}")
-    print(f"downloading {links[0]} (about 1.6 GB)")
+    print(f"downloading {links[0]} ({'about 650 MB' if package else 'about 1.6 GB'})")
     request = urllib.request.Request(links[0], headers={"User-Agent": BROWSER_UA, "Referer": "https://www.amd.com/"})
     with urllib.request.urlopen(request, timeout=3600) as response, open(installer, "wb") as out:
         shutil.copyfileobj(response, out, length=8 << 20)
@@ -79,14 +106,16 @@ def extract(version: str) -> None:
     installer = INSTALLERS / f"adrenalin-{version}.exe"
     if not installer.exists():
         raise SystemExit(f"{installer} is absent; run: amd_vulkan_check.py fetch {version}")
-    for suffix, folder in DRIVER_BRANCHES.items():
-        target = VULKAN_DRIVERS / f"{version}{suffix}"
+    adrenalin, package = _package(version)
+    for suffix, folder in PACKAGES[package].items():
+        target = VULKAN_DRIVERS / f"{adrenalin}{suffix}"
         if (target / "amdvlk64.dll").exists():
             print(f"{target} already present")
             continue
         temporary = WORK / "extract_vulkan_tmp"
         shutil.rmtree(temporary, ignore_errors=True)
-        # The folder of the files differs between the two driver branches, so match the names.
+        # The folder of the files differs between the driver branches and the packages
+        # (WT6A_INF/amdvlk/, WT6A_INF/B<number>/), so match the names.
         subprocess.run([_seven_zip(), "e", "-y", "-r", f"-o{temporary}", str(installer),
                         f"Packages/Drivers/{folder}/WT6A_INF/amdvlk64.dll",
                         f"Packages/Drivers/{folder}/WT6A_INF/amd-vulkan64.json"],
@@ -100,8 +129,8 @@ def extract(version: str) -> None:
 
 def _find_probe(explicit: str | None) -> Path:
     candidates = [Path(explicit)] if explicit else [
-        REPO / "build" / "release" / "alcedo_studio" / "src" / PROBE_NAME,
-        REPO / "build" / "debug" / "alcedo_studio" / "src" / PROBE_NAME,
+        REPO / "build" / "release" / "altraw" / "src" / PROBE_NAME,
+        REPO / "build" / "debug" / "altraw" / "src" / PROBE_NAME,
     ]
     for candidate in candidates:
         if candidate.exists():
@@ -185,6 +214,9 @@ def check(args: argparse.Namespace) -> int:
         drivers = [d for d in drivers if d.name in args.driver]
     if not drivers:
         raise SystemExit("no driver under .amd_opencl/vulkan; run: amd_vulkan_check.py extract <version>")
+    if not args.driver and not any(d.name.endswith(POLARIS_VEGA) for d in drivers):
+        print("no Polaris/Vega driver: the GCN null devices are not checked; run: "
+              f"amd_vulkan_check.py fetch <version>{POLARIS_VEGA} and extract <version>{POLARIS_VEGA}")
     kernels = Path(args.kernels).resolve() if args.kernels else None
     RUNS.mkdir(parents=True, exist_ok=True)
     failures = 0
@@ -211,9 +243,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     fetch_parser = sub.add_parser("fetch", help="download an Adrenalin package")
-    fetch_parser.add_argument("version", help="Adrenalin version, for example 26.10.2")
+    fetch_parser.add_argument("version", help="Adrenalin version, for example 26.10.2, or 26.12.1-pv for "
+                              "the Polaris/Vega package")
     extract_parser = sub.add_parser("extract", help="extract the Vulkan driver of a fetched Adrenalin package")
-    extract_parser.add_argument("version", help="Adrenalin version, for example 26.10.2")
+    extract_parser.add_argument("version", help="Adrenalin version, for example 26.10.2, or 26.12.1-pv for "
+                                "the Polaris/Vega package")
     check_parser = sub.add_parser("check", help="create every catalog pipeline on the null devices")
     check_parser.add_argument("--driver", nargs="*", help="driver folders (default: all extracted)")
     check_parser.add_argument("--device", nargs="*", help="parts of null device names (default: all devices)")

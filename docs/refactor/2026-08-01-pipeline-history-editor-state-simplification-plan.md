@@ -5,7 +5,7 @@
 状态：执行顺序 1–12 已完成；执行顺序 13 已执行。遗留的 ImageWriter / Export / CUDA RAW E2E 已修复；OpenCL RAW E2E 因 DirectPresent/GL 死锁改为显式 SKIP（见 4.13 leftover-failure fix record）。
 
 关联设计与本次修正：
-[Editor Single Live Pipeline + WAL + Checkpoint Simplification Plan](../roadmap/alcedo_studio/ui/editor_single_live_pipeline_wal_checkpoint_plan.md)。
+[Editor Single Live Pipeline + WAL + Checkpoint Simplification Plan](../roadmap/altraw/ui/editor_single_live_pipeline_wal_checkpoint_plan.md)。
 本文件对该方案补充“无持久 root、无 UI/session generation”后的最终执行要求；同时以
 第 2.4 节修正其中“正常保存从 WAL materialize commits 到 DuckDB”的旧描述。正常保存只清空
 已经被唯一 history 和 PMS 状态覆盖的 WAL，不从 WAL 回写任何状态。执行时以本文件为准。
@@ -233,7 +233,7 @@ Render
 完成标准：
 
 ```text
-rg "SeedImageLocalBaselineFromLivePipeline|KeepsSeededAsShot" alcedo_studio
+rg "SeedImageLocalBaselineFromLivePipeline|KeepsSeededAsShot" altraw
 ```
 
 没有结果。
@@ -449,8 +449,8 @@ ApplyVersion(head):
 
 ```text
 rg "content_generation|view_generation|preview_generation|SetActiveGenerations|AdvanceContentGeneration|AdvanceViewGeneration" \
-  alcedo_studio/src/app alcedo_studio/src/include/app \
-  alcedo_studio/src/ui/alcedo_main alcedo_studio/src/include/ui/alcedo_main
+  altraw/src/app altraw/src/include/app \
+  altraw/src/ui/alcedo_main altraw/src/include/ui/alcedo_main
 ```
 
 没有 Editor / Session 渲染 generation 结果。与搜索等无关模块的独立请求计数不在本次范围内。

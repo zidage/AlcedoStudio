@@ -1,0 +1,139 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+// Shared RAW helpers of the Vulkan RAW kernels: the Slang form of
+// decoders/processor/operators/gpu/opencl_shader/raw_utils_opencl.cl (plan phase VK4). The structs
+// have the layout of the OpenCL structs (scalar layout, plan section 4.2).
+
+#pragma once
+
+// WBParams: 204 bytes.
+struct WBParams {
+  float black_level[4];
+  float white_level[4];
+  float wb_multipliers[4];
+  int   apply_white_balance;
+  int   black_tile_width;
+  int   black_tile_height;
+  float pattern_black[36];
+};
+
+// PatternParams: 160 bytes.
+struct PatternParams {
+  int width;
+  int height;
+  int tile_width;
+  int tile_height;
+  int raw_fc[36];
+};
+
+// The parameter record of to_linear_ref_u16_to_f32 (364 bytes) is a WBParams at its address and a
+// PatternParams at kPatternParamsOffset (the host struct ToLinearRefParameters of
+// vulkan_raw_core_kernels.hpp). See the record rule below.
+static const uint64_t kPatternParamsOffset = 204;
+
+static int BayerCellIndex(int y, int x) {
+  return ((y & 1) << 1) | (x & 1);
+}
+
+// Record rule of the RAW kernels: a record in a buffer has no member that is a struct. A kernel
+// finds each record with integer address arithmetic on the uint64_t address (plan section 4.2),
+// so each field access is one access chain on the record pointer. With a nested struct
+// (`params->pattern.width`) slangc writes an access chain of an access chain, and
+// vkCreateComputePipelines of the Intel driver (Iris Xe) stops with an access violation on the
+// module, for every entry point of it (VK4 record).
+
+// The CFA tiles that a coordinate of a kernel can be left of or above the image. The X-Trans
+// reads reach at most 4 texels outside.
+static const int kWrapBiasTiles = 64;
+
+// `coord` modulo `period` (positive) for a coordinate of at least -kWrapBiasTiles * period, with
+// an unsigned remainder of a positive value. The RAW kernels do not use the signed remainder of
+// the OpenCL form `(coord % period + period) % period`: the NVIDIA driver (RTX 3080 Laptop GPU,
+// Vulkan) gave the OpSRem of a negative coordinate that comes from the invocation id the unsigned
+// result, so the X-Trans color of x = -1 was wrong (plan phase VK4 record).
+static int WrapCoord(int coord, int period) {
+  return int(uint(coord + kWrapBiasTiles * period) % uint(period));
+}
+
+static int WrapPatternCoord(int coord, int period) {
+  return WrapCoord(coord, period);
+}
+
+static int XTransCellIndex(int y, int x) {
+  return WrapPatternCoord(y, 6) * 6 + WrapPatternCoord(x, 6);
+}
+
+// Element rule of the record arrays: a kernel reads an element of an array member with a variable
+// index from the address of the element (RecordInt, RecordFloat), not with `record->array[i]`.
+// For `record->array[i]` slangc writes an access chain of the member, then one of the array, then
+// one with the index. The Vulkan driver of AMD Adrenalin 26.12.1 for Polaris and Vega (GCN, gfx803
+// to gfx90c) drops the index of the last chain and reads element 0: each CFA sample got the color,
+// the black, the white and the white balance of the first color of the pattern (a Vega 11 rendered
+// the start check image with green times 2). The element address is one pointer and one load.
+static const uint64_t kPatternRawFcOffset      = 16;  // PatternParams::raw_fc
+static const uint64_t kWBBlackLevelOffset      = 0;   // WBParams::black_level
+static const uint64_t kWBWhiteLevelOffset      = 16;  // WBParams::white_level
+static const uint64_t kWBMultipliersOffset     = 32;  // WBParams::wb_multipliers
+static const uint64_t kWBPatternBlackOffset    = 60;  // WBParams::pattern_black
+
+// Element @p index of the int array at @p array_offset in the record at @p record.
+static int RecordInt(uint64_t record, uint64_t array_offset, int index) {
+  return *((int*)(record + array_offset + uint64_t(uint(index)) * 4));
+}
+
+// Element @p index of the float array at @p array_offset in the record at @p record.
+static float RecordFloat(uint64_t record, uint64_t array_offset, int index) {
+  return *((float*)(record + array_offset + uint64_t(uint(index)) * 4));
+}
+
+static int RawColorAt(PatternParams* params, int y, int x) {
+  const uint64_t record = (uint64_t)params;
+  if (params->tile_width == 6) {
+    return RecordInt(record, kPatternRawFcOffset, XTransCellIndex(y, x));
+  }
+  return RecordInt(record, kPatternRawFcOffset, BayerCellIndex(y, x));
+}
+
+static float BlackLevelOf(WBParams* wb, int color_idx) {
+  return RecordFloat((uint64_t)wb, kWBBlackLevelOffset, color_idx);
+}
+
+static float WhiteLevelOf(WBParams* wb, int color_idx) {
+  return RecordFloat((uint64_t)wb, kWBWhiteLevelOffset, color_idx);
+}
+
+static float PatternBlackAt(WBParams* wb, int y, int x) {
+  if (wb->black_tile_width <= 0 || wb->black_tile_height <= 0) {
+    return 0.0f;
+  }
+  const int ty = WrapCoord(y, wb->black_tile_height);
+  const int tx = WrapCoord(x, wb->black_tile_width);
+  return RecordFloat((uint64_t)wb, kWBPatternBlackOffset, ty * wb->black_tile_width + tx);
+}
+
+static float Clamp01(float v) {
+  return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static float NormalizeSample(float sample, float black, float white) {
+  const float denom = white - black;
+  if (denom <= 0.0f) {
+    return 0.0f;
+  }
+  return Clamp01((sample - black) / denom);
+}
+
+static float RelativeWBMultiplier(WBParams* wb, int color_idx) {
+  if (wb->apply_white_balance == 0) {
+    return 1.0f;
+  }
+  const float green = wb->wb_multipliers[1];
+  if (green <= 0.0f) {
+    return 1.0f;
+  }
+  if (color_idx == 0 || color_idx == 2) {
+    return RecordFloat((uint64_t)wb, kWBMultipliersOffset, color_idx) / green;
+  }
+  return 1.0f;
+}

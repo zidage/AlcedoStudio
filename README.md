@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/header.png" alt="Alcedo Studio" width="25%"/>
+  <img src="docs/header.png" alt="AltRaw" width="25%"/>
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8">Download v0.3.8</a>
+  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.8">Download v0.3.8</a>
 </p>
 
 <p align="right"><a href="./README.md"><strong>English</strong></a> | <a href="./README.zh-CN.md">简体中文</a></p>
@@ -12,14 +12,14 @@
 ![C++](https://img.shields.io/badge/C++-20-blue)
 ![Platforms](https://img.shields.io/badge/Windows%20%7C%20macOS%20(Apple%20Silicon)%20%7C%20Linux%20(x86__64)-lightgrey)
 
-**Alcedo Studio** is a free and open-source RAW editor and photo library.
+**AltRaw** is a free and open-source RAW editor and photo library.
 
 Import your photos to browse, rate, and search them in one project, then develop the RAW files in a 32-bit floating-point GPU pipeline that stays responsive on large medium-format files. The albums and the full edit history of every photo live in one project file, so a backup is a copy of that file.
 
 It runs on Windows 10/11 (x64), on Macs with Apple Silicon, and, starting with 0.3.8, on x86_64 Linux as an experimental AppImage. All three render on the GPU with Vulkan.
 
 <p align="center">
-  <img src="docs/images/editor.jpg" alt="The Alcedo Studio editor: a grassland photo with sheep, Inspect cards on the left, the Tone and Tone Curve panels on the right" width="100%"/>
+  <img src="docs/images/editor.jpg" alt="The AltRaw editor: a grassland photo with sheep, Inspect cards on the left, the Tone and Tone Curve panels on the right" width="100%"/>
   <br/><sub>Photo: zidage</sub>
 </p>
 
@@ -47,14 +47,14 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 - **Comparison** shows A and B in the editor viewport, so you can zoom and pan while you compare.
 - **White Balance and HSL Eyedroppers**, and eight named HSL bands with Orange as its own band.
 - **Project Maintenance** finds duplicate entries, missing source files, and source files that changed after the import. Contributed by ClearSights.
-- **Vulkan is the only GPU backend.** For a GPU without a Vulkan 1.3 driver, use the [0.3.8 preview](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview), the last release with CUDA, OpenCL, and Metal.
+- **Vulkan is the only GPU backend.** For a GPU without a Vulkan 1.3 driver, use the [0.3.8 preview](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview), the last release with CUDA, OpenCL, and Metal.
 - **Linux AppImage (experimental).** The port was started by steveyang137.
-- **Apache-2.0.** Alcedo Studio changed its licence from GPL-3.0; see [License](#license).
+- **Apache-2.0.** AltRaw changed its licence from GPL-3.0; see [License](#license).
 
 ## Key Features
 
 - **Scene-Referred Node-Based Color Pipeline**  
-  Keeps the full range of the RAW file in 32-bit floating point from decoding to the display transform. Edits are structured as an intuitive node graph: a `Develop` node handles RAW decoding and color space transforms into a scene-referred AP1 image, followed by arbitrary `Color Grade` nodes with dedicated masks that grade in ACEScc, a logarithmic encoding of the same scene values. The final picture is formed by ALDRT (the Alcedo display transform), by the built-in ACES 2.0 output transform, or by the spectral Film Print simulation.
+  Keeps the full range of the RAW file in 32-bit floating point from decoding to the display transform. Edits are structured as an intuitive node graph: a `Develop` node handles RAW decoding and color space transforms into a scene-referred AP1 image, followed by arbitrary `Color Grade` nodes with dedicated masks that grade in ACEScc, a logarithmic encoding of the same scene values. The final picture is formed by ALDRT (the AltRaw display transform), by the built-in ACES 2.0 output transform, or by the spectral Film Print simulation.
 
 - **DAG-Based GPU Pipeline**  
   Edits are evaluated as a directed acyclic graph (DAG) in full 32-bit floating-point precision on Vulkan, on Windows, Linux, and macOS (through MoltenVK). The RAW decode, the geometry, the masks, and the Shadows/Highlights tone maps are cached, so moving a slider in a Color Grade node reruns the Color Grade nodes and the display transform, not the RAW decode. The preview updates while you drag and settles to full quality when you let go. When you zoom in, only the visible region is computed, at up to 1:1, so a large file opens without an offline proxy.
@@ -162,7 +162,7 @@ RAW decoding, node grading, LUTs, export, and alcedo-cli are described in the [f
 - **Windows**: 10 or 11, x64, with a GPU and driver that support Vulkan 1.3.
 - **macOS**: 13.3 or later, Apple Silicon (M1 or newer). Vulkan runs through MoltenVK, which is included in the app.
 - **Linux (experimental)**: x86_64 with a Vulkan 1.3 driver, in a Wayland or X11 session. The AppImage is built on Ubuntu 22.04 and starts on distributions with glibc 2.35 or later. It uses the Vulkan loader and libOpenGL of the distribution (on Ubuntu: `libvulkan1` and `libopengl0`). So far it has run on a software Vulkan driver only, so a report from a real Linux GPU helps a lot. AI features are unavailable on Linux for now. The in-app update covers Windows and macOS; on Linux, download the new AppImage from the release page.
-- The 0.3.8 preview is the last release with the CUDA, OpenCL, and Metal backends. For a GPU without a Vulkan 1.3 driver, use [Alcedo Studio 0.3.8 Preview](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview).
+- The 0.3.8 preview is the last release with the CUDA, OpenCL, and Metal backends. For a GPU without a Vulkan 1.3 driver, use [AltRaw 0.3.8 Preview](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview).
 - Minimum 8 GB RAM; 16 GB or more recommended for large libraries.
 
 To start the AppImage on Linux:
@@ -178,19 +178,19 @@ Features that users ask for most often. Each one has an issue: add a 👍 or a c
 
 | Feature | Issue |
 | --- | --- |
-| Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
-| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
-| Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
+| Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AltRaw/issues/1324) |
+| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
+| Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
 
 ## Documentation
 
-User guides and developer notes are available on the [documentation site](https://zidage.github.io/AlcedoStudio_docs/docs/intro). The [feature guide](docs/features.md) describes each part of the app in detail. For building from source, see [docs/build_from_source.md](docs/build_from_source.md). Release notes are located in [docs/changelog/](docs/changelog/). To control Alcedo Studio from scripts, terminals, or AI agents, refer to the [alcedo-cli documentation](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md).
+User guides and developer notes are available on the [documentation site](https://zidage.github.io/AlcedoStudio_docs/docs/intro). The [feature guide](docs/features.md) describes each part of the app in detail. For building from source, see [docs/build_from_source.md](docs/build_from_source.md). Release notes are located in [docs/changelog/](docs/changelog/). To control AltRaw from scripts, terminals, or AI agents, refer to the [alcedo-cli documentation](https://github.com/zidage/alcedo-skills/blob/main/skills/alcedo/references/README.md).
 
 ## Acknowledgments
 
-Alcedo Studio builds upon the work of many open-source projects and authors:
+AltRaw builds upon the work of many open-source projects and authors:
 
-- Community contributions: ClearSights wrote Project Maintenance ([#1236](https://github.com/zidage/AlcedoStudio/pull/1236)) and skipping duplicates on import ([#798](https://github.com/zidage/AlcedoStudio/pull/798)); steveyang137 started the Linux port ([#87](https://github.com/zidage/AlcedoStudio/pull/87)).
+- Community contributions: ClearSights wrote Project Maintenance ([#1236](https://github.com/zidage/AltRaw/pull/1236)) and skipping duplicates on import ([#798](https://github.com/zidage/AltRaw/pull/798)); steveyang137 started the Linux port ([#87](https://github.com/zidage/AltRaw/pull/87)).
 - Photos in the screenshots: Ryan Breitkreutz (Signature Edits free RAW files), the Play Raw community of [pixls.us](https://discuss.pixls.us/c/processing/playraw/) (CC BY-SA 4.0), and zidage. Each screenshot names its photographer below the image.
 - Film simulation LUTs from [JanLohse/spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) and [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm).
 - The Film Print spectral simulation is inspired by [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm) and [DhaliwalX/fotufilm-engine](https://github.com/DhaliwalX/fotufilm-engine). Its film data uses the digitized datasheets of [spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) and the Astia 100F profile of fotufilm (CC BY-SA 4.0).
@@ -200,15 +200,15 @@ Alcedo Studio builds upon the work of many open-source projects and authors:
 - Neural demosaicing model distilled from [mgharbi/demosaicnet](https://github.com/mgharbi/demosaicnet) ([Gharbi et al., 2016](https://groups.csail.mit.edu/graphics/demosaicnet/)).
 - LMMSE demosaicing written from Zhang and Wu, "Color demosaicking via directional linear minimum mean square-error estimation" (IEEE Transactions on Image Processing, 2005).
 - Highlight reconstruction written from [Zhang and Brainard, "Estimation of saturated pixel values in digital color imaging"](https://doi.org/10.1364/JOSAA.21.002301) (JOSA A, 2004).
-- ALDRT, the Alcedo display transform, written from published papers and specifications: the tone curve of [Naka and Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001) (1966), [ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) and [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408), and the ACES Reference Gamut Compression.
+- ALDRT, the AltRaw display transform, written from published papers and specifications: the tone curve of [Naka and Rushton](https://doi.org/10.1113/jphysiol.1966.sp008001) (1966), [ITU-R BT.2390](https://www.itu.int/pub/R-REP-BT.2390) and [ITU-R BT.2408](https://www.itu.int/pub/R-REP-BT.2408), and the ACES Reference Gamut Compression.
 - ACES 2.0 output transforms implemented according to [aces-aswf/aces-core](https://github.com/aces-aswf/aces-core).
 - Film grain based on [Realistic Film Grain Rendering](https://doi.org/10.5201/ipol.2017.192) (IPOL 2017).
 - RAW decoding uses [LibRaw](https://www.libraw.org/), lens correction uses [Lensfun](https://lensfun.github.io/), image IO uses [OpenImageIO](https://github.com/AcademySoftwareFoundation/OpenImageIO) and [OpenCV](https://opencv.org/), color management uses [OpenColorIO](https://opencolorio.org/), catalog database uses [DuckDB](https://duckdb.org/), and UI uses [Qt](https://www.qt.io/) and [QuickQanava](https://github.com/cneben/QuickQanava).
 
 For a complete list of third-party components and their licenses, see [THIRD_PARTY_NOTICE.txt](THIRD_PARTY_NOTICE.txt) and [third_party_licenses/](third_party_licenses/).
 
-ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.S.). Alcedo Studio is an independent project and is not affiliated with, certified, or endorsed by A.M.P.A.S., Academy Software Foundation, or any other upstream authors mentioned above. These names are used solely to identify the respective technologies. Film stock names such as Kodak and Fujifilm are trademarks of their owners and identify the films that Film Print simulates.
+ACES is a trademark of the Academy of Motion Picture Arts and Sciences (A.M.P.A.S.). AltRaw is an independent project and is not affiliated with, certified, or endorsed by A.M.P.A.S., Academy Software Foundation, or any other upstream authors mentioned above. These names are used solely to identify the respective technologies. Film stock names such as Kodak and Fujifilm are trademarks of their owners and identify the films that Film Print simulates.
 
 ## License
 
-Alcedo Studio is licensed under the Apache License, Version 2.0 (Apache-2.0). The releases from v0.1.2 to v0.3.8-preview were licensed under GPL-3.0-only. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+AltRaw is licensed under the Apache License, Version 2.0 (Apache-2.0). The releases from v0.1.2 to v0.3.8-preview were licensed under GPL-3.0-only. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

@@ -1,0 +1,21 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include "edit/geometry/resolved_render_geometry.hpp"
+#include "edit/geometry/types.hpp"
+#include "edit/runtime/develop_compile_source.hpp"
+
+namespace altraw {
+
+/**
+ * @brief Per-frame read-only render inputs. Does not own GPU memory.
+ */
+struct RenderContext {
+  SourceContentKey              source_key{};
+  RenderQuality                 quality = RenderQuality::Preview;
+  const ResolvedRenderGeometry* geometry = nullptr;
+};
+
+}  // namespace altraw

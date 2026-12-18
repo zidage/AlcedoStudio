@@ -291,15 +291,15 @@ impl ImageAnalysisProvider for OpenAiCodexOAuthProvider {
         self.config.limits.max_image_bytes as usize
     }
 
-    fn capability(&self) -> crate::proto::alcedo::ai::AiCapability {
-        crate::proto::alcedo::ai::AiCapability {
+    fn capability(&self) -> crate::proto::altraw::ai::AiCapability {
+        crate::proto::altraw::ai::AiCapability {
             task_id: "image_understanding.describe".to_string(),
             provider_id: self.config.provider_id.clone(),
             model_id: self.config.defaults.model.clone(),
-            input_kinds: vec![crate::proto::alcedo::ai::AiInputKind::AiInputPreview as i32],
+            input_kinds: vec![crate::proto::altraw::ai::AiInputKind::AiInputPreview as i32],
             output_kinds: vec![
-                crate::proto::alcedo::ai::AiOutputKind::AiOutputCaption as i32,
-                crate::proto::alcedo::ai::AiOutputKind::AiOutputTags as i32,
+                crate::proto::altraw::ai::AiOutputKind::AiOutputCaption as i32,
+                crate::proto::altraw::ai::AiOutputKind::AiOutputTags as i32,
             ],
             max_payload_bytes: self.config.limits.max_image_bytes as i64,
             supports_batch: true,

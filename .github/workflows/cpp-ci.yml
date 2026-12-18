@@ -36,8 +36,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  storage-boundary:
-    name: Storage boundary check
+  # Checks of the source code and the tests of the check scripts. None of them builds the code.
+  code-checks:
+    name: Code checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -47,7 +48,7 @@ jobs:
       - name: Test the boundary check
         run: python3 -m unittest scripts/tests/check_storage_boundary_test.py
 
-      # Code outside alcedo_studio/src/storage reaches the database only through Storage
+      # Code outside altraw/src/storage reaches the database only through Storage
       # (storage_query_boundary_plan.md, Phase S6).
       - name: Check the storage boundary
         run: python3 scripts/check_storage_boundary.py
@@ -68,6 +69,12 @@ jobs:
       - name: Check std::jthread
         run: python3 scripts/check_std_jthread.py
 
+      # The tests of the vendor compiler linter of the Vulkan kernel modules (#1593), on the slangc
+      # test modules of scripts/tests/data/spirv_vendor_lint. The linter itself runs in the kernel
+      # build on each module, and in the macos-arm-vulkan job on the kernel folder.
+      - name: Test the SPIR-V vendor linter
+        run: python3 -m unittest scripts/tests/spirv_vendor_lint_test.py
+
   macos-arm-vulkan:
     name: macOS arm64 Vulkan
     runs-on: macos-15
@@ -81,7 +88,7 @@ jobs:
           lfs: true
 
       - name: Pull CI RAW fixtures
-        run: git lfs pull --include="alcedo_studio/tests/resources/sample_images/ci_rawfiles/**"
+        run: git lfs pull --include="altraw/tests/resources/sample_images/ci_rawfiles/**"
 
       - name: Prepare third-party source trees
         run: bash scripts/ci_prepare_third_party.sh
@@ -102,7 +109,7 @@ jobs:
             fi
           done
           # grpc + protobuf: required by the semantic search proto codegen under
-          # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see alcedo_studio/src/third_party/CMakeLists.txt).
+          # PUERHLAB_USE_SYSTEM_GRPC_PROTOBUF=ON (see altraw/src/third_party/CMakeLists.txt).
           brew install cmake ninja qt opencv opencolorio glib little-cms2 highway openimageio pkg-config xxhash eigen libomp grpc protobuf
           # The Vulkan backend through MoltenVK (#1036, VK24), the only backend of the build (#1413).
           brew install vulkan-volk vulkan-headers vulkan-loader molten-vk spirv-tools
@@ -207,6 +214,13 @@ jobs:
         id: build
         run: cmake --build --preset macos_arm_vulkan_ci --parallel 4
 
+      # The build checks each kernel module as slangc writes it. This lists the rules and checks
+      # the whole kernel folder once more, so the job log shows the result for every module.
+      - name: Check the Vulkan kernels for vendor compiler forms
+        run: |
+          python3 scripts/vulkan/spirv_vendor_lint.py --rules
+          python3 scripts/vulkan/spirv_vendor_lint.py build/macos-arm-vulkan-ci/shaders/vulkan
+
       - name: Record test start time
         # Crash reports written after this file are the reports of the test step.
         run: touch "${RUNNER_TEMP}/alcedo-test-start"
@@ -268,7 +282,7 @@ jobs:
         # A data race report makes the process exit with a failure code.
         env:
           TSAN_OPTIONS: second_deadlock_stack=1
-        run: build/macos-debug-tsan/alcedo_studio/tests/app/LibraryConcurrentAccessTest
+        run: build/macos-debug-tsan/altraw/tests/app/LibraryConcurrentAccessTest
 
       - name: Upload automation failure logs
         if: failure()

@@ -19,7 +19,7 @@ Contents:
 
 ## Before the first configure
 
-- **Submodules**: initialize the submodules of `alcedo_studio/src/third_party/` with the commands
+- **Submodules**: initialize the submodules of `altraw/src/third_party/` with the commands
   of section 2 of [docs/build_from_source.md](../build_from_source.md). QuickQanava is initialized
   without its nested submodules.
 - **Qt path on Windows**: the root `CMakeLists.txt` adds the fixed path
@@ -158,7 +158,7 @@ the build command line.
   first-party DLLs. The copies refresh only when that executable links again. A change that alters
   only the contents of a DLL (for example a compile definition) does not relink the test, so the
   test can load an old DLL. When a test failure names an old path or shows old behavior, compare the
-  DLL in the `_runtime/` folder with the one in `build/debug/alcedo_studio/src/<domain>/` before you
+  DLL in the `_runtime/` folder with the one in `build/debug/altraw/src/<domain>/` before you
   debug the code. Copy the current DLL into the folder, or relink the test.
 
 ## Shells
@@ -173,7 +173,7 @@ These rules come from the Windows development machine. They apply to every agent
 - The sandbox can refuse `Remove-Item` inside `build/tmp/`. Write to a new folder under
   `build/tmp/` instead of deleting the old one.
 - Exclude each `third_party/` directory from recursive searches.
-  `alcedo_studio/src/third_party/grpc` is very large, and a search of the whole repository times
+  `altraw/src/third_party/grpc` is very large, and a search of the whole repository times
   out.
 
 ## Builds, file locks, and formatting

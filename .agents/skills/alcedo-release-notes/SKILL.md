@@ -1,6 +1,6 @@
 ---
 name: alcedo-release-notes
-description: Generate, review, approve, and write bilingual Alcedo Studio build-specific plain-text release notes from the Git commits and GitHub pull requests between two build refs. Use when the user asks to create a changelog, release notes, update-manifest notes, or PR-based update summary for an Alcedo build, including requests to review or approve an existing release-note draft.
+description: Generate, review, approve, and write bilingual AltRaw build-specific plain-text release notes from the Git commits and GitHub pull requests between two build refs. Use when the user asks to create a changelog, release notes, update-manifest notes, or PR-based update summary for an Alcedo build, including requests to review or approve an existing release-note draft.
 ---
 
 # Alcedo Release Notes
@@ -59,9 +59,9 @@ is a later `publish_update.py` run from a `main` commit.
    - `build/tmp/update/release-notes/<version-or-build>.en-draft.txt`
    - `build/tmp/update/release-notes/<version-or-build>.zh-CN-draft.txt`
 
-   Version-pair first line: `Alcedo Studio <version>` in both languages.
-   Hotfix-pair first lines: `Alcedo Studio <version> (Build <build>)` and
-   `Alcedo Studio <version>（构建 <build>）`.
+   Version-pair first line: `AltRaw <version>` in both languages.
+   Hotfix-pair first lines: `AltRaw <version> (Build <build>)` and
+   `AltRaw <version>（构建 <build>）`.
 
    Validate both:
 
@@ -93,9 +93,9 @@ is a later `publish_update.py` run from a `main` commit.
 ## Final text rules
 
 - Use UTF-8 plain text with LF line endings and a final newline.
-- Version pair: first line `Alcedo Studio <version>` in both languages.
-- Hotfix pair: English `Alcedo Studio <version> (Build <build>)`; Simplified
-  Chinese `Alcedo Studio <version>（构建 <build>）`.
+- Version pair: first line `AltRaw <version>` in both languages.
+- Hotfix pair: English `AltRaw <version> (Build <build>)`; Simplified
+  Chinese `AltRaw <version>（构建 <build>）`.
 - Put one blank line after the first line.
 - Keep every line at 88 characters or fewer. Use two spaces for wrapped bullet
   continuations.

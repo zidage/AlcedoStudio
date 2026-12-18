@@ -1,0 +1,30 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+// Test-only access to CommitClock reset. Production translation units must not include this header.
+
+#include <cstdint>
+#include <utility>
+
+#include "edit/history/edit_commit.hpp"
+
+namespace altraw::edit_history_test {
+
+struct CommitClockAccess {
+  static void ResetGlobal(std::uint64_t previous_ns = 0) {
+    CommitClock::ResetGlobalForTesting(previous_ns);
+  }
+};
+
+struct EditCommitAccess {
+  static auto MakePipelineEditAtTimestamp(root_id_t root_id, head_commit_hash_t first_parent,
+                                          std::uint64_t created_at_ns, PipelineEditBatch payload)
+      -> EditCommit {
+    return EditCommit::MakePipelineEditAtTimestamp(root_id, std::move(first_parent), created_at_ns,
+                                                   std::move(payload));
+  }
+};
+
+}  // namespace altraw::edit_history_test

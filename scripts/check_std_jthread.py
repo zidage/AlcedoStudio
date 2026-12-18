@@ -9,7 +9,7 @@ Apple libc++ on the macOS CI target puts ``std::jthread``, ``std::stop_token``,
 (``no member named 'jthread' in namespace 'std'``). Use ``std::thread`` and join it explicitly,
 and a ``std::atomic<bool>`` for a stop request.
 
-Scans the C++, CUDA, and Objective-C++ sources of ``alcedo_studio/src`` and ``alcedo_studio/tests``
+Scans the C++, CUDA, and Objective-C++ sources of ``altraw/src`` and ``altraw/tests``
 outside the vendored ``third_party/`` and the resources in ``config/``. A finding is a line that
 names one of these types or includes ``<stop_token>``. Text after ``//`` is not scanned, so a
 comment can name the types.
@@ -103,7 +103,7 @@ def scan(source_root: Path) -> list[Finding]:
 
 def main(argv: list[str] | None = None) -> int:
     repository = Path(__file__).resolve().parent.parent
-    default_roots = [repository / "alcedo_studio" / "src", repository / "alcedo_studio" / "tests"]
+    default_roots = [repository / "altraw" / "src", repository / "altraw" / "tests"]
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--source-root",
@@ -111,7 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         dest="source_roots",
         help="source root to scan; repeat for more than one "
-        "(default: alcedo_studio/src and alcedo_studio/tests of this repository)",
+        "(default: altraw/src and altraw/tests of this repository)",
     )
     args = parser.parse_args(argv)
     source_roots: list[Path] = args.source_roots or default_roots

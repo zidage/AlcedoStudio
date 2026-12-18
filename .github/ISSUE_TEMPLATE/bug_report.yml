@@ -1,5 +1,5 @@
 name: Bug report
-description: Alcedo Studio does something wrong, such as a crash, a wrong result, lost data, or a wrong message.
+description: AltRaw does something wrong, such as a crash, a wrong result, lost data, or a wrong message.
 title: "[BUG] "
 type: Bug
 body:
@@ -35,7 +35,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: Alcedo Studio version
+      label: AltRaw version
       description: Settings > About shows the version.
       placeholder: "0.3.6"
     validations:

@@ -1,0 +1,21 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <string>
+
+#include "decoders/processor/raw_color_context.hpp"
+
+namespace altraw::metadata_detail {
+
+/// Look up Adobe DNG colour matrices for a camera make/model pair and store
+/// the result directly into the provided double[9] arrays.
+auto LookupCameraColorMatrices(const std::string& camera_make, const std::string& camera_model,
+                               double cm1_out[9], double cm2_out[9]) -> bool;
+
+/// Set the calibration illuminants of matrices from LookupCameraColorMatrices: Standard Light A
+/// and D65.
+void MarkAdobeCameraMatrixDatabaseIlluminants(RawRuntimeColorContext& ctx);
+
+}  // namespace altraw::metadata_detail

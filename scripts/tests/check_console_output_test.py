@@ -84,7 +84,7 @@ class CheckConsoleOutputTest(unittest.TestCase):
         self.assertEqual(status, 2)
 
     def test_repository_source_tree_has_no_findings(self) -> None:
-        source_root = Path(__file__).resolve().parents[2] / "alcedo_studio" / "src"
+        source_root = Path(__file__).resolve().parents[2] / "altraw" / "src"
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
             status = check_console_output.main(["--source-root", str(source_root)])

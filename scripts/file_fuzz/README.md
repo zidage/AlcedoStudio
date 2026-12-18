@@ -1,6 +1,6 @@
 # File management fuzz
 
-`file_fuzz.py` runs random operation sequences on the file management layer of Alcedo Studio: the
+`file_fuzz.py` runs random operation sequences on the file management layer of AltRaw: the
 sleeve folder tree, the photos of each folder, and above all the mounted folders (#1188, #1192).
 It drives a headless session through `alcedo-cli`, changes a disk directory between the steps,
 and compares each answer and each read with a reference model. A seed selects the run; a failed

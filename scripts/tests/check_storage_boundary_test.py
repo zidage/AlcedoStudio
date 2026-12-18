@@ -100,7 +100,7 @@ class CheckStorageBoundaryTest(unittest.TestCase):
         self.assertEqual(status, 2)
 
     def test_repository_sources_have_no_finding(self) -> None:
-        source_root = Path(__file__).resolve().parents[2] / "alcedo_studio" / "src"
+        source_root = Path(__file__).resolve().parents[2] / "altraw" / "src"
         with contextlib.redirect_stdout(io.StringIO()) as out:
             status = check_storage_boundary.main(["--source-root", str(source_root)])
         self.assertEqual(status, 0, out.getvalue())

@@ -11,7 +11,7 @@ use std::time::Instant;
 use tonic::{Request, Response, Status};
 use tracing::warn;
 
-use crate::proto::alcedo::ai::{
+use crate::proto::altraw::ai::{
     AiErrorCode, AiRequestHeader, AiResponseHeader, AiResponseStatus,
     DecodeSegmentationPromptRequest, DecodeSegmentationPromptResponse,
     EndSegmentationSessionRequest, EndSegmentationSessionResponse, GetSegmentationStatusRequest,
@@ -435,7 +435,7 @@ impl SegmentationService for SegmentationServiceImpl {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::proto::alcedo::ai::SegmentationPoint;
+    use crate::proto::altraw::ai::SegmentationPoint;
     use crate::service::segmentation::test_support::{FakeFactory, model_directory};
 
     fn service() -> SegmentationServiceImpl {

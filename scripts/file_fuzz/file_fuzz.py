@@ -63,9 +63,9 @@ def find_invariant_check(explicit: str | None, build_dir: Path | None) -> Path |
         return Path(explicit)
     trees = ([build_dir] if build_dir else []) + default_build_dirs()
     for tree in trees:
-        for path in (tree / "alcedo_studio" / "tests" / "app" / "StorageInvariantCheck_runtime" /
+        for path in (tree / "altraw" / "tests" / "app" / "StorageInvariantCheck_runtime" /
                      f"StorageInvariantCheck{EXE}",
-                     tree / "alcedo_studio" / "tests" / "app" / f"StorageInvariantCheck{EXE}"):
+                     tree / "altraw" / "tests" / "app" / f"StorageInvariantCheck{EXE}"):
             if path.is_file():
                 return path
     raise FileNotFoundError("no StorageInvariantCheck in the build trees; build the target or "

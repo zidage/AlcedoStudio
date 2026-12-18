@@ -209,7 +209,7 @@ def main() -> int:
     parser.add_argument(
         "--public-key-file",
         type=Path,
-        default=REPO_ROOT / "alcedo_studio" / "src" / "config" / "update_public_key.txt",
+        default=REPO_ROOT / "altraw" / "src" / "config" / "update_public_key.txt",
     )
     parser.add_argument(
         "--env-file",

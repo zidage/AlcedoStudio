@@ -1,0 +1,19 @@
+//  Copyright 2026 Yurun Zi
+//  SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+#include <QString>
+
+#include "ui/alcedo_main/automation/automation_command_registry.hpp"
+
+namespace altraw::automation {
+
+/// Registers `curve.presets`. It lists the Tone Curve presets (ToneCurvePresets) in menu order
+/// with their id, name, group, and points. `editor.set` on `curve` applies one by id, for example
+/// `{"points": "cl_digital"}` for the RGB curve. Returns false and writes @p error when the
+/// registration fails.
+[[nodiscard]] auto RegisterAutomationCurveCommands(AutomationCommandRegistry& registry,
+                                                   QString* error = nullptr) -> bool;
+
+}  // namespace altraw::automation

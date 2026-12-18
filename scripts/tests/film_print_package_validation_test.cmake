@@ -10,7 +10,7 @@ if(NOT _inside OR EXISTS "${_work}")
     message(FATAL_ERROR "Use a new test directory under ${_allowed}: ${_work}")
 endif()
 file(MAKE_DIRECTORY "${_work}")
-file(STRINGS "${_repo}/alcedo_studio/src/include/edit/runtime/film/film_array_file.hpp"
+file(STRINGS "${_repo}/altraw/src/include/edit/runtime/film/film_array_file.hpp"
     _schema_line REGEX "^inline constexpr int kFilmResourceSchemaVersion = [0-9]+;")
 string(REGEX MATCH "= ([0-9]+)" _match "${_schema_line}")
 set(_schema "${CMAKE_MATCH_1}")

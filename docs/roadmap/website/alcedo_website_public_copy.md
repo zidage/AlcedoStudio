@@ -1,10 +1,10 @@
-# Alcedo Studio 官网公开文案（Phase 1 内容冻结）
+# AltRaw 官网公开文案（Phase 1 内容冻结）
 
 Date: 2026-07-13  
 Status: **Approved for Phase 2**  
 Primary roadmap owner: external `AlcedoStudio-site` repository  
 Scope: 完整中英文公开文案；不含样式、HTML 实现或部署配置  
-Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.md)
+Source plan: [AltRaw Website Redesign Plan](alcedo_website_redesign_plan.md)
 
 ## 使用说明
 
@@ -20,7 +20,7 @@ Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.
 
 | 项 | 值 |
 | --- | --- |
-| 产品名 | Alcedo Studio |
+| 产品名 | AltRaw |
 | 类别（SEO 可见） | free open-source RAW photo editor and image manager |
 | 定位 | modern photography workstation for RAW editing and image management |
 | 价格 | Free |
@@ -67,7 +67,7 @@ Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.
 
 | 用途 | English | 简体中文 |
 | --- | --- | --- |
-| 品牌 | Alcedo Studio | Alcedo Studio |
+| 品牌 | AltRaw | AltRaw |
 | Features | Features | 功能 |
 | Download（锚点到本页下载区） | Download | 下载 |
 | Documentation | Documentation | 使用教程 |
@@ -103,23 +103,23 @@ Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.
 
 | 用途 | English | 简体中文 |
 | --- | --- | --- |
-| 产品名 | Alcedo Studio | Alcedo Studio |
+| 产品名 | AltRaw | AltRaw |
 | 链接 | Documentation · GitHub · GPL-3.0 | 使用教程 · GitHub · GPL-3.0 |
 | 语言 | English · 中文 | 中文 · English |
-| 版权 | © 2026 Alcedo Studio | © 2026 Alcedo Studio |
+| 版权 | © 2026 AltRaw | © 2026 AltRaw |
 
 ### 2.5 404 页面
 
 **English**
 
-- Title: `Page not found — Alcedo Studio`
+- Title: `Page not found — AltRaw`
 - H1: `Page not found`
 - Body: `This page does not exist.`
 - Links: `Home` · `Features` · `Documentation` · `GitHub`
 
 **简体中文**
 
-- Title: `页面不存在 — Alcedo Studio`
+- Title: `页面不存在 — AltRaw`
 - H1: `页面不存在`
 - Body: `该页面不存在。`
 - Links: `首页` · `功能` · `使用教程` · `GitHub`
@@ -132,8 +132,8 @@ Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.
 
 | 字段 | 文案 |
 | --- | --- |
-| `<title>` | Alcedo Studio — Free open-source RAW photo editor and image manager |
-| `meta description` | Alcedo Studio is a free, open-source photography workstation for RAW editing and image management. Available for Windows 10/11 x64 and Apple Silicon Mac. |
+| `<title>` | AltRaw — Free open-source RAW photo editor and image manager |
+| `meta description` | AltRaw is a free, open-source photography workstation for RAW editing and image management. Available for Windows 10/11 x64 and Apple Silicon Mac. |
 | `og:title` | 同 `<title>` |
 | `og:description` | 同 `meta description` |
 | `og:type` | website |
@@ -151,7 +151,7 @@ Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Alcedo Studio",
+  "name": "AltRaw",
   "description": "A free, open-source photography workstation for RAW editing and image management.",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Windows 10, Windows 11, macOS (Apple Silicon)",
@@ -167,7 +167,7 @@ Source plan: [Alcedo Studio Website Redesign Plan](alcedo_website_redesign_plan.
 
 ### 3.3 首屏
 
-**H1:** Alcedo Studio
+**H1:** AltRaw
 
 **Lead:**  
 An open-source photography workstation for RAW editing and library management.
@@ -188,7 +188,7 @@ Available for Windows 10/11 x64 and Apple Silicon Mac.
 ### 3.4 主视觉
 
 - 合成图文件名（实现阶段产出）：`assets/alcedo-library.webp` / AVIF 变体（库 + 编辑器叠放）。
-- **Alt:** Alcedo Studio library browser with the photo editor open behind it
+- **Alt:** AltRaw library browser with the photo editor open behind it
 - 不写版本号；不套仿窗口框。
 
 ### 3.5 What it does（功能摘要）
@@ -243,8 +243,8 @@ Installation and user guide for import, editing, and export.
 
 | 字段 | 文案 |
 | --- | --- |
-| `<title>` | Alcedo Studio — 免费开源 RAW 照片编辑与图片管理软件 |
-| `meta description` | Alcedo Studio 是免费、开源的现代摄影师工作站，支持 RAW 编辑与图片管理，适用于 Windows 10/11 x64 与 Apple Silicon Mac。 |
+| `<title>` | AltRaw — 免费开源 RAW 照片编辑与图片管理软件 |
+| `meta description` | AltRaw 是免费、开源的现代摄影师工作站，支持 RAW 编辑与图片管理，适用于 Windows 10/11 x64 与 Apple Silicon Mac。 |
 | `og:title` | 同 `<title>` |
 | `og:description` | 同 `meta description` |
 | `og:type` | website |
@@ -262,7 +262,7 @@ Installation and user guide for import, editing, and export.
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
-  "name": "Alcedo Studio",
+  "name": "AltRaw",
   "description": "免费开源的 RAW 修图与筛图软件，支持图片管理。",
   "applicationCategory": "MultimediaApplication",
   "operatingSystem": "Windows 10, Windows 11, macOS (Apple Silicon)",
@@ -278,7 +278,7 @@ Installation and user guide for import, editing, and export.
 
 ### 4.3 首屏
 
-**H1:** Alcedo Studio
+**H1:** AltRaw
 
 **Lead:**  
 面向摄影师的现代工作站。
@@ -298,7 +298,7 @@ Installation and user guide for import, editing, and export.
 ### 4.4 主视觉
 
 - 与英文页同一张合成图。
-- **Alt:** Alcedo Studio 图库界面，后方为照片编辑器
+- **Alt:** AltRaw 图库界面，后方为照片编辑器
 
 ### 4.5 功能摘要
 
@@ -352,8 +352,8 @@ Installation and user guide for import, editing, and export.
 
 | 字段 | 文案 |
 | --- | --- |
-| `<title>` | Features — Alcedo Studio RAW editor and photo library |
-| `meta description` | Details on RAW editing with ACES and OpenDRT color pipelines, LUT support, tone and color tools, local library management, search, AI ratings, and performance in Alcedo Studio. |
+| `<title>` | Features — AltRaw RAW editor and photo library |
+| `meta description` | Details on RAW editing with ACES and OpenDRT color pipelines, LUT support, tone and color tools, local library management, search, AI ratings, and performance in AltRaw. |
 | `og:title` | 同 `<title>` |
 | `og:description` | 同 `meta description` |
 | `og:url` | https://zidage.github.io/AlcedoStudio/features/ |
@@ -367,7 +367,7 @@ Installation and user guide for import, editing, and export.
 **H1:** Features
 
 **Intro:**  
-Alcedo Studio is a free, open-source photography workstation. This page describes the main tools for RAW editing, library management, search, optional AI assistance, and everyday performance.
+AltRaw is a free, open-source photography workstation. This page describes the main tools for RAW editing, library management, search, optional AI assistance, and everyday performance.
 
 **Top links:** `Home` · `Download` · `Documentation`
 
@@ -382,7 +382,7 @@ Use tone curves, HSL, channel mixing, geometry and lens correction, crop and rot
 Edits stay in the project until you export; original files are not overwritten. Finished photos can be exported in common formats for sharing or further use.
 
 **Screenshot (lazy):** `3-基础调整.png` → optimized asset  
-**Alt:** Exposure, tone, and color controls in the Alcedo Studio editor
+**Alt:** Exposure, tone, and color controls in the AltRaw editor
 
 **Additional RAW screenshots (lazy):** `2-色彩科学.png`, `2-自然影调1.png`, `2-自然影调2.png`,
 `5-几何调整.png`, `5-胶片颗粒与Halation模拟.png`, `Portra 400.png` → optimized AVIF/WebP assets.
@@ -398,7 +398,7 @@ Import photos into a local library, browse folders and thumbnails, and rate or o
 Filters help you review by rating and other attributes. The library is built for day-to-day culling and management, not only single-image editing.
 
 **Screenshot (lazy):** `1-主界面.png` → optimized asset  
-**Alt:** Alcedo Studio library browser with thumbnail grid and folders
+**Alt:** AltRaw library browser with thumbnail grid and folders
 
 ### 5.5 Library search
 
@@ -409,7 +409,7 @@ Search by image content, camera model, shooting date, or combined criteria. Exac
 Local content understanding can run on your computer for basic library search and labels. No cloud account is required for that path.
 
 **Screenshot (lazy):** `10-AI自然语言搜索.png` → optimized asset  
-**Alt:** Searching a photo library by content and metadata in Alcedo Studio
+**Alt:** Searching a photo library by content and metadata in AltRaw
 
 ### 5.6 AI descriptions and ratings
 
@@ -417,10 +417,10 @@ Local content understanding can run on your computer for basic library search an
 
 Connect your preferred AI service to generate descriptions, tags, ratings, and short reasons for selected photos.
 
-Adjust how strict the review is. Ratings are written to standard EXIF metadata so other photo software can read them. Alcedo Studio does not sell a cloud AI service of its own; you use a service you already choose.
+Adjust how strict the review is. Ratings are written to standard EXIF metadata so other photo software can read them. AltRaw does not sell a cloud AI service of its own; you use a service you already choose.
 
 **Screenshot (lazy):** `8-AI内容识别.png` → optimized asset（若后续有评分界面截图可替换）  
-**Alt:** AI description and rating results shown for a photo in Alcedo Studio
+**Alt:** AI description and rating results shown for a photo in AltRaw
 
 ### 5.7 Performance
 
@@ -431,7 +431,7 @@ Imports and library previews are built for large photo sets and batch work. Adju
 Exports are processed quickly for finished work. Memory is allocated on demand to limit resource use during everyday library and editing tasks.
 
 **Screenshot (lazy):** `6-导出界面.png` → optimized asset  
-**Alt:** Export settings for finished photos in Alcedo Studio
+**Alt:** Export settings for finished photos in AltRaw
 
 ### 5.8 页尾操作
 
@@ -450,8 +450,8 @@ Exports are processed quickly for finished work. Memory is allocated on demand t
 
 | 字段 | 文案 |
 | --- | --- |
-| `<title>` | 功能说明 — Alcedo Studio RAW 编辑与图库管理 |
-| `meta description` | 了解 Alcedo Studio 的 RAW 编辑、ACES 与 OpenDRT 色彩管线、LUT 支持、调色工具、图库管理、搜索、AI 描述与评分，以及性能表现。 |
+| `<title>` | 功能说明 — AltRaw RAW 编辑与图库管理 |
+| `meta description` | 了解 AltRaw 的 RAW 编辑、ACES 与 OpenDRT 色彩管线、LUT 支持、调色工具、图库管理、搜索、AI 描述与评分，以及性能表现。 |
 | `og:title` | 同 `<title>` |
 | `og:description` | 同 `meta description` |
 | `og:url` | https://zidage.github.io/AlcedoStudio/zh-cn/features/ |
@@ -465,7 +465,7 @@ Exports are processed quickly for finished work. Memory is allocated on demand t
 **H1:** 功能说明
 
 **Intro:**  
-Alcedo Studio 是免费、开源的摄影师工作站。本页说明 RAW 编辑、图库管理、搜索、可选 AI 辅助，以及日常使用中的性能表现。
+AltRaw 是免费、开源的摄影师工作站。本页说明 RAW 编辑、图库管理、搜索、可选 AI 辅助，以及日常使用中的性能表现。
 
 **Top links:** `首页` · `下载` · `使用教程`
 
@@ -480,10 +480,10 @@ Alcedo Studio 是免费、开源的摄影师工作站。本页说明 RAW 编辑�
 修改保存在项目中，不会覆盖原始文件。完成后可导出为常用格式，用于分享或后续使用。
 
 **Screenshot (lazy):** 同英文页 RAW 编辑图  
-**Alt:** Alcedo Studio 编辑器中的曝光、影调与色彩调整
+**Alt:** AltRaw 编辑器中的曝光、影调与色彩调整
 
 **Additional RAW screenshots (lazy):** 同英文页 RAW 编辑辅助图库
-**Alt:** Alcedo Studio 中的色彩科学、RAW 解码、几何、胶片效果与 LUT 工具
+**Alt:** AltRaw 中的色彩科学、RAW 解码、几何、胶片效果与 LUT 工具
 
 ### 6.4 图库管理
 
@@ -494,7 +494,7 @@ Alcedo Studio 是免费、开源的摄影师工作站。本页说明 RAW 编辑�
 可用评分等条件筛选，便于日常选片与管理，而不只是单张精修。
 
 **Screenshot (lazy):** 同英文页图库图  
-**Alt:** Alcedo Studio 图库浏览器中的缩略图与文件夹
+**Alt:** AltRaw 图库浏览器中的缩略图与文件夹
 
 ### 6.5 搜索图库
 
@@ -505,7 +505,7 @@ Alcedo Studio 是免费、开源的摄影师工作站。本页说明 RAW 编辑�
 基础的内容理解与标签可在本机完成，用于图库搜索；此路径不需要云端账号。
 
 **Screenshot (lazy):** 同英文页搜索图  
-**Alt:** 在 Alcedo Studio 中按内容与元数据搜索图库
+**Alt:** 在 AltRaw 中按内容与元数据搜索图库
 
 ### 6.6 AI 描述与评分
 
@@ -513,10 +513,10 @@ Alcedo Studio 是免费、开源的摄影师工作站。本页说明 RAW 编辑�
 
 连接你使用的 AI 服务，为选定照片生成描述、标签、评分和简短理由。
 
-评分严格程度可以调整。评分写入标准 EXIF 元数据，其他照片软件也能读取。Alcedo Studio 本身不提供自营云端 AI 服务，你使用自己选择的服务。
+评分严格程度可以调整。评分写入标准 EXIF 元数据，其他照片软件也能读取。AltRaw 本身不提供自营云端 AI 服务，你使用自己选择的服务。
 
 **Screenshot (lazy):** 同英文页 AI 图  
-**Alt:** Alcedo Studio 中显示的 AI 描述与评分结果
+**Alt:** AltRaw 中显示的 AI 描述与评分结果
 
 ### 6.7 性能
 
@@ -527,7 +527,7 @@ Alcedo Studio 是免费、开源的摄影师工作站。本页说明 RAW 编辑�
 导出处理速度快。内存按需分配，控制日常图库与编辑时的资源占用。
 
 **Screenshot (lazy):** 同英文页导出图  
-**Alt:** Alcedo Studio 的导出设置界面
+**Alt:** AltRaw 的导出设置界面
 
 ### 6.8 页尾操作
 

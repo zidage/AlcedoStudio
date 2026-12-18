@@ -1,8 +1,8 @@
-Alcedo Studio 0.3.0
+AltRaw 0.3.0
 
 Before you upgrade
 ------------------
-- Alcedo Studio 0.3.0 cannot open projects from 0.2.9 or earlier. It does not convert
+- AltRaw 0.3.0 cannot open projects from 0.2.9 or earlier. It does not convert
   them. To use an old project, keep 0.2.9 installed, or export your images from 0.2.9
   first. Your original photo files do not change.
 - Import accepts camera RAW files only. The import refuses JPEG, TIFF, PNG, HEIC, and
