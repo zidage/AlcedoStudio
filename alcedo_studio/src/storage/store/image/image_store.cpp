@@ -136,19 +136,6 @@ void ImageStore::UpdateImage(const std::shared_ptr<Image> image) {
   image_mapper_.Update(image, image->image_id_);
 }
 
-void ImageStore::SetRating(image_id_t id, int rating) {
-  if (rating < 0 || rating > 5) {
-    throw std::invalid_argument("Invalid image rating");
-  }
-  auto lock = guard_.Lock();
-  auto images = image_mapper_.GetImageById(id);
-  if (images.empty()) {
-    throw std::runtime_error("A project recovery rating refers to a missing image");
-  }
-  images.front()->exif_display_.rating_ = rating;
-  image_mapper_.Update(images.front(), id);
-}
-
 void ImageStore::UpdateImages(
     std::span<const std::pair<image_id_t, std::shared_ptr<Image>>> updates) {
   if (updates.empty()) {

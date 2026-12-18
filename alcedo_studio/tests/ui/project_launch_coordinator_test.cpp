@@ -105,15 +105,24 @@ TEST_F(ProjectLaunchCoordinatorTest, RecoveryConflictKeepsExternalAndLocalWorkAv
     ProjectPackageWriter writer(project, meta_path_, package);
     ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
 
-    const auto local = temp_dir_ / "local";
-    std::filesystem::create_directory(local);
+    std::filesystem::path              local;
+    project_pack::ProjectWorkspaceLock owner;
+    QString                            error;
+    ASSERT_TRUE(ProjectRecoveryStore::CreateWorkspace(root, package, QStringLiteral("local"),
+                                                      &local, &owner, &error))
+        << error.toStdString();
     auto opened = OpenProjectWithRecovery(root, package, local, QStringLiteral("local"));
     ASSERT_TRUE(opened.project);
-    const ProjectRatingRecoveryRecord edit{image_id, 5};
-    opened.project->GetRecoveryStore()->CommitRating(
-        edit, [&] { opened.project->ReplayRecoveryRating(edit); });
-
-    project->ReplayRecoveryRating({image_id, 2});
+    RegisterProjectRecovery(*opened.project, package);
+    const auto rate = [image_id](ProjectService& service, int rating) {
+      auto& store = service.GetStorage()->GetImageStore();
+      auto  image = store.GetImageById(image_id);
+      ASSERT_TRUE(image);
+      image->exif_display_.rating_ = rating;
+      store.UpdateImage(image);
+    };
+    rate(*opened.project, 5);
+    rate(*project, 2);
     ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
   }
   const auto saved_bytes = ReadPackageBytes(package);
@@ -170,6 +179,13 @@ TEST_F(ProjectLaunchCoordinatorTest, RecoveryConflictKeepsExternalAndLocalWorkAv
   const auto published_image = reopened.GetStorage()->GetImageStore().GetImageById(image_id);
   ASSERT_TRUE(published_image);
   EXPECT_EQ(published_image->exif_display_.rating_, 5);
+  ASSERT_TRUE(project_pack::UnpackProjectToWorkspace(package, verify, QStringLiteral("original"),
+                                                     &db, &meta, &error))
+      << error.toStdString();
+  ProjectService original(db, meta, ProjectOpenMode::kLoadExisting);
+  const auto     original_image = original.GetStorage()->GetImageStore().GetImageById(image_id);
+  ASSERT_TRUE(original_image);
+  EXPECT_EQ(original_image->exif_display_.rating_, 2);
 }
 
 }  // namespace

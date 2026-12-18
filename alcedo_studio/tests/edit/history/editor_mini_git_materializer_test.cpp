@@ -235,6 +235,25 @@ TEST_F(EditorMiniGitMaterializerTest, FailureBeforeDuckDBCommitLeavesPriorHeadUn
   EXPECT_FALSE(stored->GetActiveVersionRef().head_commit_hash.has_value());
 }
 
+TEST_F(EditorMiniGitMaterializerTest, RestoreJournalPersistsPipelineBeforePackageCapture) {
+  const auto  element = test::EditorMiniGitProjectFixture::kElementA;
+  std::string error;
+  ASSERT_TRUE(project_.AppendExposureEdit(element, kDefaultPipelineExposureEv, 1.25f, &error))
+      << error;
+  const auto expected = project_.CaptureWorkingState(element, 1.25f);
+  project_.CloseAndReopenProject();
+  ASSERT_NO_THROW(project_.materializer().RestoreJournal(element, project_.journal_path(element)));
+  const auto stored = project_.LoadStoredGraph(element);
+  ASSERT_TRUE(stored);
+  EXPECT_EQ(stored->GetActiveVersionRef().head_commit_hash, expected.working_head);
+  const auto& checkpoint = stored->GetImageEditState().serialized_pipeline_state;
+  ASSERT_TRUE(checkpoint);
+  EXPECT_FLOAT_EQ(test::EditorMiniGitProjectFixture::CheckpointDocumentExposure(*checkpoint),
+                  1.25f);
+  EXPECT_TRUE(project_.ReadJournalRecords(element, &error).empty()) << error;
+  EXPECT_EQ(project_.CountStoredCommits(element), 1u);
+}
+
 TEST_F(EditorMiniGitMaterializerTest, CrashAfterDuckDBBeforeTruncateDoesNotReplayCommitTwice) {
   ASSERT_TRUE(project_.AppendExposureEdit(test::EditorMiniGitProjectFixture::kElementA, 0.0f, 0.75f));
   auto        capture = project_.CaptureWorkingState(test::EditorMiniGitProjectFixture::kElementA, 0.75f);

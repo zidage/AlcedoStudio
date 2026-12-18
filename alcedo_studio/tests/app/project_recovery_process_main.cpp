@@ -2,84 +2,87 @@
 //  SPDX-License-Identifier: Apache-2.0
 
 #include <QCoreApplication>
-#include <QFile>
 #include <QStringList>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <stdexcept>
 
+#include "../support/storage_test_access.hpp"
 #include "app/project_package_service.hpp"
 #include "app/project_recovery_open.hpp"
+
+namespace {
+
+void Rate(alcedo::ProjectService& project, image_id_t id, int value) {
+  auto& images = project.GetStorage()->GetImageStore();
+  auto  image  = images.GetImageById(id);
+  if (!image) throw std::runtime_error("Missing fixture image");
+  image->exif_display_.rating_ = value;
+  images.UpdateImage(image);
+}
+
+[[noreturn]] void Crash() { std::_Exit(42); }
+
+}  // namespace
 
 int main(int argc, char** argv) {
   QCoreApplication app(argc, argv);
   const auto       args = app.arguments();
-  if (args.size() != 4) {
-    return 2;
-  }
+  if (args.size() != 4) return 2;
   try {
     const std::filesystem::path root(args[1].toStdWString());
     const std::filesystem::path package(args[2].toStdWString());
-    const bool                  reopening = args[3] == QStringLiteral("reopen");
-    const auto                  workspace = root / (reopening ? "reopened" : "child");
-    std::filesystem::create_directories(workspace);
+    const auto                                 mode = args[3];
+    std::filesystem::path                      workspace;
+    alcedo::project_pack::ProjectWorkspaceLock owner;
+    QString                                    error;
+    if (!alcedo::ProjectRecoveryStore::CreateWorkspace(root, package, QStringLiteral("child"),
+                                                       &workspace, &owner, &error)) {
+      throw std::runtime_error(error.toStdString());
+    }
     auto opened =
         alcedo::OpenProjectWithRecovery(root, package, workspace, QStringLiteral("child"));
-    if (!opened.project) {
-      throw std::runtime_error("Recovery unexpectedly requires a choice");
-    }
+    if (!opened.project) throw std::runtime_error("Recovery unexpectedly requires a choice");
     auto& project = *opened.project;
-    if (reopening) {
-      auto&      images = project.GetStorage()->GetImageStore();
-      const auto first  = images.GetImageById(1);
-      const auto second = images.GetImageById(2);
-      if (!first || !second || first->exif_display_.rating_ != 3 ||
-          second->exif_display_.rating_ != 5) {
-        throw std::runtime_error("The reopened database did not contain both ratings");
-      }
-      return 0;
+    alcedo::RegisterProjectRecovery(project, package);
+    project.GetStorage()->Maintenance().Checkpoint();
+    Rate(project, 1, 3);
+
+    if (mode == QStringLiteral("checkpoint")) {
+      project.GetStorage()->Maintenance().Checkpoint();
+      Crash();
     }
-    auto&      recovery = *project.GetRecoveryStore();
-    const auto commit   = [&](alcedo::ProjectRatingRecoveryRecord rating) {
-      recovery.CommitRating(rating, [&] { project.ReplayRecoveryRating(rating); });
-    };
-    commit({1, 3});
-    if (args[3] == QStringLiteral("append")) {
-      QFile file(QString::fromStdWString(recovery.journal_path().wstring()));
-      if (!file.open(QIODevice::Append) || file.write("AR", 2) != 2 || !file.flush()) {
-        throw std::runtime_error("Could not write the interrupted journal prefix");
-      }
-    } else if (args[3] == QStringLiteral("replace") || args[3] == QStringLiteral("prepare")) {
-      QString    error;
+    if (mode == QStringLiteral("uncommitted")) {
+      auto guard =
+          alcedo::StorageTestAccess::GetDatabase(*project.GetStorage()).GetConnectionGuard();
+      auto       lock = guard.Lock();
+      const auto state =
+          duckdb_query(guard.conn_, "BEGIN TRANSACTION; DELETE FROM Image WHERE id = 2", nullptr);
+      if (state != DuckDBSuccess) throw std::runtime_error("Cannot stage uncommitted write");
+      Crash();
+    }
+    if (mode == QStringLiteral("prepare") || mode == QStringLiteral("replace")) {
       const auto snapshot = workspace / "capture.db";
       const auto metadata    = workspace / "capture.json";
       const auto packages    = project.GetProjectPackageService();
       const auto publication = packages->BeginPublication(package);
-      const auto offset      = recovery.Capture([&] {
-        if (!packages->CreateLiveDbSnapshot(opened.project, snapshot, &error)) {
-          throw std::runtime_error(error.toStdString());
-        }
-      });
+      if (!packages->CreateLiveDbSnapshot(opened.project, snapshot, &error)) {
+        throw std::runtime_error(error.toStdString());
+      }
       project.WritePackageMetadata(metadata, snapshot);
       const auto before_replace = [&](uint64_t checksum) {
-        recovery.RecordPrepared({checksum, offset});
-        commit({2, 5});
-        if (args[3] == QStringLiteral("prepare")) {
-          std::puts("ready");
-          std::fflush(stdout);
-          app.exec();
-        }
+        project.GetRecoveryStore()->RecordPrepared(checksum);
+        Rate(project, 2, 5);
+        if (mode == QStringLiteral("prepare")) Crash();
       };
       if (!publication.Save(metadata, snapshot, false, &error, before_replace)) {
         throw std::runtime_error(error.toStdString());
       }
-    } else {
-      return 2;
+      // The portable package is replaced, but the manifest still claims replacement is pending.
+      Crash();
     }
-
-    std::puts("ready");
-    std::fflush(stdout);
-    return app.exec();
+    return 2;
   } catch (const std::exception& error) {
     std::fprintf(stderr, "%s\n", error.what());
     return 1;

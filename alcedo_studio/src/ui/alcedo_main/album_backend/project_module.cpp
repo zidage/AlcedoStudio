@@ -453,7 +453,7 @@ bool ProjectModule::CloseProjectWithoutSaving() {
     return false;
   }
   FinalizeEditorSession();
-  CompleteProjectClose();
+  CompleteProjectClose(true);
   return true;
 }
 
@@ -520,8 +520,11 @@ bool ProjectModule::StartPackedProjectLoad(const std::filesystem::path& projectP
   std::filesystem::path workspace_dir;
   project_pack::ProjectWorkspaceLock workspace_lock;
   QString                            workspace_error;
-  if (!package_service.CreateProjectWorkspace(project_name, &workspace_dir, &workspace_lock,
-                                              &workspace_error)) {
+  const auto&                        workspace_package =
+      recovery.mode == ProjectRecoveryOpenMode::kRecoverAsCopy ? recovery.copy_path : projectPath;
+  if (!ProjectRecoveryStore::CreateWorkspace(ProjectRecoveryStore::DefaultRoot(), workspace_package,
+                                             project_name, &workspace_dir, &workspace_lock,
+                                             &workspace_error)) {
     *error = workspace_error.isEmpty() ? PL_TEXT("Failed to prepare project temp workspace.")
                                        : PL_TEXT("%1", workspace_error);
     return false;
@@ -554,8 +557,16 @@ void ProjectModule::OfferProjectRecovery(std::filesystem::path package, ProjectE
 auto ProjectModule::RecoveryChoices() const -> QStringList {
   QStringList choices;
   for (const auto& entry : recovery_choices_) {
-    const auto info = QFileInfo(PathToQString(entry.directory / "edits.journal"));
-    choices.push_back(info.lastModified().toString(Qt::ISODateWithMs));
+    auto latest = QFileInfo(PathToQString(entry.directory)).lastModified();
+    if (!entry.db_path.empty()) {
+      auto wal_path = entry.db_path;
+      wal_path += ".wal";
+      latest =
+          std::max({latest, QFileInfo(PathToQString(entry.db_path)).lastModified(),
+                    QFileInfo(PathToQString(wal_path)).lastModified(),
+                    QFileInfo(PathToQString(entry.directory / "editor-journal")).lastModified()});
+    }
+    choices.push_back(latest.toString(Qt::ISODateWithMs));
   }
   return choices;
 }
@@ -670,8 +681,9 @@ bool ProjectModule::CreateProjectInFolderNamed(const QString& folderUrlOrPath,
   std::filesystem::path              workspace_dir;
   project_pack::ProjectWorkspaceLock workspace_lock;
   QString                            workspace_error;
-  if (!package_service.CreateProjectWorkspace(projectName, &workspace_dir, &workspace_lock,
-                                              &workspace_error)) {
+  if (!ProjectRecoveryStore::CreateWorkspace(ProjectRecoveryStore::DefaultRoot(),
+                                             packed_path_opt.value(), projectName, &workspace_dir,
+                                             &workspace_lock, &workspace_error)) {
     SetServiceMessageForCurrentProject(workspace_error.isEmpty()
                                            ? PL_TEXT("Failed to prepare project temp workspace.")
                                            : PL_TEXT("%1", workspace_error));

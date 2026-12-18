@@ -22,6 +22,7 @@ struct ProjectRecoveryOpenRequest {
 };
 
 struct ProjectRecoveryOpenResult {
+  project_pack::ProjectWorkspaceLock    recovered_owner;
   std::shared_ptr<ProjectService>       project;
   std::filesystem::path                 package;
   std::vector<ProjectRecoveryEntry>     choices;
@@ -30,7 +31,10 @@ struct ProjectRecoveryOpenResult {
   QString                               recovery_error;
 };
 
-/// Open a verified base and apply the appropriate suffix before the runtime is enabled.
+/// Arm recovery before the packed project accepts changes. Previews are provisional.
+void RegisterProjectRecovery(ProjectService& project, const std::filesystem::path& package);
+
+/// Open the saved package or the locked working database and its native journals.
 /// A conflict returns choices before any package replacement. A recovery copy requires a new
 /// destination under the ordinary package lock.
 [[nodiscard]] auto OpenProjectWithRecovery(const std::filesystem::path&      root,

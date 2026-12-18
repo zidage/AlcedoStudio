@@ -79,6 +79,8 @@ class ProjectHandler {
   /// paths, and retires the services and the unpacked workspace. Call PersistProjectForClose
   /// first to keep the changes. Does nothing when no project is loaded. UI thread only.
   void CloseProject(bool discard_recovery = false);
+  /// Transfer ownership to shutdown, which retires the workspace after closing the database.
+  auto               TakeWorkspaceOwnerAfterFinalSave() -> project_pack::ProjectWorkspaceLock;
   bool PackageCurrentProjectFiles(QString* errorOut = nullptr) const;
   /// Existing immediate callers can await the runtime writer from their own worker or UI
   /// entry point. Maintenance can require that the package checksum still matches.
@@ -157,7 +159,8 @@ class ProjectHandler {
 
   /// Services of a project that a load replaced, and its unpacked workspace to remove.
   struct RetiredProject {
-    bool discard_recovery_ = false;
+    project_pack::ProjectWorkspaceLock    workspace_lock_{};
+    bool                                  preserve_recovery_ = false;
     std::shared_ptr<ProjectPackageWriter> package_writer_{};
     std::shared_ptr<ProjectService>       project_{};
     std::shared_ptr<PipelineMgmtService>  pipeline_service_{};
@@ -166,7 +169,6 @@ class ProjectHandler {
     std::unique_ptr<ImportServiceImpl>    import_service_{};
     std::shared_ptr<ExportService>        export_service_{};
     std::filesystem::path                 workspace_dir_{};
-    project_pack::ProjectWorkspaceLock    workspace_lock_{};
   };
 
   /// Stop @p retired's AI sidecar on this (UI) thread, then destroy its services and remove its
@@ -186,6 +188,9 @@ class ProjectHandler {
 
   ProjectModule& project_module_;
 
+  // Keep ownership through destruction of the services that use the working database.
+  project_pack::ProjectWorkspaceLock      project_workspace_lock_{};
+
   std::shared_ptr<ProjectService>         project_{};
   std::shared_ptr<PipelineMgmtService>    pipeline_service_{};
   std::shared_ptr<ThumbnailService>       thumbnail_service_{};
@@ -197,8 +202,6 @@ class ProjectHandler {
   std::filesystem::path meta_path_{};
   std::filesystem::path project_package_path_{};
   std::filesystem::path project_workspace_dir_{};
-  // Owner lock of project_workspace_dir_; RetireProject releases it before the removal.
-  project_pack::ProjectWorkspaceLock project_workspace_lock_{};
   std::filesystem::path recent_project_path_{};
   std::shared_ptr<ProjectPackageWriter> package_writer_{};
   // Maintenance restore can run after the writer and its project were retired.

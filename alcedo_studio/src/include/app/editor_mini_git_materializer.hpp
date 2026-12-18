@@ -150,6 +150,10 @@ class EditorMiniGitMaterializer final {
   auto RecoverAndMaterialize(sl_element_id_t element_id, const std::filesystem::path& journal_path,
                              std::string* error = nullptr) -> EditorMiniGitMaterializeResult;
 
+  /// Apply a pending journal to an exclusively owned recovery workspace before packaging it.
+  /// Reuses the editor's alignment, replay, and checkpoint writers. Throws on recovery failure.
+  void RestoreJournal(sl_element_id_t element_id, const std::filesystem::path& journal_path);
+
   /// Install a failure-injection hook on the internal CommitWriter. Ownership
   /// stays with the caller; pass nullptr to restore the production default.
   /// The hook pointer must outlive this materializer.

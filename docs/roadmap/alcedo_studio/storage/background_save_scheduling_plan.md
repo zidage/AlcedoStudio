@@ -1,7 +1,7 @@
 # Background project save scheduling
 
 - Draft dated 2026-12-11.
-- Implementation status. BS1 is complete. BS2 uses the revised design below and awaits implementation.
+- Implementation status. BS1 is complete. BS2 native recovery is implemented and verified on Windows.
 - Source audit at upstream `main` revision `e75eb6b56a73ddfdde6ba36cf420a8131eae90ee`.
 - Parent [development roadmap](../../README.md).
 
@@ -147,7 +147,7 @@ build registration, and documentation.
 | Phase | Result | Modules | Depends on | Expected changed lines | Status |
 | --- | --- | --- | --- | ---: | --- |
 | BS1 | One package writer and asynchronous explicit save | App, project lifecycle, package service, automation | Audited main | 1,500–1,850 | Complete |
-| BS2 | Native DuckDB and Mini-Git recovery with project-open choices | App, loader, editor recovery, package backend | BS1 | 1,200–1,900 | Planned |
+| BS2 | Native DuckDB and Mini-Git recovery with project-open choices | App, loader, editor recovery, package backend | BS1 | 1,200–1,900 | Complete |
 | BS3 | Responsive rating input and committed Library changes | Library, image pool, image and folder stores | BS2 | 800–1,300 | Planned |
 | BS4 | Editor checkpoint and asset recovery verification | Editor, pipeline history, mask storage | BS2 | 500–900 | Planned |
 | BS5 | Recoverable import, mount, and semantic commits | Import, mounts, semantic results | BS2–BS4 | 750–1,300 | Planned |
@@ -312,6 +312,45 @@ Proposed behavior tests include `CommittedRatingSurvivesProcessTermination`,
 `RecoveryConflictKeepsExternalAndLocalWorkAvailable`, and
 `OpenSavedProjectLeavesRecoveryAvailable`. Use the BS2 targets below. The revised phase
 requires these results before it is complete.
+
+#### BS2 completion record (2026-12-18)
+
+BS2 is complete on `feature/project-recovery-journal` after plan commit `3bafa8934`.
+The implementation replaces the operation journal and pinned package with the existing working
+database, DuckDB WAL when present, and Mini-Git journals. The manifest records the package
+identity and checksums around replacement. Registered workspaces survive the temp sweep.
+Prototype recovery data remains on disk in its original directories.
+
+```text
+Enter packed project → register locked working files → storage owners commit through DuckDB
+Open after a crash → verify package identity → reopen retained DuckDB → restore Mini-Git edits
+Changed package → offer saved project or copy → publish at unused path → verify and open copy
+  → retire the abandoned workspace
+Failed final save → leave the project and recovery workspace open → retry through the writer
+```
+
+The tests terminated a process before and after package replacement. They recovered committed
+transactions with and without a WAL and rolled back an uncommitted deletion. The conflict test
+reopened both packages and verified rating 2 in the externally saved original and rating 3 in
+the recovered copy. The launch test also verified the original file stayed byte-for-byte intact
+and that opening the saved project left recovery available. The Mini-Git test verified the
+pending exposure edit and its checkpoint. The close test verified retry and workspace cleanup.
+
+The code and tests changed 26 files, with 716 lines added and 1,019 removed.
+The Windows Release run passed 46 tests in 19.11 seconds.
+The focused targets passed as follows.
+
+- `EditorMiniGitMaterializerTest` (18 passed)
+- `ProjectLaunchCoordinatorTest` (4 passed)
+- `ProjectModuleTest` (5 passed)
+- `ProjectPackageBackendTest` (9 passed)
+- `ProjectPackageWriterTest` (2 passed)
+- `ProjectRecoveryStoreTest` (8 passed)
+
+Build with `VCToolsVersion=14.44.35207` using `scripts/msvc_env.cmd --build --preset win_release`
+and the targets above. Run `ctest --test-dir build/release --output-on-failure` with a filter for
+those targets. Local evidence is under `build/tmp/bs2-native-recovery/`. The storage boundary
+check also passed. Save latency and timed publication are measured in later phases.
 
 #### Historical BS2 record — superseded journal prototype
 

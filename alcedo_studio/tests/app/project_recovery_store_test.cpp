@@ -4,22 +4,12 @@
 #include "app/project_recovery_store.hpp"
 
 #include <gtest/gtest.h>
-
-#include <QDir>
-#include <QElapsedTimer>
 #include <QProcess>
-#include <QTemporaryDir>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <memory>
 #include <stdexcept>
-#include <string>
-#include <vector>
 
 #include "app/project_package_writer.hpp"
 #include "app/project_recovery_open.hpp"
-#include "app/project_service.hpp"
 #include "app/sleeve_service.hpp"
 #include "support/test_temp_directory.hpp"
 
@@ -28,287 +18,184 @@ namespace {
 
 class ProjectRecoveryStoreTest : public ::testing::Test {
  protected:
+  void SetUp() override {
+    auto  project = std::make_shared<ProjectService>(root_ / "live.db", root_ / "live.json",
+                                                     ProjectOpenMode::kCreateNew);
+    auto& images  = project->GetStorage()->GetImageStore();
+    images.AddImage(std::make_shared<Image>(1, root_ / "one.jpg", L"one.jpg", ImageType::JPEG));
+    images.AddImage(std::make_shared<Image>(2, root_ / "two.jpg", L"two.jpg", ImageType::JPEG));
+    const auto files = project->GetSleeveService()->Write<void>([](FileSystem& library) {
+      library.CreateFileInLibrary(L"one.jpg")->image_id_ = 1;
+      library.CreateFileInLibrary(L"two.jpg")->image_id_ = 2;
+    });
+    ASSERT_TRUE(files.success_);
+    ProjectPackageWriter writer(project, project->GetMetaPath(), package_);
+    ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
+  }
+
+  void CrashWithChanges(const QString& mode) {
+    QProcess process;
+    process.start(QStringLiteral(ALCEDO_PROJECT_RECOVERY_PROCESS_PATH),
+                  {QString::fromStdWString(root_.wstring()),
+                   QString::fromStdWString(package_.wstring()), mode});
+    ASSERT_TRUE(process.waitForStarted(15000)) << process.errorString().toStdString();
+    ASSERT_TRUE(process.waitForFinished(30000)) << process.errorString().toStdString();
+    ASSERT_EQ(process.exitCode(), 42) << process.readAllStandardError().toStdString();
+  }
+
+  auto Open(project_pack::ProjectWorkspaceLock& owner,
+            const ProjectRecoveryOpenRequest&   request = {}) -> ProjectRecoveryOpenResult {
+    std::filesystem::path workspace;
+    QString               error;
+    const auto&           destination =
+        request.mode == ProjectRecoveryOpenMode::kRecoverAsCopy ? request.copy_path : package_;
+    if (!ProjectRecoveryStore::CreateWorkspace(root_, destination, QStringLiteral("open"),
+                                               &workspace, &owner, &error)) {
+      throw std::runtime_error(error.toStdString());
+    }
+    return OpenProjectWithRecovery(root_, package_, workspace, QStringLiteral("open"), request);
+  }
+
+  void CheckRecovered(int second_rating) {
+    project_pack::ProjectWorkspaceLock provisional;
+    auto                               recovered = Open(provisional);
+    ASSERT_TRUE(recovered.project) << recovered.recovery_error.toStdString();
+    EXPECT_TRUE(recovered.recovered_owner.held());
+    auto&      images = recovered.project->GetStorage()->GetImageStore();
+    const auto first  = images.GetImageById(1);
+    const auto second = images.GetImageById(2);
+    ASSERT_TRUE(first);
+    ASSERT_TRUE(second);
+    EXPECT_EQ(first->exif_display_.rating_, 3);
+    EXPECT_EQ(second->exif_display_.rating_, second_rating);
+  }
+
   test::TestTempDirectory     temp_;
-  const std::filesystem::path root_ = temp_.Path();
+  const std::filesystem::path root_    = temp_.Path();
+  const std::filesystem::path package_ = root_ / "project.alcd";
 };
 
-auto ReadAll(const std::filesystem::path& path) -> std::string {
-  std::ifstream file(path, std::ios::binary);
-  return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+TEST_F(ProjectRecoveryStoreTest, AbruptExitRecoversCommittedWalAndRollsBackUncommittedWrite) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("uncommitted")));
+  const auto entries = ProjectRecoveryStore::Discover(root_, package_);
+  ASSERT_EQ(entries.size(), 1u);
+  auto wal_path = entries.front().db_path;
+  wal_path += ".wal";
+  ASSERT_GT(std::filesystem::file_size(wal_path), 0u);
+  EXPECT_FALSE(std::filesystem::exists(root_ / "bases"));
+  CheckRecovered(0);
 }
 
-auto RecoveryFixture(const std::filesystem::path& root) -> std::shared_ptr<ProjectService> {
-  auto  project = std::make_shared<ProjectService>(root / "live.db", root / "live.json",
-                                                   ProjectOpenMode::kCreateNew);
-  auto& images  = project->GetStorage()->GetImageStore();
-  images.AddImage(std::make_shared<Image>(1, root / "one.jpg", L"one.jpg", ImageType::JPEG));
-  images.AddImage(std::make_shared<Image>(2, root / "two.jpg", L"two.jpg", ImageType::JPEG));
-  // ProjectService removes image rows without a Library file when it opens the package.
-  const auto files = project->GetSleeveService()->Write<void>([](FileSystem& library) {
-    library.CreateFileInLibrary(L"one.jpg")->image_id_ = 1;
-    library.CreateFileInLibrary(L"two.jpg")->image_id_ = 2;
-  });
-  if (!files.success_) {
-    throw std::runtime_error("Cannot persist the Library files for the recovery fixture");
-  }
-  return project;
+TEST_F(ProjectRecoveryStoreTest, AbruptExitAfterCheckpointRecoversWithoutWal) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("checkpoint")));
+  const auto entries = ProjectRecoveryStore::Discover(root_, package_);
+  ASSERT_EQ(entries.size(), 1u);
+  auto wal_path = entries.front().db_path;
+  wal_path += ".wal";
+  EXPECT_FALSE(std::filesystem::exists(wal_path));
+  CheckRecovered(0);
 }
 
-void TerminateRecoveryProcess(const std::filesystem::path& root,
-                              const std::filesystem::path& package, const QString& mode) {
-  QProcess process;
-  process.start(
-      QStringLiteral(ALCEDO_PROJECT_RECOVERY_PROCESS_PATH),
-      {QString::fromStdWString(root.wstring()), QString::fromStdWString(package.wstring()), mode});
-  ASSERT_TRUE(process.waitForStarted(15000)) << process.errorString().toStdString();
-  // A newline confirms the real filesystem operation finished. Kill bypasses stack unwinding.
-  QByteArray    ready;
-  QElapsedTimer elapsed;
-  elapsed.start();
-  while (!ready.contains("ready\n") && !ready.contains("ready\r\n") && elapsed.elapsed() < 15000 &&
-         process.waitForReadyRead(15000 - elapsed.elapsed())) {
-    ready += process.readAllStandardOutput();
-  }
-  const bool reached     = ready.contains("ready\n") || ready.contains("ready\r\n");
-  const auto child_error = process.readAllStandardError().toStdString();
-  if (process.state() != QProcess::NotRunning) {
-    process.kill();
-    if (process.state() != QProcess::NotRunning) {
-      ASSERT_TRUE(process.waitForFinished(15000)) << process.errorString().toStdString();
-    }
-  }
-  ASSERT_TRUE(reached) << child_error;
+TEST_F(ProjectRecoveryStoreTest, AbruptExitBeforeReplacementAcceptsPreviouslyPublishedPackage) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("prepare")));
+  CheckRecovered(5);
 }
 
-TEST_F(ProjectRecoveryStoreTest, InterruptedAppendLeavesEarlierEditsRecoverable) {
-  QTemporaryDir recovery_directory(QDir::tempPath() + QStringLiteral("/rec-XXXXXX"));
-  ASSERT_TRUE(recovery_directory.isValid());
-  const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
-  const auto           package = root_ / "project.alcd";
-  const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
-  ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
+TEST_F(ProjectRecoveryStoreTest, AbruptExitAfterReplacementAcceptsPreparedPackage) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("replace")));
+  CheckRecovered(5);
+}
 
-  ASSERT_NO_FATAL_FAILURE(TerminateRecoveryProcess(root, package, QStringLiteral("append")));
-
-  const auto workspace = root_ / "reopened";
-  std::filesystem::create_directory(workspace);
-  const auto opened = OpenProjectWithRecovery(root, package, workspace, QStringLiteral("reopened"));
+TEST_F(ProjectRecoveryStoreTest, ProvisionalAndOwnedWorkspacesAreNotOffered) {
+  project_pack::ProjectWorkspaceLock owner;
+  auto                               opened = Open(owner);
   ASSERT_TRUE(opened.project);
-  auto& images = opened.project->GetStorage()->GetImageStore();
-  EXPECT_EQ(images.GetImageById(1)->exif_display_.rating_, 3);
-  EXPECT_EQ(images.GetImageById(2)->exif_display_.rating_, 0);
-  const auto&                              recovery = opened.project->GetRecoveryStore();
-  std::vector<ProjectRatingRecoveryRecord> records;
-  recovery->Replay(0, [&](ProjectRatingRecoveryRecord record) { records.push_back(record); });
-  ASSERT_EQ(records.size(), 1u);
-  EXPECT_EQ(records.front().image_id, 1u);
+  const auto directory = opened.project->GetDBPath().parent_path();
+  EXPECT_FALSE(opened.project->GetRecoveryStore());
+  EXPECT_TRUE(ProjectRecoveryStore::Discover(root_, package_).empty());
+  RegisterProjectRecovery(*opened.project, package_);
+  EXPECT_TRUE(ProjectRecoveryStore::Discover(root_, package_).empty());
+  opened.project.reset();
+  ProjectRecoveryStore::RetireWorkspace(directory, std::move(owner));
+  EXPECT_FALSE(std::filesystem::exists(directory));
 }
 
-TEST_F(ProjectRecoveryStoreTest, JournalFlushFailureStopsCaptureUntilRetry) {
-  QTemporaryDir recovery_directory(QDir::tempPath() + QStringLiteral("/rec-XXXXXX"));
-  ASSERT_TRUE(recovery_directory.isValid());
-  const auto root     = std::filesystem::path(recovery_directory.path().toStdWString());
-  const auto package  = root_ / "project.alcd";
-  const auto live     = RecoveryFixture(root_);
-  auto       recovery = ProjectRecoveryStore::Create(root, package, live->GetProjectUUID());
-  live->SetRecoveryStore(recovery);
-  EXPECT_TRUE(recovery->SelectInput(std::nullopt).package.empty());
-  EXPECT_FALSE(recovery->SelectInput(std::nullopt).conflicts);
-  const auto journal = recovery->journal_path();
-  const auto backup  = journal.parent_path() / "saved.journal";
-  std::filesystem::rename(journal, backup);
-  std::filesystem::create_directory(journal);
-
-  EXPECT_THROW(recovery->CommitRating({1, 4}, [&] { live->ReplayRecoveryRating({1, 4}); }),
-               std::runtime_error);
-  EXPECT_EQ(live->GetStorage()->GetImageStore().GetImageById(1)->exif_display_.rating_, 4);
-  bool later_ran = false;
-  EXPECT_THROW(recovery->CommitRating({2, 5}, [&] { later_ran = true; }), std::runtime_error);
-  EXPECT_FALSE(later_ran);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
-  const auto           failed = writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace);
-  EXPECT_EQ(failed.step, ProjectSaveStep::kCapture);
-  EXPECT_FALSE(std::filesystem::exists(package));
-
-  ASSERT_TRUE(std::filesystem::remove(journal));
-  std::filesystem::rename(backup, journal);
-  recovery->RetryAppend();
-  std::vector<ProjectRatingRecoveryRecord> records;
-  recovery->Replay(0, [&](ProjectRatingRecoveryRecord record) { records.push_back(record); });
-  ASSERT_EQ(records.size(), 1u);
-  EXPECT_EQ(records.front().rating, 4);
-  ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
-  EXPECT_TRUE(std::filesystem::is_regular_file(package));
-}
-
-TEST_F(ProjectRecoveryStoreTest, CrashAfterReplacementReplaysOnlyUnpublishedRecords) {
-  QTemporaryDir recovery_directory(QDir::tempPath() + QStringLiteral("/rec-XXXXXX"));
-  ASSERT_TRUE(recovery_directory.isValid());
-  const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
-  const auto           package = root_ / "project.alcd";
-  const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
-  ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
-
-  ASSERT_NO_FATAL_FAILURE(TerminateRecoveryProcess(root, package, QStringLiteral("replace")));
-
-  const auto entries = ProjectRecoveryStore::Discover(root, package);
+TEST_F(ProjectRecoveryStoreTest, DamagedWorkspaceKeepsSavedPackageAvailable) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("checkpoint")));
+  const auto entries = ProjectRecoveryStore::Discover(root_, package_);
   ASSERT_EQ(entries.size(), 1u);
-  ASSERT_TRUE(entries.front().prepared);
-  ASSERT_TRUE(entries.front().published);
-  EXPECT_NE(entries.front().prepared->checksum, entries.front().published->checksum);
-  auto     source   = ProjectRecoveryStore::Open(root, entries.front());
-  uint64_t verified = 0;
-  ASSERT_TRUE(project_pack::VerifyPackedProject(package, &verified, nullptr));
-  const auto input = source->SelectInput(verified);
-  EXPECT_FALSE(input.conflicts);
-  ASSERT_EQ(input.offset, entries.front().prepared->offset);
-  std::vector<ProjectRatingRecoveryRecord> suffix;
-  source->Replay(input.offset,
-                 [&](ProjectRatingRecoveryRecord record) { suffix.push_back(record); });
-  ASSERT_EQ(suffix.size(), 1u);
-  EXPECT_EQ(suffix.front().image_id, 2u);
-  EXPECT_EQ(suffix.front().rating, 5);
-  source.reset();
-
-  QProcess reopen;
-  reopen.start(QStringLiteral(ALCEDO_PROJECT_RECOVERY_PROCESS_PATH),
-               {QString::fromStdWString(root.wstring()), QString::fromStdWString(package.wstring()),
-                QStringLiteral("reopen")});
-  ASSERT_TRUE(reopen.waitForFinished(15000)) << reopen.errorString().toStdString();
-  EXPECT_EQ(reopen.exitStatus(), QProcess::NormalExit);
-  EXPECT_EQ(reopen.exitCode(), 0) << reopen.readAllStandardError().toStdString();
-}
-
-TEST_F(ProjectRecoveryStoreTest, PreparedPackageBeforeReplaceKeepsPublishedOffset) {
-  QTemporaryDir recovery_directory(QDir::tempPath() + QStringLiteral("/rec-XXXXXX"));
-  ASSERT_TRUE(recovery_directory.isValid());
-  const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
-  const auto           package = root_ / "project.alcd";
-  const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
-  ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
-  const auto before = ReadAll(package);
-
-  ASSERT_NO_FATAL_FAILURE(TerminateRecoveryProcess(root, package, QStringLiteral("prepare")));
-  EXPECT_EQ(ReadAll(package), before);
-  const auto entries = ProjectRecoveryStore::Discover(root, package);
-  ASSERT_EQ(entries.size(), 1u);
-  ASSERT_TRUE(entries.front().prepared);
-  ASSERT_TRUE(entries.front().published);
-  auto       source = ProjectRecoveryStore::Open(root, entries.front());
-  const auto input  = source->SelectInput(entries.front().published->checksum);
-  EXPECT_EQ(input.offset, 0u);
-  std::vector<ProjectRatingRecoveryRecord> records;
-  source->Replay(input.offset,
-                 [&](ProjectRatingRecoveryRecord record) { records.push_back(record); });
-  ASSERT_EQ(records.size(), 2u);
-  EXPECT_EQ(records[0].rating, 3);
-  EXPECT_EQ(records[1].rating, 5);
-  source.reset();
-
-  const auto workspace = root_ / "reopened";
-  std::filesystem::create_directory(workspace);
-  const auto opened = OpenProjectWithRecovery(root, package, workspace, QStringLiteral("reopened"));
-  ASSERT_TRUE(opened.project);
-  auto& images = opened.project->GetStorage()->GetImageStore();
-  EXPECT_EQ(images.GetImageById(1)->exif_display_.rating_, 3);
-  EXPECT_EQ(images.GetImageById(2)->exif_display_.rating_, 5);
-}
-
-TEST_F(ProjectRecoveryStoreTest, DamagedJournalOffersSavedPackageAndPreservesLocalFiles) {
-  QTemporaryDir recovery_directory(QDir::tempPath() + QStringLiteral("/rec-XXXXXX"));
-  ASSERT_TRUE(recovery_directory.isValid());
-  const auto           root    = std::filesystem::path(recovery_directory.path().toStdWString());
-  const auto           package = root_ / "project.alcd";
-  const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
-  ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
-  const auto            saved_bytes = ReadAll(package);
-  std::filesystem::path journal;
-  {
-    const auto session = root_ / "session";
-    std::filesystem::create_directory(session);
-    const auto opened = OpenProjectWithRecovery(root, package, session, QStringLiteral("session"));
-    ASSERT_TRUE(opened.project);
-    const auto& recovery = opened.project->GetRecoveryStore();
-    recovery->CommitRating({1, 2}, [&] { opened.project->ReplayRecoveryRating({1, 2}); });
-    recovery->CommitRating({2, 3}, [&] { opened.project->ReplayRecoveryRating({2, 3}); });
-    journal = recovery->journal_path();
-  }
-  {
-    std::fstream file(journal, std::ios::binary | std::ios::in | std::ios::out);
-    ASSERT_TRUE(file);
-    file.seekp(-1, std::ios::end);
-    file.put('\x04');
-    ASSERT_TRUE(file);
-  }
-  const auto before  = ReadAll(journal);
-  const auto entries = ProjectRecoveryStore::Discover(root, package);
-  ASSERT_EQ(entries.size(), 1u);
-  EXPECT_THROW((void)ProjectRecoveryStore::Open(root, entries.front()), std::runtime_error);
-
-  const auto automatic = root_ / "automatic";
-  std::filesystem::create_directory(automatic);
-  const auto choice =
-      OpenProjectWithRecovery(root, package, automatic, QStringLiteral("automatic"));
-  EXPECT_FALSE(choice.project);
+  ASSERT_TRUE(std::filesystem::remove(entries.front().db_path));
+  project_pack::ProjectWorkspaceLock detect_owner;
+  auto                               choice = Open(detect_owner);
+  ASSERT_FALSE(choice.project);
   EXPECT_FALSE(choice.recovery_error.isEmpty());
   ASSERT_EQ(choice.choices.size(), 1u);
-
-  const auto saved = root_ / "saved";
-  std::filesystem::create_directory(saved);
-  const auto opened = OpenProjectWithRecovery(root, package, saved, QStringLiteral("saved"),
-                                              {ProjectRecoveryOpenMode::kOpenSaved});
-  ASSERT_TRUE(opened.project);
-  const auto image = opened.project->GetStorage()->GetImageStore().GetImageById(1);
-  ASSERT_TRUE(image);
-  EXPECT_EQ(image->exif_display_.rating_, 0);
-  EXPECT_EQ(ReadAll(package), saved_bytes);
-  EXPECT_EQ(ReadAll(journal), before);
-  EXPECT_TRUE(std::filesystem::exists(entries.front().directory / "session.json"));
+  project_pack::ProjectWorkspaceLock saved_owner;
+  auto saved = Open(saved_owner, {ProjectRecoveryOpenMode::kOpenSaved});
+  ASSERT_TRUE(saved.project);
+  EXPECT_TRUE(std::filesystem::exists(entries.front().directory));
 }
 
-TEST_F(ProjectRecoveryStoreTest, ActiveOwnerIsNotOfferedForRecovery) {
-  const auto root     = root_ / "recovery";
-  const auto package  = root_ / "project.alcd";
-  const auto live     = RecoveryFixture(root_);
-  auto       recovery = ProjectRecoveryStore::Create(root, package, live->GetProjectUUID());
-  recovery->CommitRating({1, 3}, [&] { live->ReplayRecoveryRating({1, 3}); });
-
-  EXPECT_TRUE(ProjectRecoveryStore::Discover(root, package).empty());
-  recovery.reset();
-
-  const auto entries = ProjectRecoveryStore::Discover(root, package);
+TEST_F(ProjectRecoveryStoreTest, RecoverAsCopyKeepsCrashedWalAndExternallyPublishedRating) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("uncommitted")));
+  const auto entries = ProjectRecoveryStore::Discover(root_, package_);
   ASSERT_EQ(entries.size(), 1u);
-  recovery = ProjectRecoveryStore::Open(root, entries.front());
-  EXPECT_THROW((void)ProjectRecoveryStore::Open(root, entries.front()), std::runtime_error);
+  {
+    project_pack::ProjectWorkspaceLock owner;
+    auto external = Open(owner, {ProjectRecoveryOpenMode::kOpenSaved});
+    ASSERT_TRUE(external.project);
+    auto&      images = external.project->GetStorage()->GetImageStore();
+    const auto image  = images.GetImageById(1);
+    ASSERT_TRUE(image);
+    image->exif_display_.rating_ = 2;
+    images.UpdateImage(image);
+    ProjectPackageWriter writer(external.project, external.project->GetMetaPath(), package_);
+    ASSERT_TRUE(writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace).succeeded());
+  }
+  project_pack::ProjectWorkspaceLock detect_owner;
+  const auto                         choice = Open(detect_owner);
+  ASSERT_FALSE(choice.project);
+  ASSERT_EQ(choice.choices.size(), 1u);
+
+  const auto                         copy = root_ / "recovered.alcd";
+  project_pack::ProjectWorkspaceLock copy_owner;
+  auto recovered = Open(copy_owner, {ProjectRecoveryOpenMode::kRecoverAsCopy,
+                                     choice.choices.front().directory, copy});
+  ASSERT_TRUE(recovered.project);
+  ASSERT_TRUE(recovered.copied_from);
+  EXPECT_TRUE(std::filesystem::exists(entries.front().directory));
+  recovered.copied_from->Retire();
+  EXPECT_FALSE(std::filesystem::exists(entries.front().directory));
+
+  for (const auto& [package, expected] : {std::pair{package_, 2}, std::pair{copy, 3}}) {
+    std::filesystem::path              workspace;
+    project_pack::ProjectWorkspaceLock owner;
+    QString                            error;
+    ASSERT_TRUE(ProjectRecoveryStore::CreateWorkspace(root_, package, QStringLiteral("verify"),
+                                                      &workspace, &owner, &error))
+        << error.toStdString();
+    auto reopened = OpenProjectWithRecovery(root_, package, workspace, QStringLiteral("verify"),
+                                            {ProjectRecoveryOpenMode::kOpenSaved});
+    ASSERT_TRUE(reopened.project);
+    auto&      images = reopened.project->GetStorage()->GetImageStore();
+    const auto image  = images.GetImageById(1);
+    ASSERT_TRUE(image);
+    EXPECT_EQ(image->exif_display_.rating_, expected);
+    EXPECT_TRUE(images.GetImageById(2));
+  }
 }
 
-TEST_F(ProjectRecoveryStoreTest, AbandonedEmptyEntriesKeepTheBaseOnlyWhileItIsReferenced) {
-  const auto           root    = root_ / "recovery";
-  const auto           package = root_ / "project.alcd";
-  const auto           live    = RecoveryFixture(root_);
-  ProjectPackageWriter writer(live, live->GetMetaPath(), package);
-  const auto           saved = writer.SaveAndWait(ProjectPackageWriter::Publication::kReplace);
-  ASSERT_TRUE(saved.succeeded());
-  ASSERT_TRUE(saved.published_checksum);
-  const auto base =
-      root / "bases" / (project_pack::FormatChecksum(*saved.published_checksum) + ".alcd");
-  const auto open = [&](const QString& name) {
-    const auto dir = root_ / name.toStdWString();
-    std::filesystem::create_directory(dir);
-    return OpenProjectWithRecovery(root, package, dir, name).project;
-  };
-  auto active = open(QStringLiteral("active"));
-  ASSERT_TRUE(active);
-  ASSERT_TRUE(open(QStringLiteral("abandoned")));
-  EXPECT_TRUE(ProjectRecoveryStore::Discover(root, package).empty());
-  EXPECT_EQ(ReadAll(base), ReadAll(package));
-  active.reset();
-  EXPECT_TRUE(ProjectRecoveryStore::Discover(root, package).empty());
-  EXPECT_FALSE(std::filesystem::exists(base));
+TEST_F(ProjectRecoveryStoreTest, OccupiedCopyDestinationIsRejectedByPackageWriter) {
+  ASSERT_NO_FATAL_FAILURE(CrashWithChanges(QStringLiteral("uncommitted")));
+  const auto entries = ProjectRecoveryStore::Discover(root_, package_);
+  ASSERT_EQ(entries.size(), 1u);
+  const auto copy = root_ / "occupied.alcd";
+  ASSERT_TRUE(std::filesystem::copy_file(package_, copy));
+  project_pack::ProjectWorkspaceLock owner;
+  EXPECT_THROW(
+      (void)Open(owner, {ProjectRecoveryOpenMode::kRecoverAsCopy, entries.front().directory, copy}),
+      project_pack::PackedProjectChanged);
+  EXPECT_TRUE(std::filesystem::exists(entries.front().directory));
 }
 
 }  // namespace

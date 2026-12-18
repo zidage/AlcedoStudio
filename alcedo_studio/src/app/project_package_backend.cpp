@@ -733,7 +733,9 @@ void RemoveAbandonedProjectTempFiles(const std::filesystem::path& root) {
     }
 
     if (is_workspace) {
-      if (!entry.is_directory(entry_error) || entry_error || WorkspaceIsInUse(entry.path())) {
+      // A registered recovery workspace must survive even if its owner crashed.
+      if (!entry.is_directory(entry_error) || entry_error || WorkspaceIsInUse(entry.path()) ||
+          std::filesystem::exists(entry.path() / "session.recovery", entry_error) || entry_error) {
         continue;
       }
       if (album_util::CleanupWorkspaceDirectory(entry.path())) {

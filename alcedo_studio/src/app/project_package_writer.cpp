@@ -116,26 +116,18 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
     const auto snapshot = staged / "project.db";
     const auto metadata = staged / "project.json";
     const auto& recovery = project_->GetRecoveryStore();
-    const auto capture = [&] {
-      if (!packages->CreateLiveDbSnapshot(project_, snapshot, &error)) {
-        throw std::runtime_error(error.toStdString());
-      }
-    };
-    uint64_t offset = 0;
-    if (recovery) {
-      offset = recovery->Capture(capture);
-    } else {
-      capture();
+    if (!packages->CreateLiveDbSnapshot(project_, snapshot, &error)) {
+      return {step, error};
     }
 
     step = ProjectSaveStep::kMetadata;
     project_->WritePackageMetadata(metadata, snapshot);
 
-    ProjectRecoveryPublication recovery_publication{0, offset};
-    const project_pack::BeforePackageReplace prepare = [&](uint64_t checksum) {
-      recovery_publication.checksum = checksum;
+    uint64_t                                 published_checksum = 0;
+    const project_pack::BeforePackageReplace prepare            = [&](uint64_t checksum) {
+      published_checksum = checksum;
       if (recovery) {
-        recovery->RecordPrepared(recovery_publication);
+        recovery->RecordPrepared(checksum);
       }
     };
     step = ProjectSaveStep::kPublish;
@@ -146,9 +138,9 @@ auto ProjectPackageWriter::Save(const Request& request) -> ProjectSaveResult {
     }
     if (recovery) {
       step = ProjectSaveStep::kRecovery;
-      recovery->RecordPublished(recovery_publication);
+      recovery->RecordPublished(published_checksum);
     }
-    return {ProjectSaveStep::kComplete, {}, {}, recovery_publication.checksum};
+    return {ProjectSaveStep::kComplete, {}, {}, published_checksum};
   } catch (const project_pack::PackedProjectChanged&) {
     // The existing Maintenance job reports this conflict separately from an I/O failure.
     return {step, QString(), std::current_exception()};

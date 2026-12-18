@@ -28,6 +28,7 @@ enum class ProjectOpenMode {
   kLoadOrCreate = 0,
   kLoadExisting,
   kCreateNew,
+  kRecoverExisting,
 };
 
 class ProjectService {
@@ -43,19 +44,16 @@ class ProjectService {
   /// Update only the data summary of staged package metadata through its existing owner.
   /// Keeps project identity and counters. Throws on invalid JSON or a failed checked write.
   static void RefreshPackageDataSummary(const std::filesystem::path& meta_path, Storage& storage);
-  void LoadProject(const std::filesystem::path& meta_path);
-  /// The loader binds recovery before it shares this project with the runtime owners.
+  void LoadProject(const std::filesystem::path& meta_path, bool require_workspace_paths = false);
+  /// The loader binds recovery before entry, under exclusion with the package writer.
   void SetRecoveryStore(std::shared_ptr<ProjectRecoveryStore> store) {
     recovery_store_ = std::move(store);
   }
   [[nodiscard]] auto GetRecoveryStore() const -> const std::shared_ptr<ProjectRecoveryStore>& {
     return recovery_store_;
   }
-  /// Verify the journal identity or supply it for an empty or older base without a stored UUID.
+  /// Verify the workspace identity or restore it for metadata without a stored UUID.
   void UseRecoveryIdentity(const std::string& uuid);
-  /// Replay a committed rating through the image store before publishing this runtime.
-  void ReplayRecoveryRating(ProjectRatingRecoveryRecord record);
-
   auto GetStorage() const -> std::shared_ptr<Storage> { return storage_; }
 
   auto GetSleeveService() const -> std::shared_ptr<SleeveServiceImpl> { return sleeve_service_; }
