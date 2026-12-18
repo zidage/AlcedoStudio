@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/zh-cn/">项目网站</a> | <a href="https://aoraw.org/">Project website</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">文档</a> | <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8">下载 v0.3.8</a>
+  <a href="https://aoraw.org/zh-cn/">项目网站</a> | <a href="https://aoraw.org/">Project website</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">文档</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.8">下载 v0.3.8</a>
 </p>
 
 <p align="right"><a href="./README.md">English</a> | <a href="./README.zh-CN.md"><strong>简体中文</strong></a></p>
@@ -47,7 +47,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 - **对比**：A 和 B 直接显示在编辑器视口中，对比时可以缩放和平移。
 - **白平衡吸管、HSL 吸管**，以及八个命名色带，橙色有了独立的色带。
 - **项目维护**：找出重复条目、丢失的源文件，以及导入后发生变化的源文件。由 ClearSights 贡献。
-- **Vulkan 成为唯一的 GPU 后端。** 显卡没有 Vulkan 1.3 驱动时，请使用 [0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)，它是最后一个带 CUDA、OpenCL 和 Metal 的版本。
+- **Vulkan 成为唯一的 GPU 后端。** 显卡没有 Vulkan 1.3 驱动时，请使用 [0.3.8 预览版](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview)，它是最后一个带 CUDA、OpenCL 和 Metal 的版本。
 - **Linux AppImage（实验性）。** Linux 移植由 steveyang137 开始。
 - **Apache-2.0。** AltRaw 的许可证由 GPL-3.0 改为 Apache-2.0，见[许可证](#许可证)。
 
@@ -162,7 +162,7 @@ RAW 解码、节点调色、LUT、导出和 alcedo-cli 的介绍见[功能详解
 - **Windows** 10 或 11，x64，GPU 及其驱动需支持 Vulkan 1.3。
 - **macOS** 13.3 或更高版本，Apple Silicon（M1 或更新）。Vulkan 通过应用内附带的 MoltenVK 运行。
 - **Linux（实验性）**：x86_64，需要 Vulkan 1.3 驱动，可用于 Wayland 和 X11 会话。AppImage 在 Ubuntu 22.04 上构建，可以在 glibc 2.35 及以上的发行版上启动。它使用发行版自带的 Vulkan 加载器和 libOpenGL（Ubuntu 上是 `libvulkan1` 和 `libopengl0`）。目前只在软件 Vulkan 驱动上运行过，非常欢迎在真实 Linux 显卡上试用并反馈。Linux 上暂不支持所有 AI 功能。应用内更新覆盖 Windows 和 macOS；Linux 上请从发布页下载新的 AppImage。
-- 0.3.8 预览版是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [AltRaw 0.3.8 预览版](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview)。
+- 0.3.8 预览版是最后一个带 CUDA、OpenCL 和 Metal 后端的版本。GPU 没有 Vulkan 1.3 驱动时，请使用 [AltRaw 0.3.8 预览版](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview)。
 - 内存至少 8 GB，大型图库建议 16 GB 或以上。
 
 在 Linux 上启动 AppImage：
@@ -178,9 +178,9 @@ chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
 
 | 功能 | Issue |
 | --- | --- |
-| 一键重置照片的全部调整 | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
-| 更多锐化与清晰度选项（半径、阈值、细节） | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
-| 绘制平行线进行几何校正 | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
+| 一键重置照片的全部调整 | [#1324](https://github.com/zidage/AltRaw/issues/1324) |
+| 更多锐化与清晰度选项（半径、阈值、细节） | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
+| 绘制平行线进行几何校正 | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
 
 ## 文档
 
@@ -190,7 +190,7 @@ chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
 
 AltRaw 基于许多开源项目及其作者的工作。
 
-- 社区贡献：ClearSights 编写了项目维护（[#1236](https://github.com/zidage/AlcedoStudio/pull/1236)）和导入时跳过重复文件（[#798](https://github.com/zidage/AlcedoStudio/pull/798)）；steveyang137 开始了 Linux 移植（[#87](https://github.com/zidage/AlcedoStudio/pull/87)）。
+- 社区贡献：ClearSights 编写了项目维护（[#1236](https://github.com/zidage/AltRaw/pull/1236)）和导入时跳过重复文件（[#798](https://github.com/zidage/AltRaw/pull/798)）；steveyang137 开始了 Linux 移植（[#87](https://github.com/zidage/AltRaw/pull/87)）。
 - 截图中的照片来自 Ryan Breitkreutz（Signature Edits 免费 RAW 素材）、[pixls.us](https://discuss.pixls.us/c/processing/playraw/) 的 Play Raw 社区（CC BY-SA 4.0）和 zidage，每张截图下方都写明了作者。
 - 胶片模拟 LUT 来自 [JanLohse/spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) 和 [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm)。
 - 胶片印片的光谱模拟受 [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm) 和 [DhaliwalX/fotufilm-engine](https://github.com/DhaliwalX/fotufilm-engine) 启发。胶片数据使用 [spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) 数字化的数据手册，以及 fotufilm 的 Astia 100F 配置文件（CC BY-SA 4.0）。
