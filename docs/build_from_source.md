@@ -433,8 +433,10 @@ files next to `alcedo_main`.
 
 macOS:
 ```bash
+# The pinned DuckDB release (one time). Project saves need DuckDB 1.5.0 or later.
+bash scripts/install_duckdb_macos.sh "$HOME/duckdb"
 # Preferred full pipeline (configure + install + verify + CPack DMG/ZIP):
-bash scripts/package_macos.sh
+bash scripts/package_macos.sh --duckdb-dir "$HOME/duckdb"
 # Or, after an existing macos_release configure:
 cmake --build --preset macos_package
 ```

@@ -1156,35 +1156,30 @@ if(TARGET ${ALCEDO_MAIN_BIN})
                 DESTINATION "${_bundle_frameworks_dest}")
         endif()
         if(DEFINED ALCEDO_LENSFUN_LIBRARY_DIR AND NOT "${ALCEDO_LENSFUN_LIBRARY_DIR}" STREQUAL "")
-            set(_lensfun_soname_path "${ALCEDO_LENSFUN_LIBRARY_DIR}/liblensfun.2.dylib")
-            file(REAL_PATH "${_lensfun_soname_path}" _lensfun_real_path)
-            if(EXISTS "${_lensfun_real_path}")
-                install(FILES "${_lensfun_real_path}"
-                    DESTINATION "${_bundle_frameworks_dest}"
-                    OPTIONAL
-                )
-                get_filename_component(_lensfun_real_name "${_lensfun_real_path}" NAME)
-                if(NOT "${_lensfun_real_name}" STREQUAL "liblensfun.2.dylib")
-                    install(CODE
-                        "set(_frameworks_dir \"\${CMAKE_INSTALL_PREFIX}/${_bundle_frameworks_dest}\")
-                         file(MAKE_DIRECTORY \"\${_frameworks_dir}\")
-                         file(REMOVE \"\${_frameworks_dir}/liblensfun.2.dylib\")
+            # liblensfun.2.dylib is a link to the versioned library. Resolve it at install
+            # time: the Lensfun build runs in the build step, so at the first configure of a
+            # new build tree the library does not exist yet, and a rule made then would install
+            # the link without its target.
+            install(CODE
+                "set(_lensfun_soname_path \"${ALCEDO_LENSFUN_LIBRARY_DIR}/liblensfun.2.dylib\")
+                 if(EXISTS \"\${_lensfun_soname_path}\")
+                     file(REAL_PATH \"\${_lensfun_soname_path}\" _lensfun_real_path)
+                     get_filename_component(_lensfun_real_name \"\${_lensfun_real_path}\" NAME)
+                     set(_frameworks_dir \"\${CMAKE_INSTALL_PREFIX}/${_bundle_frameworks_dest}\")
+                     file(REMOVE \"\${_frameworks_dir}/liblensfun.2.dylib\")
+                     file(INSTALL \"\${_lensfun_real_path}\" DESTINATION \"\${_frameworks_dir}\")
+                     if(NOT \"\${_lensfun_real_name}\" STREQUAL \"liblensfun.2.dylib\")
                          execute_process(
-                             COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"${_lensfun_real_name}\" \"\${_frameworks_dir}/liblensfun.2.dylib\"
+                             COMMAND \"${CMAKE_COMMAND}\" -E create_symlink \"\${_lensfun_real_name}\" \"\${_frameworks_dir}/liblensfun.2.dylib\"
                              RESULT_VARIABLE _alcedo_lensfun_symlink_result
                          )
                          if(NOT _alcedo_lensfun_symlink_result EQUAL 0)
                              message(FATAL_ERROR \"Failed to create lensfun soname symlink in \${_frameworks_dir}\")
                          endif()
-                        "
-                    )
-                endif()
-            else()
-                install(FILES "${_lensfun_soname_path}"
-                    DESTINATION "${_bundle_frameworks_dest}"
-                    OPTIONAL
-                )
-            endif()
+                     endif()
+                 endif()
+                "
+            )
         endif()
 
         # Ensure JPEG XL runtime deps are present for OpenImageIO/Homebrew builds.

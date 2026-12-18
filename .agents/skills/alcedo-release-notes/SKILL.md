@@ -38,7 +38,7 @@ is a later `publish_update.py` run from a `main` commit.
 
    ```text
    python scripts/update/export_release_prs.py --from-ref <old-ref> \
-     --to-ref <new-ref> --repo zidage/AlcedoStudio
+     --to-ref <new-ref> --repo zidage/AltRaw
    ```
 
    If `python` is unavailable, load the workspace dependencies and use the

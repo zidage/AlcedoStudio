@@ -20,6 +20,7 @@ codesign_timestamp="OFF"
 codesign_timestamp_set=0
 channel="stable"
 build_number=""
+duckdb_dir=""
 film_print_resource_dir="${ALCEDO_FILM_PRINT_RESOURCE_DIR:-}"
 
 usage() {
@@ -47,6 +48,11 @@ Options:
   --skip-vulkan-asset-check  Do not require MoltenVK and the Vulkan kernels in verification
   --channel stable|beta      Update channel the build checks (default: stable). Use beta for test builds.
   --build-number N           Override the automatically incremented build number.
+  --duckdb-dir PATH          Build with the DuckDB release of this directory (made by
+                             scripts/install_duckdb_macos.sh) and use its duckdb CLI for the
+                             extensions. Default: the DuckDB of the CMake cache, then the
+                             DuckDB that CMake finds. The duckdb CLI in PATH must be 1.5.0 or
+                             later: project saves write DuckDB storage version v1.5.0.
   --film-print-resource-dir PATH
                              Ship the film print resources of this directory, and require them in
                              each verification. Default: ALCEDO_FILM_PRINT_RESOURCE_DIR, then the
@@ -114,6 +120,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --film-print-resource-dir)
       film_print_resource_dir="$2"
+      shift 2
+      ;;
+    --duckdb-dir)
+      duckdb_dir="$2"
       shift 2
       ;;
     --channel)
@@ -189,6 +199,31 @@ if [[ -n "$codesign_identity" && "$codesign_identity" != "-" ]]; then
   fi
   if [[ "$codesign_timestamp_set" -eq 0 ]]; then
     codesign_timestamp="ON"
+  fi
+fi
+
+if [[ -n "$duckdb_dir" ]]; then
+  duckdb_dir="$(cd "$duckdb_dir" && pwd)"
+  for duckdb_file in duckdb duckdb.h duckdb.hpp libduckdb.dylib; do
+    if [[ ! -f "${duckdb_dir}/${duckdb_file}" ]]; then
+      echo "--duckdb-dir has no ${duckdb_file}: ${duckdb_dir}" >&2
+      echo "  Run scripts/install_duckdb_macos.sh ${duckdb_dir}" >&2
+      exit 1
+    fi
+  done
+  export PATH="${duckdb_dir}:${PATH}"
+fi
+
+# Project saves write DuckDB storage version v1.5.0. An older DuckDB builds, and then each save
+# fails, so stop before the long build. The duckdb CLI comes from the same install as the library.
+if command -v duckdb >/dev/null 2>&1; then
+  duckdb_cli_version="$(duckdb --version | awk '{print $1}')"
+  if [[ "$duckdb_cli_version" =~ ^v([0-9]+)\.([0-9]+)\. ]]; then
+    if (( BASH_REMATCH[1] < 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] < 5) )); then
+      echo "DuckDB ${duckdb_cli_version} is older than v1.5.0: $(command -v duckdb)" >&2
+      echo "  Run scripts/install_duckdb_macos.sh DIR and pass --duckdb-dir DIR." >&2
+      exit 1
+    fi
   fi
 fi
 
@@ -278,6 +313,12 @@ configure_args=(
 )
 if [[ -n "$qt_prefix" ]]; then
   configure_args+=("-DALCEDO_QT_PREFIX=${qt_prefix}")
+fi
+if [[ -n "$duckdb_dir" ]]; then
+  configure_args+=(
+    "-DDUCKDB_INC=${duckdb_dir}"
+    "-DDUCKDB_LIB=${duckdb_dir}/libduckdb.dylib"
+  )
 fi
 film_print_verify_args=(--require-film-print-resources)
 

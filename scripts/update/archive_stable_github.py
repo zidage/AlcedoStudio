@@ -28,7 +28,7 @@ STABLE_FEED = f"{PUBLIC_BASE}/updates/v1/stable"
 PLATFORMS = ("windows-x86_64", "macos-arm64")
 WEBSITE = "https://aoraw.org"
 # Cloudflare WAF returns 403 for the default Python-urllib User-Agent.
-USER_AGENT = "AlcedoStudio-archive/1.0 (+https://github.com/zidage/AlcedoStudio)"
+USER_AGENT = "AltRaw-archive/1.0 (+https://github.com/zidage/AltRaw)"
 FETCH_TIMEOUT_SECONDS = 300
 
 
@@ -203,7 +203,7 @@ def notes_source_urls(
     version_en = REPO_ROOT / "docs" / "changelog" / f"{version}.en.txt"
     links: list[str] = []
     for commit in commits:
-        base = f"https://github.com/zidage/AlcedoStudio/blob/{commit}/docs/changelog"
+        base = f"https://github.com/zidage/AltRaw/blob/{commit}/docs/changelog"
         if version_en.is_file():
             links.extend([f"{base}/{version}.en.txt", f"{base}/{version}.zh-CN.txt"])
             continue
@@ -481,7 +481,7 @@ def main() -> int:
             "This does not upload to R2 and does not read a beta feed."
         )
     )
-    parser.add_argument("--repo", default="zidage/AlcedoStudio")
+    parser.add_argument("--repo", default="zidage/AltRaw")
     parser.add_argument("--version", default="", help="Require this live marketing version.")
     parser.add_argument("--public-key-base64", default="")
     parser.add_argument("--public-key-file", type=Path, default=REPO_ROOT / "altraw" / "src" / "config" / "update_public_key.txt")
