@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.8">Download v0.3.8</a>
+  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.9">Download v0.3.9</a>
 </p>
 
 <p align="right"><a href="./README.md"><strong>English</strong></a> | <a href="./README.zh-CN.md">简体中文</a></p>
@@ -36,20 +36,18 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 
 </details>
 
-## What's New in 0.3.8
+## What's New in 0.3.9
 
 > [!WARNING]
-> **Back up every project file (`.alcd`) before you update.** 0.3.8 changes a project file as soon as it opens it, and you cannot undo that change. Photos that you edited in 0.3.7 or earlier look different in 0.3.8, because ALDRT replaces OpenDRT and LMMSE replaces RCD. If your finished work has to keep its look, export it from 0.3.7 first. The [release notes](docs/changelog/0.3.8.en.txt) list every change.
+> **Back up every project file (`.alcd`) before you update.** 0.3.9 saves a project in a new compressed format, and 0.3.8 or an earlier version may not open that project. Photos with Clarity, Sharpen, a Radial Mask, or a Linear Gradient Mask from 0.3.8 can look different in 0.3.9. The [release notes](docs/changelog/0.3.9.en.txt) list every change.
 
-- **ALDRT** is the new default display transform. On an RTX 3080 Laptop GPU it renders a 45 MP frame in 5.15 ms; OpenDRT took 13.74 ms.
-- **LMMSE** is the new Bayer demosaic. It shows less false color on high-contrast edges than RCD and runs about three times as fast.
-- **Inspect cards and the color probe** put up to three scopes beside the photo and mark the pixel under the pointer on all of them.
-- **Comparison** shows A and B in the editor viewport, so you can zoom and pan while you compare.
-- **White Balance and HSL Eyedroppers**, and eight named HSL bands with Orange as its own band.
-- **Project Maintenance** finds duplicate entries, missing source files, and source files that changed after the import. Contributed by ClearSights.
-- **Vulkan is the only GPU backend.** For a GPU without a Vulkan 1.3 driver, use the [0.3.8 preview](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview), the last release with CUDA, OpenCL, and Metal.
-- **Linux AppImage (experimental).** The port was started by steveyang137.
-- **Apache-2.0.** AltRaw changed its licence from GPL-3.0; see [License](#license).
+- **New name.** Alcedo Studio is now AltRaw. Projects, presets, settings, and downloaded AI models do not change. The project file extension (`.alcd`) and the command-line tool (`alcedo-cli`) keep their names.
+- **AMD Radeon GPUs.** We recommend 0.3.9 for AMD GPUs that could not start 0.3.8 or showed a wrong image. AltRaw needs a GPU of the GCN architecture or later with a Vulkan 1.3 driver. Update the GPU driver before the first start.
+- **Detail page** with Clarity and Sharpen for each Color Grade and for the whole image, and a view of the edited photo at 100 % or 200 %.
+- **Photo stacks** group related photos in the Library with a saved order and a cover.
+- **Date filter as a calendar**, and a **Kept** filter for the photos without the Delete mark.
+- **Back to root** in the Edit History removes all adjustments without a new history entry.
+- **Smaller project files and a faster Library.** In our test, a project with 9,685 photos went from 215 MiB to 26 MiB. A project save runs in the background.
 
 ## Key Features
 
@@ -168,8 +166,8 @@ RAW decoding, node grading, LUTs, export, and alcedo-cli are described in the [f
 To start the AppImage on Linux:
 
 ```sh
-chmod +x AlcedoStudio-0.3.8-Linux-x86_64.AppImage
-./AlcedoStudio-0.3.8-Linux-x86_64.AppImage
+chmod +x AltRaw-0.3.9-Linux-x86_64.AppImage
+./AltRaw-0.3.9-Linux-x86_64.AppImage
 ```
 
 ## Frequently Asked Features
