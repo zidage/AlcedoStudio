@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8">Download v0.3.8</a>
+  <a href="https://aoraw.org/">Project website</a> | <a href="https://aoraw.org/zh-cn/">项目网页</a> | <a href="https://zidage.github.io/AlcedoStudio_docs/docs/intro">Documentation</a> | <a href="https://github.com/zidage/AltRaw/releases/tag/v0.3.8">Download v0.3.8</a>
 </p>
 
 <p align="right"><a href="./README.md"><strong>English</strong></a> | <a href="./README.zh-CN.md">简体中文</a></p>
@@ -47,7 +47,7 @@ https://github.com/user-attachments/assets/ae0d9773-220e-4901-90f6-1989f58b0462
 - **Comparison** shows A and B in the editor viewport, so you can zoom and pan while you compare.
 - **White Balance and HSL Eyedroppers**, and eight named HSL bands with Orange as its own band.
 - **Project Maintenance** finds duplicate entries, missing source files, and source files that changed after the import. Contributed by ClearSights.
-- **Vulkan is the only GPU backend.** For a GPU without a Vulkan 1.3 driver, use the [0.3.8 preview](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview), the last release with CUDA, OpenCL, and Metal.
+- **Vulkan is the only GPU backend.** For a GPU without a Vulkan 1.3 driver, use the [0.3.8 preview](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview), the last release with CUDA, OpenCL, and Metal.
 - **Linux AppImage (experimental).** The port was started by steveyang137.
 - **Apache-2.0.** AltRaw changed its licence from GPL-3.0; see [License](#license).
 
@@ -162,7 +162,7 @@ RAW decoding, node grading, LUTs, export, and alcedo-cli are described in the [f
 - **Windows**: 10 or 11, x64, with a GPU and driver that support Vulkan 1.3.
 - **macOS**: 13.3 or later, Apple Silicon (M1 or newer). Vulkan runs through MoltenVK, which is included in the app.
 - **Linux (experimental)**: x86_64 with a Vulkan 1.3 driver, in a Wayland or X11 session. The AppImage is built on Ubuntu 22.04 and starts on distributions with glibc 2.35 or later. It uses the Vulkan loader and libOpenGL of the distribution (on Ubuntu: `libvulkan1` and `libopengl0`). So far it has run on a software Vulkan driver only, so a report from a real Linux GPU helps a lot. AI features are unavailable on Linux for now. The in-app update covers Windows and macOS; on Linux, download the new AppImage from the release page.
-- The 0.3.8 preview is the last release with the CUDA, OpenCL, and Metal backends. For a GPU without a Vulkan 1.3 driver, use [AltRaw 0.3.8 Preview](https://github.com/zidage/AlcedoStudio/releases/tag/v0.3.8-preview).
+- The 0.3.8 preview is the last release with the CUDA, OpenCL, and Metal backends. For a GPU without a Vulkan 1.3 driver, use [AltRaw 0.3.8 Preview](https://github.com/zidage/AltRaw/releases/tag/v0.3.8-preview).
 - Minimum 8 GB RAM; 16 GB or more recommended for large libraries.
 
 To start the AppImage on Linux:
@@ -178,9 +178,9 @@ Features that users ask for most often. Each one has an issue: add a 👍 or a c
 
 | Feature | Issue |
 | --- | --- |
-| Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AlcedoStudio/issues/1324) |
-| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AlcedoStudio/issues/1327) |
-| Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AlcedoStudio/issues/1328) |
+| Reset all adjustments of a photo in one step | [#1324](https://github.com/zidage/AltRaw/issues/1324) |
+| More Sharpen and Clarity controls (radius, threshold, detail) | [#1327](https://github.com/zidage/AltRaw/issues/1327) |
+| Guided geometry correction from drawn parallel lines | [#1328](https://github.com/zidage/AltRaw/issues/1328) |
 
 ## Documentation
 
@@ -190,7 +190,7 @@ User guides and developer notes are available on the [documentation site](https:
 
 AltRaw builds upon the work of many open-source projects and authors:
 
-- Community contributions: ClearSights wrote Project Maintenance ([#1236](https://github.com/zidage/AlcedoStudio/pull/1236)) and skipping duplicates on import ([#798](https://github.com/zidage/AlcedoStudio/pull/798)); steveyang137 started the Linux port ([#87](https://github.com/zidage/AlcedoStudio/pull/87)).
+- Community contributions: ClearSights wrote Project Maintenance ([#1236](https://github.com/zidage/AltRaw/pull/1236)) and skipping duplicates on import ([#798](https://github.com/zidage/AltRaw/pull/798)); steveyang137 started the Linux port ([#87](https://github.com/zidage/AltRaw/pull/87)).
 - Photos in the screenshots: Ryan Breitkreutz (Signature Edits free RAW files), the Play Raw community of [pixls.us](https://discuss.pixls.us/c/processing/playraw/) (CC BY-SA 4.0), and zidage. Each screenshot names its photographer below the image.
 - Film simulation LUTs from [JanLohse/spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) and [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm).
 - The Film Print spectral simulation is inspired by [andreavolpato/spektrafilm](https://github.com/andreavolpato/spektrafilm) and [DhaliwalX/fotufilm-engine](https://github.com/DhaliwalX/fotufilm-engine). Its film data uses the digitized datasheets of [spectral_film_lut](https://github.com/JanLohse/spectral_film_lut) and the Astia 100F profile of fotufilm (CC BY-SA 4.0).
