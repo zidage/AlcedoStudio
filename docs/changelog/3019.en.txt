@@ -1,0 +1,116 @@
+AltRaw 0.3.9 (Build 3019)
+
+In this build
+-------------
+- Corrected: AltRaw 0.3.9 did not start on PCs with Intel Iris Xe graphics.
+  The Vulkan check at the start failed and AltRaw showed the start failure.
+  We recommend this build for users with Intel graphics who could not start
+  0.3.9.
+- The Vulkan check at the first start can now take up to 60 seconds. Before,
+  the limit was 30 seconds. On Intel Iris Xe graphics, the first start after
+  an installation or a driver update can take about 40 seconds. Later starts
+  take less than one second.
+- New app icon: AltRaw has the new Porcelain icon. On Windows, the installer
+  gives the shortcuts and an AltRaw pin on the taskbar the new icon.
+
+Before you update
+-----------------
+- BACK UP EVERY PROJECT FILE (.alcd) BEFORE YOU UPDATE. Copy the files to a
+  safe place, for example to another disk. Do this for all your projects.
+- 0.3.9 saves a project in a new compressed format. 0.3.8 and earlier
+  versions may not open a project that 0.3.9 saved. Your copy is the way
+  back to the earlier version.
+- Photos with Clarity, Sharpen, a Radial Mask, or a Linear Gradient Mask
+  from 0.3.8 can look different in 0.3.9 (see "Changes to earlier edits").
+
+New name: AltRaw
+----------------
+- Alcedo Studio is now AltRaw. Your projects, presets, settings, and
+  downloaded AI models stay as they are. The project file extension (.alcd)
+  and the command-line tool (alcedo-cli) keep their names.
+- Windows: the update removes the installed version and installs AltRaw. An
+  installation folder with the name Alcedo Studio becomes the folder AltRaw,
+  for example C:\Program Files\AltRaw. The Start menu, the desktop, and the
+  list of installed apps show AltRaw. If you pinned the app to the taskbar,
+  pin it again.
+- macOS: after the in-app update, the app renames itself to AltRaw.app at its
+  first start and starts again. The DMG contains AltRaw.app. If you install
+  from the DMG, delete AlcedoStudio.app from the Applications folder.
+
+AMD Radeon GPUs
+---------------
+- We recommend this version for users with an AMD GPU who could not start
+  0.3.8 or saw a wrong image.
+- UPDATE THE GPU DRIVER BEFORE THE FIRST START.
+- AltRaw needs an AMD GPU of the GCN architecture or later, with a driver
+  that supports Vulkan 1.3.
+- Corrected: on GCN GPUs (RX 400 and RX 500, RX Vega, Radeon VII, and the
+  Vega graphics of Ryzen processors), photos showed wrong colors.
+- Corrected: on RX 5000 and RX 6000 GPUs with the Adrenalin Legacy driver,
+  some GPU kernels read and wrote memory at a wrong address.
+- The Vulkan check at the start no longer stops the start when its test
+  render differs from the expected values. The values go to the log file.
+- If AltRaw still closes at the start or shows a wrong image, report it with
+  the files of the log folder. Settings > About opens the folder.
+
+New in 0.3.9
+------------
+- Detail page: a new page of the adjustment stack, after Look. It shows the
+  edited photo at 100 % or 200 %. The Navigator card shows the area of the
+  view. Drag the grip below the view to change its height.
+- Clarity and Sharpen for each Color Grade: the Detail page shows their
+  sliders for the selected Color Grade and for the whole image.
+- Clarity has Amount, Scale, Midtone Emphasis, and Edge Protection. It
+  raises the contrast of light and shadow at medium and large scales and
+  leaves fine texture and noise almost as they are. A negative Amount
+  softens.
+- Sharpen has Amount, Radius, Threshold, Detail, and Edge Masking. A halo
+  limit keeps the edges clean. A negative Amount of a Color Grade softens
+  its area.
+- Photo stacks in the Library: group related photos into a stack with a
+  saved order and a cover. You can expand and collapse a stack, add and
+  remove photos, change the cover, change the order, split, and ungroup.
+- Date filter as a calendar: the Library inspector shows the capture dates
+  and the import dates by year, month, and day. Click a period to filter
+  and to open it.
+- Kept filter: By Custom Label has a Kept chip next to Deleted. It shows
+  the photos without the Delete mark.
+- Edit History: a new menu has Back to root, which removes all adjustments
+  without a new history entry. Redo brings the edits back until you make a
+  new change, switch the Version, or close the photo. The last row of the
+  history is the root, No Adjustments.
+- Versions: one + button with a menu replaces the two buttons that made a
+  Version.
+- Inspect cards: drag up to two cards to the top of the adjustment panel
+  on the right.
+
+Faster and smaller
+------------------
+- Project files are compressed. In our test, a project with 9,685 photos
+  went from 215 MiB to 26 MiB. An existing project gets the new format at
+  its next save.
+- A project save runs in the background, so the window stays responsive.
+- The Library grid scrolls and zooms more smoothly. A zoom step keeps the
+  photos under the pointer in place.
+- The thumbnail memory has a limit of 1/32 of the system memory and never
+  more than 1 GiB.
+- A switch between the Library and the Editor keeps the Library result and
+  its scroll position.
+- The editor renders the interactive preview at 2048 px on the long edge
+  (was 2560 px), so the sliders respond faster.
+
+Changes to earlier edits
+------------------------
+- Clarity and Sharpen use new methods. A photo with Clarity or Sharpen from
+  0.3.8 can look different.
+- Radial Masks and Linear Gradient Masks are calculated in pixels and have
+  smooth transitions. On a photo that is not square, a rotated Radial Mask
+  and the transition of a Linear Gradient Mask can cover a different area.
+
+Corrections in 0.3.9
+--------------------
+- Third-party lenses on Nikon cameras find their lens profile, for example
+  the Tamron 35-150mm F/2-2.8 for the Z mount.
+- A damaged folder entry or a damaged photo stack no longer stops the open
+  of a project. AltRaw skips the entry and reports it.
+- A scope card keeps the zoomed view when you change its type.
