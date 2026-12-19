@@ -93,8 +93,32 @@ static const float  kMaxStops = 4.0f;
 static uint  ParamUint(uint64_t params, uint offset) { return *((uint*)(params + offset)); }
 static float ParamFloat(uint64_t params, uint offset) { return *((float*)(params + offset)); }
 
-static float4*     Float4At(uint64_t address) { return (float4*)address; }
-static SharpenRow* RowAt(uint64_t address) { return (SharpenRow*)address; }
+static float4* Float4At(uint64_t address) { return (float4*)address; }
+
+// A SharpenRow is read and written as three 32-bit words. The Intel graphics compiler (igc64,
+// driver 101.7092) crashes in vkCreateComputePipelines on a load or a store of the whole 12-byte
+// struct through a device address.
+static uint* RowWordsAt(uint64_t address, uint index) {
+  return (uint*)(address + 12u * uint64_t(index));
+}
+
+static SharpenRow LoadRow(uint64_t address, uint index) {
+  uint*      words = RowWordsAt(address, index);
+  SharpenRow row;
+  row.fine    = asfloat(words[0]);
+  row.coarse  = asfloat(words[1]);
+  row.extrema = words[2];
+  return row;
+}
+
+static uint LoadRowExtrema(uint64_t address, uint index) { return RowWordsAt(address, index)[2]; }
+
+static void StoreRow(uint64_t address, uint index, SharpenRow row) {
+  uint* words = RowWordsAt(address, index);
+  words[0]    = asuint(row.fine);
+  words[1]    = asuint(row.coarse);
+  words[2]    = row.extrema;
+}
 
 static float4 SceneAt(uint64_t buffer, RWTexture2D<float4> image, int2 coord, uint width,
                       uint height) {
@@ -211,7 +235,7 @@ void sharpen_blur_h(uint3 group: SV_GroupID, uint3 local_id: SV_GroupThreadID,
   row.fine    = sum.x / norm.x;
   row.coarse  = sum.y / norm.y;
   row.extrema = HalfBits(low) | (HalfBits(high) << 16u);
-  RowAt(push.horizontal)[uint(y) * push.width + uint(x)] = row;
+  StoreRow(push.horizontal, uint(y) * push.width + uint(x), row);
 }
 
 groupshared float2 smooth_tile[kTileCount];
@@ -264,13 +288,13 @@ void sharpen_apply(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID,
                           int(push.width) - 1);
     const int y   = clamp(int(group.y * kTileEdge + index / kTileSpan) - kApron, 0,
                           int(push.height) - 1);
-    const SharpenRow center = RowAt(push.horizontal)[uint(y) * push.width + uint(x)];
+    const SharpenRow center = LoadRow(push.horizontal, uint(y) * push.width + uint(x));
     float2           sum    = float2(center.fine, center.coarse);
     float2           norm   = float2(1.0f, 1.0f);
     for (int t = 1; t <= radius; ++t) {
-      const SharpenRow above  = RowAt(push.horizontal)[uint(max(y - t, 0)) * push.width + uint(x)];
+      const SharpenRow above  = LoadRow(push.horizontal, uint(max(y - t, 0)) * push.width + uint(x));
       const SharpenRow below  =
-          RowAt(push.horizontal)[uint(min(y + t, int(push.height) - 1)) * push.width + uint(x)];
+          LoadRow(push.horizontal, uint(min(y + t, int(push.height) - 1)) * push.width + uint(x));
       const float2     weight = float2(apply_fine_weights[t], apply_coarse_weights[t]);
       sum += weight * float2(above.fine + below.fine, above.coarse + below.coarse);
       norm += 2.0f * weight;
@@ -317,7 +341,7 @@ void sharpen_apply(uint3 id: SV_DispatchThreadID, uint3 group: SV_GroupID,
     float     high           = luma;
     for (int t = -extrema_radius; t <= extrema_radius; ++t) {
       const int  y   = clamp(gid.y + t, 0, int(push.height) - 1);
-      const uint row = RowAt(push.horizontal)[uint(y) * push.width + id.x].extrema;
+      const uint row = LoadRowExtrema(push.horizontal, uint(y) * push.width + id.x);
       low            = min(low, HalfValue(row & 0xffffu));
       high           = max(high, HalfValue(row >> 16u));
     }
