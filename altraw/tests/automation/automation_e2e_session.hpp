@@ -120,7 +120,7 @@ class AutomationE2ETestBase : public ui::test::ApplicationModuleHostTestFixture 
   /// Saves a passed Vulkan start check of this computer and version in the settings of the
   /// session, so the host starts without the check child (#1302). These tests cover the commands;
   /// AutomationHeadlessSessionTest and VulkanStartCheckGpuTest cover the check. On the macOS CI
-  /// runner (a paravirtual GPU) one check takes 20 to 30 s, at its time limit (#1432).
+  /// runner (a paravirtual GPU) one check takes 20 to 30 s (#1432).
   void SaveVulkanStartCheckPass() const {
     // The host reads <settings dir>/<organization>/<application>.ini (QSettings::IniFormat). On
     // macOS a default QSettings names the folder by the organization domain.

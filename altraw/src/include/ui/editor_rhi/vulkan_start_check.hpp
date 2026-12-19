@@ -32,7 +32,9 @@ namespace altraw::editor_rhi {
 // again.
 
 // The time limit of the child: it must hold for a slow integrated GPU with a cold driver cache.
-inline constexpr std::chrono::milliseconds kVulkanStartCheckTimeLimit{30000};
+// Intel Iris Xe (driver 101.7092) took 31.5 s for the kernels of v0.3.9 with part of the driver
+// cache warm (#1614).
+inline constexpr std::chrono::milliseconds kVulkanStartCheckTimeLimit{60000};
 
 // The test switch of the child: crash or hang (alcedo-gpu-check reads it).
 inline constexpr const char* kVulkanStartCheckTestFaultVariable =
