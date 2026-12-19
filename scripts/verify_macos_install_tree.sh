@@ -328,6 +328,32 @@ assert_file_contains() {
   fi
 }
 
+# App icon (altraw/src/config/ICON/AltRaw-Porcelain): CFBundleIconName names the layered macOS 26
+# icon that actool compiled into Assets.car, and CFBundleIconFile names the Classic ICNS, copied
+# unchanged. A bundle without Assets.car comes from an actool older than Xcode 26.
+classic_icns="$(dirname "${BASH_SOURCE[0]}")/../altraw/src/config/ICON/AltRaw-Porcelain/macOS/Classic/AltRaw.icns"
+info_plist="${contents_dir}/Info.plist"
+icon_file="$(plutil -extract CFBundleIconFile raw -o - "$info_plist" 2>/dev/null)" ||
+  fail "Info.plist has no CFBundleIconFile"
+icon_name="$(plutil -extract CFBundleIconName raw -o - "$info_plist" 2>/dev/null)" ||
+  fail "Info.plist has no CFBundleIconName; build with the actool of Xcode 26 or later"
+[[ "$icon_file" == "AltRaw.icns" ]] || fail "CFBundleIconFile is ${icon_file}, expected AltRaw.icns"
+[[ "$icon_name" == "AltRaw" ]] || fail "CFBundleIconName is ${icon_name}, expected AltRaw"
+cmp -s "${resources_dir}/AltRaw.icns" "$classic_icns" ||
+  fail "${resources_dir}/AltRaw.icns is not the Classic ICNS of the Porcelain package"
+assert_file "${resources_dir}/Assets.car"
+car_info="$(xcrun assetutil --info "${resources_dir}/Assets.car")" ||
+  fail "cannot read ${resources_dir}/Assets.car"
+grep -F -q '"Name" : "AltRaw"' <<<"$car_info" || fail "Assets.car has no asset named AltRaw"
+grep -F -q '"AssetType" : "IconImageStack"' <<<"$car_info" ||
+  fail "Assets.car has no layered icon (IconImageStack) for macOS 26"
+grep -F -q '"AssetType" : "MultiSized Image"' <<<"$car_info" ||
+  fail "Assets.car has no flat icon images for macOS 15 and earlier"
+for retired_icon in alcedo_icon.icns alcedo_studio_or.icns alcedo_studio_ao.icns; do
+  [[ ! -e "${resources_dir}/${retired_icon}" ]] ||
+    fail "a retired app icon is in the bundle: ${resources_dir}/${retired_icon}"
+done
+
 assert_file "${resources_dir}/LICENSE"
 assert_file "${resources_dir}/NOTICE"
 assert_file "${resources_dir}/THIRD_PARTY_NOTICE.txt"

@@ -5,8 +5,9 @@
 
     Explorer, Start Menu, and desktop shortcuts read the EXE icon from the PE
     resource directory, not from the Qt RCC payload. Incremental MSVC builds
-    used to keep a stale .res when only alcedo_icon.ico changed, so this check
-    compares RT_ICON blobs against the ICO image payloads.
+    used to keep a stale .res when only the ICO changed, so this check
+    compares RT_ICON blobs against the ICO image payloads. The ICO is
+    altraw/src/config/ICON/AltRaw-Porcelain/Windows/AltRaw.ico.
 #>
 param(
     [Parameter(Mandatory = $true)][string]$Exe,

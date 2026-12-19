@@ -367,24 +367,21 @@ int main(int argc, char* argv[]) {
                                              ? startup.diagnostics.notes
                                              : startup.diagnostics.adapter_description));
 
-  // Platform window / taskbar fallback icon.
-  // Windows: multi-res ICO (running-app taskbar + Alt-Tab) from Qt RCC.
-  // Explorer / Start Menu / desktop shortcuts use the PE RT_ICON compiled
-  // from alcedo_main.rc; keep that resource on the same ICO. Other
-  // non-Apple platforms use the PNG master.
-  // On macOS, do not replace the bundle icon at runtime: Dock and Finder load
-  // the ICNS resource through CFBundleIconFile, preserving the system-rendered
-  // icon appearance while the application is running.
+  // Window, taskbar, and Alt-Tab icon on Windows and Linux. Every size of the Porcelain package
+  // up to 256 px is added at its own pixel size, so Qt uses the hand-drawn 16 to 32 px images
+  // instead of scaling a large one. They are the same pixels as the frames of the Windows ICO
+  // that alcedo_main.rc compiles for Explorer, Start Menu, and desktop shortcuts.
+  // On macOS, do not replace the bundle icon at runtime: Dock and Finder load it from the
+  // bundle (Assets.car through CFBundleIconName, the ICNS through CFBundleIconFile), and a
+  // window icon would replace the system rendering of the layered macOS 26 icon.
 #if !defined(Q_OS_MACOS)
   {
-#if defined(Q_OS_WIN)
-    QIcon app_icon(QStringLiteral(":/ICON/alcedo_icon.ico"));
-    if (app_icon.isNull()) {
-      app_icon = QIcon(QStringLiteral(":/ICON/alcedo_icon.png"));
+    QIcon app_icon;
+    for (const int size : {16, 20, 24, 28, 30, 32, 36, 40, 44, 48, 50, 60, 64, 72, 80, 96, 128,
+                           192, 256}) {
+      app_icon.addFile(QStringLiteral(":/ICON/AltRaw-Porcelain/PNG/AltRaw-%1.png").arg(size),
+                       QSize(size, size));
     }
-#else
-    QIcon app_icon(QStringLiteral(":/ICON/alcedo_icon.png"));
-#endif
     app.setWindowIcon(app_icon);
   }
 #endif

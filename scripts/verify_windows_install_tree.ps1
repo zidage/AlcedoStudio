@@ -56,7 +56,7 @@ foreach ($developmentDir in @('include', 'lib', 'share')) {
 $requiredFiles = @(
     'alcedo_main.exe',
     'alcedo-cli.exe',
-    'alcedo_studio_ao.ico',
+    'altraw_porcelain.ico',
     'alcedo_mind.exe',
     'DirectML.dll',
     'onnxruntime.dll',
@@ -181,13 +181,25 @@ if (-not $SkipVulkanAssetCheck) {
     }
 }
 
+# The app icon is the hand-made ICO of the Porcelain package: the EXE resource and the sidecar of
+# the shortcuts must hold it unchanged. A sidecar of a retired mark means a stale install tree.
 $exeIconScript = Join-Path $PSScriptRoot 'verify_windows_exe_icon.ps1'
 $committedIco = (Resolve-Path -LiteralPath (
-    Join-Path $PSScriptRoot '..\altraw\src\config\ICON\alcedo_icon.ico'
+    Join-Path $PSScriptRoot '..\altraw\src\config\ICON\AltRaw-Porcelain\Windows\AltRaw.ico'
 )).Path
 & $exeIconScript -Exe (Join-Path $binDir 'alcedo_main.exe') -Ico $committedIco
 if ($LASTEXITCODE -ne 0) {
     throw "Windows EXE PE icon does not match the committed ICO."
+}
+$shortcutIco = Join-Path $binDir 'altraw_porcelain.ico'
+if ((Get-FileHash -LiteralPath $shortcutIco).Hash -ne (Get-FileHash -LiteralPath $committedIco).Hash) {
+    throw "The shortcut icon is not the committed ICO: $shortcutIco"
+}
+foreach ($retiredIco in @('alcedo_studio_ao.ico', 'alcedo_studio_or.ico', 'alcedo_icon.ico')) {
+    $retiredPath = Join-Path $binDir $retiredIco
+    if (Test-Path -LiteralPath $retiredPath) {
+        throw "A retired app icon is in the install tree: $retiredPath"
+    }
 }
 
 function Assert-FileContains {

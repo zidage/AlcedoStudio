@@ -1920,12 +1920,10 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE)
     set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
     set(CPACK_DMG_VOLUME_NAME "${ALCEDO_MACOS_PRODUCT_NAME}")
     set(CPACK_DMG_FORMAT "UDBZ")
-    # Package / DMG volume icon (same brand mark as the .app bundle).
-    set(_alcedo_macos_pkg_icns
-        "${CMAKE_SOURCE_DIR}/altraw/src/config/ICON/alcedo_icon.icns")
-    if(EXISTS "${_alcedo_macos_pkg_icns}")
-        set(CPACK_PACKAGE_ICON "${_alcedo_macos_pkg_icns}")
-    endif()
+    # DMG volume icon: the Classic ICNS of the Porcelain package, also the CFBundleIconFile of
+    # the app. A volume icon is a plain ICNS; there is no layered form of it.
+    set(CPACK_PACKAGE_ICON
+        "${CMAKE_SOURCE_DIR}/altraw/src/config/ICON/AltRaw-Porcelain/macOS/Classic/AltRaw.icns")
 elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     # ------------------------------------------------------------------
     # Windows installer packaging (WIX and/or NSIS)
@@ -1945,11 +1943,13 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
     if(EXISTS "${_pkg_res_dir}/EULA_RTF.rtf")
         set(CPACK_RESOURCE_FILE_LICENSE "${_pkg_res_dir}/EULA_RTF.rtf")
     endif()
-    if(EXISTS "${_pkg_res_dir}/alcedo.ico")
-        set(CPACK_NSIS_MUI_ICON "${_pkg_res_dir}/alcedo.ico")
-        set(CPACK_NSIS_MUI_UNIICON "${_pkg_res_dir}/alcedo.ico")
-        set(CPACK_WIX_PRODUCT_ICON "${_pkg_res_dir}/alcedo.ico")
-    endif()
+    # Installer, uninstaller, and Apps & features icon: the same hand-made ICO as the EXE
+    # resource (altraw/src/config/ICON/alcedo_main.rc).
+    set(_alcedo_windows_app_ico
+        "${CMAKE_SOURCE_DIR}/altraw/src/config/ICON/AltRaw-Porcelain/Windows/AltRaw.ico")
+    set(CPACK_NSIS_MUI_ICON "${_alcedo_windows_app_ico}")
+    set(CPACK_NSIS_MUI_UNIICON "${_alcedo_windows_app_ico}")
+    set(CPACK_WIX_PRODUCT_ICON "${_alcedo_windows_app_ico}")
 
     # --- NSIS settings ------------------------------------------------
     set(CPACK_NSIS_DISPLAY_NAME "AltRaw ${PROJECT_VERSION}")
@@ -2007,18 +2007,34 @@ elseif(WIN32 AND TARGET ${ALCEDO_MAIN_BIN})
         "https://zidage.github.io/AlcedoStudio_docs/" "Documentation"
     )
 
-    # Start-menu shortcut. Point the icon at the uniquely named sidecar so
-    # Explorer does not keep a cached OR/bird tile after an in-place upgrade
-    # to the same alcedo_main.exe path.
+    # Start-menu shortcut. Point the icon at the sidecar named for the current mark
+    # (altraw_porcelain.ico, installed by altraw/src/ui/alcedo_main/CMakeLists.txt) so Explorer
+    # does not keep a cached bird, OR, or AO tile after an in-place upgrade to the same
+    # alcedo_main.exe path.
     set(CPACK_NSIS_CREATE_ICONS_EXTRA
-        "CreateShortCut \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0"
+        "CreateShortCut \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\altraw_porcelain.ico\\\" 0"
     )
     set(CPACK_NSIS_DELETE_ICONS_EXTRA
         "Delete \\\"$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\AltRaw.lnk\\\""
     )
-    # Desktop shortcut, then ask the shell to refresh cached icons.
+    # Desktop shortcut, then the pinned taskbar shortcut, then the icon caches.
+    # Windows copies the Start-menu shortcut when the user pins AltRaw to the taskbar, so the
+    # pinned AltRaw.lnk names the sidecar of the version it was pinned with. The uninstaller of
+    # that version deletes the old sidecar, so the pin of the current user is rewritten to the
+    # current sidecar. The pin is per user; the Start-menu and desktop shortcuts can be for all
+    # users ($SV_ALLUSERS of the CPack template), so the context is restored afterwards.
+    # ie4uinit -show rebuilds the icon cache of the user, and SHChangeNotify(SHCNE_ASSOCCHANGED)
+    # makes Explorer redraw the shortcuts, the pinned tile, and alcedo_main.exe.
     string(CONCAT CPACK_NSIS_EXTRA_INSTALL_COMMANDS
-        "CreateShortCut \\\"$DESKTOP\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_studio_ao.ico\\\" 0\n"
+        "CreateShortCut \\\"$DESKTOP\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\altraw_porcelain.ico\\\" 0\n"
+        "SetShellVarContext current\n"
+        "IfFileExists \\\"$APPDATA\\\\Microsoft\\\\Internet Explorer\\\\Quick Launch\\\\User Pinned\\\\TaskBar\\\\AltRaw.lnk\\\" 0 altraw_pinned_icon_done\n"
+        "CreateShortCut \\\"$APPDATA\\\\Microsoft\\\\Internet Explorer\\\\Quick Launch\\\\User Pinned\\\\TaskBar\\\\AltRaw.lnk\\\" \\\"$INSTDIR\\\\bin\\\\alcedo_main.exe\\\" \\\"\\\" \\\"$INSTDIR\\\\bin\\\\altraw_porcelain.ico\\\" 0\n"
+        "altraw_pinned_icon_done:\n"
+        "StrCmp $SV_ALLUSERS \\\"AllUsers\\\" 0 +2\n"
+        "SetShellVarContext all\n"
+        "IfFileExists \\\"$SYSDIR\\\\ie4uinit.exe\\\" 0 +2\n"
+        "ExecWait '\\\"$SYSDIR\\\\ie4uinit.exe\\\" -show'\n"
         "System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'\n"
         # The update helpers of 0.3.8 and earlier start the app at its old path after the
         # installer ends. When a silent update moved the app to the folder AltRaw, that path is

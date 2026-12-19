@@ -1,5 +1,5 @@
 // Application icon resource for Explorer, Start Menu, and desktop shortcuts.
-// Keep the numeric ID and symbol distinct from previously shipped marks so
-// Windows does not keep serving a cached OR/bird icon for alcedo_main.exe.
-#define IDI_ALCEDO_STUDIO_AO 1
-IDI_ALCEDO_STUDIO_AO ICON "alcedo_icon.ico"
+// The ICO is the hand-made Porcelain set (16 to 128 px DIB frames, 256 px PNG frame); never
+// replace it with a set scaled from one master. The symbol names the mark it holds.
+#define IDI_ALTRAW_PORCELAIN 1
+IDI_ALTRAW_PORCELAIN ICON "AltRaw-Porcelain/Windows/AltRaw.ico"
