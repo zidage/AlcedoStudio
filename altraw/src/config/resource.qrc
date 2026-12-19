@@ -1,7 +1,24 @@
 <RCC>
   <qresource prefix="/">
-    <file>ICON/alcedo_icon.png</file>
-    <file>ICON/alcedo_icon.ico</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-16.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-20.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-24.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-28.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-30.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-32.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-36.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-40.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-44.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-48.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-50.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-60.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-64.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-72.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-80.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-96.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-128.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-192.png</file>
+    <file>ICON/AltRaw-Porcelain/PNG/AltRaw-256.png</file>
     <file>fonts/main_Inter.ttf</file>
     <file>fonts/main_Inter_italic.ttf</file>
     <file>fonts/main_IBM.ttf</file>

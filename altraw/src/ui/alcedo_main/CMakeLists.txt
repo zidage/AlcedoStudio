@@ -777,72 +777,116 @@ QmlImports = qml
 endif()
 
 if(APPLE)
-    # Brand icon pipeline (Windows + macOS):
-    #   scripts/build_app_icons.ps1  ->  cargo tauri icon
-    # writes config/ICON/alcedo_icon.{png,ico,icns}. Prefer the committed ICNS
-    # so Dock / Finder / DMG match the Windows mark without re-slicing on Apple
-    # hosts; fall back to sips+iconutil when the ICNS asset is missing.
-    set(ALCEDO_MAIN_ICON_PNG "${ALCEDO_SRC_ROOT}/config/ICON/alcedo_icon.png")
-    set(ALCEDO_MAIN_ICON_ICNS_SRC "${ALCEDO_SRC_ROOT}/config/ICON/alcedo_icon.icns")
-    set(ALCEDO_MAIN_ICONSET_DIR "${ALCEDO_BINARY_ROOT}/alcedo_icon.iconset")
-    # Keep the bundled resource name distinct from every previously shipped
-    # mark. Launch Services caches application icons by bundle metadata and
-    # resource identity; reusing alcedo_icon.icns kept the old bird, and
-    # reusing alcedo_studio_or.icns kept the OR mark after the AO refresh.
-    set(ALCEDO_MAIN_ICON_ICNS "${ALCEDO_BINARY_ROOT}/alcedo_studio_ao.icns")
+    # App icon: the AltRaw Porcelain package (config/ICON/AltRaw-Porcelain/README.md). The
+    # package is made by hand; the build copies and compiles it and never scales one image.
+    #
+    # - Assets.car, named by CFBundleIconName: actool compiles the Icon Composer package
+    #   macOS/26/AltRaw.icon. macOS 26 and later draw its layers (Liquid Glass, Default, Dark,
+    #   Clear, Tinted).
+    # - CFBundleIconFile: the Classic ICNS, a hand-made set with its own margin and shadow. It is
+    #   also the DMG volume icon (CPACK_PACKAGE_ICON in the root CMakeLists.txt).
+    #
+    # actool 26.3 also writes flat images of the .icon into Assets.car for older systems (also
+    # with --minimum-deployment-target 26.0). An appiconset of the same name given with the .icon
+    # is dropped in either input order, and a .icon inside the .xcassets is ignored, so no actool
+    # input gives macOS 15 the Classic images and macOS 26 the layers. macOS 13 to 15 therefore
+    # show the flat images of the .icon through CFBundleIconName; the Classic ICNS is the icon
+    # wherever Assets.car is not read. actool also writes a 16 and 128 pt AltRaw.icns; the build
+    # does not use it.
+    #
+    # Resource names: "AltRaw" never named a shipped icon. Launch Services caches icons by bundle
+    # and resource identity; reusing alcedo_icon.icns kept the bird, and reusing
+    # alcedo_studio_or.icns kept the OR mark after the AO refresh.
+    set(ALCEDO_MAIN_ICON_NAME "AltRaw")
+    set(ALCEDO_MAIN_ICON_SOURCE_DIR "${ALCEDO_SRC_ROOT}/config/ICON/AltRaw-Porcelain/macOS")
+    set(ALCEDO_MAIN_ICON_BUILD_DIR "${ALCEDO_BINARY_ROOT}/app_icon")
+    set(ALCEDO_MAIN_ICON_ICNS_SRC "${ALCEDO_MAIN_ICON_SOURCE_DIR}/Classic/AltRaw.icns")
+    set(ALCEDO_MAIN_ICON_ICNS "${ALCEDO_MAIN_ICON_BUILD_DIR}/${ALCEDO_MAIN_ICON_NAME}.icns")
+    add_custom_command(
+        OUTPUT "${ALCEDO_MAIN_ICON_ICNS}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${ALCEDO_MAIN_ICON_ICNS_SRC}"
+            "${ALCEDO_MAIN_ICON_ICNS}"
+        DEPENDS "${ALCEDO_MAIN_ICON_ICNS_SRC}"
+        COMMENT "Staging the Classic macOS app icon"
+        VERBATIM
+    )
+    set(ALCEDO_MAIN_ICON_RESOURCES "${ALCEDO_MAIN_ICON_ICNS}")
+    # Info.plist.in writes this text; it stays empty when there is no Assets.car.
+    set(ALCEDO_MAIN_ICON_NAME_PLIST_ENTRY "")
 
-    if(EXISTS "${ALCEDO_MAIN_ICON_ICNS_SRC}")
-        add_custom_command(
-            OUTPUT "${ALCEDO_MAIN_ICON_ICNS}"
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "${ALCEDO_MAIN_ICON_ICNS_SRC}"
-                "${ALCEDO_MAIN_ICON_ICNS}"
-            DEPENDS "${ALCEDO_MAIN_ICON_ICNS_SRC}"
-            COMMENT "Staging macOS app icon from ${ALCEDO_MAIN_ICON_ICNS_SRC}"
-            VERBATIM
+    if(ALCEDO_MACOS_BUNDLE)
+        # Icon Composer packages need the actool of Xcode 26 or later. An older actool fails on
+        # them; the bundle then has only the Classic ICNS, and verify_macos_install_tree.sh
+        # rejects the package.
+        execute_process(
+            COMMAND xcrun --find actool
+            OUTPUT_VARIABLE ALCEDO_ACTOOL_EXECUTABLE
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET
+            RESULT_VARIABLE _alcedo_actool_find_result
         )
-    else()
-        find_program(ALCEDO_SIPS_EXECUTABLE sips REQUIRED)
-        find_program(ALCEDO_ICONUTIL_EXECUTABLE iconutil REQUIRED)
-
-        if(NOT EXISTS "${ALCEDO_MAIN_ICON_PNG}")
-            message(FATAL_ERROR
-                "macOS app icon missing. Expected ${ALCEDO_MAIN_ICON_ICNS_SRC} "
-                "or ${ALCEDO_MAIN_ICON_PNG}. Generate with: "
-                "powershell -File scripts/build_app_icons.ps1 "
-                "(or cargo tauri icon <source.png>).")
+        set(_alcedo_actool_major 0)
+        if(_alcedo_actool_find_result EQUAL 0 AND EXISTS "${ALCEDO_ACTOOL_EXECUTABLE}")
+            execute_process(
+                COMMAND "${ALCEDO_ACTOOL_EXECUTABLE}" --version
+                OUTPUT_VARIABLE _alcedo_actool_version
+                ERROR_QUIET
+            )
+            if(_alcedo_actool_version MATCHES
+               "<key>short-bundle-version</key>[ \t\r\n]*<string>([0-9]+)")
+                set(_alcedo_actool_major "${CMAKE_MATCH_1}")
+            endif()
         endif()
 
-        add_custom_command(
-            OUTPUT "${ALCEDO_MAIN_ICON_ICNS}"
-            COMMAND ${CMAKE_COMMAND} -E rm -rf "${ALCEDO_MAIN_ICONSET_DIR}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${ALCEDO_MAIN_ICONSET_DIR}"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 16 16 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_16x16.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 32 32 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_16x16@2x.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 32 32 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_32x32.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 64 64 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_32x32@2x.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 128 128 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_128x128.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 256 256 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_128x128@2x.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 256 256 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_256x256.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 512 512 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_256x256@2x.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 512 512 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_512x512.png"
-            COMMAND ${ALCEDO_SIPS_EXECUTABLE} -z 1024 1024 "${ALCEDO_MAIN_ICON_PNG}" --out "${ALCEDO_MAIN_ICONSET_DIR}/icon_512x512@2x.png"
-            COMMAND ${ALCEDO_ICONUTIL_EXECUTABLE} -c icns "${ALCEDO_MAIN_ICONSET_DIR}" -o "${ALCEDO_MAIN_ICON_ICNS}"
-            DEPENDS "${ALCEDO_MAIN_ICON_PNG}"
-            COMMENT "Generating macOS app icon from ${ALCEDO_MAIN_ICON_PNG}"
-            VERBATIM
-        )
+        if(_alcedo_actool_major GREATER_EQUAL 26)
+            set(_alcedo_icon_package "${ALCEDO_MAIN_ICON_SOURCE_DIR}/26/${ALCEDO_MAIN_ICON_NAME}.icon")
+            file(GLOB_RECURSE _alcedo_icon_package_files CONFIGURE_DEPENDS
+                "${_alcedo_icon_package}/*")
+            set(_alcedo_actool_stage "${ALCEDO_MAIN_ICON_BUILD_DIR}/actool")
+            set(ALCEDO_MAIN_ICON_CAR "${ALCEDO_MAIN_ICON_BUILD_DIR}/Assets.car")
+            add_custom_command(
+                OUTPUT "${ALCEDO_MAIN_ICON_CAR}"
+                COMMAND ${CMAKE_COMMAND} -E rm -rf "${_alcedo_actool_stage}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${_alcedo_actool_stage}"
+                COMMAND "${ALCEDO_ACTOOL_EXECUTABLE}" "${_alcedo_icon_package}"
+                    --compile "${_alcedo_actool_stage}"
+                    --app-icon "${ALCEDO_MAIN_ICON_NAME}"
+                    --output-partial-info-plist "${_alcedo_actool_stage}/partial.plist"
+                    --platform macosx
+                    --target-device mac
+                    --minimum-deployment-target "${CMAKE_OSX_DEPLOYMENT_TARGET}"
+                    --errors --warnings --output-format human-readable-text
+                # actool can report a problem and exit 0; the copy fails when it wrote no catalog.
+                COMMAND ${CMAKE_COMMAND} -E copy
+                    "${_alcedo_actool_stage}/Assets.car"
+                    "${ALCEDO_MAIN_ICON_CAR}"
+                DEPENDS ${_alcedo_icon_package_files}
+                COMMENT "Compiling the macOS 26 app icon (Icon Composer) with actool"
+                VERBATIM
+            )
+            list(APPEND ALCEDO_MAIN_ICON_RESOURCES "${ALCEDO_MAIN_ICON_CAR}")
+            set(ALCEDO_MAIN_ICON_NAME_PLIST_ENTRY
+                "<key>CFBundleIconName</key>\n\t<string>${ALCEDO_MAIN_ICON_NAME}</string>")
+        else()
+            message(WARNING
+                "actool of Xcode 26 or later not found (xcrun --find actool: "
+                "'${ALCEDO_ACTOOL_EXECUTABLE}', major version ${_alcedo_actool_major}). The app "
+                "bundle gets only the Classic ICNS, and macOS 26 shows it in a system frame "
+                "instead of the layered icon. Select Xcode 26 with xcode-select for packages.")
+        endif()
     endif()
 
-    add_custom_target(AlcedoStudioMainIcon DEPENDS "${ALCEDO_MAIN_ICON_ICNS}")
+    add_custom_target(AlcedoStudioMainIcon DEPENDS ${ALCEDO_MAIN_ICON_RESOURCES})
     add_dependencies(alcedo_main AlcedoStudioMainIcon)
-    set_source_files_properties("${ALCEDO_MAIN_ICON_ICNS}" PROPERTIES
+    set_source_files_properties(${ALCEDO_MAIN_ICON_RESOURCES} PROPERTIES
         MACOSX_PACKAGE_LOCATION "Resources"
     )
-    target_sources(alcedo_main PRIVATE "${ALCEDO_MAIN_ICON_ICNS}")
-    # CFBundleIconFile — Finder, Dock, and Launchpad use this for the .app.
+    target_sources(alcedo_main PRIVATE ${ALCEDO_MAIN_ICON_RESOURCES})
+    # Info.plist.in is the Qt app template with CFBundleIconName added.
     set_target_properties(alcedo_main PROPERTIES
-        MACOSX_BUNDLE_ICON_FILE "alcedo_studio_ao.icns"
+        MACOSX_BUNDLE_ICON_FILE "${ALCEDO_MAIN_ICON_NAME}.icns"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
     )
 endif()
 
@@ -850,17 +894,16 @@ if(WIN32)
     # MSVC merges a .manifest source into the default linker manifest.
     target_sources(alcedo_main PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/alcedo_main.manifest")
 
-    # Brand icon pipeline (Windows + macOS):
-    #   scripts/build_app_icons.ps1  ->  cargo tauri icon
-    # writes config/ICON/alcedo_icon.{png,ico,icns}. Explorer / Start Menu /
-    # desktop shortcuts read the PE RT_ICON resource compiled from
-    # alcedo_main.rc, not the Qt RCC copy used by setWindowIcon.
-    set(ALCEDO_MAIN_ICON_ICO "${ALCEDO_SRC_ROOT}/config/ICON/alcedo_icon.ico")
+    # App icon: the hand-made ICO of the AltRaw Porcelain package
+    # (config/ICON/AltRaw-Porcelain/README.md). Explorer, Start Menu, and desktop shortcuts
+    # read the PE RT_ICON resource compiled from alcedo_main.rc; the window and taskbar icon is
+    # the PNG set in Qt RCC (main.cpp), the same pixels as the ICO frames.
+    set(ALCEDO_MAIN_ICON_ICO "${ALCEDO_SRC_ROOT}/config/ICON/AltRaw-Porcelain/Windows/AltRaw.ico")
     set(ALCEDO_MAIN_ICON_RC "${ALCEDO_SRC_ROOT}/config/ICON/alcedo_main.rc")
     if(EXISTS "${ALCEDO_MAIN_ICON_RC}" AND EXISTS "${ALCEDO_MAIN_ICON_ICO}")
         # rc.exe only lists the .rc as a compile input. Without OBJECT_DEPENDS,
         # incrementally packaged builds keep the previous .res and ship the
-        # retired OR mark after the ICO is refreshed.
+        # retired mark after the ICO is refreshed.
         set_source_files_properties("${ALCEDO_MAIN_ICON_RC}" PROPERTIES
             OBJECT_DEPENDS "${ALCEDO_MAIN_ICON_ICO}"
         )
@@ -874,18 +917,20 @@ if(WIN32)
         set_source_files_properties("${ALCEDO_MAIN_ICON_ICO}" PROPERTIES
             HEADER_FILE_ONLY TRUE
         )
-        # Sidecar used by NSIS Start Menu / desktop shortcuts so Explorer can
-        # pick up a newly named mark after an in-place upgrade.
+        # Sidecar of the NSIS Start Menu, desktop, and pinned taskbar shortcuts. Explorer caches
+        # icons by file path and index, so each new mark gets a new file name: the shortcuts
+        # then name a path that has no cached image after an in-place upgrade. The name is also
+        # in the root CMakeLists.txt (NSIS) and scripts/verify_windows_install_tree.ps1.
         install(FILES "${ALCEDO_MAIN_ICON_ICO}"
             DESTINATION "${CMAKE_INSTALL_BINDIR}"
-            RENAME "alcedo_studio_ao.ico"
+            RENAME "altraw_porcelain.ico"
         )
         add_custom_command(TARGET alcedo_main POST_BUILD
             COMMAND powershell -NoProfile -ExecutionPolicy Bypass
                 -File "${CMAKE_SOURCE_DIR}/scripts/verify_windows_exe_icon.ps1"
                 -Exe "$<TARGET_FILE:alcedo_main>"
                 -Ico "${ALCEDO_MAIN_ICON_ICO}"
-            COMMENT "Verifying alcedo_main.exe PE icon matches alcedo_icon.ico"
+            COMMENT "Verifying the alcedo_main.exe PE icon against the Porcelain ICO"
             VERBATIM
         )
     else()
@@ -1528,6 +1573,21 @@ if(ALCEDO_ARIA2C_BINARY AND TARGET alcedo_main)
     endif()
 endif()
 
+if(APPLE AND ALCEDO_MACOS_BUNDLE)
+    # Incremental builds do not clear files that an older target definition copied, and
+    # `cmake --install` copies the whole build-tree bundle. Remove the retired icon resources
+    # (bird, OR, AO) so the bundle holds only the icons that Info.plist names. Runs before the
+    # signing command below, which seals the bundle.
+    add_custom_command(TARGET alcedo_main POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E rm -f
+            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/alcedo_icon.icns"
+            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/alcedo_studio_or.icns"
+            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/alcedo_studio_ao.icns"
+        COMMENT "Removing retired app icon resources from the macOS bundle"
+        VERBATIM
+    )
+endif()
+
 # The linker signs the executable before the bundle resources above are copied.
 # Re-sign the complete build-tree bundle last so Launch Services and Dock see a
 # valid application identity during direct development launches as well as from
@@ -1541,12 +1601,6 @@ if(APPLE AND ALCEDO_MACOS_BUNDLE AND
         set(_alcedo_build_codesign_timestamp --timestamp=none)
     endif()
     add_custom_command(TARGET alcedo_main POST_BUILD
-        # Incremental builds do not clear files that were copied by an older
-        # target definition. Remove retired icon resources before sealing
-        # the bundle so only CFBundleIconFile's current resource can be used.
-        COMMAND ${CMAKE_COMMAND} -E rm -f
-            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/alcedo_icon.icns"
-            "$<TARGET_BUNDLE_CONTENT_DIR:alcedo_main>/Resources/alcedo_studio_or.icns"
         COMMAND ${CMAKE_COMMAND} -E touch "$<TARGET_BUNDLE_DIR:alcedo_main>"
         COMMAND "${ALCEDO_CODESIGN_EXECUTABLE}"
             --force

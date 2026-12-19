@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/header.png" alt="AltRaw" width="25%"/>
+  <img src="docs/header.png" alt="AltRaw — An alternative approach to RAW image processing and management" width="100%"/>
 </p>
 
 <p align="center">

@@ -1,0 +1,45 @@
+{
+  "fill": {
+    "linear-gradient": [
+      "srgb:0.90980,0.94510,1.00000,1.00000",
+      "srgb:0.96471,0.90980,0.95686,1.00000"
+    ]
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "Fold.svg",
+          "name": "Fold"
+        },
+        {
+          "image-name": "Option.svg",
+          "name": "Option"
+        },
+        {
+          "image-name": "Ruby.svg",
+          "name": "Ruby"
+        },
+        {
+          "image-name": "Emerald.svg",
+          "name": "Emerald"
+        },
+        {
+          "image-name": "Cobalt.svg",
+          "name": "Cobalt"
+        }
+      ],
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.32
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.15
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}

@@ -69,6 +69,14 @@ jobs:
       - name: Check std::jthread
         run: python3 scripts/check_std_jthread.py
 
+      - name: Test the app icon package check
+        run: python3 -m unittest scripts/tests/check_app_icon_assets_test.py
+
+      # The app icon package is made by hand (altraw/src/config/ICON/AltRaw-Porcelain): the ICO
+      # frames, the Qt PNGs, the Classic ICNS, and its iconsets must hold the same images.
+      - name: Check the app icon package
+        run: python3 scripts/check_app_icon_assets.py
+
       # The tests of the vendor compiler linter of the Vulkan kernel modules (#1593), on the slangc
       # test modules of scripts/tests/data/spirv_vendor_lint. The linter itself runs in the kernel
       # build on each module, and in the macos-arm-vulkan job on the kernel folder.

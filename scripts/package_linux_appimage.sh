@@ -172,8 +172,7 @@ while IFS= read -r -d '' link; do
 done < <(find "$app_dir" -type l -lname '/*' -print0)
 
 desktop_file="${app_dir}/usr/share/applications/alcedo-studio.desktop"
-icon_file="${app_dir}/usr/share/icons/hicolor/512x512/apps/alcedo-studio.png"
-mkdir -p "$(dirname "$desktop_file")" "$(dirname "$icon_file")"
+mkdir -p "$(dirname "$desktop_file")"
 cat >"$desktop_file" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -185,7 +184,16 @@ Categories=Graphics;Photography;
 Terminal=false
 StartupWMClass=alcedo_main
 DESKTOP
-cp "${repo_root}/altraw/src/config/ICON/generated/icon.png" "$icon_file"
+# The hand-made PNG of each size of the Porcelain package (16 to 32 px are drawn for their size),
+# so desktops do not scale one large image down.
+for icon_size in 16 24 32 48 64 128 256 512; do
+  icon_dir="${app_dir}/usr/share/icons/hicolor/${icon_size}x${icon_size}/apps"
+  mkdir -p "$icon_dir"
+  cp "${repo_root}/altraw/src/config/ICON/AltRaw-Porcelain/PNG/AltRaw-${icon_size}.png" \
+    "${icon_dir}/alcedo-studio.png"
+done
+# linuxdeploy takes the AppImage icon (.DirIcon) from this file.
+icon_file="${app_dir}/usr/share/icons/hicolor/512x512/apps/alcedo-studio.png"
 
 mkdir -p "$tools_dir"
 fetch_tool() {
