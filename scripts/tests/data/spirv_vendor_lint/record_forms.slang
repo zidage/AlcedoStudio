@@ -29,6 +29,13 @@ struct NestedRecord {
   Pattern pattern;
 };
 
+// A row of an array of structs at a buffer address (SharpenRow of sharpen.slang).
+struct Row {
+  float fine;
+  float coarse;
+  uint  extrema;
+};
+
 struct PushConstants {
   uint64_t record;
   uint64_t output;
@@ -68,4 +75,27 @@ void nested_record_member(uint3 id: SV_DispatchThreadID, uniform PushConstants p
   NestedRecord* record = (NestedRecord*)(push.record);
   int*          output = (int*)(push.output);
   output[id.x]         = record->pattern.width * record->tile;
+}
+
+// V4: `((Row*)address)[i]`.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void row_array_element(uint3 id: SV_DispatchThreadID, uniform PushConstants push) {
+  Row* rows = (Row*)(push.record);
+  Row  row;
+  row.fine          = float(id.x);
+  row.coarse        = rows[id.x].fine;
+  row.extrema       = id.x;
+  ((Row*)(push.output))[id.x] = row;
+}
+
+// The safe form of V4: the word address by integer arithmetic.
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void row_words(uint3 id: SV_DispatchThreadID, uniform PushConstants push) {
+  uint* input  = (uint*)(push.record + 12u * uint64_t(id.x));
+  uint* output = (uint*)(push.output + 12u * uint64_t(id.x));
+  output[0]    = asuint(float(id.x));
+  output[1]    = input[0];
+  output[2]    = id.x;
 }

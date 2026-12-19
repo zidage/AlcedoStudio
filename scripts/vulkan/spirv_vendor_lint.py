@@ -98,6 +98,24 @@ RULES: tuple[Rule, ...] = (
         record="VK4 record (raw_utils.slangh)",
         evidence="the RAW kernels of VK4 with `params->pattern.width`",
     ),
+    Rule(
+        id="V4",
+        title="element of an array of structs at a buffer address",
+        spirv_form=(
+            "an OpPtrAccessChain on a PhysicalStorageBuffer pointer to a struct: an element step "
+            "over an array of structs (`((Row*)address)[i]`), before or without a member step"),
+        safe_form=(
+            "the element address by integer arithmetic and one load or store for each scalar "
+            "field: `((uint*)(address + 12 * i))[2]` (LoadRow, StoreRow of sharpen.slang)"),
+        driver="Intel Iris Xe (driver 32.0.101.7092)",
+        effect=(
+            "vkCreateComputePipelines stops with an access violation in igc64.dll (the compiler "
+            "reads freed memory)"),
+        record="#1614",
+        evidence=(
+            "sharpen_blur_h and sharpen_apply of v0.3.9 (SharpenRow, 12 bytes); a padded 16-byte "
+            "SharpenRow crashes too; the same kernel with three 4-byte word stores compiles"),
+    ),
 )
 
 RULES_BY_ID = {rule.id: rule for rule in RULES}
@@ -363,6 +381,15 @@ class Module:
         for chain in self.chains.values():
             if not self.is_physical_storage_buffer_pointer(chain.result):
                 continue
+            # V4: an element step over structs; the element type is the pointee of the base.
+            if chain.opcode in PTR_ACCESS_CHAINS:
+                base = self._resolve(chain.base)
+                storage, element = self._pointee(self.result_types.get(base))
+                entry = self.types.get(element) if element is not None else None
+                if storage == STORAGE_CLASS_PHYSICAL_STORAGE_BUFFER and entry and entry[0] == OP_TYPE_STRUCT:
+                    found.append(Finding(self.name, RULES_BY_ID["V4"], self._entry_points_of(chain.function),
+                                         self._instruction(chain),
+                                         f"{self._type_name(element)}[{self._value_name(chain.indices[0])}]"))
             steps, root_type = self.path(chain)
             own = len(chain.indices)
             first_own = len(steps) - own
