@@ -106,6 +106,24 @@ void RequireSharpenParams(const GradeNeighborParams& params) {
   }
 }
 
+/**
+ * Gives back the transients that a neighborhood operation allocated after @p mark, so the memory
+ * of the arena does not grow with the count of Grades and operations (#1615). A packed arena only
+ * rewinds: every recorded dispatch waits for the writes before it. An exact arena frees the slabs,
+ * so the recorded work is finished first.
+ */
+void ReleaseNeighborTransients(VulkanRenderDevice&                              device,
+                               const TransientBufferArena<VulkanBackend>::Mark& mark) {
+  auto& workspace = device.Workspace();
+  auto& arena     = workspace.TransientBuffers();
+  if (arena.allocation_policy() == TransientAllocationPolicy::SessionPacked) {
+    arena.RewindToMark(mark);
+  } else {
+    workspace.Device().SynchronizeRecordedWork(device.CommandContext());
+    arena.ReleaseSlabsAfterMark(mark);
+  }
+}
+
 /// One level of a Clarity pyramid: an R32F plane, or a float2 plane of two values of each texel,
 /// in the transient arena, read by device address.
 struct ClarityPlane {
@@ -300,9 +318,11 @@ void VulkanNeighborOps::ExecuteSharpen(VulkanRenderDevice& device, const FrameSc
   RequireSize(destination, width, height, "destination");
   const auto& params = UploadParams(device, work);
 
-  // The horizontal result lives until the next transient reset (each Grade, plan_executor.hpp).
+  // The horizontal result lives until the apply kernel below.
+  auto&       arena  = workspace.TransientBuffers();
+  const auto  mark   = arena.CaptureMark();
   const auto  bytes  = static_cast<std::size_t>(width) * height * sharpen::kRowBytes;
-  void*       rows   = workspace.TransientBuffers().Allocate(bytes);
+  void*       rows   = arena.Allocate(bytes);
   if (rows == nullptr) {
     Fail("the Sharpen row allocation failed");
   }
@@ -352,6 +372,7 @@ void VulkanNeighborOps::ExecuteSharpen(VulkanRenderDevice& device, const FrameSc
   RecordKernelDispatch(backend, device.CommandContext(), sharpen::ApplyDescriptor(), apply_images,
                        PushConstantBytes(apply),
                        WorkgroupsCovering(width, height, sharpen::kTileEdge, sharpen::kTileEdge));
+  ReleaseNeighborTransients(device, mark);
 }
 
 void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSceneBinding& src,
@@ -549,15 +570,8 @@ void VulkanNeighborOps::ExecuteClarity(VulkanRenderDevice& device, const FrameSc
   recorder.Dispatch(kApply, apply_images, apply, static_cast<std::int32_t>(width),
                     static_cast<std::int32_t>(height));
 
-  // The planes are free after the apply kernel, so Grade Sharpen reuses their memory. A packed
-  // arena only rewinds: every recorded dispatch waits for the writes before it. An exact arena
-  // frees the slabs, so the recorded work is finished first.
-  if (arena.allocation_policy() == TransientAllocationPolicy::SessionPacked) {
-    arena.RewindToMark(mark);
-  } else {
-    backend.SynchronizeRecordedWork(device.CommandContext());
-    arena.ReleaseSlabsAfterMark(mark);
-  }
+  // The planes are free after the apply kernel, so Grade Sharpen reuses their memory.
+  ReleaseNeighborTransients(device, mark);
 }
 
 }  // namespace altraw

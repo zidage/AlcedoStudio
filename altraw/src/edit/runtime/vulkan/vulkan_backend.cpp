@@ -268,7 +268,7 @@ auto VulkanBackend::MaxSlabBytes() const -> std::size_t {
 }
 
 auto VulkanBackend::MaxTransientBytes() const -> std::size_t {
-  return heap_bytes_ - heap_bytes_ / 4;
+  return (std::max)(heap_bytes_ - heap_bytes_ / 4, kMinTransientLimitBytes);
 }
 
 auto VulkanBackend::ReadHeapBudget() const -> VmaBudget {
@@ -336,10 +336,17 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
   above_budget_ = above;
 }
 
+void VulkanBackend::NotePeakBytes() noexcept {
+  peak_live_bytes_ = (std::max)(peak_live_bytes_, live_bytes_);
+  peak_used_bytes_ =
+      (std::max)(peak_used_bytes_, live_bytes_ - (std::min)(live_bytes_, kept_bytes_));
+}
+
 void VulkanBackend::NoteAllocation(std::size_t bytes) {
   ++malloc_count_;
   live_bytes_ += bytes;
   ++live_allocations_;
+  NotePeakBytes();
   if (!first_allocation_logged_) {
     first_allocation_logged_ = true;
     if (log::IsEnabled(log::Level::Info, log::Category::GpuPool)) {
@@ -632,12 +639,14 @@ void VulkanBackend::DestroyCompletedRetired() noexcept {
 
 auto VulkanBackend::AcquireKeepableMemory(const VkMemoryRequirements& requirements, float priority,
                                           const char* operation) -> VmaAllocation {
-  // The smallest kept memory that holds the requirements and is at most twice their size.
+  // The smallest kept memory that holds the requirements and is at most 1 / kKeptMemoryFitDivisor
+  // larger than them.
   auto best = kept_.end();
   for (auto it = kept_.begin(); it != kept_.end(); ++it) {
     const bool fits = it->priority == priority &&
                       (requirements.memoryTypeBits & (1U << it->memory_type)) != 0 &&
-                      it->size >= requirements.size && it->size <= 2 * requirements.size &&
+                      it->size >= requirements.size &&
+                      it->size <= requirements.size + requirements.size / kKeptMemoryFitDivisor &&
                       it->offset % requirements.alignment == 0;
     if (fits && (best == kept_.end() || it->size < best->size)) {
       best = it;
@@ -649,6 +658,7 @@ auto VulkanBackend::AcquireKeepableMemory(const VkMemoryRequirements& requiremen
     kept_bytes_ -= std::min(kept_bytes_, best->size);
     kept_.erase(best);
     ++kept_reuse_count_;
+    NotePeakBytes();
     return allocation;
   }
   // A large allocation has room for a resource of about its size: the image of a photo of the
@@ -744,13 +754,42 @@ void VulkanBackend::MakeRoomForAllocation(std::size_t bytes) noexcept {
   if (kept_.empty() && !kept_outside_release_) {
     return;
   }
-  const bool above_application_limit =
-      memory_limit_bytes_ != 0 && live_bytes_ + bytes > memory_limit_bytes_;
+  // The bytes that the allocation would be above a limit: the larger value of the two limits.
+  std::size_t excess = 0;
+  if (memory_limit_bytes_ != 0 && live_bytes_ + bytes > memory_limit_bytes_) {
+    excess = live_bytes_ + bytes - memory_limit_bytes_;
+  }
   const VmaBudget budget = ReadHeapBudget();
   const auto      limit =
       budget.budget > kBudgetReserveBytes ? budget.budget - kBudgetReserveBytes : VkDeviceSize{0};
-  if (above_application_limit || budget.usage + bytes > limit) {
+  if (budget.usage + bytes > limit) {
+    excess = (std::max)(excess, static_cast<std::size_t>(budget.usage + bytes - limit));
+  }
+  if (excess == 0) {
+    return;
+  }
+  if (excess >= kept_bytes_) {
     ReleaseKeptMemory();
+    return;
+  }
+  // The kept memory holds more than the excess (#1615): only the excess goes, and the other
+  // sizes stay for the next creation of their size. The smallest kept memory that holds the
+  // remaining excess goes; with none, the largest.
+  while (excess > 0 && !kept_.empty()) {
+    auto victim = kept_.begin();
+    for (auto it = kept_.begin() + 1; it != kept_.end(); ++it) {
+      const bool victim_holds = victim->size >= excess;
+      const bool it_holds     = it->size >= excess;
+      if (it_holds ? (!victim_holds || it->size < victim->size)
+                   : (!victim_holds && it->size > victim->size)) {
+        victim = it;
+      }
+    }
+    const auto freed = static_cast<std::size_t>(victim->size);
+    kept_bytes_ -= std::min(kept_bytes_, freed);
+    FreeAllocation(victim->allocation);
+    kept_.erase(victim);
+    excess -= std::min(excess, freed);
   }
 }
 

@@ -71,6 +71,9 @@ constexpr std::array kCategoryRows{
                 false},
 };
 
+/// The text of `TransientBufferArena::AppendSlab` for a slab above the limit of the arena.
+constexpr std::string_view kTransientBudgetText = "allocation would exceed transient budget";
+
 auto RowOf(ErrorCategory category) -> const CategoryRow& {
   for (const auto& row : kCategoryRows) {
     if (row.category == category) {
@@ -265,6 +268,11 @@ auto ErrorRecordFromMessage(std::string_view message, ErrorScope unclassified_sc
       record.actions        = {ErrorAction::Quit, ErrorAction::CopyDetails};
     }
     return record;
+  }
+  if (Contains(message, kTransientBudgetText)) {
+    // The transient arena refused a slab above its limit (#1615): device memory, as the limit of
+    // the backend.
+    return MakeErrorRecord(ErrorCategory::OutOfDeviceMemory, std::move(detail));
   }
   for (const auto text : kKernelMissingTexts) {
     if (Contains(message, text)) {

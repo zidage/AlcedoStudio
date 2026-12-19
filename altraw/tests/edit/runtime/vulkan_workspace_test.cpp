@@ -445,13 +445,21 @@ TEST_F(VulkanWorkspaceFixture, KeptMemoryHoldsTheNextResourceThatFitsIt) {
   EXPECT_EQ(backend.KeptMemoryReuseCount(), 1U);
   EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
 
-  // A request above the kept memory, or below half of it, takes new memory.
+  // A request above the kept memory, or one that the kept memory is more than 1/4 larger than,
+  // takes new memory (#1615): 3 MiB is the plane of 12 bytes per pixel beside an image of 16.
   again.Reset();
   auto larger = backend.CreateBuffer(kBufferBytes * 2);
   EXPECT_EQ(backend.MallocCount(), 1U);
   auto smaller = backend.CreateBuffer(kBufferBytes / 4);
   EXPECT_EQ(backend.MallocCount(), 2U);
+  auto plane = backend.CreateBuffer(kBufferBytes / 4 * 3);
+  EXPECT_EQ(backend.MallocCount(), 3U);
   EXPECT_EQ(backend.KeptMemoryReuseCount(), 1U);
+  // The kept memory is at most 1/4 larger than 3.5 MiB.
+  auto near_size = backend.CreateBuffer(kBufferBytes / 8 * 7);
+  EXPECT_EQ(backend.MallocCount(), 3U);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 2U);
+  near_size.Reset();
 
   // The memory of a landscape image holds the portrait image of the same size. The image is a new
   // resource: its first use moves it to GENERAL, and its texels upload and download as those of a
@@ -460,7 +468,7 @@ TEST_F(VulkanWorkspaceFixture, KeptMemoryHoldsTheNextResourceThatFitsIt) {
   const auto mallocs = backend.MallocCount();
   auto       rotated = backend.CreateTexture2D(512, 1024, TextureFormat::Rgba32f);
   EXPECT_EQ(backend.MallocCount(), mallocs);
-  EXPECT_EQ(backend.KeptMemoryReuseCount(), 2U);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 3U);
   const auto texels = RampRgba32f(512, 1024, 1.0F);
   backend.UploadTexture2D(rotated, AsBytes(texels), commands);
   std::vector<float> downloaded(texels.size());
@@ -472,7 +480,7 @@ TEST_F(VulkanWorkspaceFixture, KeptMemoryHoldsTheNextResourceThatFitsIt) {
   backend.Wait(commands);
   auto image_memory = backend.CreateBuffer(std::size_t{512} * 1024 * 16);
   EXPECT_EQ(backend.MallocCount(), mallocs);
-  EXPECT_EQ(backend.KeptMemoryReuseCount(), 3U);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), 4U);
 }
 
 TEST_F(VulkanWorkspaceFixture, KeptMemoryIsReleasedWhenTheKeepEnds) {
@@ -536,11 +544,45 @@ TEST_F(VulkanWorkspaceFixture, AllocationAboveTheApplicationLimitReleasesTheKept
   backend.CreateBuffer(std::size_t{8} << 20).Reset();
   ASSERT_GT(backend.KeptMemoryBytes(), 0U);
 
-  // 3 MiB does not fit the kept 8 MiB (more than twice its size), and 11 MiB are above the limit.
+  // 3 MiB does not fit the kept 8 MiB (more than 1/4 larger), and 11 MiB are above the limit.
   auto other = backend.CreateBuffer(std::size_t{3} << 20);
   EXPECT_FALSE(other.Empty());
   EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
   EXPECT_EQ(backend.AllocationTotals().live_allocations, 1U);
+}
+
+// #1615: only the kept memory for the bytes above the limit goes; the other kept sizes stay for
+// the next creation of their size, and the memory outside the device stays too.
+TEST_F(VulkanWorkspaceFixture, AllocationAboveTheLimitReleasesOnlyTheKeptMemoryItNeeds) {
+  VulkanRenderDevice    device;
+  auto&                 backend  = device.Workspace().Device();
+  constexpr std::size_t kMiB     = std::size_t{1} << 20;
+  int                   releases = 0;
+  backend.SetMemoryLimitBytes(12 * kMiB);
+  backend.SetKeepFreedMemory(true);
+  backend.KeepMemoryOutsideTheDevice([&] { ++releases; });
+  {
+    auto large = backend.CreateBuffer(6 * kMiB);
+    auto small = backend.CreateBuffer(3 * kMiB);
+  }
+  ASSERT_GE(backend.KeptMemoryBytes(), 9 * kMiB);
+  ASSERT_EQ(backend.AllocationTotals().live_allocations, 2U);
+
+  // 4 MiB fit neither kept memory, and 13 MiB are 1 MiB above the limit: the 3 MiB go.
+  auto other = backend.CreateBuffer(4 * kMiB);
+  EXPECT_FALSE(other.Empty());
+  EXPECT_GE(backend.KeptMemoryBytes(), 6 * kMiB);
+  EXPECT_LT(backend.KeptMemoryBytes(), 9 * kMiB);
+  EXPECT_EQ(backend.AllocationTotals().live_allocations, 2U);
+  EXPECT_EQ(releases, 0);
+
+  // The kept 6 MiB hold the next resource of that size.
+  const auto reuses = backend.KeptMemoryReuseCount();
+  auto       large  = backend.CreateBuffer(6 * kMiB);
+  EXPECT_EQ(backend.KeptMemoryReuseCount(), reuses + 1);
+  EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+  backend.ReleaseKeptMemory();
+  EXPECT_EQ(releases, 1);
 }
 
 // #1287: memory outside the device (the AI Denoise session of an export) is kept memory too. Its

@@ -22,6 +22,13 @@
 //   export submission above the budget).
 //   [--pipeline-cache-folder <folder>]: the Vulkan pipeline cache folder of the application
 //   (#1289); the run reads the file of the device at start and writes it at the end.
+//   [--film-print]: the display transform is the film print (Kodak Portra 400 on Kodak 2383).
+//   [--grade-sharpen]: each Color Grade has Sharpen on.   [--post-sharpen]: DRT/Post Sharpen on.
+//   [--grades <n>]: the document has n Color Grades (default 1).
+//   [--hash]: prints the FNV-1a hash of the host pixels of each export, to compare two builds.
+// A photo whose render fails writes its error and the run goes on (#1615). The memory columns are
+// the largest live bytes of the pipeline backend in the export render, with and without the kept
+// memory, and the largest capacity of the transient arena of the run.
 // The photos render in list order; the first row shows the start cost.
 
 #include <libraw/libraw.h>
@@ -30,6 +37,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -45,6 +53,7 @@
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/develop_node_model.hpp"
 #include "edit/graph/pipeline_document.hpp"
+#include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/input/ai_denoise_model_session.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
@@ -82,6 +91,27 @@ auto ReadBytes(const std::filesystem::path& path) -> std::vector<std::uint8_t> {
 /// (Exposure, Contrast, Shadows, Highlights, Saturation).
 /// The installed model version of AI Denoise for the documents; empty: AI Denoise off.
 std::string g_ai_denoise_version;
+/// The edits of --film-print, --grade-sharpen, --post-sharpen, and --grades.
+bool        g_film_print    = false;
+bool        g_grade_sharpen = false;
+bool        g_post_sharpen  = false;
+int         g_grades        = 1;
+bool        g_hash          = false;
+
+/// FNV-1a over the rows of @p pixels, 8 bytes at a time.
+auto PixelHash(const cv::Mat& pixels) -> std::uint64_t {
+  std::uint64_t     hash      = 14695981039346656037ULL;
+  const std::size_t row_bytes = static_cast<std::size_t>(pixels.cols) * pixels.elemSize();
+  for (int y = 0; y < pixels.rows; ++y) {
+    const auto* row = pixels.ptr<std::uint8_t>(y);
+    for (std::size_t offset = 0; offset + 8 <= row_bytes; offset += 8) {
+      std::uint64_t word = 0;
+      std::memcpy(&word, row + offset, 8);
+      hash = (hash ^ word) * 1099511628211ULL;
+    }
+  }
+  return hash;
+}
 
 auto        MakeDocument(const std::vector<std::uint8_t>& bytes, const std::filesystem::path& path)
     -> std::shared_ptr<PipelineDocument> {
@@ -112,6 +142,45 @@ auto        MakeDocument(const std::vector<std::uint8_t>& bytes, const std::file
   if (!g_ai_denoise_version.empty()) {
     document->Develop()->Params().ApplyAiDenoiseUpdate(DevelopAiDenoise{g_ai_denoise_version});
   }
+  const nlohmann::json sharpen{{"amount", 40.0}, {"radius", 3.0}};
+  const auto           sharpen_grade = [&](ColorGradeNodeModel& node) {
+    auto* adjustment = node.FindAdjustmentByType(type_ids::GradeSharpen());
+    if (adjustment == nullptr) {
+      throw std::runtime_error("the Color Grade has no Sharpen");
+    }
+    adjustment->LoadJson(sharpen);
+  };
+  if (g_grade_sharpen) {
+    sharpen_grade(*grade);
+  }
+  for (int index = 1; index < g_grades; ++index) {
+    const NodeId id{"grade.bench" + std::to_string(index)};
+    if (!AddCleanColorGrade(*document, document->Drt()->Id(), id).empty()) {
+      throw std::runtime_error("the document refuses another Color Grade");
+    }
+    auto* added = dynamic_cast<ColorGradeNodeModel*>(document->Graph().FindNode(id));
+    if (added == nullptr) {
+      throw std::runtime_error("the added Color Grade is missing");
+    }
+    added->FindAdjustmentByType(type_ids::Exposure())->LoadJson({{"exposure_ev", 0.05}});
+    if (g_grade_sharpen) {
+      sharpen_grade(*added);
+    }
+  }
+  if (g_post_sharpen) {
+    auto* adjustment = document->Drt()->FindAdjustmentByType(type_ids::Sharpen());
+    if (adjustment == nullptr) {
+      throw std::runtime_error("the DRT has no Sharpen");
+    }
+    adjustment->LoadJson(sharpen);
+  }
+  if (g_film_print) {
+    DrtParameterUpdate update;
+    update.method              = DrtMethod::FilmPrint;
+    update.film_negative       = "kodak_portra_400";
+    update.film_print_material = "kodak_2383";
+    document->Drt()->Params().ApplyUpdate(std::move(update));
+  }
   return document;
 }
 
@@ -134,7 +203,32 @@ struct RenderTimes {
   double                           heap_used_mib   = 0.0;
   double                           heap_budget_mib = 0.0;
   double                           kept_mib        = 0.0;
+  /// Vulkan: the largest live bytes of the backend in the render, with and without the kept
+  /// memory, and the largest capacity of the transient arena so far, in MiB.
+  double                           peak_live_mib   = 0.0;
+  double                           peak_used_mib   = 0.0;
+  double                           arena_peak_mib  = 0.0;
+  /// Vulkan: the new device memory allocations of the render, and the creations that took kept
+  /// memory. The counts at the start of the render are in the two start members.
+  std::uint64_t                    mallocs         = 0;
+  std::uint64_t                    kept_reuses     = 0;
+  std::uint64_t                    mallocs_start   = 0;
+  std::uint64_t                    reuses_start    = 0;
 };
+
+void ResetPeak(PipelineExecutor& executor, RenderTimes& times) {
+#ifdef HAVE_VULKAN
+  if (auto* renderer = executor.DebugVulkanBatchRenderer(); renderer != nullptr) {
+    auto& backend = renderer->Device().Workspace().Device();
+    backend.ResetPeakBytes();
+    times.mallocs_start = backend.MallocCount();
+    times.reuses_start  = backend.KeptMemoryReuseCount();
+  }
+#else
+  (void)executor;
+  (void)times;
+#endif
+}
 
 auto MakeRequest(const PipelineDocument& document, bool host_output, RenderTimes& times)
     -> PipelineApplyRequest {
@@ -195,6 +289,13 @@ void ReadSplit(PipelineExecutor& executor, RenderTimes& times) {
     times.heap_budget_mib    = static_cast<double>(memory.total_bytes) / kMiB;
     times.heap_used_mib      = static_cast<double>(memory.total_bytes - memory.free_bytes) / kMiB;
     times.kept_mib           = static_cast<double>(backend.KeptMemoryBytes()) / kMiB;
+    times.peak_live_mib      = static_cast<double>(backend.PeakLiveBytes()) / kMiB;
+    times.peak_used_mib      = static_cast<double>(backend.PeakUsedBytes()) / kMiB;
+    times.arena_peak_mib =
+        static_cast<double>(renderer->Device().Workspace().TransientBuffers().peak_capacity_bytes()) /
+        kMiB;
+    times.mallocs     = backend.MallocCount() - times.mallocs_start;
+    times.kept_reuses = backend.KeptMemoryReuseCount() - times.reuses_start;
   }
 #else
   (void)executor;
@@ -207,6 +308,7 @@ auto RenderOnce(PipelineExecutor& executor, const PipelineGraphSnapshot& snapsho
                 bool host_output, RenderTimes& times) -> std::shared_ptr<ImageBuffer> {
   auto             request = MakeRequest(document, host_output, times);
   std::unique_lock lock(executor.GetRenderLock());
+  ResetPeak(executor, times);
   times.start = Clock::now();
   std::shared_ptr<ImageBuffer> pixels;
   if (host_output) {
@@ -223,6 +325,10 @@ auto RenderOnce(PipelineExecutor& executor, const PipelineGraphSnapshot& snapsho
     }
     times.width  = pixels->GetCPUData().cols;
     times.height = pixels->GetCPUData().rows;
+    if (g_hash) {
+      std::printf("[bench] hash %016llx\n",
+                  static_cast<unsigned long long>(PixelHash(pixels->GetCPUData())));
+    }
   }
   return pixels;
 }
@@ -297,6 +403,16 @@ auto ParseOptions(int argc, char** argv) -> Options {
       options.gpu_debug_log = true;
     } else if (word == "--pipeline-cache-folder") {
       options.pipeline_cache_folder = next();
+    } else if (word == "--film-print") {
+      g_film_print = true;
+    } else if (word == "--grade-sharpen") {
+      g_grade_sharpen = true;
+    } else if (word == "--post-sharpen") {
+      g_post_sharpen = true;
+    } else if (word == "--hash") {
+      g_hash = true;
+    } else if (word == "--grades") {
+      g_grades = std::stoi(next());
     } else {
       throw std::invalid_argument("unknown argument " + word);
     }
@@ -352,7 +468,8 @@ auto Run(const Options& options) -> int {
   std::ofstream csv(options.out);
   csv << "backend,index,class,file,width,height,read_ms,decode_ms,sensor_ms,lens_ms,color_ms,"
          "grade_ms,display_download_ms,display_ms,download_ms,render_ms,render_nodl_ms,"
-         "submissions,submission_gpu_ms,largest_submission_ms,jpeg_ms,tiff16_ms\n";
+         "submissions,submission_gpu_ms,largest_submission_ms,jpeg_ms,tiff16_ms,peak_live_mib,"
+         "peak_used_mib,arena_peak_mib,mallocs,kept_reuses\n";
 
   // The editor with a photo open: its executor keeps the Develop result and the frame.
   std::optional<PipelineExecutor> editor;
@@ -390,11 +507,23 @@ auto Run(const Options& options) -> int {
       const auto   snapshot   = PipelineGraphSnapshot::Preview(
           document->Freeze(), 1, PipelineLineageId::Next(), transaction_chain_hash_t{});
 
-      RenderTimes export_times;
-      auto        pixels = RenderOnce(executor, *snapshot, encoded, *document, true, export_times);
-      RenderTimes no_download;
-      if (options.split_render) {
-        (void)RenderOnce(executor, *snapshot, encoded, *document, false, no_download);
+      RenderTimes                  export_times;
+      RenderTimes                  no_download;
+      std::shared_ptr<ImageBuffer> pixels;
+      try {
+        pixels = RenderOnce(executor, *snapshot, encoded, *document, true, export_times);
+        if (options.split_render) {
+          (void)RenderOnce(executor, *snapshot, encoded, *document, false, no_download);
+        }
+      } catch (const std::exception& error) {
+        ReadSplit(executor, export_times);
+        std::printf("[bench] %3d %-6s %-28s FAILED peak live %.0f used %.0f arena %.0f MiB: %s\n",
+                    index, photo.input_class.c_str(), photo.path.filename().string().c_str(),
+                    export_times.peak_live_mib, export_times.peak_used_mib,
+                    export_times.arena_peak_mib, error.what());
+        std::fflush(stdout);
+        ++index;
+        continue;
       }
 
       double jpeg_ms = -1.0;
@@ -424,18 +553,25 @@ auto Run(const Options& options) -> int {
           << Ms(export_times.start, export_times.end) << ','
           << (options.split_render ? Ms(no_download.start, no_download.end) : -1.0) << ','
           << export_times.submissions << ',' << export_times.submission_ms << ','
-          << export_times.largest_ms << ',' << jpeg_ms << ',' << tiff_ms << '\n';
+          << export_times.largest_ms << ',' << jpeg_ms << ',' << tiff_ms << ','
+          << export_times.peak_live_mib << ',' << export_times.peak_used_mib << ','
+          << export_times.arena_peak_mib << ',' << export_times.mallocs << ','
+          << export_times.kept_reuses << '\n';
       csv.flush();
       std::printf(
           "[bench] %3d %-6s %-28s render %8.1f ms (decode %7.1f, sensor %7.1f, "
-          "display+dl %7.1f, dl %7.1f) jpeg %7.1f tiff %7.1f largest %5.2f heap %.0f/%.0f kept "
-          "%.0f MiB\n",
+          "grade %7.1f, display+dl %7.1f, dl %7.1f) jpeg %7.1f tiff %7.1f largest %5.2f heap "
+          "%.0f/%.0f kept %.0f peak live %.0f used %.0f arena %.0f MiB mallocs %llu reuses %llu\n",
           index, photo.input_class.c_str(), photo.path.filename().string().c_str(),
           Ms(export_times.start, export_times.end),
           Between(export_times.read_raw, export_times.sensor),
-          Between(export_times.sensor, export_times.lens), display_download, download, jpeg_ms,
-          tiff_ms, export_times.largest_ms, export_times.heap_used_mib,
-          export_times.heap_budget_mib, export_times.kept_mib);
+          Between(export_times.sensor, export_times.lens),
+          Between(export_times.first_grade, export_times.display), display_download, download,
+          jpeg_ms, tiff_ms, export_times.largest_ms, export_times.heap_used_mib,
+          export_times.heap_budget_mib, export_times.kept_mib, export_times.peak_live_mib,
+          export_times.peak_used_mib, export_times.arena_peak_mib,
+          static_cast<unsigned long long>(export_times.mallocs),
+          static_cast<unsigned long long>(export_times.kept_reuses));
       std::fflush(stdout);
       ++index;
     }

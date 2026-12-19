@@ -5,6 +5,7 @@
 #include "edit/runtime/scene_work_image_pair.hpp"
 
 #include <cstdint>
+#include <stdexcept>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -109,6 +110,50 @@ TEST(SceneWorkImagePair, SceneWorkBytesAreIncludedInResourceMeasurements) {
   EXPECT_EQ(pair.CurrentBytes(), 0U);
   EXPECT_EQ(pair.PeakBytes(), expected);
   EXPECT_EQ(pair.MemberCount(), 0U);
+}
+
+// #1615: a stage gives one member back for a time; the same extent brings it again and keeps the
+// other member.
+TEST(SceneWorkImagePair, ReleasedMemberComesAgainWithTheSameExtent) {
+  HostSceneWorkBackend                     backend;
+  SceneWorkImagePair<HostSceneWorkBackend> pair;
+  const ImageExtent                        extent{16, 8};
+  pair.Ensure(backend, extent);
+  const auto kept_id  = pair.Member(SceneWorkMember::Member0).ResourceId();
+  const auto first_id = pair.Member(SceneWorkMember::Member1).ResourceId();
+  const auto bytes    = SceneWorkImagePair<HostSceneWorkBackend>::PairBytes(extent);
+
+  pair.ReleaseMember(SceneWorkMember::Member1);
+  EXPECT_TRUE(pair.Allocated());
+  EXPECT_EQ(pair.MemberCount(), 1U);
+  EXPECT_EQ(pair.CurrentBytes(), bytes / 2);
+  EXPECT_EQ(pair.Member(SceneWorkMember::Member0).ResourceId(), kept_id);
+  EXPECT_THROW((void)pair.Member(SceneWorkMember::Member1), std::runtime_error);
+  // A second release of the member changes nothing.
+  pair.ReleaseMember(SceneWorkMember::Member1);
+  EXPECT_EQ(pair.CurrentBytes(), bytes / 2);
+
+  pair.Ensure(backend, extent);
+  EXPECT_EQ(backend.create_count, 3U);
+  EXPECT_EQ(pair.AllocationCount(), 3U);
+  EXPECT_EQ(pair.MemberCount(), 2U);
+  EXPECT_EQ(pair.CurrentBytes(), bytes);
+  EXPECT_EQ(pair.Member(SceneWorkMember::Member0).ResourceId(), kept_id);
+  EXPECT_NE(pair.Member(SceneWorkMember::Member1).ResourceId(), first_id);
+  EXPECT_EQ(pair.Member(SceneWorkMember::Member1).Width(), 16U);
+}
+
+// #1615: another extent after a release creates both members.
+TEST(SceneWorkImagePair, ExtentChangeAfterAMemberReleaseCreatesBothMembers) {
+  HostSceneWorkBackend                     backend;
+  SceneWorkImagePair<HostSceneWorkBackend> pair;
+  pair.Ensure(backend, ImageExtent{16, 8});
+  pair.ReleaseMember(SceneWorkMember::Member0);
+  pair.Ensure(backend, ImageExtent{4, 4});
+  EXPECT_EQ(backend.create_count, 4U);
+  EXPECT_EQ(pair.MemberCount(), 2U);
+  EXPECT_EQ(pair.Member(SceneWorkMember::Member0).Width(), 4U);
+  EXPECT_EQ(pair.Member(SceneWorkMember::Member1).Width(), 4U);
 }
 
 TEST(FrameSceneBinding, DisabledAndZeroMixGradesAliasFrameInputWithoutCopy) {

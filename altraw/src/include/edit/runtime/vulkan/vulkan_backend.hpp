@@ -10,6 +10,7 @@
 #include <vma/vk_mem_alloc.h>
 // clang-format on
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -100,6 +101,9 @@ class VulkanBackend {
   static constexpr bool          kEnforcesDeviceMemoryLimit = true;
   /// Plan section 4.2 (VX5): the budget of the heap minus this reserve is the memory limit.
   static constexpr std::size_t   kBudgetReserveBytes   = std::size_t{512} << 20;
+  /// The limit of the transient arena is 3/4 of the device-local heap and at least this value
+  /// (#1615): on a small heap the memory limit and the driver decide, not a part of the heap size.
+  static constexpr std::size_t   kMinTransientLimitBytes = std::size_t{12} << 30;
   /// `VK_EXT_memory_priority` value of the allocations of this backend (plan section 4.2, VX5).
   static constexpr float         kWorkingSetPriority   = 0.8F;
   /// `VK_EXT_memory_priority` value of the LUT cache entries (plan section 4.2, VX5: Windows
@@ -486,7 +490,8 @@ class VulkanBackend {
    * dedicated allocation of the resource), so the memory can hold another resource after it: a
    * portrait photo takes the memory of the images of a landscape photo. A creation takes the
    * smallest kept memory of a compatible memory type and the same memory priority that holds
-   * its requirements and is at most twice their size; with none it allocates new memory. A
+   * its requirements and is at most 1 / @ref kKeptMemoryFitDivisor larger than them; with none it
+   * allocates new memory. A
    * resource created with the keep off is destroyed with its memory as before.
    *
    * The kept memory counts in the heap usage and in the live bytes. A creation that finds no
@@ -520,6 +525,16 @@ class VulkanBackend {
   }
   /// Bytes of the kept memory.
   [[nodiscard]] auto KeptMemoryBytes() const -> std::size_t { return kept_bytes_; }
+  /// The largest live bytes since the last @ref ResetPeakBytes; the kept memory counts.
+  [[nodiscard]] auto PeakLiveBytes() const -> std::size_t { return peak_live_bytes_; }
+  /// The largest live bytes without the kept memory since the last @ref ResetPeakBytes: the
+  /// memory that the resources of the renders needed at one time.
+  [[nodiscard]] auto PeakUsedBytes() const -> std::size_t { return peak_used_bytes_; }
+  /// Starts a new measurement of @ref PeakLiveBytes and @ref PeakUsedBytes at the current values.
+  void               ResetPeakBytes() noexcept {
+    peak_live_bytes_ = live_bytes_;
+    peak_used_bytes_ = live_bytes_ - (std::min)(live_bytes_, kept_bytes_);
+  }
   /// Creations that took kept memory since the last @ref ResetCounters.
   [[nodiscard]] auto KeptMemoryReuseCount() const -> std::uint64_t { return kept_reuse_count_; }
   /// New memory of a resource with the keep on of at least this size gets headroom of
@@ -527,6 +542,11 @@ class VulkanBackend {
   /// size later (the image of a photo of the other orientation has other padding).
   static constexpr VkDeviceSize kKeptMemoryHeadroomMinBytes = VkDeviceSize{16} << 20;
   static constexpr VkDeviceSize kKeptMemoryHeadroomDivisor  = 64;
+  /// A creation takes kept memory that is at most 1 / this value larger than its requirements
+  /// (#1615). The memory of an RGBA32F image (16 bytes per pixel) is 1/3 larger than a plane of
+  /// 3 floats per pixel of the same photo: such a plane takes memory of its own size, and the
+  /// export of a 100 megapixel photo does not hold 0.4 GiB without use in each plane.
+  static constexpr VkDeviceSize kKeptMemoryFitDivisor       = 4;
 
   // ---- Counters and test hooks -------------------------------------------------------------
 
@@ -583,7 +603,9 @@ class VulkanBackend {
   void               FreeKeepableMemory(VmaAllocation allocation) noexcept;
   /// Frees @p allocation and removes it from the live bytes.
   void               FreeAllocation(VmaAllocation allocation) noexcept;
-  /// Releases the kept memory when a new allocation of @p bytes would go above a limit.
+  /// Makes room when a new allocation of @p bytes would go above a limit: it frees kept memory
+  /// of the device for the bytes above the limit, and releases all kept memory (that outside the
+  /// device too) when the kept memory of the device does not hold those bytes.
   void               MakeRoomForAllocation(std::size_t bytes) noexcept;
   /// Destroys each retired resource whose last batch is complete.
   void               DestroyCompletedRetired() noexcept;
@@ -602,6 +624,8 @@ class VulkanBackend {
    * limit writes `gpu.alloc.above_budget`.
    */
   void               CheckMemoryLimit(const char* operation, std::size_t bytes) const;
+  /// Records the live bytes in @ref PeakLiveBytes and @ref PeakUsedBytes.
+  void               NotePeakBytes() noexcept;
   /// Counts a successful allocation of @p bytes; the first one writes gpu.alloc.first.
   void               NoteAllocation(std::size_t bytes);
   [[noreturn]] void  ThrowAllocationFailure(const char* operation, std::size_t bytes,
@@ -676,6 +700,8 @@ class VulkanBackend {
   // Not cleared by ResetCounters: they describe the device memory, not a measurement window.
   std::size_t                       live_bytes_              = 0;
   std::uint64_t                     live_allocations_        = 0;
+  std::size_t                       peak_live_bytes_         = 0;
+  std::size_t                       peak_used_bytes_         = 0;
   bool                              first_allocation_logged_ = false;
 
   std::uint64_t                     malloc_count_            = 0;
