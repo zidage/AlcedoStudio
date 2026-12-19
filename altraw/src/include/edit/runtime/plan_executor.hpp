@@ -255,6 +255,11 @@ class PlanExecutor {
         }
       }
 
+      if (exact_release) {
+        // The images that the stages above gave back have no reader (#1615): their memory goes
+        // back to the device before the scene-work images come.
+        workspace.Textures().ReleaseUnleased();
+      }
       // The DiffusionFilter pass writes linear AP1 into a scene-work member in every plan.
       workspace.EnsureSceneWorkImages(geometry_extent);
 
@@ -348,9 +353,19 @@ class PlanExecutor {
           }
           if (scene.IsWorkImage() && !released_key_stage) {
             workspace.ReleaseConsumedImage(plan.develop_output);
+            workspace.Textures().ReleaseUnleased();
             released_key_stage = true;
           }
+          // The transients of this Grade have no reader after the wait above (#1615): the next
+          // Grade and the display transform take their memory.
+          workspace.TransientBuffers().Reset();
         }
+      }
+      if (exact_release) {
+        // The images that the stages above gave back have no reader (#1615). The display
+        // transform allocates its planes next, so their memory goes back to the device first;
+        // every recorded reader is complete after the waits above.
+        workspace.Textures().ReleaseUnleased();
       }
 
       report_group(DevelopGroup::Display, group_count - 1);
@@ -385,9 +400,13 @@ class PlanExecutor {
           ++stats.drt_execute;
         }
       }
-      if (exact_release && scene.IsCachedImage()) {
+      if (exact_release) {
         workspace.Device().SynchronizeRecordedWork(device.CommandContext());
-        workspace.ReleaseConsumedImage(scene.graph_id);
+        if (scene.IsCachedImage()) {
+          workspace.ReleaseConsumedImage(scene.graph_id);
+        }
+        // The transients of the display transform end here, before the download of the result.
+        workspace.TransientBuffers().Reset();
       }
 
       stats.result_content_hits += workspace.Images().ContentHitCount() - hits_before;

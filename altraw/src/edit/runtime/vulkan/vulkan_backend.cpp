@@ -268,7 +268,7 @@ auto VulkanBackend::MaxSlabBytes() const -> std::size_t {
 }
 
 auto VulkanBackend::MaxTransientBytes() const -> std::size_t {
-  return heap_bytes_ - heap_bytes_ / 4;
+  return (std::max)(heap_bytes_ - heap_bytes_ / 4, kMinTransientLimitBytes);
 }
 
 auto VulkanBackend::ReadHeapBudget() const -> VmaBudget {
@@ -336,10 +336,17 @@ void VulkanBackend::CheckMemoryLimit(const char* operation, std::size_t bytes) c
   above_budget_ = above;
 }
 
+void VulkanBackend::NotePeakBytes() noexcept {
+  peak_live_bytes_ = (std::max)(peak_live_bytes_, live_bytes_);
+  peak_used_bytes_ =
+      (std::max)(peak_used_bytes_, live_bytes_ - (std::min)(live_bytes_, kept_bytes_));
+}
+
 void VulkanBackend::NoteAllocation(std::size_t bytes) {
   ++malloc_count_;
   live_bytes_ += bytes;
   ++live_allocations_;
+  NotePeakBytes();
   if (!first_allocation_logged_) {
     first_allocation_logged_ = true;
     if (log::IsEnabled(log::Level::Info, log::Category::GpuPool)) {
@@ -649,6 +656,7 @@ auto VulkanBackend::AcquireKeepableMemory(const VkMemoryRequirements& requiremen
     kept_bytes_ -= std::min(kept_bytes_, best->size);
     kept_.erase(best);
     ++kept_reuse_count_;
+    NotePeakBytes();
     return allocation;
   }
   // A large allocation has room for a resource of about its size: the image of a photo of the

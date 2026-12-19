@@ -52,11 +52,21 @@ class SceneWorkImagePair {
       throw std::runtime_error("SceneWorkImagePair::Ensure: extent must be positive");
     }
     if (allocated_ && extent_ == extent && format_ == TextureFormat::Rgba32f) {
+      // A member that ReleaseMember gave back comes again.
+      for (std::size_t index = 0; index < members_.size(); ++index) {
+        if (!present_[index]) {
+          members_[index] = backend.CreateSceneWorkImage(extent.width, extent.height);
+          present_[index] = true;
+          ++allocation_count_;
+          current_bytes_ += PairBytes(extent) / 2;
+        }
+      }
       return;
     }
     Release();
     members_[0] = backend.CreateSceneWorkImage(extent.width, extent.height);
     members_[1] = backend.CreateSceneWorkImage(extent.width, extent.height);
+    present_    = {true, true};
     extent_     = extent;
     format_     = TextureFormat::Rgba32f;
     allocated_  = true;
@@ -67,10 +77,31 @@ class SceneWorkImagePair {
     }
   }
 
+  /**
+   * @brief Destroy the native image of @p member; the pair stays allocated (#1615).
+   *
+   * For a stage that has no reader and no writer of @p member for a time and needs the device
+   * memory for its own images. The next @ref Ensure with the same extent creates the member
+   * again with undefined pixels. @ref Member of a member that was given back throws.
+   *
+   * @pre The GPU work that reads or writes @p member has completed.
+   */
+  void ReleaseMember(SceneWorkMember member) {
+    RequireAllocated();
+    const auto index = Index(member);
+    if (!present_[index]) {
+      return;
+    }
+    members_[index] = Image{};
+    present_[index] = false;
+    current_bytes_ -= PairBytes(extent_) / 2;
+  }
+
   /** @brief Destroy both native members. Bytes drop to zero; allocation count is kept. */
   void Release() {
     members_[0]    = Image{};
     members_[1]    = Image{};
+    present_       = {false, false};
     allocated_     = false;
     current_bytes_ = 0;
     extent_        = {};
@@ -78,12 +109,12 @@ class SceneWorkImagePair {
   }
 
   [[nodiscard]] auto Member(SceneWorkMember member) -> Image& {
-    RequireAllocated();
+    RequirePresent(member);
     return members_[Index(member)];
   }
 
   [[nodiscard]] auto Member(SceneWorkMember member) const -> const Image& {
-    RequireAllocated();
+    RequirePresent(member);
     return members_[Index(member)];
   }
 
@@ -94,7 +125,9 @@ class SceneWorkImagePair {
   }
 
   [[nodiscard]] auto Allocated() const -> bool { return allocated_; }
-  [[nodiscard]] auto MemberCount() const -> std::size_t { return allocated_ ? 2 : 0; }
+  [[nodiscard]] auto MemberCount() const -> std::size_t {
+    return (present_[0] ? 1U : 0U) + (present_[1] ? 1U : 0U);
+  }
   [[nodiscard]] auto Extent() const -> ImageExtent { return extent_; }
   [[nodiscard]] auto Format() const -> TextureFormat { return format_; }
   [[nodiscard]] auto CurrentBytes() const -> std::size_t { return current_bytes_; }
@@ -118,7 +151,16 @@ class SceneWorkImagePair {
     }
   }
 
+  void RequirePresent(SceneWorkMember member) const {
+    RequireAllocated();
+    if (!present_[Index(member)]) {
+      throw std::runtime_error("SceneWorkImagePair: the member was given back");
+    }
+  }
+
   std::array<Image, 2> members_{};
+  /// False for a member that ReleaseMember gave back.
+  std::array<bool, 2>  present_{};
   ImageExtent          extent_{};
   TextureFormat        format_           = TextureFormat::Rgba32f;
   std::size_t          current_bytes_    = 0;

@@ -10,6 +10,7 @@
 #include <vma/vk_mem_alloc.h>
 // clang-format on
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -100,6 +101,9 @@ class VulkanBackend {
   static constexpr bool          kEnforcesDeviceMemoryLimit = true;
   /// Plan section 4.2 (VX5): the budget of the heap minus this reserve is the memory limit.
   static constexpr std::size_t   kBudgetReserveBytes   = std::size_t{512} << 20;
+  /// The limit of the transient arena is 3/4 of the device-local heap and at least this value
+  /// (#1615): on a small heap the memory limit and the driver decide, not a part of the heap size.
+  static constexpr std::size_t   kMinTransientLimitBytes = std::size_t{12} << 30;
   /// `VK_EXT_memory_priority` value of the allocations of this backend (plan section 4.2, VX5).
   static constexpr float         kWorkingSetPriority   = 0.8F;
   /// `VK_EXT_memory_priority` value of the LUT cache entries (plan section 4.2, VX5: Windows
@@ -520,6 +524,16 @@ class VulkanBackend {
   }
   /// Bytes of the kept memory.
   [[nodiscard]] auto KeptMemoryBytes() const -> std::size_t { return kept_bytes_; }
+  /// The largest live bytes since the last @ref ResetPeakBytes; the kept memory counts.
+  [[nodiscard]] auto PeakLiveBytes() const -> std::size_t { return peak_live_bytes_; }
+  /// The largest live bytes without the kept memory since the last @ref ResetPeakBytes: the
+  /// memory that the resources of the renders needed at one time.
+  [[nodiscard]] auto PeakUsedBytes() const -> std::size_t { return peak_used_bytes_; }
+  /// Starts a new measurement of @ref PeakLiveBytes and @ref PeakUsedBytes at the current values.
+  void               ResetPeakBytes() noexcept {
+    peak_live_bytes_ = live_bytes_;
+    peak_used_bytes_ = live_bytes_ - (std::min)(live_bytes_, kept_bytes_);
+  }
   /// Creations that took kept memory since the last @ref ResetCounters.
   [[nodiscard]] auto KeptMemoryReuseCount() const -> std::uint64_t { return kept_reuse_count_; }
   /// New memory of a resource with the keep on of at least this size gets headroom of
@@ -602,6 +616,8 @@ class VulkanBackend {
    * limit writes `gpu.alloc.above_budget`.
    */
   void               CheckMemoryLimit(const char* operation, std::size_t bytes) const;
+  /// Records the live bytes in @ref PeakLiveBytes and @ref PeakUsedBytes.
+  void               NotePeakBytes() noexcept;
   /// Counts a successful allocation of @p bytes; the first one writes gpu.alloc.first.
   void               NoteAllocation(std::size_t bytes);
   [[noreturn]] void  ThrowAllocationFailure(const char* operation, std::size_t bytes,
@@ -676,6 +692,8 @@ class VulkanBackend {
   // Not cleared by ResetCounters: they describe the device memory, not a measurement window.
   std::size_t                       live_bytes_              = 0;
   std::uint64_t                     live_allocations_        = 0;
+  std::size_t                       peak_live_bytes_         = 0;
+  std::size_t                       peak_used_bytes_         = 0;
   bool                              first_allocation_logged_ = false;
 
   std::uint64_t                     malloc_count_            = 0;

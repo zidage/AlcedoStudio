@@ -307,6 +307,10 @@ class TransientBufferArena {
     return total;
   }
   [[nodiscard]] auto slab_count() const noexcept -> std::size_t { return slabs_.size(); }
+  /// The largest capacity of this arena so far.
+  [[nodiscard]] auto peak_capacity_bytes() const noexcept -> std::size_t {
+    return peak_capacity_bytes_;
+  }
   [[nodiscard]] auto base() const noexcept -> void* {
     return slabs_.empty() ? nullptr : slabs_.front().slab.DevicePointer();
   }

@@ -30,6 +30,7 @@
 
 #include "edit/graph/develop_color_transform.hpp"
 #include "edit/graph/pipeline_document.hpp"
+#include "edit/graph/pipeline_graph_commands.hpp"
 #include "edit/graph/pipeline_graph_snapshot.hpp"
 #include "edit/operators/models/builtin_type_ids.hpp"
 #include "edit/pipeline/pipeline_accelerator.hpp"
@@ -255,6 +256,53 @@ TEST_F(VulkanExportTest, ExportKeepsItsMemoryForTheNextExportUntilTheBindingIsRe
   (void)Render(executor, input, thumbnail);
   EXPECT_FALSE(backend.KeepsFreedMemory());
   EXPECT_EQ(backend.KeptMemoryBytes(), 0U);
+}
+
+// #1615: an export gives its transients back at their last use. The memory of an export with the
+// film print, Sharpen in each Color Grade, and DRT/Post Sharpen is the same for one Color Grade and
+// for three, and the arena holds nothing after the render.
+TEST_F(VulkanExportTest, ExportMemoryDoesNotGrowWithTheCountOfColorGrades) {
+  struct Peak {
+    std::size_t used  = 0;
+    std::size_t arena = 0;
+  };
+  const auto export_peak = [](int grades) -> Peak {
+    const auto           input = LoadExportInput("raw/street/_DSC0155.NEF");
+    auto&                document = *input.document;
+    const nlohmann::json sharpen{{"amount", 40.0}, {"radius", 3.0}};
+    document.PrimaryGrade()->FindAdjustmentByType(type_ids::GradeSharpen())->LoadJson(sharpen);
+    for (int index = 1; index < grades; ++index) {
+      const NodeId id{"grade.test" + std::to_string(index)};
+      EXPECT_TRUE(AddCleanColorGrade(document, document.Drt()->Id(), id).empty());
+      auto* grade = dynamic_cast<ColorGradeNodeModel*>(document.Graph().FindNode(id));
+      if (grade == nullptr) {
+        throw std::runtime_error("the added Color Grade is missing");
+      }
+      grade->FindAdjustmentByType(type_ids::Exposure())->LoadJson({{"exposure_ev", 0.05}});
+      grade->FindAdjustmentByType(type_ids::GradeSharpen())->LoadJson(sharpen);
+    }
+    document.Drt()->FindAdjustmentByType(type_ids::Sharpen())->LoadJson(sharpen);
+    DrtParameterUpdate update;
+    update.method              = DrtMethod::FilmPrint;
+    update.film_negative       = "kodak_portra_400";
+    update.film_print_material = "kodak_2383";
+    document.Drt()->Params().ApplyUpdate(std::move(update));
+
+    PipelineExecutor executor(ExecutorRole::Batch);
+    executor.SetAcceleratorBackendPreference(AcceleratorBackendPreference::Vulkan);
+    (void)Render(executor, input, MakeExportRequest());
+    auto& workspace = executor.DebugVulkanBatchRenderer()->Device().Workspace();
+    EXPECT_EQ(workspace.TransientBuffers().capacity_bytes(), 0U) << grades << " Color Grades";
+    return {workspace.Device().PeakUsedBytes(), workspace.TransientBuffers().peak_capacity_bytes()};
+  };
+  const Peak one   = export_peak(1);
+  const Peak three = export_peak(3);
+  std::printf("[export memory] 1 Color Grade: used %zu arena %zu; 3 Color Grades: used %zu arena "
+              "%zu bytes\n",
+              one.used, one.arena, three.used, three.arena);
+  ASSERT_GT(one.arena, std::size_t{0});
+  EXPECT_EQ(three.arena, one.arena);
+  EXPECT_LE(three.used, one.used + one.used / 20);
 }
 
 // #1287: an export keeps the AI Denoise session for the next export of its queue as kept memory of

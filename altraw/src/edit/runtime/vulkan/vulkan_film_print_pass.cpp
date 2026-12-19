@@ -26,6 +26,8 @@
 #include "edit/runtime/runtime_invalidation.hpp"
 #include "edit/runtime/texture_format.hpp"
 #include "edit/runtime/texture_pool.hpp"
+#include "gpu/transient_allocation_policy.hpp"
+#include "gpu/transient_last_use.hpp"
 #include "edit/runtime/vulkan/vulkan_drt_params.hpp"
 #include "edit/runtime/vulkan/vulkan_film_grain_pass.hpp"
 #include "edit/runtime/vulkan/vulkan_film_print_layout.h"
@@ -344,12 +346,30 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
   if (grain_strength != 0.0f) {
     grain = MakeDrtFilmPrintGrainPlan(drt, grain_strength, plan.geometry);
   }
-  const auto scene_view   = VulkanBindScene(device, scene);
-  const auto display_view = VulkanBindScene(device, display);
-  if (scene_view.width != width || scene_view.height != height || display_view.width != width ||
-      display_view.height != height) {
-    Fail("the scene and the display output differ in size from the render");
+  const auto scene_view = VulkanBindScene(device, scene);
+  if (scene_view.width != width || scene_view.height != height) {
+    Fail("the scene differs in size from the render");
   }
+  // The output has its first write in FP6. An export gives a scene-work member of the output
+  // back until then (#1615): FP1 to FP5 have its memory for their planes.
+  const bool exact_arena = workspace.TransientBuffers().allocation_policy() ==
+                           TransientAllocationPolicy::ExactRelease;
+  const bool late_output = exact_arena && display.IsWorkImage() &&
+                           !(scene.IsWorkImage() && scene.member == display.member);
+  if (late_output) {
+    workspace.Device().SynchronizeRecordedWork(device.CommandContext());
+    workspace.SceneWork().ReleaseMember(display.member);
+  }
+  const auto bind_display = [&] {
+    if (late_output) {
+      workspace.EnsureSceneWorkImages({width, height});
+    }
+    const auto view = VulkanBindScene(device, display);
+    if (view.width != width || view.height != height) {
+      Fail("the display output differs in size from the render");
+    }
+    return view;
+  };
 
   const auto  film        = drt.Params().FilmPrint();
   auto&       tables      = SharedFilmPrintTables();
@@ -410,6 +430,17 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
   // BeginRender waited for the earlier render, so an idle slab has no queued work.
   workspace.TransientBuffers().ReleaseIdleSlabsWhenNoneHolds(static_cast<std::size_t>(width) *
                                                              height * 3U * sizeof(float));
+  // An export gives the planes back at their last use (#1615): a full-size plane of a 61 megapixel
+  // photo is 0.7 GB. A preview keeps them: its arena is packed and the next frame takes them.
+  auto&      arena        = workspace.TransientBuffers();
+  const bool exact        = exact_arena;
+  const auto arena_mark   = arena.CaptureMark();
+  const auto release_all  = [&] {
+    if (exact) {
+      backend.SynchronizeRecordedWork(context);
+      arena.ReleaseSlabsAfterMark(arena_mark);
+    }
+  };
   const Recording recording{device, UploadDeviceData(device, drt.Id(), uploaded)};
   const auto      params_address = recording.Params();
   const auto      values         = table.address;
@@ -472,6 +503,12 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
     }
     a = q;
     q = spread;
+    // Only the full-size inhibitor blur of FP4 reads the scratch plane again.
+    if (exact && !(inhibitor_blur && !image.inhibitor_half_size)) {
+      ReleaseTransientSlabsAfterGpuLastUse(
+          device, {reinterpret_cast<void*>(static_cast<std::uintptr_t>(scratch->address))});
+      scratch.reset();
+    }
   } else {
     a = AllocatePlane(device, width, height);
   }
@@ -749,7 +786,8 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
       scan_data.terms.scale[k]  = static_cast<float>(scan_terms->scale[k]);
       scan_data.terms.floor[k]  = static_cast<float>(scan_terms->floor[k]);
     }
-    scan_data.drt = PackVulkanDrtParams(resolved);
+    scan_data.drt           = PackVulkanDrtParams(resolved);
+    const auto display_view = bind_display();
     scan_kernels::DisplayPushConstants push;
     push.amounts     = a.address;
     push.scene       = scene_view.buffer;
@@ -779,9 +817,11 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
       Dispatch(device, kKernel, push, width, height, images);
       names.Mark("FP6 scan and display transform");
     }
+    release_all();
     return;
   }
   {
+    const auto                    display_view = bind_display();
     kernels::DisplayPushConstants push;
     push.amounts     = a.address;
     push.scene       = scene_view.buffer;
@@ -819,6 +859,7 @@ void RecordVulkanFilmPrint(VulkanRenderDevice& device, const ExecutionPlan& plan
       names.Mark("FP6 display");
     }
   }
+  release_all();
 }
 
 }  // namespace altraw

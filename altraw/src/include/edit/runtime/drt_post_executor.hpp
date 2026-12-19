@@ -171,9 +171,15 @@ class DrtPostExecutor {
       return FrameSceneBinding::WorkImage(free_member);
     };
 
-    Ops::AcquireDisplayOutput(device, plan.display_output, width, height);
-    FrameSceneBinding current = scene;
+    FrameSceneBinding current          = scene;
+    bool              display_acquired = false;
     for (std::size_t index = 0; index < sequence.size(); ++index) {
+      if (sequence[index] == DrtWriteTarget::Display && !display_acquired) {
+        // The display output is acquired at its first write (#1615): a write before it, such as
+        // the film print in front of one DRT/Post adjustment, has its memory for its own images.
+        Ops::AcquireDisplayOutput(device, plan.display_output, width, height);
+        display_acquired = true;
+      }
       const auto dest = MakeDest(sequence[index]);
       if (index == 0) {
         if constexpr (Ops::kImplementsFilmPrint) {

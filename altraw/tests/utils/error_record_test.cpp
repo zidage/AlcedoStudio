@@ -42,6 +42,16 @@ TEST(ErrorRecordTest, VulkanOutOfDeviceMemoryIsFunctionRecordWithRetry) {
   EXPECT_EQ(record.actions, (std::vector{ErrorAction::Retry, ErrorAction::CopyDetails}));
 }
 
+// #1615: the limit of the transient arena is device memory, so its error has the retry of #1301.
+TEST(ErrorRecordTest, TransientBudgetTextIsOutOfDeviceMemory) {
+  const ErrorRecord record = ErrorRecordFromMessage(
+      "Render failed: TransientBufferArena: allocation would exceed transient budget: "
+      "requested=732954624 used=3221225472 capacity=3221225472 slabs=5");
+  EXPECT_EQ(record.category, ErrorCategory::OutOfDeviceMemory);
+  EXPECT_EQ(record.scope, ErrorScope::Function);
+  EXPECT_TRUE(record.retry_possible);
+}
+
 TEST(ErrorRecordTest, VulkanResultMappingUsesTheOperation) {
   EXPECT_EQ(ErrorCategoryForVulkanResult("vkCreateDevice (Intel(R) Iris(R) Xe Graphics)",
                                          "VK_ERROR_INITIALIZATION_FAILED"),
