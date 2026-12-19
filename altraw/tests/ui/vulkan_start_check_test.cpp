@@ -113,8 +113,8 @@ TEST(VulkanStartCheckRunTest, CrashGivesTheExceptionCode) {
 TEST(VulkanStartCheckRunTest, TimeLimitAndSignalAndStartFailureFail) {
   ChildProcessRun hang;
   hang.end        = ChildProcessRun::End::TimeLimit;
-  hang.elapsed_ms = 30000;
-  EXPECT_EQ(Evaluate(hang).reason, "the check did not end within the time limit of 30.0 s");
+  hang.elapsed_ms = 60000;
+  EXPECT_EQ(Evaluate(hang).reason, "the check did not end within the time limit of 60.0 s");
 
   ChildProcessRun signaled;
   signaled.end    = ChildProcessRun::End::Signaled;
@@ -144,12 +144,12 @@ TEST(VulkanStartCheckRuleTest, LogLineNamesGpuDriverTimeAndResult) {
             "driver=\"566.36.0.0\" ms=900");
   ChildProcessRun hang;
   hang.end        = ChildProcessRun::End::TimeLimit;
-  hang.elapsed_ms = 30001;
+  hang.elapsed_ms = 60001;
   // A child without its device line: the driver identity names the GPU.
   EXPECT_EQ(VulkanStartCheckLogLine(Evaluate(hang), kDriver),
             std::string("vulkan.start_check result=failed gpu=\"") + kDriver +
-                "\" driver=\"\" ms=30001 reason=\"the check did not end within the time limit of "
-                "30.0 s\"");
+                "\" driver=\"\" ms=60001 reason=\"the check did not end within the time limit of "
+                "60.0 s\"");
 }
 
 class VulkanStartCheckSettingsTest : public ::testing::Test {

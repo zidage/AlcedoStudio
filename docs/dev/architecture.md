@@ -154,7 +154,7 @@ Metal display interop of the Vulkan editor on macOS (metal-cpp) stays.
   Previous Release button that opens the release page of the last release with the three
   backends, and Quit. No action of the dialog starts another backend.
 - The Vulkan start check (#1302) runs in a child process before each Vulkan start that has no saved
-  pass for its GPU driver and application version: `alcedo-gpu-check --vulkan`. A crash, the 30 s
+  pass for its GPU driver and application version: `alcedo-gpu-check --vulkan`. A crash, the 60 s
   time limit, or a failed test ends the start with the record `start_check_failed`; a failure
   stores nothing, so the next start runs the check again.
 - No start records a Vulkan session or reads the end of the last one (#1410): a driver crash

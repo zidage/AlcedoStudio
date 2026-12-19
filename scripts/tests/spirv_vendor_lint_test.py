@@ -59,6 +59,16 @@ class SpirvVendorLintTest(unittest.TestCase):
         self.assertEqual([finding.rule.id for finding in findings], ["V3"])
         self.assertIn("pattern.width", findings[0].detail)
 
+    def test_array_of_structs_element_is_v4(self) -> None:
+        findings = spirv_vendor_lint.lint_file(DATA / "row_array_element.spv")
+        self.assertEqual(sorted({finding.rule.id for finding in findings}), ["V4"])
+        self.assertEqual(findings[0].entry_points, ["row_array_element"])
+        self.assertIn("OpPtrAccessChain", findings[0].instruction)
+        self.assertIn("Row", findings[0].detail)
+
+    def test_row_words_have_no_finding(self) -> None:
+        self.assertEqual(_rules("row_words.spv"), [])
+
     def test_big_endian_module_has_the_same_findings(self) -> None:
         data = (DATA / "record_array_index.spv").read_bytes()
         words = struct.unpack(f"<{len(data) // 4}I", data)
@@ -72,12 +82,14 @@ class SpirvVendorLintTest(unittest.TestCase):
         self.assertIn("error V1", output)
         self.assertIn("error V2", output)
         self.assertIn("error V3", output)
+        self.assertIn("error V4", output)
         self.assertIn("record:      #1592", output)
 
     def test_safe_modules_pass(self) -> None:
-        status, output = _run(str(DATA / "record_element_address.spv"), str(DATA / "record_constant_index.spv"))
+        status, output = _run(str(DATA / "record_element_address.spv"), str(DATA / "record_constant_index.spv"),
+                              str(DATA / "row_words.spv"))
         self.assertEqual(status, 0, output)
-        self.assertIn("2 module(s), 0 finding(s)", output)
+        self.assertIn("3 module(s), 0 finding(s)", output)
 
     def test_rule_exception_lets_the_module_pass(self) -> None:
         rule = spirv_vendor_lint.RULES_BY_ID["V1"]
