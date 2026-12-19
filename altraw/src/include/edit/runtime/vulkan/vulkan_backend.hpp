@@ -490,7 +490,8 @@ class VulkanBackend {
    * dedicated allocation of the resource), so the memory can hold another resource after it: a
    * portrait photo takes the memory of the images of a landscape photo. A creation takes the
    * smallest kept memory of a compatible memory type and the same memory priority that holds
-   * its requirements and is at most twice their size; with none it allocates new memory. A
+   * its requirements and is at most 1 / @ref kKeptMemoryFitDivisor larger than them; with none it
+   * allocates new memory. A
    * resource created with the keep off is destroyed with its memory as before.
    *
    * The kept memory counts in the heap usage and in the live bytes. A creation that finds no
@@ -541,6 +542,11 @@ class VulkanBackend {
   /// size later (the image of a photo of the other orientation has other padding).
   static constexpr VkDeviceSize kKeptMemoryHeadroomMinBytes = VkDeviceSize{16} << 20;
   static constexpr VkDeviceSize kKeptMemoryHeadroomDivisor  = 64;
+  /// A creation takes kept memory that is at most 1 / this value larger than its requirements
+  /// (#1615). The memory of an RGBA32F image (16 bytes per pixel) is 1/3 larger than a plane of
+  /// 3 floats per pixel of the same photo: such a plane takes memory of its own size, and the
+  /// export of a 100 megapixel photo does not hold 0.4 GiB without use in each plane.
+  static constexpr VkDeviceSize kKeptMemoryFitDivisor       = 4;
 
   // ---- Counters and test hooks -------------------------------------------------------------
 
@@ -597,7 +603,9 @@ class VulkanBackend {
   void               FreeKeepableMemory(VmaAllocation allocation) noexcept;
   /// Frees @p allocation and removes it from the live bytes.
   void               FreeAllocation(VmaAllocation allocation) noexcept;
-  /// Releases the kept memory when a new allocation of @p bytes would go above a limit.
+  /// Makes room when a new allocation of @p bytes would go above a limit: it frees kept memory
+  /// of the device for the bytes above the limit, and releases all kept memory (that outside the
+  /// device too) when the kept memory of the device does not hold those bytes.
   void               MakeRoomForAllocation(std::size_t bytes) noexcept;
   /// Destroys each retired resource whose last batch is complete.
   void               DestroyCompletedRetired() noexcept;
