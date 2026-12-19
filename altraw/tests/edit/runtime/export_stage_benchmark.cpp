@@ -208,15 +208,25 @@ struct RenderTimes {
   double                           peak_live_mib   = 0.0;
   double                           peak_used_mib   = 0.0;
   double                           arena_peak_mib  = 0.0;
+  /// Vulkan: the new device memory allocations of the render, and the creations that took kept
+  /// memory. The counts at the start of the render are in the two start members.
+  std::uint64_t                    mallocs         = 0;
+  std::uint64_t                    kept_reuses     = 0;
+  std::uint64_t                    mallocs_start   = 0;
+  std::uint64_t                    reuses_start    = 0;
 };
 
-void ResetPeak(PipelineExecutor& executor) {
+void ResetPeak(PipelineExecutor& executor, RenderTimes& times) {
 #ifdef HAVE_VULKAN
   if (auto* renderer = executor.DebugVulkanBatchRenderer(); renderer != nullptr) {
-    renderer->Device().Workspace().Device().ResetPeakBytes();
+    auto& backend = renderer->Device().Workspace().Device();
+    backend.ResetPeakBytes();
+    times.mallocs_start = backend.MallocCount();
+    times.reuses_start  = backend.KeptMemoryReuseCount();
   }
 #else
   (void)executor;
+  (void)times;
 #endif
 }
 
@@ -284,6 +294,8 @@ void ReadSplit(PipelineExecutor& executor, RenderTimes& times) {
     times.arena_peak_mib =
         static_cast<double>(renderer->Device().Workspace().TransientBuffers().peak_capacity_bytes()) /
         kMiB;
+    times.mallocs     = backend.MallocCount() - times.mallocs_start;
+    times.kept_reuses = backend.KeptMemoryReuseCount() - times.reuses_start;
   }
 #else
   (void)executor;
@@ -296,7 +308,7 @@ auto RenderOnce(PipelineExecutor& executor, const PipelineGraphSnapshot& snapsho
                 bool host_output, RenderTimes& times) -> std::shared_ptr<ImageBuffer> {
   auto             request = MakeRequest(document, host_output, times);
   std::unique_lock lock(executor.GetRenderLock());
-  ResetPeak(executor);
+  ResetPeak(executor, times);
   times.start = Clock::now();
   std::shared_ptr<ImageBuffer> pixels;
   if (host_output) {
@@ -457,7 +469,7 @@ auto Run(const Options& options) -> int {
   csv << "backend,index,class,file,width,height,read_ms,decode_ms,sensor_ms,lens_ms,color_ms,"
          "grade_ms,display_download_ms,display_ms,download_ms,render_ms,render_nodl_ms,"
          "submissions,submission_gpu_ms,largest_submission_ms,jpeg_ms,tiff16_ms,peak_live_mib,"
-         "peak_used_mib,arena_peak_mib\n";
+         "peak_used_mib,arena_peak_mib,mallocs,kept_reuses\n";
 
   // The editor with a photo open: its executor keeps the Develop result and the frame.
   std::optional<PipelineExecutor> editor;
@@ -543,12 +555,13 @@ auto Run(const Options& options) -> int {
           << export_times.submissions << ',' << export_times.submission_ms << ','
           << export_times.largest_ms << ',' << jpeg_ms << ',' << tiff_ms << ','
           << export_times.peak_live_mib << ',' << export_times.peak_used_mib << ','
-          << export_times.arena_peak_mib << '\n';
+          << export_times.arena_peak_mib << ',' << export_times.mallocs << ','
+          << export_times.kept_reuses << '\n';
       csv.flush();
       std::printf(
           "[bench] %3d %-6s %-28s render %8.1f ms (decode %7.1f, sensor %7.1f, "
           "grade %7.1f, display+dl %7.1f, dl %7.1f) jpeg %7.1f tiff %7.1f largest %5.2f heap "
-          "%.0f/%.0f kept %.0f peak live %.0f used %.0f arena %.0f MiB\n",
+          "%.0f/%.0f kept %.0f peak live %.0f used %.0f arena %.0f MiB mallocs %llu reuses %llu\n",
           index, photo.input_class.c_str(), photo.path.filename().string().c_str(),
           Ms(export_times.start, export_times.end),
           Between(export_times.read_raw, export_times.sensor),
@@ -556,7 +569,9 @@ auto Run(const Options& options) -> int {
           Between(export_times.first_grade, export_times.display), display_download, download,
           jpeg_ms, tiff_ms, export_times.largest_ms, export_times.heap_used_mib,
           export_times.heap_budget_mib, export_times.kept_mib, export_times.peak_live_mib,
-          export_times.peak_used_mib, export_times.arena_peak_mib);
+          export_times.peak_used_mib, export_times.arena_peak_mib,
+          static_cast<unsigned long long>(export_times.mallocs),
+          static_cast<unsigned long long>(export_times.kept_reuses));
       std::fflush(stdout);
       ++index;
     }
